@@ -12,6 +12,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Cuentas: abrir otra vez el enlace de verificación dice que el correo ya está confirmado (#681)
+
+- **Qué cambió:**
+  - **API:** `POST /api/v1/cuentas/verificar-correo` responde `200` con `{ "ya_verificado": bool }` en lugar de `204`. Si el token ya se usó y el correo de su cuenta está verificado, responde `ya_verificado: true` sin cambiar nada ni repetir la bienvenida. Un token inventado o vencido sin usarse sigue dando `422`, así que no revela si un correo tiene cuenta.
+  - **Web:** `/verificar-correo` muestra «Tu correo ya está confirmado» y el botón «Iniciar sesión» cuando el enlace ya se usó, en lugar de «No pudimos verificar tu correo».
+  - Contrato (`CorreoVerificado`) y cliente regenerado con orval.
+- **Por qué:** recargar la página o abrir otra vez el enlace del correo mostraba un error aunque la cuenta ya estaba activa (QA de Pako).
+- **Pruebas:** integración nueva `Rf_Cta_04_ElEnlaceYaUsadoDiceQueElCorreoYaEstaConfirmado` (falla sin el cambio: `204` en lugar de `200`); `CuentasPruebas` y `CadaOperacionCoincideConElContrato`: 51 de 51. e2e nuevas en `acceso.spec.ts` para el enlace nuevo y el ya usado.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Sin migración; API, contrato y web van juntos.
+
 ## 2026-12-11 · El recibo del predial dice «Impuesto predial» y /verificar ya no promete verificar órdenes (#645)
 
 - **Qué cambió:**

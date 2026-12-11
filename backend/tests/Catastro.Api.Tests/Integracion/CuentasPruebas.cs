@@ -143,8 +143,8 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 
         // El enlace verifica una sola vez.
         var token = Token(html);
-        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token })).Estado);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token })).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token })).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token })).Estado);
 
         // Al activarse llega la bienvenida, una sola vez, con el enlace para ligar sus predios.
         var bienvenida = await UltimoHtmlPara(correo);
@@ -153,6 +153,45 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await using var c = await api.Fuente.OpenConnectionAsync();
         Assert.Equal("verificada", await c.ExecuteScalarAsync<string>(
             "SELECT estado::text FROM seguridad.usuario WHERE correo = @correo::citext", new { correo }));
+    }
+
+    [Fact]
+    public async Task Rf_Cta_04_ElEnlaceYaUsadoDiceQueElCorreoYaEstaConfirmado()
+    {
+        // #681: abrir otra vez el enlace no es un error si la cuenta ya está verificada.
+        var correo = $"{Guid.CreateVersion7():N}@correo.mx";
+        var (estado, _) = await Pedir("POST", "/api/v1/cuentas", null, new
+        {
+            nombre = "ana",
+            primer_apellido = "pérez",
+            curp = Escenario.CurpUnica().Valor,
+            correo,
+            celular = Escenario.CelularUnico(),
+            contrasena = "una-contrasena-larga",
+        });
+        Assert.Equal(HttpStatusCode.Created, estado);
+        var token = Token(await UltimoHtmlPara(correo));
+
+        var (primera, r1) = await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token });
+        Assert.Equal(HttpStatusCode.OK, primera);
+        Assert.False(r1.GetProperty("ya_verificado").GetBoolean());
+
+        var (segunda, r2) = await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token });
+        Assert.Equal(HttpStatusCode.OK, segunda);
+        Assert.True(r2.GetProperty("ya_verificado").GetBoolean());
+
+        // La bienvenida no se repite.
+        await using (var c = await api.Fuente.OpenConnectionAsync())
+        {
+            Assert.Equal(1L, await c.ExecuteScalarAsync<long>(
+                "SELECT count(*) FROM auditoria.cola_trabajo WHERE payload->>'para' = @correo AND payload->>'html' LIKE '%Tu cuenta está activa%'",
+                new { correo }));
+        }
+
+        // Un token inventado sigue siendo error, sin decir nada de ninguna cuenta.
+        var (inventado, r3) = await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = "no-existe-" + Guid.CreateVersion7().ToString("N") });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, inventado);
+        Assert.True(r3.GetProperty("campos").TryGetProperty("token", out _));
     }
 
     [Fact]
@@ -189,7 +228,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Contains("Ya tienes una cuenta", await UltimoHtmlPara(correo), StringComparison.Ordinal);
 
         var token = Token(html);
-        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token })).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token })).Estado);
         await using var c = await api.Fuente.OpenConnectionAsync();
         var tipoPersona = await c.ExecuteScalarAsync<string>(
             """
@@ -570,7 +609,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             celular = Escenario.CelularUnico(),
             contrasena = Clave,
         })).Estado);
-        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) })).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) })).Estado);
         Assert.Equal(HttpStatusCode.NoContent, (await Login(rfc, Clave)).Estado);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Login(rep, Clave)).Estado);
     }
@@ -649,7 +688,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await Escenario.Sql("UPDATE seguridad.token_un_uso SET expira = expira - interval '5 minutes' WHERE usuario_id = (SELECT usuario_id FROM seguridad.usuario WHERE correo = @correo::citext)", new { correo });
         await Pedir("POST", "/api/v1/cuentas/reenviar-verificacion", null, new { correo });
         Assert.Equal(2L, await Enlaces());
-        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) })).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) })).Estado);
 
         // Entra, pero no ve su predio hasta dar el folio de su recibo.
         var usuario = new UsuarioId(await c.ExecuteScalarAsync<long>("SELECT usuario_id FROM seguridad.usuario WHERE correo = @correo::citext", new { correo }));

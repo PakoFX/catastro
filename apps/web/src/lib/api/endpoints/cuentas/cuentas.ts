@@ -25,6 +25,7 @@ import type {
 } from '@tanstack/react-query';
 
 import {
+  CorreoVerificado,
   CuentaCreada,
   IdentidadDetalle,
   IdentidadResumen,
@@ -37,6 +38,7 @@ import type {
   CodigoTotp,
   ConfirmarEfirmaSolicitud,
   ConfirmarTotp,
+  CorreoVerificadoOutput,
   CuentaCreadaOutput,
   DecisionIdentidad,
   IdentidadDetalleOutput,
@@ -768,9 +770,9 @@ export const useEnviarCodigo = <TError = globalThis.Error & { info?: unknown; st
       > => {
       return useMutation(getEnviarCodigoMutationOptions(options), queryClient);
     }
-    export type verificarCorreoResponse204 = {
-  data: void
-  status: 204
+    export type verificarCorreoResponse200 = {
+  data: CorreoVerificadoOutput
+  status: 200
 }
 
 export type verificarCorreoResponse422 = {
@@ -778,7 +780,7 @@ export type verificarCorreoResponse422 = {
   status: 422
 }
 
-export type verificarCorreoResponseSuccess = (verificarCorreoResponse204) & {
+export type verificarCorreoResponseSuccess = (verificarCorreoResponse200) & {
   headers: Headers;
 };
 export type verificarCorreoResponseError = (verificarCorreoResponse422) & {
@@ -821,7 +823,7 @@ const res = await fetch(getVerificarCorreoUrl(),
   }
 )
 
-
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
   if (!res.ok) {
 
@@ -831,7 +833,8 @@ const res = await fetch(getVerificarCorreoUrl(),
     err.status = res.status;
     throw err;
   }
-  const data: verificarCorreoResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? CorreoVerificado.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as verificarCorreoResponseSuccess
 }
 

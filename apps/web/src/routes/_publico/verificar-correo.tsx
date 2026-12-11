@@ -17,7 +17,8 @@ export const Route = createFileRoute('/_publico/verificar-correo')({
 
 function VerificarCorreo() {
   const { token } = Route.useSearch()
-  const { mutate, status, error } = useVerificarCorreo()
+  const { mutate, status, data, error } = useVerificarCorreo()
+  const yaVerificado = data?.data.ya_verificado === true
   // El token es de un solo uso: el ref evita el segundo envío del doble montaje de StrictMode.
   const enviado = useRef(false)
   useEffect(() => {
@@ -32,8 +33,10 @@ function VerificarCorreo() {
         {status === 'success' ? (
           <>
             <CircleCheck className="size-14 text-primary" aria-hidden />
-            <h1 className="font-serif text-h2 font-normal">Correo verificado</h1>
-            <p className="text-muted-foreground">Tu cuenta está lista. Ya puedes iniciar sesión.</p>
+            <h1 className="font-serif text-h2 font-normal">{yaVerificado ? 'Tu correo ya está confirmado' : 'Correo verificado'}</h1>
+            <p className="text-muted-foreground">
+              {yaVerificado ? 'Este enlace ya se usó. Inicia sesión para continuar.' : 'Tu cuenta está lista. Ya puedes iniciar sesión.'}
+            </p>
             <Button asChild>
               <Link to="/ingreso">Iniciar sesión</Link>
             </Button>
