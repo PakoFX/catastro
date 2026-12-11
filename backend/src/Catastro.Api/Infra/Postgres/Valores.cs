@@ -75,7 +75,7 @@ public sealed partial class PgTx
             ct));
 
     private sealed record FilaPropuestaValor(
-        long PropuestaId, string Tipo, string Descripcion, string Motivo, DateOnly Desde, int Afectados, string Estado, string? MotivoDecision, bool Mia, DateTime PropuestaEn,
+        long PropuestaId, string Tipo, string Descripcion, string Motivo, DateOnly Desde, int Afectados, string Estado, string? MotivoDecision, bool Anulable, bool Mia, DateTime PropuestaEn,
         string? Poligono, string? Lote, long? RegionId);
 
     private static double[][]? Anillo(string? json) => json is null ? null : System.Text.Json.JsonSerializer.Deserialize<double[][]>(json);
@@ -83,7 +83,9 @@ public sealed partial class PgTx
     public async Task<IReadOnlyList<PropuestaValor>> PropuestasValor(string? estado, long? id, CancellationToken ct = default) =>
         [.. (await Conexion.QueryAsync<FilaPropuestaValor>(Cmd(
             """
-            SELECT v.propuesta_id, v.tipo, v.descripcion, v.motivo, v.desde, v.afectados, v.estado, v.motivo_decision,
+            SELECT v.propuesta_id, v.tipo, v.descripcion, v.motivo, v.desde, v.afectados, v.estado,
+                   coalesce(v.motivo_anulacion, v.motivo_decision) AS motivo_decision,
+                   (v.estado = 'aprobada' AND v.tipo IN ('suelo', 'construccion') AND v.desde > catalogo.hoy()) AS anulable,
                    v.propuesta_por = seguridad.usuario_actual() AS mia, v.propuesta_en,
                    CASE WHEN v.tipo = 'manzana' THEN ((v.datos ->> 'geojson')::jsonb -> 'coordinates' -> 0)::text END AS poligono,
                    (SELECT (ST_AsGeoJSON(op.lotes[1], 7)::jsonb -> 'coordinates' -> 0)::text
@@ -98,7 +100,22 @@ public sealed partial class PgTx
             new { estado, id },
             ct))).Select(f => new PropuestaValor(
                 f.PropuestaId, f.Tipo, f.Descripcion, f.Motivo, f.Desde, f.Afectados, f.Estado, f.MotivoDecision, f.Mia, Utc(f.PropuestaEn),
-                Anillo(f.Poligono), Anillo(f.Lote), f.RegionId))];
+                Anillo(f.Poligono), Anillo(f.Lote), f.RegionId, f.Anulable))];
+
+    /// <summary>#696: anula un valor futuro aprobado; null si se pudo, si no el motivo.</summary>
+    public Task<string?> AnularPropuestaValor(long id, string motivo, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT catalogo.anular_propuesta(@id, @motivo)", new { id, motivo }, ct));
+
+    /// <summary>#696: la región donde cae una manzana nueva: la que cubre un punto de su polígono.</summary>
+    public Task<long?> RegionDePoligono(string geojson, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<long?>(Cmd(
+            """
+            SELECT r.region_id FROM cartografia.region r
+             WHERE ST_Covers(r.geom, ST_PointOnSurface(ST_SetSRID(ST_GeomFromGeoJSON(@geojson), 4326)))
+             ORDER BY upper_inf(r.vigencia) DESC, r.region_id LIMIT 1
+            """,
+            new { geojson },
+            ct));
 
     public Task<string?> DecidirPropuestaValor(long id, string estado, string? motivo, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT catalogo.decidir_propuesta(@id, @estado, @motivo)", new { id, estado, motivo }, ct));

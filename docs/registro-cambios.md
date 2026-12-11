@@ -12,6 +12,19 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Zonas y valores: la región de la manzana se deduce del polígono y el Director anula un valor futuro aprobado (#696)
+
+- **Qué cambió:**
+  - **Región de la manzana:** en `POST /valores/propuestas`, `objetivo` ya es opcional en una manzana; sin él, la API toma la región que cubre un punto del polígono (`PgTx.RegionDePoligono`). El diálogo «Nueva manzana» ya no pide la región.
+  - **Anular un valor futuro:** `POST /valores/propuestas/{id}/anulacion` (`anular_valor`, Director con segundo factor reciente). Anula un valor de suelo o de construcción aprobado que aún no entra en vigor. La migración `0111` agrega el estado `anulada` (con quién, cuándo y por qué) y `catalogo.anular_propuesta`. Esta borra el valor futuro y alarga el anterior hasta donde llegaba el anulado, sin huecos.
+  - **En la web:** el Director ve «Anular» en esas filas (`anulable` en `PropuestaValor`). El aviso de fecha al proponer sugiere pedir la anulación.
+- **Por qué:** lo que quedó pendiente del #696. Había que elegir la región entre unas 150 sin mapa, y no había forma de corregir un valor futuro ya aprobado. Se anula de forma explícita, y no reemplazándolo al aprobar otro, para que aprobar en desorden dos propuestas no borre en silencio un valor aprobado.
+- **Pruebas:**
+  - `Rf_Val_01_ProponeElGestorYApruebaElDirector`: anulación de suelo y de construcción, permisos, lo que no se puede anular (vigente, ya anulada, sin aprobar), proponer de nuevo la misma fecha y la región deducida.
+  - e2e en `valores-propuestas.spec.ts`.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` y una migración que quite `anular_propuesta`, las columnas `anulada_*` y `motivo_anulacion`, y el estado `anulada` (antes, pasar las anuladas a `rechazada`).
+
 ## 2026-12-11 · Capas del visor: cada casilla apaga lo suyo y dice si se ve a este zoom; leyenda y número de lote sin repetir (#718)
 
 - **Qué cambió:**
@@ -26,7 +39,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Pruebas:**
   - `Rf_Map_02_ElNumeroDeLoteSaleUnaVezEntreDosTeselas`: falla con la función de la 0072.
   - e2e de las casillas y la leyenda en `visor-mapa.spec.ts`.
-- **Commit:** `pendiente`
+- **Commit:** `9392c63f`
 - **Cómo revertirlo:** `git revert <hash>` y una migración nueva con el cuerpo de `mvt_predios` de la 0072.
 
 ## 2026-12-11 · Editor y valores: el Director rechaza una OT abierta, la manzana se importa con vista previa y la fecha se valida al proponer (#696)
@@ -81,7 +94,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - En el backend, la base de pruebas arranca en segundo plano al inicio, y el formato va después de compilar, con `--no-restore`.
 - **Por qué:** las pruebas e2e suman unos 1 200 s y se reparten disparejas: la parte más lenta tardaba 163 s en pruebas contra 66 s la más rápida. El tiempo fijo de cada parte (dependencias, navegador y build) es de unos 30 s.
 - **Pruebas:** el CI de este PR.
-- **Commit:** `pendiente`
+- **Commit:** `bd5ace65`
 - **Cómo revertirlo:** `git revert <hash>`. No toca datos.
 
 ## 2026-12-10 · Pantallas del Gestor más ordenadas: bandeja por plazo, caso arriba y un solo historial (#685)

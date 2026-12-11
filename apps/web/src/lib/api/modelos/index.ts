@@ -12,6 +12,8 @@ export * from './adeudoPredial.zod';
 export * from './agregarDiaBody.zod';
 export * from './altaPersonal.zod';
 export * from './altaPersonalBody.zod';
+export * from './anulacionValor.zod';
+export * from './anularValorBody.zod';
 export * from './avaluoCaptura.zod';
 export * from './avisoCobro.zod';
 export * from './bandejaParams.zod';

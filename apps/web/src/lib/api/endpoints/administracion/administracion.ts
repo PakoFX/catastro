@@ -47,6 +47,7 @@ import {
 } from '../../modelos';
 import type {
   AltaPersonal,
+  AnulacionValor,
   CambioRol,
   CatalogoValoresOutput,
   CorreosCuentaOutput,
@@ -5613,6 +5614,144 @@ export const useDecidirValor = <TError = globalThis.Error & { info?: Problema; s
         TContext
       > => {
       return useMutation(getDecidirValorMutationOptions(options), queryClient);
+    }
+    export type anularValorResponse200 = {
+  data: PropuestaValorOutput
+  status: 200
+}
+
+export type anularValorResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type anularValorResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type anularValorResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type anularValorResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type anularValorResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type anularValorResponseSuccess = (anularValorResponse200) & {
+  headers: Headers;
+};
+export type anularValorResponseError = (anularValorResponse401 | anularValorResponse403 | anularValorResponse404 | anularValorResponse409 | anularValorResponse422) & {
+  headers: Headers;
+};
+
+export const getAnularValorUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/valores/propuestas/${id}/anulacion`
+}
+
+/**
+ * @summary El Director anula un valor de suelo o de construcción aprobado que aún no entra en vigor; el anterior sigue. Permiso `valor:autorizar:todos`.
+ */
+export const anularValor = async (id: number,
+    anulacionValor: AnulacionValor, options?: RequestInit): Promise<anularValorResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getAnularValorUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(anulacionValor)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: anularValorResponseError['data'], status?: number} = new globalThis.Error();
+    const data : anularValorResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? PropuestaValor.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as anularValorResponseSuccess
+}
+
+
+
+
+
+export const getAnularValorMutationKey = () => ['anularValor'] as const;
+
+export const getAnularValorMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof anularValor>>, TError,AnularValorMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof anularValor>>, TError,AnularValorMutationVariables, TContext> => {
+
+const mutationKey = getAnularValorMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof anularValor>>, AnularValorMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  anularValor(id,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AnularValorMutationResult = NonNullable<Awaited<ReturnType<typeof anularValor>>>
+    export type AnularValorMutationBody = AnulacionValor
+    export type AnularValorMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type AnularValorMutationVariables = {id: number;data: AnulacionValor}
+
+    /** @summary El Director anula un valor de suelo o de construcción aprobado que aún no entra en vigor; el anterior sigue. Permiso `valor:autorizar:todos`. */
+export const useAnularValor = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof anularValor>>, TError,AnularValorMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof anularValor>>,
+        TError,
+        AnularValorMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAnularValorMutationOptions(options), queryClient);
     }
     export type reiniciarEfirmaResponse204 = {
   data: void

@@ -12218,6 +12218,99 @@
         }
       }
     },
+    "/api/v1/valores/propuestas/{id}/anulacion": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "El Director anula un valor de suelo o de construcción aprobado que aún no entra en vigor; el anterior sigue. Permiso `valor:autorizar:todos`.",
+        "operationId": "anular_valor",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnulacionValor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropuestaValor"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tramites/{folio}/captura": {
       "get": {
         "tags": [
@@ -19186,13 +19279,18 @@
           },
           "estado": {
             "type": "string",
-            "description": "`por_autorizar`, `aprobada`, `devuelta` o `rechazada`."
+            "description": "`por_autorizar`, `aprobada`, `devuelta`, `rechazada` o `anulada`."
           },
           "motivo_decision": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Por qué se devolvió, rechazó o anuló."
+          },
+          "anulable": {
+            "type": "boolean",
+            "description": "Valor de suelo o de construcción aprobado que aún no entra en vigor: el Director lo puede anular."
           },
           "mia": {
             "type": "boolean",
@@ -19289,7 +19387,6 @@
       "SolicitudValor": {
         "required": [
           "tipo",
-          "objetivo",
           "desde",
           "motivo"
         ],
@@ -19300,8 +19397,11 @@
             "description": "`suelo`, `construccion`, `zona`, `servicio` o `manzana`."
           },
           "objetivo": {
-            "type": "integer",
-            "description": "Id de la colonia (suelo y servicio), de la tipología (construcción) o de la región (zona y manzana).",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Id de la colonia (suelo y servicio), de la tipología (construcción) o de la región (zona y manzana). En una manzana es opcional: sin él, la región se deduce del polígono.",
             "format": "int64"
           },
           "valor_m2": {
@@ -19379,6 +19479,18 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "AnulacionValor": {
+        "required": [
+          "motivo"
+        ],
+        "type": "object",
+        "properties": {
+          "motivo": {
+            "type": "string",
+            "description": "Por qué se anula, en 5 a 2000 caracteres."
           }
         }
       },

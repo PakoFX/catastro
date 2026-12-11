@@ -2534,17 +2534,57 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 
         var manana = hoy.AddDays(1);
         id = (await Pedir(ges, "POST", Ruta, Suelo("250.50", manana))).Cuerpo.GetProperty("id").GetInt64();
+        var deManana = id;
         Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{Ruta}/{id}/decision", new { decision = "aprueba" })).Estado);
         Assert.Equal((100m, 250.50m), (await Valor(hoy), await Valor(manana)));
         // #696: otra que empieza antes que una ya aprobada se encimaría; se avisa al proponer, no hasta aprobar.
         var (antes, problema) = await Pedir(ges, "POST", Ruta, Suelo("300", manana));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, antes);
         Assert.Contains($"{manana:dd/MM/yyyy}", problema.GetProperty("campos").GetProperty("desde").GetString(), StringComparison.Ordinal);
+        Assert.Contains("anule", problema.GetProperty("campos").GetProperty("desde").GetString(), StringComparison.Ordinal);
         // Si dos están pendientes y se aprueba primero la posterior, la anterior aún da 409 al aprobarse.
         var primera = (await Pedir(ges, "POST", Ruta, Suelo("300", manana.AddDays(1)))).Cuerpo.GetProperty("id").GetInt64();
         id = (await Pedir(ges, "POST", Ruta, Suelo("310", manana.AddDays(2)))).Cuerpo.GetProperty("id").GetInt64();
         Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{Ruta}/{id}/decision", new { decision = "aprueba" })).Estado);
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"{Ruta}/{primera}/decision", new { decision = "aprueba" })).Estado);
+
+        // #696: el Director anula un valor aprobado que aún no entra en vigor; el anterior vuelve a valer.
+        object Anulacion(string motivo) => new { motivo };
+        var pasado = manana.AddDays(2);
+        Assert.Equal((100m, 250.50m, 310m), (await Valor(hoy), await Valor(manana), await Valor(pasado)));
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(ges, "POST", $"{Ruta}/{id}/anulacion", Anulacion("Se capturó mal"))).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(dir, "POST", $"{Ruta}/{id}/anulacion", Anulacion("no"))).Estado);
+        var (anulada, a) = await Pedir(dir, "POST", $"{Ruta}/{id}/anulacion", Anulacion("Se capturó mal el valor"));
+        Assert.True(anulada == HttpStatusCode.OK, a.ToString());
+        Assert.Equal(("anulada", "Se capturó mal el valor", false), (Texto(a, "estado"), Texto(a, "motivo_decision"), a.GetProperty("anulable").GetBoolean()));
+        Assert.Equal((250.50m, 250.50m), (await Valor(manana), await Valor(pasado)));
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"{Ruta}/{id}/anulacion", Anulacion("Otra vez"))).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"{Ruta}/{primera}/anulacion", Anulacion("No está aprobada"))).Estado);
+        // La de mañana también: vuelve a valer el de hoy, sin huecos, y se puede proponer otra vez esa fecha.
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{Ruta}/{deManana}/anulacion", Anulacion("El estudio cambió"))).Estado);
+        Assert.Equal((100m, 100m), (await Valor(manana), await Valor(pasado)));
+        Assert.Equal(1, await c.ExecuteScalarAsync<int>("SELECT count(*) FROM cartografia.valor_suelo WHERE tramo_id = @tramo", new { tramo }));
+        id = (await Pedir(ges, "POST", Ruta, Suelo("260", manana))).Cuerpo.GetProperty("id").GetInt64();
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{Ruta}/{id}/decision", new { decision = "aprueba" })).Estado);
+        Assert.Equal((100m, 260m), (await Valor(hoy), await Valor(manana)));
+        var (_, lista) = await Pedir(dir, "GET", $"{Ruta}?estado=anulada");
+        Assert.Contains(lista.EnumerateArray(), p => p.GetProperty("id").GetInt64() == deManana);
+        // Construcción: igual, por tipología.
+        var tipologia = await c.ExecuteScalarAsync<short>(
+            "INSERT INTO catalogo.tipologia_construccion (clave, descripcion) VALUES (@clave, 'Prueba de anulación') RETURNING tipologia_id",
+            new { clave = $"ANU-{Guid.CreateVersion7().ToString("N")[^6..]}" });
+        await c.ExecuteAsync("INSERT INTO catalogo.valor_construccion (tipologia_id, valor_m2, vigencia) VALUES (@tipologia, 500, daterange('2026-01-01', NULL))", new { tipologia });
+        async Task<decimal> ValorConstruccion(DateOnly f) =>
+            await c.ExecuteScalarAsync<decimal>("SELECT valor_m2 FROM catalogo.valor_construccion WHERE tipologia_id = @tipologia AND vigencia @> @f", new { tipologia, f });
+        var construccion = (await Pedir(ges, "POST", Ruta, new { tipo = "construccion", objetivo = tipologia, valor_m2 = "600", desde = manana, motivo = "Estudio de costos" })).Cuerpo.GetProperty("id").GetInt64();
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{Ruta}/{construccion}/decision", new { decision = "aprueba" })).Estado);
+        Assert.Equal(600m, await ValorConstruccion(manana));
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{Ruta}/{construccion}/anulacion", Anulacion("Costo mal capturado"))).Estado);
+        Assert.Equal((500m, 1), (await ValorConstruccion(manana), await c.ExecuteScalarAsync<int>("SELECT count(*) FROM catalogo.valor_construccion WHERE tipologia_id = @tipologia", new { tipologia })));
+
+        // Lo que ya está vigente no se anula: hay que proponer otro valor.
+        await c.ExecuteAsync("UPDATE catalogo.propuesta_valor SET desde = @hoy WHERE propuesta_id = @id", new { id, hoy });
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"{Ruta}/{id}/anulacion", Anulacion("Ya está vigente"))).Estado);
 
         // Servicio y manzana.
         id = (await Pedir(ges, "POST", Ruta, new { tipo = "servicio", objetivo = colonia, servicio = "pavimento", disponible = true, desde = hoy, motivo = "Obra terminada" })).Cuerpo.GetProperty("id").GetInt64();
@@ -2558,6 +2598,14 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var region = await c.ExecuteScalarAsync<long>("SELECT region_id FROM cartografia.manzana WHERE manzana_id = @manzana", new { manzana });
         var (e2, p2) = await Pedir(ges, "POST", Ruta, new { tipo = "manzana", objetivo = region, numero = 7, poligono = await Rect(mx + 5, my + 5, mx + 20, my + 20), desde = hoy, motivo = "Nueva manzana" });
         Assert.True(e2 == HttpStatusCode.UnprocessableEntity, p2.ToString()); // se encima
+        // #696: sin región, se deduce del polígono (aquí, la misma, y por eso dice que se encima, no que falta la región).
+        var (e3, p3) = await Pedir(ges, "POST", Ruta, new { tipo = "manzana", numero = 7, poligono = await Rect(mx + 5, my + 5, mx + 20, my + 20), desde = hoy, motivo = "Nueva manzana" });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, e3);
+        Assert.Equal(p2.GetProperty("campos").GetProperty("poligono").GetString(), p3.GetProperty("campos").GetProperty("poligono").GetString());
+        var (e4, p4) = await Pedir(ges, "POST", Ruta, new { tipo = "manzana", numero = 7, poligono = await Rect(100, 100, 120, 120), desde = hoy, motivo = "Nueva manzana" });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, e4);
+        Assert.Equal("La manzana queda fuera de las regiones del municipio", p4.GetProperty("campos").GetProperty("poligono").GetString());
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "POST", Ruta, new { tipo = "suelo", valor_m2 = "250", desde = hoy, motivo = "Sin colonia" })).Estado); // solo la manzana deduce
 
         // La base tampoco deja cambiar un valor a mano desde una sesión.
         await using var tx = await api.Pg.Iniciar(new Contexto(new Actor(gestor, new PersonaId(1), Rol.Gestor), Guid.CreateVersion7()));
