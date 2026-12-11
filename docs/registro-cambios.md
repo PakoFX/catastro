@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · El worker de correos ya no apaga la API si Resend tarda, ni manda correos dobles
+
+- **Qué cambió:**
+  - `Trabajos/Worker.cs`: un tiempo de espera de HttpClient (`TaskCanceledException`) cuenta como falla del trabajo, que se registra en `ultimo_error` y se reintenta. Solo se deja pasar la cancelación cuando la API se está apagando. El bucle principal ya no deja escapar ninguna excepción.
+  - `Correos.cs`: cada envío a Resend lleva un `Idempotency-Key` sacado del destinatario, el asunto y el cuerpo.
+- **Por qué:** auditoría de correos.
+  - Si Resend tardaba más de 5 s, la excepción salía del `BackgroundService` y .NET apagaba la API entera (`StopHost`). El trabajo se quedaba sin `ultimo_error` y el correo podía salir dos veces al reiniciar.
+  - Si Resend aceptaba pero la respuesta se perdía, el reintento mandaba el correo otra vez. Resend recuerda la llave 24 h.
+- **Pruebas:** `SiResendTardaElTrabajoSeReintentaYElWorkerNoSeCae` falla sin el arreglo con el mismo `TaskCanceledException`. `LaLlaveDeIdempotenciaEsLaMismaSoloParaElMismoCorreo`, y `ResendMandaLoQueEspera` ahora exige el encabezado.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
 ## 2026-12-11 · Administración: catálogos, cuentas y validaciones (#629, #631, #632)
 
 - **Qué cambió:**
