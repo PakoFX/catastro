@@ -101,7 +101,6 @@ function DetalleUsuario() {
           <Dato t="e.firma">{u.tiene_efirma ? 'Registrada' : 'Sin registrar'}</Dato>
           {d.tiene_llave_firma != null && <Dato t="Llave de firma">{d.tiene_llave_firma ? 'Vigente' : 'Sin generar'}</Dato>}
           <Dato t="Correo verificado">{d.correo_verificado ? 'Sí' : 'No'}</Dato>
-          <Dato t="Celular verificado">{d.celular_verificado ? 'Sí' : 'No'}</Dato>
           <Dato t="Último acceso">{formatoFecha(u.ultimo_acceso)}</Dato>
           <Dato t="Alta">{formatoFecha(u.creado_en)}</Dato>
           <Dato t="Sesiones activas">{d.sesiones_activas}</Dato>
