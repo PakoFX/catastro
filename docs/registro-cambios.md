@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · En celular y tableta, Ayuda, los créditos del mapa y el aviso del editor ya no tapan contenido (#649)
+
+- **Qué cambió:**
+  - **Botón de Ayuda:** sigue flotando abajo a la derecha (#323), pero en teléfono es solo el ícono, un círculo de 48 px; desde 640 px conserva la palabra «Ayuda». En el backoffice la pantalla deja espacio abajo para que lo último suba por encima del botón, y en teléfono el pie «PROTOTIPO…» se aparta a su izquierda.
+  - **Créditos del mapa:** `plegarCreditos` (`components/mapa/creditos.ts`) pliega los créditos en su «i» la primera vez que aparecen si el mapa mide 640 px o menos. MapLibre los dejaba abiertos hasta arrastrar el mapa y en teléfono tapaban cerca del 40 %. Aplica a todos los mapas; el selector de punto (#523) los pliega siempre, como antes.
+  - **Editor:** las herramientas, «Ver el trazado» y Plano/Satelital van en un renglón que deja libre la columna de acercar; si no caben, el fondo baja. El aviso de la orden («Abierta · Sin manzana todavía») va en su propio renglón y ya no queda debajo de Plano/Satelital. Lo vacío de ese renglón deja pasar los clics al mapa.
+  - **Tabla de vértices:** un solo contenedor con scroll en los dos sentidos y el encabezado fijo. Antes la barra horizontal quedaba al fondo del scroll vertical y en teléfono la Longitud se veía cortada.
+- **Por qué:** lo encontró Pako en la revisión de QA a 360, 768 y 1280 px.
+- **Pruebas:** e2e `flotantes-responsive.spec.ts`: a 360, 768 y 1280 px el aviso y las herramientas del editor no se enciman con Plano/Satelital ni con los botones de acercar; los créditos empiezan plegados en un mapa angosto y la «i» los abre; la tabla de vértices se desliza de lado hasta la columna de quitar; en teléfono Ayuda mide 48 × 48 y no tapa lo último de la pantalla ni el pie.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-11 · Un id inválido en la URL muestra 404 dentro del backoffice (#648)
 
 - **Qué cambió:**
@@ -20,8 +32,9 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Las demás rutas con parámetro ya estaban bien:** `servicios.$tipo` ya lanzaba `notFound()`, `error.$codigo` cae en 404, `v.$uuid` limpia el código y los `$folio` no validan: un folio que no existe lo contesta la API y la pantalla lo dice.
 - **Por qué:** lo encontró Pako en la revisión de QA.
 - **Pruebas:** e2e `parametro-invalido.spec.ts`: las URL del issue y otras con id inválido muestran 404 con el menú del personal y sin `PathParamError`; un id válido sigue abriendo la ficha.
-- **Commit:** `pendiente`.
+- **Commit:** `7198b60`.
 - **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-11 · Las pantallas del personal sin permiso mandan a «Sin permiso» (#647)
 
 - **Qué cambió:**
