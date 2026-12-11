@@ -12,6 +12,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+<<<<<<< Updated upstream
 ## 2026-12-11 · El alta del ciudadano: el mapa va primero, la colonia sale del punto y el número va aparte (RF-MOV-01)
 
 - **Qué cambió:**
@@ -37,6 +38,20 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - e2e `mis-predios-mapa.spec.ts` (el alta completo, más uno nuevo de número, colonia corregida y punto sin colonia) y `cambio-propietario.spec.ts` (sin mapa).
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`. No toca datos ni migraciones.
+=======
+## 2026-12-11 · «Mi identidad»: subir otra vez reemplaza el archivo y no te manda al final de la fila (#679)
+
+- **Qué cambió:**
+  - **Reemplazo:** subir de nuevo un documento de identidad reemplaza el anterior. Queda una sola fila por documento y el archivo viejo se encola para borrarse (`limpiar_archivo`). Migración 0124: la persona puede borrar sus propias filas de `seguridad.documento_identidad`.
+  - **Lugar en la fila:** en «En revisión», cambiar un archivo ya no mueve `enviada_en`. La persona conserva su lugar. Si un Gestor estaba viendo la versión anterior, su decisión recibe 409 «Los documentos cambiaron» (#678).
+  - **Pantalla:** la INE se sube por los dos lados con el mismo diálogo de los trámites (`DialogoIne`). Un archivo rechazado dice el motivo real, por ejemplo «Solo se aceptan PDF, JPG o PNG», en vez de «Hay datos por corregir». En revisión, la pantalla avisa que cambiar un archivo conserva el lugar.
+- **Por qué:** lo encontró la segunda revisión de QA del 10 dic (#679, RF-CTA-13). 30 subidas seguidas dejaban 30 filas y 30 archivos, y cada una mandaba a la persona al final de la cola del Gestor. Se eligió reemplazar en vez de bloquear la subida en revisión: si se le pide corrección a una persona moral, que tiene 4 documentos, el primer archivo corregido ya la regresa a revisión, y con el bloqueo no podría corregir los demás.
+- **Pruebas:**
+  - `CuentasPruebas.Rf_Cta_13_SubirDeNuevoEnRevisionReemplazaSinPerderElLugar`: una sola fila, la misma `enviada_en`, la limpieza del archivo viejo encolada, 409 para el Gestor y 422 con el motivo para un archivo que no es PDF, JPG ni PNG. Sin el arreglo, quedan 2 filas.
+  - e2e `identidad-reemplazo.spec.ts`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. El permiso de borrar de la migración 0124 se queda en la base, sin uso.
+>>>>>>> Stashed changes
 
 ## 2026-12-11 · El worker de correos ya no apaga la API si Resend tarda, ni manda correos dobles
 

@@ -51,6 +51,13 @@ public sealed partial class PgTx
             new { u = u.Valor },
             ct));
 
+    /// <summary>#679: quita las versiones anteriores de ese documento y regresa sus llaves, para borrar los archivos.</summary>
+    public async Task<IReadOnlyList<string>> QuitarDocumentoIdentidad(UsuarioId u, string clave, CancellationToken ct = default) =>
+        [.. await Conexion.QueryAsync<string>(Cmd(
+            "DELETE FROM seguridad.documento_identidad WHERE usuario_id = @u AND clave = @clave RETURNING storage_key",
+            new { u = u.Valor, clave },
+            ct))];
+
     public Task GuardarDocumentoIdentidad(UsuarioId u, string clave, string llave, byte[] sha, string mime, int bytes, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
             """
