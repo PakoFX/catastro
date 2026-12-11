@@ -129,8 +129,10 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
   // RF-CAS-04 (#236): baja o cambio de propietario que el Director devolvió; el Gestor pide lo que falte y lo reenvía.
   // Las demás devoluciones (cobros, trazo, cédula, constancia; MIG-9) solo muestran el motivo.
   const devuelto = t.orden?.estado === 'devuelta'
+  // #764 (ERS §8.1): también en observaciones y por pagar, donde el solicitante ya no cancela.
   const rechaza =
-    (trabajable && !devuelto && t.estado === 'en_revision') || (director && t.estado === 'por_autorizar' && ['cedula', 'no_adeudo'].includes(t.tipo))
+    (trabajable && !devuelto && ['en_revision', 'observaciones', 'por_pagar'].includes(t.estado))
+    || (director && t.estado === 'por_autorizar' && ['cedula', 'no_adeudo'].includes(t.tipo))
   const estado = estadoTramite(t.estado)
   const dias = t.dias_habiles ?? null
   return (
@@ -257,7 +259,7 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
               </Button>
             }
             titulo="Rechazar en definitiva"
-            descripcion="El trámite termina y el solicitante ve el motivo. No se puede reabrir."
+            descripcion={`El trámite termina y el solicitante ve el motivo. No se puede reabrir.${t.estado === 'por_pagar' ? ' Su orden de pago se cancela: la referencia ya no se cobra.' : ''}`}
             confirmar="Rechazar"
             regla={motivoCaso}
             accion={conConflicto(async (motivo: string) => {
