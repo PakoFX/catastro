@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ErrorApi, interpretarError } from '@/lib/api/cliente'
 import {
   buscar,
+  ficha,
   getPropuestasClasificacionQueryKey,
   getPropuestasClasificacionQueryOptions,
   useDecidirClasificacion,
@@ -43,7 +44,7 @@ export function DialogoProponerClasificacion() {
       descripcion="El predio no cambia hasta que el Director lo autoriza."
       confirmar="Proponer"
       campos={[
-        { nombre: 'clave', etiqueta: 'Clave catastral', ayuda: '22 dígitos' },
+        { nombre: 'clave', etiqueta: 'Clave catastral', ayuda: '22 dígitos', vista: (clave) => <PredioDeLaClave clave={clave} /> },
         {
           nombre: 'tipo_registro',
           etiqueta: 'Nueva clasificación',
@@ -61,6 +62,29 @@ export function DialogoProponerClasificacion() {
         toast.success('Propuesta enviada al Director')
       }}
     />
+  )
+}
+
+/** #696: con la clave completa, el diálogo muestra la clasificación de hoy y el titular antes de proponer. */
+function PredioDeLaClave({ clave }: { clave: string }) {
+  const digitos = clave.replace(/\D/g, '')
+  const predio = useQuery({
+    queryKey: ['clasificacion-predio', digitos],
+    queryFn: async ({ signal }) => {
+      const encontrado = (await buscar({ q: digitos, por_pagina: 5 }, { signal })).data.elementos.find((p) => p.clave === digitos)
+      return encontrado ? (await ficha(encontrado.uuid, { signal })).data : null
+    },
+    enabled: digitos.length === 22,
+  })
+  if (digitos.length !== 22 || predio.isError) return null
+  return (
+    <p role="status" className="-mt-1 rounded-sm bg-muted p-3 text-sd">
+      {predio.isPending
+        ? 'Buscando el predio…'
+        : predio.data
+          ? `Hoy: ${CLASIFICACIONES[predio.data.tipo_registro] ?? predio.data.tipo_registro} · Titular: ${predio.data.titular ?? 'sin titular'}`
+          : 'Esa clave no corresponde a un predio activo.'}
+    </p>
   )
 }
 

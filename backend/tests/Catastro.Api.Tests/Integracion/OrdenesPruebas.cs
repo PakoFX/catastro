@@ -2536,9 +2536,15 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         id = (await Pedir(ges, "POST", Ruta, Suelo("250.50", manana))).Cuerpo.GetProperty("id").GetInt64();
         Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{Ruta}/{id}/decision", new { decision = "aprueba" })).Estado);
         Assert.Equal((100m, 250.50m), (await Valor(hoy), await Valor(manana)));
-        // Otra que empieza antes que una ya aprobada se encimaría.
-        id = (await Pedir(ges, "POST", Ruta, Suelo("300", hoy))).Cuerpo.GetProperty("id").GetInt64();
-        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"{Ruta}/{id}/decision", new { decision = "aprueba" })).Estado);
+        // #696: otra que empieza antes que una ya aprobada se encimaría; se avisa al proponer, no hasta aprobar.
+        var (antes, problema) = await Pedir(ges, "POST", Ruta, Suelo("300", manana));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, antes);
+        Assert.Contains($"{manana:dd/MM/yyyy}", problema.GetProperty("campos").GetProperty("desde").GetString(), StringComparison.Ordinal);
+        // Si dos están pendientes y se aprueba primero la posterior, la anterior aún da 409 al aprobarse.
+        var primera = (await Pedir(ges, "POST", Ruta, Suelo("300", manana.AddDays(1)))).Cuerpo.GetProperty("id").GetInt64();
+        id = (await Pedir(ges, "POST", Ruta, Suelo("310", manana.AddDays(2)))).Cuerpo.GetProperty("id").GetInt64();
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{Ruta}/{id}/decision", new { decision = "aprueba" })).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"{Ruta}/{primera}/decision", new { decision = "aprueba" })).Estado);
 
         // Servicio y manzana.
         id = (await Pedir(ges, "POST", Ruta, new { tipo = "servicio", objetivo = colonia, servicio = "pavimento", disponible = true, desde = hoy, motivo = "Obra terminada" })).Cuerpo.GetProperty("id").GetInt64();

@@ -12,6 +12,23 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Editor y valores: el Director rechaza una OT abierta, la manzana se importa con vista previa y la fecha se valida al proponer (#696)
+
+- **Qué cambió:**
+  - **OT abierta o en trazo:** el Director ve «Rechazar» (`RechazarOrden`, sacado de `AccionesDirector`). El servidor ya lo permitía.
+  - **Nueva manzana:** el `<input type="file">` se cambió por «Importar manzana (KML o CSV)», que abre `DialogoImportarTrazo` (ahora sin `ordenId` obligatorio), con vista previa y la opción de pegar el cuadro de construcción.
+  - **Colonia y región:** en los diálogos de Zonas y valores se eligen con `ListaBuscable` (campo `buscable` de `DialogoFormulario`).
+  - **Fecha:** `POST /valores/propuestas` responde 422 en `desde` si ya hay un valor aprobado que empieza ese día o después (`PgTx.UltimoInicioValor`). Antes, eso daba 409 hasta aprobar.
+  - **Cambiar clasificación:** con la clave completa, el diálogo muestra la clasificación de hoy y el titular.
+  - **Ficha:** dice de qué tipo es el exento («Exento · Bien municipal»).
+- **Por qué:** QA de Pako del 10 dic. Un alta exenta abierta por error se quedaba atorada; el selector de archivo no parecía botón; 150 opciones sin buscador; la fecha fallaba hasta el final.
+- **Queda fuera:** deducir la región de la manzana desde el polígono y corregir un valor futuro ya aprobado. Las dos necesitan cambiar el contrato de la API.
+- **Pruebas:**
+  - `Rf_Val_01_ProponeElGestorYApruebaElDirector` revisa el 422 al proponer y conserva el 409 de dos propuestas pendientes. Falla sin la corrección.
+  - e2e en `editor.spec.ts`, `clasificacion.spec.ts` y el nuevo `valores-propuestas.spec.ts`.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
 ## 2026-12-11 · Visor: el predio elegido queda en la parte libre del mapa, la ficha a la vista y el clic lejos acerca (#716)
 
 - **Qué cambió:**
@@ -21,7 +38,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - «Buscar» sin texto ni filtros dice «Escribe una clave, calle, colonia o titular».
 - **Por qué:** en el teléfono el panel tapaba el lote elegido; la ficha aparecía debajo de la lista sin moverse; un clic lejos y «Buscar» en vacío no hacían nada.
 - **Pruebas:** cuatro e2e en `visor-mapa.spec.ts`, a 390 y 1280 px.
-- **Commit:** `pendiente`
+- **Commit:** `524b3988`
 - **Cómo revertirlo:** `git revert <hash>`. No toca datos.
 
 ## 2026-12-11 · La búsqueda de predios encuentra la clave con espacios o guiones y «calle + número» (#717)

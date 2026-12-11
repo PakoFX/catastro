@@ -28,6 +28,22 @@ public sealed partial class PgTx
         await Opciones("SELECT region_id AS id, 'Región ' || zona || '-' || numero || coalesce(' · ' || nombre, '') AS nombre, tipo_zona::text AS detalle FROM cartografia.region ORDER BY zona, numero", ct),
         servicios);
 
+    /// <summary>
+    /// #696: la fecha de inicio más reciente de un valor de suelo (colonia) o de construcción (tipología) ya aprobado.
+    /// <c>decidir_propuesta</c> rechaza una propuesta que empiece ese día o antes.
+    /// </summary>
+    public Task<DateOnly?> UltimoInicioValor(string tipo, long objetivo, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<DateOnly?>(Cmd(
+            tipo == "suelo"
+                ? """
+                  SELECT max(lower(s.vigencia)) FROM cartografia.valor_suelo s
+                    JOIN cartografia.tramo_calle t ON t.tramo_id = s.tramo_id
+                   WHERE t.colonia_id = @objetivo
+                  """
+                : "SELECT max(lower(vigencia)) FROM catalogo.valor_construccion WHERE tipologia_id = @objetivo",
+            new { objetivo },
+            ct));
+
     public Task<string?> NombreObjetivoValor(string tipo, long objetivo, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<string?>(Cmd(
             """
