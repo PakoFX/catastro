@@ -154,7 +154,8 @@ public sealed record PredioMio(
     bool AlCorriente,
     string? CedulaFolio,
     DateOnly? CedulaVence,
-    bool Propio);
+    bool Propio,
+    string? MovimientoFolio);
 
 /// <summary>Tesela vectorial y la versión del mapa con la que se armó (llave de la caché de teselas).</summary>
 public sealed record TeselaMvt(long Version, byte[] Mvt);

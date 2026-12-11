@@ -76,6 +76,29 @@ test('RF-MOV-03 · el rechazo de la fusión aparece sin mover el diálogo', asyn
   )
 })
 
+test('#641 · con un movimiento en curso no se ofrece otro', async ({ page }) => {
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: ciudadano }))
+  await page.route('**/api/v1/cuentas/identidad', (r) =>
+    r.fulfill({ json: { probada: true, tipo_persona: 'fisica', estado: 'validada', documentos: [] } }),
+  )
+  await page.route('**/api/v1/predios/mios', (r) =>
+    r.fulfill({ json: [{ ...mio(A, '0104000010100100700001'), movimiento_folio: 'CAT-2026-000044' }] }),
+  )
+  await page.route('**/api/v1/predios/mios/oposiciones', (r) => r.fulfill({ json: [] }))
+  await page.route('**/api/v1/predios/mios/seguimientos', (r) => r.fulfill({ json: [] }))
+  await page.route('**/api/v1/predios/mios/geometria', (r) => r.fulfill({ json: { type: 'FeatureCollection', features: [] } }))
+  await page.route(`**/api/v1/predios/${A}`, (r) => r.fulfill({ json: ficha }))
+  await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  await page.goto('/mis-predios?tipo=fusion')
+  await page.getByRole('combobox', { name: 'Predio', exact: true }).click()
+  await page.getByRole('option').first().click()
+  const acciones = page.getByRole('region', { name: 'Acciones del predio seleccionado' })
+  await expect(acciones).toContainText('Ya hay un movimiento en curso')
+  await expect(acciones.getByRole('link', { name: 'CAT-2026-000044' })).toHaveAttribute('href', '/mis-tramites/CAT-2026-000044')
+  await expect(acciones.getByRole('button')).toHaveCount(0)
+})
+
 test('EVE-1 · un predio que no es suyo no ofrece movimientos, y la fusión solo lista los suyos', async ({ page }) => {
   const C = '01a1d405-582f-7a5c-aa4b-0cc1dec0070c'
   const ajeno = (uuid: string, clave: string) => ({ ...mio(uuid, clave), colonia: 'Ajena', propio: false })

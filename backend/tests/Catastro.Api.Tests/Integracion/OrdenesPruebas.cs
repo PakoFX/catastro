@@ -659,6 +659,9 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Contains("no colindan", t.ToString(), StringComparison.Ordinal);
         (e, t) = await Fusionar(a, b);
         Assert.True(e == HttpStatusCode.Created, t.ToString());
+        // #641: «Mis predios» dice cuáles ya están en un movimiento, para no ofrecer otro.
+        var mios = (await Pedir(cc, "GET", "/api/v1/predios/mios")).Cuerpo.EnumerateArray().ToDictionary(x => x.GetProperty("uuid").GetGuid(), x => x.GetProperty("movimiento_folio").GetString());
+        Assert.Equal((Texto(t, "folio"), Texto(t, "folio"), null), (mios[a], mios[b], mios[c]));
         await ExpedienteAprobado(cc, ven, t);
         await Cobrar(cc, ven, dir, Texto(t, "folio"));
 
@@ -1561,6 +1564,10 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.OK, (await Pedir(vin, "GET", $"/api/v1/predios/{uuid}")).Estado);
         var clave = await Escalar<string>("SELECT clave_catastral::text FROM cartografia.predio WHERE predio_id = @predio", new { predio });
         var curpAna = await Escalar<string>("SELECT curp::text FROM padron.persona WHERE persona_id = @p", new { p = anaId.Valor });
+        // #641: un copropietario no se transmite su parte a sí mismo.
+        var (es, mismo) = await Pedir(ana, "POST", "/api/v1/tramites/cambio-propietario", new { clave, porcentaje = 50, transmite = $" {curpAna.ToLowerInvariant()} " });
+        Assert.True(es == HttpStatusCode.UnprocessableEntity, mismo.ToString());
+        Assert.True(mismo.GetProperty("campos").TryGetProperty("transmite", out _), mismo.ToString());
         var (e, t) = await Pedir(eva, "POST", "/api/v1/tramites/cambio-propietario", new { clave, motivo = "herencia", porcentaje = 50, transmite = curpAna });
         Assert.True(e == HttpStatusCode.Created, t.ToString());
         var folio = Texto(t, "folio");
