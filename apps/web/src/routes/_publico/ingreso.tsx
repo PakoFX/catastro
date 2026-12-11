@@ -160,9 +160,10 @@ function Ingreso() {
           </p>
           {bloqueadaHasta !== null ? (
             // Texto fijo para el lector de pantalla; la cuenta regresiva va en el botón, que no se anuncia a cada segundo.
+            // La hora, en la de Coatzacoalcos, como el correo que avisa del bloqueo.
             <p role="alert" className="mt-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sd text-destructive">
               <span className="font-semibold">Ya no puedes intentar con esta cuenta.</span> Por seguridad se bloqueó {MINUTOS_BLOQUEO} minutos y
-              a su correo le llegó un aviso. Podrás volver a intentar a las {new Date(bloqueadaHasta).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }).replace(/\.$/, '')}.
+              a su correo le llegó un aviso. Podrás volver a intentar a las {new Date(bloqueadaHasta).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Mexico_City' }).replace(/\.$/, '')}.
             </p>
           ) : restantes < MAX_INTENTOS && (
             <p className="mt-2 text-sd font-semibold text-destructive">
