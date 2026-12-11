@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · «Mi identidad» en el menú, con «Regresar», y su aviso en «Mis trámites» y en el inicio (#687)
+
+- **Qué cambió:**
+  - **Menú:** «Mi identidad» aparece en el menú principal de ciudadanos y personas morales.
+  - **`/identidad`:** tiene «Regresar» (o «Mis predios» si se abrió directo). Ya enviada, la página dice qué sigue según el estado («Los revisa un Gestor y te avisamos por correo…», validada o rechazada) en vez de repetir «vincula uno… o valida tu identidad aquí».
+  - **`AvisoIdentidad`:** también sale arriba de «Mis trámites» y en el inicio. En revisión dice «los revisa un Gestor y te avisamos por correo». Solo consulta la identidad con una sesión de ciudadano o persona moral; antes del cambio, ponerlo en el inicio habría pedido `/cuentas/identidad` también al personal (403).
+  - **Mis trámites:** una página fuera de rango (`?pagina=99999`) lleva a la última válida en vez de decir «Aún no has solicitado trámites» y «Página 99999 de 1».
+- **Por qué:** lo notó Pako en la segunda revisión de QA (#687): después de subir los documentos no había forma de regresar y el estado no se veía fuera de `/identidad`. La validación de identidad es un estado de la cuenta y no un trámite (sin folio, plazo ni cobro, RF-CTA-13), así que no va en la lista de trámites: va como aviso.
+- **Pruebas:** e2e `identidad-navegacion.spec.ts`: el aviso de «Mis trámites» lleva a «Mi identidad» y «Regresar» vuelve; el menú tiene «Mi identidad»; el inicio muestra el aviso; el personal no lo ve ni consulta la identidad; `?pagina=99999` lleva a la página 1. `permisos-ui.spec.ts` ya cuenta «Mi identidad» en el menú del ciudadano.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-11 · Conciliación y Zonas y valores muestran el estado y los botones sin desplazar la tabla (#695)
 
 - **Qué cambió:**
@@ -19,7 +31,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Zonas y valores** (`/personal/valores`): «Cambio» parte sus renglones y en teléfono cada propuesta es una tarjeta con Desde, Predios que cambian, Estado y los botones del Director.
 - **Por qué:** lo encontró Pako en la segunda revisión de QA (#695). A 390 px solo se veía «Cambio» y quedaban fuera el estado y Aprobar, Devolver y Rechazar; a 1280 px la conciliación cortaba «Motivo» y escondía Aceptar y Devolver.
 - **Pruebas:** e2e `tablas-personal.spec.ts`: a 390 y 1280 px los botones del Director de las dos pantallas caben en la ventana sin desplazar la tabla, «Proponer solución» no se encima sobre el motivo y el «Todo cuadra…» se lee completo en teléfono. Sin el arreglo fallan todas.
-- **Commit:** `pendiente`.
+- **Commit:** `dc55999`.
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-10 · «Mis predios» carga en milisegundos (#688)
@@ -57,6 +69,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Pruebas:** e2e `flotantes-responsive.spec.ts`: a 360, 768 y 1280 px el aviso y las herramientas del editor no se enciman con Plano/Satelital ni con los botones de acercar; los créditos empiezan plegados en un mapa angosto y la «i» los abre; la tabla de vértices se desliza de lado hasta la columna de quitar; en teléfono Ayuda mide 48 × 48 y no tapa lo último de la pantalla ni el pie.
 - **Commit:** `942cc76`.
 - **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-10 · El cotejo de la escritura ya no se traba en «El motivo es obligatorio» (#675)
+
+- **Qué cambió:**
+  - `Situacion.Observaciones` (Core) incluye lo obligatorio que falta («Carta poder: falta entregarlo») y usa el nombre del documento en lugar de su clave, también en lo rechazado. Si todo se revisó sin rechazos pero falta un obligatorio (se agregó un requisito con el trámite abierto, la carta poder se volvió obligatoria), el trámite pasa a «con observaciones» con ese motivo en lugar de responder 422.
+  - Web: `DialogoMotivo` acepta `campo`, el nombre con que la API llama al texto (`titular_documento` en el cotejo). Solo ese error va debajo del campo; cualquier otro, como un `motivo` que el diálogo no pide, va arriba del formulario.
+- **Por qué:** issue #675 (RF-DOC-05, RF-DOC-06). Con el nombre correcto, el diálogo del cotejo mostraba «El motivo es obligatorio» debajo del titular y no dejaba avanzar.
+- **Pendiente de decidir con el equipo:** guardar el nombre cotejado en la revisión del documento y si el diálogo debe mostrar el nombre esperado.
+- **Toca archivos de otros:** `components/datos/DialogoMotivo.tsx` (prop opcional `campo`, compatible; los demás diálogos se comportan igual).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Sin migración.
 
 ## 2026-12-10 · Siempre queda un Administrador activo (#626)
 

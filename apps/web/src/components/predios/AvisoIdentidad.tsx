@@ -2,16 +2,24 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 
 import { getMiIdentidadQueryOptions } from '@/lib/api/endpoints/cuentas/cuentas'
+import { PERMISOS_MIS_PREDIOS, tieneAlgunPermiso } from '@/lib/roles'
+import { consultaSesion, esPersonal } from '@/lib/sesion'
 
 const TEXTOS: Record<string, string> = {
-  por_revisar: 'Tus documentos de identidad están en revisión.',
+  por_revisar: 'Tus documentos de identidad están en revisión: los revisa un Gestor y te avisamos por correo.',
   observada: 'Hay que corregir tus documentos de identidad.',
   rechazada: 'No pudimos validar tu identidad. Acude al Catastro.',
 }
 
-/** RF-CTA-13, RF-MOR-02: recuerda que la cuenta todavía no prueba quién es. */
+/**
+ * RF-CTA-13, RF-MOR-02: recuerda que la cuenta todavía no prueba quién es. La validación es un estado de la cuenta y
+ * no un trámite (sin folio, plazo ni cobro): por eso no sale en la lista de «Mis trámites», sino este aviso (#687).
+ */
 export function AvisoIdentidad() {
-  const i = useQuery(getMiIdentidadQueryOptions()).data?.data
+  const sesion = useQuery(consultaSesion()).data?.data
+  const aplica = !!sesion && !esPersonal(sesion.rol) && tieneAlgunPermiso(sesion, PERMISOS_MIS_PREDIOS)
+  const i = useQuery({ ...getMiIdentidadQueryOptions(), enabled: aplica }).data?.data
+  if (!aplica) return null
   if (!i || i.probada) return null
   const sinEnviar =
     i.tipo_persona === 'moral'
