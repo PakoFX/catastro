@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
+import { useEffect } from 'react'
 import { z } from 'zod'
 
 import faro from '@/assets/banner-tramites-faro.webp'
@@ -8,6 +9,7 @@ import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
 import { MarcoTabla } from '@/components/datos/MarcoTabla'
 import { Paginacion } from '@/components/datos/Paginacion'
 import { BannerMunicipal } from '@/components/marco/BannerMunicipal'
+import { AvisoIdentidad } from '@/components/predios/AvisoIdentidad'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { interpretarError } from '@/lib/api/cliente'
 import { getMisTramitesQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
@@ -32,6 +34,12 @@ function MisTramites() {
   const navegar = Route.useNavigate()
   const lista = useQuery(getMisTramitesQueryOptions({ pagina, por_pagina: POR_PAGINA }, { query: { placeholderData: (p) => p } }))
   const datos = lista.data?.data
+  // #687: una página fuera de rango (?pagina=99999) lleva a la última que tiene trámites.
+  const ultima = datos ? Math.max(1, Math.ceil(datos.total / POR_PAGINA)) : undefined
+  useEffect(() => {
+    if (ultima !== undefined && pagina > ultima) void navegar({ search: { pagina: ultima }, replace: true })
+  }, [ultima, pagina, navegar])
+  const fueraDeRango = ultima !== undefined && pagina > ultima
 
   return (
     <Contenedor className="flex flex-col gap-6 py-8">
@@ -46,6 +54,7 @@ function MisTramites() {
           .
         </p>
       </header>
+      <AvisoIdentidad />
       <MarcoTabla>
         <Table movil="filas" aria-label="Mis trámites">
           <TableHeader>
@@ -59,7 +68,7 @@ function MisTramites() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {lista.isPending ? (
+            {lista.isPending || fueraDeRango ? (
               <FilasCargando columnas={6} />
             ) : lista.isError ? (
               <FilaMensaje columnas={6} error>{interpretarError(lista.error).message}</FilaMensaje>

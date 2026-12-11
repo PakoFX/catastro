@@ -4,6 +4,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { toast } from 'sonner'
 
 import { Chip } from '@/components/datos/Chip'
+import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { Panel } from '@/components/datos/Panel'
 import { SelectorArchivo } from '@/components/tramites/SelectorArchivo'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -18,6 +19,16 @@ export const Route = createFileRoute('/_publico/identidad')({
   head: () => ({ meta: [{ title: 'Mi identidad · Catastro Coatzacoalcos' }] }),
   component: MiIdentidad,
 })
+
+/** Qué sigue según el estado: ya enviada, la página no vuelve a pedir que valide (#687). */
+function queSigue(i: { tipo_persona: string; estado: string; probada: boolean } | undefined) {
+  if (i?.probada) return i.tipo_persona === 'moral' ? 'Tu empresa está validada: ya puedes ver tus predios e iniciar trámites.' : 'Tu identidad está validada: ya ves los predios que están a tu nombre.'
+  if (i?.estado === 'por_revisar') return 'Recibimos tus documentos. Los revisa un Gestor y te avisamos por correo cuando termine.'
+  if (i?.estado === 'rechazada') return 'No pudimos validar tu identidad con estos documentos. Acude al Catastro para revisarlo.'
+  return i?.tipo_persona === 'moral'
+    ? 'Hasta que validemos a tu empresa no puedes ver predios ni iniciar trámites.'
+    : 'Para ver los predios que ya están a tu nombre, vincula uno con el folio de su recibo o valida tu identidad aquí.'
+}
 
 /** RF-CTA-13, RF-MOR-01/02: documentos de identidad de la cuenta y en qué van. */
 function MiIdentidad() {
@@ -40,14 +51,11 @@ function MiIdentidad() {
   const abierta = !!i && !i.probada && i.estado !== 'rechazada'
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 sm:px-6">
+      <EnlaceRegreso to="/mis-predios" search={{}}>Mis predios</EnlaceRegreso>
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="font-serif text-h1">Mi identidad</h1>
-          <p className="text-b1 text-muted-foreground">
-            {i?.tipo_persona === 'moral'
-              ? 'Hasta que validemos a tu empresa no puedes ver predios ni iniciar trámites.'
-              : 'Para ver los predios que ya están a tu nombre, vincula uno con el folio de su recibo o valida tu identidad aquí.'}
-          </p>
+          <p className="min-h-12 text-b1 text-muted-foreground">{i ? queSigue(i) : null}</p>
         </div>
         {i && <Chip tono={estado.tono}>{estado.etiqueta}</Chip>}
       </header>
