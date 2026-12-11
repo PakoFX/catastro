@@ -70,10 +70,16 @@ public sealed class CedulaG7Pruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         Assert.Equal((true, false), (vista.GetProperty("editable").GetBoolean(), vista.GetProperty("enviable").GetBoolean()));
         var datos = vista.GetProperty("datos");
         // Las construcciones caben en el terreno: 99,999 m² de planta en un lote chico se rechaza.
+        // La tipología es propia: en una base nueva el catálogo puede estar vacío.
+        var tipologia = await conexion.ExecuteScalarAsync<short>(
+            """
+            INSERT INTO catalogo.tipologia_construccion (clave, descripcion) VALUES ('PRU-G7', 'Prueba de la cédula G7') ON CONFLICT DO NOTHING;
+            SELECT tipologia_id FROM catalogo.tipologia_construccion WHERE clave = 'PRU-G7';
+            """);
         var enorme = JsonNode.Parse(datos.GetRawText())!.AsObject();
         enorme["construcciones"] = new JsonArray(new JsonObject
         {
-            ["tipologia_id"] = vista.GetProperty("tipologias")[0].GetProperty("id").GetInt16(),
+            ["tipologia_id"] = tipologia,
             ["estado"] = vista.GetProperty("conservaciones")[0].GetProperty("clave").GetString(),
             ["terminacion"] = vista.GetProperty("terminaciones")[0].GetProperty("clave").GetString(),
             ["anio"] = 2000,
