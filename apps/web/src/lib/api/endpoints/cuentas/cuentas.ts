@@ -51,6 +51,7 @@ import type {
   Problema,
   RetoEfirmaRespuestaOutput,
   SesionActualOutput,
+  SolicitudEliminarCuenta,
   SolicitudReactivacionCuenta,
   SolicitudRecuperacion,
   SolicitudReenvio,
@@ -212,6 +213,137 @@ export const useRegistrar = <TError = globalThis.Error & { info?: Problema; stat
         TContext
       > => {
       return useMutation(getRegistrarMutationOptions(options), queryClient);
+    }
+    export type eliminarCuentaResponse204 = {
+  data: void
+  status: 204
+}
+
+export type eliminarCuentaResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type eliminarCuentaResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type eliminarCuentaResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type eliminarCuentaResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type eliminarCuentaResponseSuccess = (eliminarCuentaResponse204) & {
+  headers: Headers;
+};
+export type eliminarCuentaResponseError = (eliminarCuentaResponse401 | eliminarCuentaResponse403 | eliminarCuentaResponse409 | eliminarCuentaResponse422) & {
+  headers: Headers;
+};
+
+export const getEliminarCuentaUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/cuentas/actual/eliminacion`
+}
+
+/**
+ * @summary #837: el ciudadano o la persona moral elimina su cuenta con su contraseña (y su segundo factor reciente, si tiene TOTP). Sin trámites abiertos; suelta el correo y la identidad para registrarse otra vez, cierra las sesiones y borra la cookie.
+ */
+export const eliminarCuenta = async (solicitudEliminarCuenta: SolicitudEliminarCuenta, options?: RequestInit): Promise<eliminarCuentaResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getEliminarCuentaUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudEliminarCuenta)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: eliminarCuentaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : eliminarCuentaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: eliminarCuentaResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as eliminarCuentaResponseSuccess
+}
+
+
+
+
+
+export const getEliminarCuentaMutationKey = () => ['eliminarCuenta'] as const;
+
+export const getEliminarCuentaMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof eliminarCuenta>>, TError,EliminarCuentaMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof eliminarCuenta>>, TError,EliminarCuentaMutationVariables, TContext> => {
+
+const mutationKey = getEliminarCuentaMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof eliminarCuenta>>, EliminarCuentaMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  eliminarCuenta(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EliminarCuentaMutationResult = NonNullable<Awaited<ReturnType<typeof eliminarCuenta>>>
+    export type EliminarCuentaMutationBody = SolicitudEliminarCuenta
+    export type EliminarCuentaMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type EliminarCuentaMutationVariables = {data: SolicitudEliminarCuenta}
+
+    /** @summary #837: el ciudadano o la persona moral elimina su cuenta con su contraseña (y su segundo factor reciente, si tiene TOTP). Sin trámites abiertos; suelta el correo y la identidad para registrarse otra vez, cierra las sesiones y borra la cookie. */
+export const useEliminarCuenta = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof eliminarCuenta>>, TError,EliminarCuentaMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof eliminarCuenta>>,
+        TError,
+        EliminarCuentaMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEliminarCuentaMutationOptions(options), queryClient);
     }
     export type solicitarRecuperacionResponse202 = {
   data: void

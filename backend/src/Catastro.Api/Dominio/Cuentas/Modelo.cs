@@ -166,6 +166,9 @@ public sealed record CorreoVerificado(bool YaVerificado);
 /// <param name="Correo">Correo, CURP o RFC de la cuenta (RF-CTA-10).</param>
 public sealed record SolicitudSesion(string Correo, string Contrasena);
 
+/// <summary>#837: la contraseña confirma que quien elimina la cuenta es su dueño.</summary>
+public sealed record SolicitudEliminarCuenta(string? Contrasena);
+
 /// <param name="Rol">Clave del rol base (<c>CIU</c>, <c>DIR</c>…).</param>
 /// <param name="Elevada">Segundo factor reciente (acciones sensibles del ciudadano).</param>
 /// <param name="SegundoFactor">TOTP confirmado en esta sesión; sin él el personal no puede operar.</param>

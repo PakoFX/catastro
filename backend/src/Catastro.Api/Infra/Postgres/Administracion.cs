@@ -40,6 +40,7 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
         public short IntentosFallidos { get; init; }
         public DateTime? BloqueadoHasta { get; init; }
         public long SesionesActivas { get; init; }
+        public DateTime? EliminadaEn { get; init; }
         public string[] Permisos { get; init; } = [];
     }
 
@@ -53,6 +54,7 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
         public bool TieneEfirma { get; init; }
         public bool TieneNotaria { get; init; }
         public bool EsMoral { get; init; }
+        public bool Eliminada { get; init; }
     }
 
     private sealed class FilaAdmRol
@@ -115,7 +117,7 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
             SELECT v.usuario_id, v.nombre, v.correo, v.rol, v.rol_nombre, v.estado, v.tiene_totp, v.tiene_efirma,
                    v.ultimo_acceso, v.creado_en, v.correo_verificado,
                    v.celular_verificado, v.intentos_fallidos,
-                   v.bloqueado_hasta,
+                   v.bloqueado_hasta, v.eliminada_en,
                    (SELECT count(*) FROM seguridad.sesion s
                      WHERE s.usuario_id = v.usuario_id AND s.revocada_en IS NULL AND s.expira > now()
                        AND s.ultimo_uso > now() - interval '30 minutes') AS sesiones_activas,
@@ -127,7 +129,7 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
             ct));
         return f is null ? null : new UsuarioDetalle(
             f.Resumen(), f.CorreoVerificado, f.CelularVerificado, f.IntentosFallidos,
-            f.BloqueadoHasta is { } b ? Utc(b) : null, f.SesionesActivas, f.Permisos);
+            f.BloqueadoHasta is { } b ? Utc(b) : null, f.SesionesActivas, f.Permisos, f.EliminadaEn is { } e ? Utc(e) : null);
     }
 
     public Task<bool> EsDirector(UsuarioId id, CancellationToken ct = default) =>
@@ -168,7 +170,7 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
                    u.totp_secreto_cifrado IS NOT NULL AS tiene_totp,
                    EXISTS (SELECT 1 FROM seguridad.efirma_personal e WHERE e.usuario_id = u.usuario_id) AS tiene_efirma,
                    u.notaria_id IS NOT NULL AS tiene_notaria,
-                   p.tipo_persona = 'moral' AS es_moral
+                   p.tipo_persona = 'moral' AS es_moral, u.eliminada_en IS NOT NULL AS eliminada
               FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id) JOIN padron.persona p USING (persona_id)
              WHERE u.usuario_id = @id
                FOR UPDATE OF u
@@ -177,7 +179,7 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
             ct));
         return f is null ? null : new Objetivo(
             new UsuarioId(f.UsuarioId), f.Rol, EnumBd.Parse<EstadoUsuario>(f.Estado),
-            f.BloqueadoHasta is { } b ? Utc(b) : null, f.TieneTotp, f.TieneEfirma, f.TieneNotaria, f.EsMoral);
+            f.BloqueadoHasta is { } b ? Utc(b) : null, f.TieneTotp, f.TieneEfirma, f.TieneNotaria, f.EsMoral, f.Eliminada);
     }
 
     public Task AsignarRolUsuario(UsuarioId id, string clave, CancellationToken ct = default) =>
