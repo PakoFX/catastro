@@ -70,7 +70,7 @@ public sealed class IdentidadModulo : IModulo
             .WithSummary("El archivo de un documento de identidad.")
             .Produces(200, contentType: "application/octet-stream").ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
         g.MapPost("/identidades/{id:long}/decision", Decidir).WithName("decidir_identidad")
-            .WithSummary("El Gestor valida, observa o rechaza la identidad de una cuenta.")
+            .WithSummary("El Gestor valida, observa o rechaza la identidad de una cuenta. #763: una rechazada se reabre (observa) o se valida en ventanilla, siempre con motivo; rechazarla otra vez es 409.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
     }
 
@@ -315,7 +315,10 @@ public sealed class ServicioIdentidad(Pg pg, IArchivos archivos, Configuracion c
         {
             throw new Conflicto("La identidad de esta cuenta ya está validada");
         }
-        if (f.Estado == "rechazada")
+        // #763: un rechazo no es para siempre. El Gestor puede reabrirlo (pedir corrección para que la persona suba otra
+        // vez sus documentos) o validarla en ventanilla; siempre con motivo, que queda en la bitácora.
+        var reabre = f.Estado == "rechazada";
+        if (reabre && estado == "rechazada")
         {
             throw new Conflicto("La solicitud ya fue rechazada");
         }
@@ -332,9 +335,11 @@ public sealed class ServicioIdentidad(Pg pg, IArchivos archivos, Configuracion c
             throw new Conflicto("Faltan documentos de la persona moral");
         }
         // Un ciudadano puede validarse en ventanilla sin subir nada; queda escrito qué se revisó.
-        if ((estado != "validada" || !completos) && (m?.Length ?? 0) < 5)
+        if ((estado != "validada" || !completos || reabre) && (m?.Length ?? 0) < 5)
         {
-            throw new Validacion("motivo", "Explica el motivo en al menos 5 caracteres");
+            throw new Validacion("motivo", reabre
+                ? "Explica por qué se reabre una solicitud rechazada, en al menos 5 caracteres"
+                : "Explica el motivo en al menos 5 caracteres");
         }
         if (estado == "validada" && await tx.ProbarIdentidad(u, ct) is { } no)
         {

@@ -12,6 +12,21 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Una identidad rechazada por error ya tiene salida: el Gestor la reabre con motivo (#763)
+
+- **Qué cambió:**
+  - **API:** `POST /identidades/{id}/decision` acepta `observa` y `valida` sobre una identidad rechazada; `rechaza` otra vez sigue dando 409. Reabrir pide siempre un motivo de al menos 5 caracteres, también al validar en ventanilla.
+  - **Rastro:** el cambio de «rechazada» a «observada» o «validada» queda en la bitácora (trigger de `seguridad.validacion_identidad`) con el motivo nuevo. A la persona le llega el correo de siempre («Corrige tus documentos» o «Validamos tu identidad»).
+  - **Web:**
+    - El Gestor ve en `personal/identidades` que la solicitud fue rechazada y cómo reabrirla. Tiene «Pedir corrección» y «Validar», sin «Rechazar».
+    - El aviso a la persona dice qué hacer: acudir al Catastro con su identificación, donde la pueden validar o pedirle otros documentos.
+- **Por qué:** lo encontró Pako en la auditoría del 11 dic (#763, RF-MOR-02, RF-CTA-13). Un rechazo por error dejaba la cuenta sin validar para siempre: la persona no podía subir nada y el Gestor recibía «La solicitud ya fue rechazada». Se reabre con la misma decisión de siempre, sin endpoint nuevo, para que la revisión de #678 y el motivo funcionen igual.
+- **Pruebas:**
+  - `CuentasPruebas.Rf_Cta_13_UnRechazoPorErrorSeReabreConMotivo`: rechazada no sube y no se rechaza dos veces; reabrir sin motivo da 422; con motivo queda «observada», sale el correo, la persona vuelve a subir y la bitácora guarda el cambio con el motivo; otra rechazada se valida en ventanilla.
+  - e2e `identidad-reabrir.spec.ts` con axe, más las otras de identidad.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. Las identidades que ya se reabrieron se quedan como estén.
+
 ## 2026-12-11 · El Administrador ve los intentos de inicio de sesión y las ráfagas, y el dueño sabe cuando se bloquea su cuenta (#768)
 
 - **Qué cambió:**
@@ -29,7 +44,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - `AccesosPruebas` (4, contra PostGIS): el motivo de cada intento, el navegador en el intento y en la sesión, un solo correo por bloqueo, los correos sin cuenta y las cuentas de baja, las ráfagas de la última hora por cuenta y por IP (sin contar las viejas), el filtro por IP, 403 a otros roles y 422 con una IP inválida.
   - `CadaOperacionCoincideConElContrato` y las de RF-CTA-03, 06 y 10.
   - e2e `accesos.spec.ts` con axe, más `bitacora-usuario`, `correos-cuenta` y las de acceso.
-- **Commit:** `pendiente`.
+- **Commit:** `85d374c`.
 - **Cómo revertirlo:** `git revert <hash>`. La tabla de la 0126 y sus filas se quedan, sin uso.
 
 ## 2026-12-11 · Interfaz en teléfono: el menú «Agregar predios» cabe, el encabezado ocupa dos renglones y «Verificar» habla español (#773)
