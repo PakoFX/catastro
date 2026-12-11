@@ -160,7 +160,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 | ID | Requerimiento | Prioridad |
 | --- | --- | --- |
 | RF-VIN-01 | Vincular por CURP o RFC del propietario, nunca solo por nombre | M |
-| RF-VIN-02 | Pedir un dato que solo el dueño conoce (folio del último recibo predial) | M |
+| RF-VIN-02 | Pedir un dato que solo el dueño conoce (folio del último recibo predial, en mayúsculas o minúsculas) | M |
 | RF-VIN-03 | Con varios predios, el ciudadano elige uno por trámite | M |
 | RF-VIN-04 | Copropiedad: titular de mayor porción + «y copropietario(s)» | M |
 
@@ -235,7 +235,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 | RF-MOV-02 | Cambio de propietario con historial; apertura de periodo de oposición vecinal de 15 días hábiles (se pueden oponer el dueño vigente del predio y el de un predio colindante, a 1 m o menos; al vecino solo se le muestran la clave del predio y el plazo, no quién compra); cada persona se opone una vez y el Director no autoriza hasta que venza el plazo y se resuelvan todas; ante oposición formal pasa a estado `en_controversia` para resolución del Director | M | Implementado |
 | RF-MOV-03 | Fusión: dos o más predios colindantes (a 0.1 m o menos; la unión cierra ese hueco), mismo propietario y sin adeudo predial; conserva la clave catastral del lote menor y los demás pasan a `baja` | M | Implementado |
 | RF-MOV-04 | Subdivisión: división de un predio madre activo en hasta 50 lotes nuevos; suma de superficies de lotes hijos validada contra la madre con tolerancia técnica; asignación de nuevas claves consecutivas | M | Implementado |
-| RF-MOV-05 | Baja: nunca permitida si el predio presenta adeudos fiscales; no se borra físicamente (`estado = 'baja'`); genera ficha catastral histórica con causa | M | Implementado |
+| RF-MOV-05 | Baja: nunca permitida si el predio presenta adeudos fiscales; en copropiedad la pide cualquiera de los dueños, porque solo procede por una causa administrativa y el Director decide (#641); no se borra físicamente (`estado = 'baja'`); genera ficha catastral histórica con causa | M | Implementado |
 | RF-MOV-06 | Bienes de dominio público municipal, ejidales e institucionales: registro y modificación restringido a perfil Director (el Gestor propone el cambio de clasificación con motivo; solo el Director lo aprueba o lo rechaza, y hasta entonces el predio no cambia) | M | Implementado |
 | RF-MOV-07 | Cambio de zona de oficio: reasignación de zona urbana (`01`) a rural (`02`) o viceversa a nivel predio con justificación técnica registrada en bitácora | M | Implementado |
 | RF-MOV-12 | Historial de cada predio: dueños vigentes y anteriores (porcentaje, desde, hasta y folio del trámite que los hizo dueños) y movimientos catastrales (alta, cambio de propietario, fusión, subdivisión, baja y cambio de zona) con su estado y fechas. El personal lo ve completo; el ciudadano ve abreviado el nombre de los demás dueños («Juan P. L.»), el folio solo de sus trámites y, de los movimientos ajenos, solo los emitidos (decisión de Evelyn, 6 dic 2026) | S | Implementado |
@@ -940,7 +940,7 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | RF-COB-01 | El Gestor propone cobros por concepto y el Director los aprueba, devuelve o rechaza; sin aprobar no se pueden pagar | D6 | 13 |
 | RF-MOV-08 | Alta: DIR autoriza los precios, se paga, GES visita y traza, y DIR autoriza el plano; ahí se activa con clave. Si es exento, sin cobro. Si mide más, se cobra la diferencia antes de autorizar | C4, G2, D5, D6 | 13 |
 | RF-MOV-09 | Oposición al cambio de propietario: 15 días hábiles | C6, G5 | 13 |
-| RF-MOV-11 | Cambio de propietario por compra o donación, herencia o sentencia: no bloquea el predio ni muestra datos hasta que GES valida el documento; DIR autoriza por porcentajes y quien ya no es dueño pierde el acceso. Con predial pendiente (no prescrito) no se aprueba: GES rechaza el documento con ese motivo y el trámite pasa a observaciones (#701). Al solicitar solo se avisa la regla, sin decir si ese predio debe | C6, G5, D1, D4 | 13 |
+| RF-MOV-11 | Cambio de propietario por compra o donación, herencia o sentencia: no bloquea el predio ni muestra datos hasta que GES valida el documento; DIR autoriza por porcentajes y quien ya no es dueño pierde el acceso. Nadie se transmite a sí mismo (#641). Con predial pendiente (no prescrito) no se aprueba: GES rechaza el documento con ese motivo y el trámite pasa a observaciones (#701). Al solicitar solo se avisa la regla, sin decir si ese predio debe | C6, G5, D1, D4 | 13 |
 | RF-MOV-10 | GES abre el alta de un bien municipal, ejido o institución con su documento y la traza; DIR autoriza; sin cobro | G11 | 13 |
 | RF-TRA-10 | La constancia se emite con firma del Director | C3 | 13 |
 | RF-TRA-12 | El solicitante acepta la constancia con un código de 6 dígitos de su correo (3 envíos, 5 intentos, 30 minutos); sin aceptar no pasa a revisión | C3 | 13 |

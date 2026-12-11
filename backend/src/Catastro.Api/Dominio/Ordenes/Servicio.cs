@@ -682,6 +682,11 @@ public static class ServicioOrdenes
             throw new Validacion("transmite", "Escribe la CURP o el RFC de quien te transmite su parte");
         }
         await using var tx = await almacen.Iniciar(ctx, ct);
+        // #641: nadie se transmite a sí mismo. Se compara con sus propios datos, así que no revela nada del predio.
+        if (transmite is not null && await tx.EsDeQuienPide(transmite, ct))
+        {
+            throw new Validacion("transmite", "Escribe la CURP o el RFC de quien te transmite su parte, no los tuyos");
+        }
         // #637: dos solicitudes del mismo cambio a la vez ya no crean dos trámites.
         await tx.BloquearPredio($"clave:{valida.Valor}", ct);
         var r = await tx.PredioParaCambio(valida.Valor, transmite, ct) switch

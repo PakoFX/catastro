@@ -1125,7 +1125,7 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(otroNombre, Ruta, new { folio_recibo = folio })).Estado);
 
         // Con su nombre: solicitud pendiente, con datos mínimos para el ciudadano. El predio sigue sin verse.
-        var r = await Post(sc, Ruta, new { folio_recibo = $" {folio} " });
+        var r = await Post(sc, Ruta, new { folio_recibo = $" {folio.ToLowerInvariant()} " });
         Assert.Equal(HttpStatusCode.Created, r.Estado);
         var id = r.Json.GetProperty("id").GetInt64();
         Assert.Equal("pendiente", r.Json.GetProperty("estado").GetString());
@@ -1183,7 +1183,7 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(sc, "/api/v1/predios/vincular", new { curp, folio_recibo = folio.Replace("2026", "2025", StringComparison.Ordinal) })).Estado);
         Assert.Equal(HttpStatusCode.NotFound, (await Get(sc, $"/api/v1/predios/{uuid}")).Estado); // sin vincular no se ve
 
-        var cuerpo = new { curp, folio_recibo = $"  {folio} " };
+        var cuerpo = new { curp, folio_recibo = $"  {folio.ToLowerInvariant()} " }; // #641: en minúsculas también
         var ok = await Post(sc, "/api/v1/predios/vincular", cuerpo);
         Assert.Equal(HttpStatusCode.OK, ok.Estado);
         Assert.Equal(uuid, ok.Json.GetProperty("uuid").GetGuid());

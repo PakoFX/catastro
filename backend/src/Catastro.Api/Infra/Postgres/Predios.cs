@@ -25,10 +25,11 @@ public sealed partial class PgTx : IRepoPredios
         public string? CedulaFolio { get; init; }
         public DateOnly? CedulaVence { get; init; }
         public bool Propio { get; init; }
+        public string? MovimientoFolio { get; init; }
 
         public PredioMio Dominio() => new(
             Uuid, ClavePredio(Clave), Colonia, CalleFrente, NumeroPostal, SuperficieM2,
-            EnumBd.Parse<EstadoPredio>(Estado), AlCorriente, CedulaFolio, CedulaVence, Propio);
+            EnumBd.Parse<EstadoPredio>(Estado), AlCorriente, CedulaFolio, CedulaVence, Propio, MovimientoFolio);
     }
 
     private sealed class FilaPredioFicha
@@ -120,7 +121,10 @@ public sealed partial class PgTx : IRepoPredios
                m.superficie_m2, m.estado::text AS estado, m.al_corriente, m.cedula_folio, m.cedula_vence,
                EXISTS (SELECT 1 FROM padron.propietario_predio pp
                         WHERE pp.predio_id = m.predio_id AND pp.persona_id = seguridad.dueno_actual()
-                          AND upper_inf(pp.vigencia)) AS propio
+                          AND upper_inf(pp.vigencia)) AS propio,
+               (SELECT max(t.folio) FROM tramites.tramite_predio tp JOIN tramites.tramite t USING (tramite_id)
+                 WHERE tp.predio_id = m.predio_id AND t.tipo IN ('fusion', 'subdivision', 'baja')
+                   AND t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado')) AS movimiento_folio
           FROM cartografia.v_mis_predios m
         """;
 

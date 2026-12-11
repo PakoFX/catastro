@@ -102,6 +102,9 @@ public interface IRepoPropiedad
     /// <summary>El solicitante no ve el predio (RLS): búsqueda por clave con permisos del dueño.</summary>
     Task<PredioCompra> PredioParaCambio(string clave, string? curpTransmite, CancellationToken ct = default);
 
+    /// <summary>La CURP o el RFC son de quien hace la solicitud.</summary>
+    Task<bool> EsDeQuienPide(string curpORfc, CancellationToken ct = default);
+
     Task GuardarDatosCambio(string folio, string clave, MotivoCambio motivo, decimal porcentaje, PersonaId? transmite, CancellationToken ct = default);
 
     Task<Oposicion?> OposicionDeTramite(TramiteId tramite, CancellationToken ct = default);
