@@ -12,6 +12,35 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Códigos y enlaces: «Enviar código» espera 60 s, un enlace nuevo anula el anterior y la pantalla dice la verdad (#772)
+
+- **Qué cambió:**
+  - **Código de recuperación (RF-CTA-11):**
+    - Entre dos envíos con el mismo enlace se esperan 60 s (`ReglasCuentas.SegundosEntreCodigos`). Un doble clic o cinco clics a la vez mandan un solo código.
+    - `POST /cuentas/restablecer/codigo` ahora responde `202 { enviado, espera_segundos }`. Da 409 si el enlace ya gastó sus 3 envíos y 422 si ya no sirve (venció, se usó o se pidió otro). Antes respondía siempre 202. Solo quien tiene el enlace, que es un secreto, puede preguntar, así que no revela nada de la cuenta.
+  - **Enlaces (RF-CTA-04 y 07):**
+    - Al crear un enlace de verificación, recuperación o reactivación, se anulan los anteriores sin usar del mismo propósito y cuenta.
+    - Ya verificada la cuenta, un enlace viejo de verificación responde «Tu correo ya está confirmado» (#681).
+    - En la ficha del usuario (#598), el enlace anulado sale como vencido desde que se anuló.
+    - Migración 0127: `anulado_en` y `codigo_enviado_en` en `seguridad.token_un_uso`.
+  - **Web:**
+    - `/restablecer`: «Enviar código» se apaga con un contador («Otro en 00:59»). Dice si se mandó o si ya había uno reciente, y con 409 o 422 lleva a pedir un enlace nuevo.
+    - `/recuperar`: después del éxito hay un botón «Pedir otro enlace», con espera de 1 minuto.
+    - La espera de los reenvíos se guarda en la pestaña (`useEspera`): recargar ya no la reinicia.
+    - `/registro`: «Revisa tu correo» sigue ahí al recargar, con «Crear otra cuenta» para salir.
+    - Los avisos dicen que el enlace nuevo anula el anterior.
+- **Por qué:** lo encontró Pako en la auditoría del 11 dic (#772):
+  - tres clics en 3 s gastaban los 3 códigos del enlace;
+  - el enlace de verificación viejo seguía sirviendo después de reenviarlo;
+  - la web decía «te llegará» aunque la API no mandara nada.
+- **Pruebas:**
+  - `CuentasPruebas.Rf_Cta_11_TresEnviosYCodigoLigadoASuEnlace`: ajustada a la espera. Ahora el enlace viejo y su código dejan de servir al pedir otro.
+  - `Rf_Cta_11_ClicsSeguidosMandanUnSoloCodigo` y `Rf_Cta_04_ReenviarAnulaElEnlaceAnterior` (nuevas).
+  - `RepoAltaBusquedaBloqueoYTokens`: crea el token vencido antes que el bueno.
+  - e2e `codigos-y-enlaces.spec.ts` (nueva) y `acceso.spec.ts`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. Las columnas de la 0127 se quedan; los enlaces que ya se anularon siguen anulados.
+
 ## 2026-12-11 · El visor cabe con el teléfono acostado, sus controles toman el tema oscuro y nada tapa los créditos (#719, #773)
 
 - **Qué cambió:**
@@ -23,7 +52,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Líneas sobre satelital:** límites, bordes de lote y nombres van en blanco fijo (`--snd-neutro-100`) con halo oscuro (`--snd-neutro-800`) en los dos temas. Antes usaban `--background`, que en oscuro es verde casi negro (`components/mapa/estilo.ts`, `MapaPredios`, `MapaMunicipalDirector` y `MapaEditor`).
 - **Por qué:** lo encontró Pako en la segunda revisión de QA (#719) y en su auditoría en vivo (#773; los puntos 1 a 3 ya entraron en `df4cd94`).
 - **Pruebas:** e2e `visor-horizontal.spec.ts` (a 844×390 no hay desplazamiento, el panel cabe a la izquierda y la Ayuda no tapa «Ocultar»; en oscuro los controles no son blancos y Plano/Satelital se distinguen; a 1280 y 390 px ni el aviso ni la Ayuda tapan los créditos, que a 1280 fallaba sin el cambio). Las e2e de las pantallas del personal y del mapa pasan (559).
-- **Commit:** `pendiente`.
+- **Commit:** `7b05292`.
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-11 · Devolver un cobro duplicado del predial ya no revierte el abono y emitir recibo sustituto si se devuelve el primero (#761)
@@ -48,7 +77,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Pruebas:**
   - `CuentasPruebas.Rf_Cta_13_UnRechazoPorErrorSeReabreConMotivo`: rechazada no sube y no se rechaza dos veces; reabrir sin motivo da 422; con motivo queda «observada», sale el correo, la persona vuelve a subir y la bitácora guarda el cambio con el motivo; otra rechazada se valida en ventanilla.
   - e2e `identidad-reabrir.spec.ts` con axe, más las otras de identidad.
-- **Commit:** `pendiente`.
+- **Commit:** `07ad1bb`.
 - **Cómo revertirlo:** `git revert <hash>`. Las identidades que ya se reabrieron se quedan como estén.
 
 ## 2026-12-11 · El cambio de propietario de un predio exento también avisa a quien se puede oponer (#760)

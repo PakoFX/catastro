@@ -362,7 +362,13 @@ public static class ServicioCuentas
     }
 
     /// <summary>RF-CTA-11: manda al correo de la cuenta el código que pide el enlace. No dice si el enlace sirve.</summary>
-    public static async Task EnviarCodigo<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, string token, CancellationToken ct = default)
+    /// <summary>
+    /// RF-CTA-11: manda el código del enlace. #772: entre envíos se esperan <see cref="ReglasCuentas.SegundosEntreCodigos"/>
+    /// segundos y la respuesta dice la verdad: cuánto falta, si ya se gastaron los envíos o si el enlace ya no sirve. Solo
+    /// quien tiene el enlace (un secreto de 256 bits) lo puede preguntar, así que no revela nada de la cuenta.
+    /// Devuelve los segundos que hay que esperar para pedir otro y si esta vez sí se mandó.
+    /// </summary>
+    public static async Task<(bool Enviado, int EsperaSegundos)> EnviarCodigo<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, string token, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoCuentas, IColaTrabajo
     {
         ArgumentNullException.ThrowIfNull(almacen);
@@ -370,10 +376,19 @@ public static class ServicioCuentas
         token = (token ?? "").Trim();
         var codigo = p.Azar.Codigo6();
         await using var tx = await almacen.Iniciar(ctx, ct);
-        if (await tx.FijarCodigo(Hash.Sha256(token), HashCodigo(token, codigo), p.Reloj.Ahora(), ct) is { } correo)
+        var r = await tx.FijarCodigo(Hash.Sha256(token), HashCodigo(token, codigo), p.Reloj.Ahora(), ct);
+        switch (r.Resultado)
         {
-            await tx.Encolar(Correos.Codigo(correo, codigo), null, ct);
-            await tx.Confirmar(ct);
+            case ResultadoCodigo.NoSirve:
+                throw new Validacion("token", "El enlace ya no sirve: venció, se usó o pediste otro más nuevo. Pide uno nuevo.");
+            case ResultadoCodigo.Agotado:
+                throw new Conflicto($"Ya se mandaron los {ReglasCuentas.MaxEnviosCodigo} códigos de este enlace. Pide un enlace nuevo.");
+            case ResultadoCodigo.Espera:
+                return (false, r.EsperaSegundos);
+            default:
+                await tx.Encolar(Correos.Codigo(r.Correo!, codigo), null, ct);
+                await tx.Confirmar(ct);
+                return (true, r.EsperaSegundos);
         }
     }
 

@@ -149,6 +149,11 @@ public sealed record ResultadoRegistro(bool CurpEnOtraCuenta);
 /// <param name="Token">El que llegó en el enlace del correo.</param>
 public sealed record SolicitudVerificacion(string Token);
 
+/// <summary>#772: qué pasó al pedir un código de recuperación.</summary>
+/// <param name="Enviado"><c>false</c> si el último código salió hace menos de 60 s: no se mandó otro.</param>
+/// <param name="EsperaSegundos">Cuánto falta para poder pedir otro código.</param>
+public sealed record EnvioDeCodigo(bool Enviado, int EsperaSegundos);
+
 /// <param name="YaVerificado">#681: el enlace ya se había usado y el correo ya estaba confirmado; no se cambió nada.</param>
 public sealed record CorreoVerificado(bool YaVerificado);
 

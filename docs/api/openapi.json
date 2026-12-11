@@ -1188,7 +1188,7 @@
         "tags": [
           "cuentas"
         ],
-        "summary": "Manda al correo el código de 6 dígitos del enlace (3 envíos, 5 intentos). Siempre 202: no revela si el enlace sirve.",
+        "summary": "Manda al correo el código de 6 dígitos del enlace (3 envíos, 60 s entre envíos, 5 intentos).\n#772: 202 dice si se mandó y cuánto esperar para pedir otro; 409 si el enlace ya gastó sus envíos; 422 si el enlace ya no sirve (venció, se usó o se pidió otro más nuevo).",
         "operationId": "enviar_codigo",
         "requestBody": {
           "content": {
@@ -1202,7 +1202,34 @@
         },
         "responses": {
           "202": {
-            "description": "Si el enlace sirve, se envió el código"
+            "description": "Si se mandó el código y cuánto esperar para pedir otro",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvioDeCodigo"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El enlace ya gastó sus 3 envíos de código",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "El enlace ya no sirve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
           }
         }
       }
@@ -14523,6 +14550,26 @@
           "subido_en": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "EnvioDeCodigo": {
+        "type": "object",
+        "description": "#772: qué pasó al pedir un código de recuperación.",
+        "required": [
+          "enviado",
+          "espera_segundos"
+        ],
+        "properties": {
+          "enviado": {
+            "type": "boolean",
+            "description": "`false` si el último código salió hace menos de 60 s: no se mandó otro."
+          },
+          "espera_segundos": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Cuánto falta para poder pedir otro código.",
+            "example": 60
           }
         }
       },

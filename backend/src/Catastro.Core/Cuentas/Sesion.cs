@@ -14,6 +14,9 @@ public static class ReglasCuentas
     /// <summary>RF-CTA-07: un enlace de recuperación por cuenta en este lapso; las demás solicitudes no mandan nada.</summary>
     public const int SegundosEntreRecuperaciones = 60;
     public const int MaxEnviosCodigo = 3;
+
+    /// <summary>#772: espera entre dos envíos de código con el mismo enlace; un doble clic ya no gasta los envíos.</summary>
+    public const int SegundosEntreCodigos = 60;
     public const int MaxIntentosCodigo = 5;
 }
 

@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Form } from '@/components/ui/form'
 import { useSolicitarRecuperacion } from '@/lib/api/endpoints/cuentas/cuentas'
 import { identificador } from '@/lib/esquemas/comunes'
+import { useEspera } from '@/lib/espera'
 import { aplicarErrorApi } from '@/lib/formulario'
 
 export const Route = createFileRoute('/_publico/recuperar')({
@@ -20,9 +21,14 @@ export const Route = createFileRoute('/_publico/recuperar')({
 
 const esquema = z.object({ correo: identificador })
 
+/** RF-CTA-07: un enlace por minuto por cuenta; la API ignora los demás, así que la pantalla espera lo mismo (#772). */
+const ESPERA_S = 60
+
 function Recuperar() {
-  const solicitar = useSolicitarRecuperacion()
   const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { correo: '' } })
+  const quien = form.watch('correo').trim().toLowerCase()
+  const espera = useEspera(`recuperar:${quien}`)
+  const solicitar = useSolicitarRecuperacion({ mutation: { onSuccess: () => espera.esperar(ESPERA_S) } })
 
   return (
     <LayoutAcceso>
@@ -33,10 +39,25 @@ function Recuperar() {
           <h1 className="font-serif text-h2 font-normal">Revisa tu correo</h1>
           <p className="text-muted-foreground">
             Si <strong className="text-foreground">{form.getValues('correo')}</strong> tiene una cuenta, llegará un enlace a su
-            correo para cambiar la contraseña. Vence en 30 minutos. Si pides otro antes de un minuto, no se manda: espera el que
-            ya viene en camino.
+            correo para cambiar la contraseña. Vence en 30 minutos y solo sirve el último que pidas: uno nuevo anula al anterior.
           </p>
-          <Button asChild variant="outline">
+          <div className="flex w-full flex-col gap-1">
+            <Button
+              variant="outline"
+              disabled={solicitar.isPending || espera.segundos > 0}
+              onClick={() => solicitar.mutate({ data: { correo: form.getValues('correo') } })}
+            >
+              {solicitar.isPending ? 'Enviando…' : 'Pedir otro enlace'}
+            </Button>
+            <p role="timer" aria-live="off" className="min-h-5 text-sd text-muted-foreground">
+              {espera.segundos > 0 && (
+                <>
+                  Si no llega, puedes pedir otro en <span className="font-semibold tabular-nums">{espera.texto}</span>.
+                </>
+              )}
+            </p>
+          </div>
+          <Button asChild variant="ghost">
             <Link to="/ingreso">Volver a iniciar sesión</Link>
           </Button>
         </div>

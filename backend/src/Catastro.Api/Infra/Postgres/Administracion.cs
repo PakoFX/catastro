@@ -281,7 +281,8 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
 
     public async Task<IReadOnlyList<EnlaceCuenta>> EnlacesDeUsuario(UsuarioId id, int limite, CancellationToken ct = default) =>
         [.. (await Conexion.QueryAsync<FilaEnlace>(Cmd(
-            "SELECT proposito, expira, usado_en FROM seguridad.token_un_uso WHERE usuario_id = @id ORDER BY expira DESC LIMIT @limite",
+            // #772: un enlace anulado por otro más nuevo sale como vencido desde que se anuló.
+            "SELECT proposito, least(expira, anulado_en) AS expira, usado_en FROM seguridad.token_un_uso WHERE usuario_id = @id ORDER BY expira DESC LIMIT @limite",
             new { id = id.Valor, limite },
             ct))).Select(f => f.Dominio())];
 
