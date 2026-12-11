@@ -1435,6 +1435,81 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Empty(correos.Enviados);
     }
 
+    private static Task<long> AvisosEncolados(NpgsqlConnection c, string folio, string estado) => c.ExecuteScalarAsync<long>(
+        """
+        SELECT count(*) FROM auditoria.cola_trabajo q JOIN tramites.tramite t ON t.tramite_id = (q.payload->>'tramite_id')::bigint
+         WHERE q.tipo = 'avisar_tramite' AND t.folio = @folio AND lower(q.payload->>'estado') = @estado
+        """,
+        new { folio, estado });
+
+    /// <summary>
+    /// #770: al pagar una cédula se avisa del pago, y hasta que su recibo existe (antes no salía ningún correo).
+    /// Una cuenta dada de baja o bloqueada ya no recibe avisos.
+    /// </summary>
+    [Fact]
+    public async Task Pak_770_ElPagoSeAvisaCuandoElReciboYaExiste()
+    {
+        var (ca, folio, predioId) = await TramitePorPagar();
+        await Escenario.AsignarClave(predioId);
+        var (_, spei) = await Pagar(ca, $"/api/v1/tramites/{folio}/pagos", Nueva(), new { metodo = "bank_account" });
+        var id = spei.GetProperty("openpay_id").GetString()!;
+        Falsa.FijarEstado(id, EstadoCargo.Completed);
+        await Pagos.ConciliarCargo(Contexto.Sistema(), id, CancellationToken.None);
+        await using var c = Dueno();
+        Assert.Equal(0, await AvisosEncolados(c, folio, "pagado")); // sin recibo todavía no hay nada que descargar
+        var (emisor, _) = await EmisorDePrueba();
+        var pago = new PagoId(await c.ExecuteScalarAsync<long>("SELECT pago_id FROM pagos.pago WHERE openpay_id = @id", new { id }));
+        await emisor.Emitir(pago);
+        await emisor.Emitir(pago); // idempotente: no se avisa dos veces
+        Assert.Equal(1, await AvisosEncolados(c, folio, "pagado"));
+
+        var tramite = new TramiteId(await c.ExecuteScalarAsync<long>("SELECT tramite_id FROM tramites.tramite WHERE folio = @folio", new { folio }));
+        await c.ExecuteAsync(
+            "UPDATE seguridad.usuario SET correo_verificado_en = now() WHERE usuario_id = (SELECT solicitante_id FROM tramites.tramite WHERE folio = @folio)",
+            new { folio });
+        var correos = new CorreosEnMemoria();
+        var aviso = new Dominio.Tramites.ManejadorAvisarTramite(api.Fuente, correos, api.Services.GetRequiredService<Configuracion>());
+        await aviso.Ejecutar(new AvisarTramite(tramite, EstadoTramite.Pagado), CancellationToken.None);
+        var m = Assert.Single(correos.Enviados);
+        Assert.Equal($"Recibimos tu pago · {folio}", m.Asunto);
+        Assert.Contains("recibo oficial", m.Texto, StringComparison.Ordinal);
+        Assert.Contains("cuando tu documento esté listo", m.Texto, StringComparison.Ordinal);
+
+        foreach (var estado in new[] { "baja", "bloqueada" })
+        {
+            await c.ExecuteAsync(
+                "UPDATE seguridad.usuario SET estado = @estado::text::catalogo.estado_usuario WHERE usuario_id = (SELECT solicitante_id FROM tramites.tramite WHERE folio = @folio)",
+                new { folio, estado });
+            await aviso.Ejecutar(new AvisarTramite(tramite, EstadoTramite.Pagado), CancellationToken.None);
+            Assert.Single(correos.Enviados);
+        }
+    }
+
+    /// <summary>#770: el aviso del predial pagado dice «ya puedes descargar tu recibo»: sale con el recibo, no antes.</summary>
+    [Fact]
+    public async Task Pak_770_ElPredialPagadoSeAvisaConSuRecibo()
+    {
+        var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
+        await Escenario.AsignarClave(predioId);
+        await Escenario.Sql(
+            "INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base) VALUES (@predioId, extract(year FROM current_date)::smallint, 1, 100)",
+            new { predioId });
+        var (_, tramite) = await Post(ca, $"/api/v1/predios/{predio}/predial/pago", new { cuantos = 1 });
+        var folio = tramite.GetProperty("folio").GetString()!;
+        var (_, spei) = await Pagar(ca, $"/api/v1/tramites/{folio}/pagos", Nueva(), new { metodo = "bank_account" });
+        var id = spei.GetProperty("openpay_id").GetString()!;
+        Falsa.FijarEstado(id, EstadoCargo.Completed);
+        await Pagos.ConciliarCargo(Contexto.Sistema(), id, CancellationToken.None);
+        await using var c = Dueno();
+        Assert.Equal("emitido", await c.ExecuteScalarAsync<string>("SELECT estado::text FROM tramites.tramite WHERE folio = @folio", new { folio }));
+        Assert.Equal(0, await AvisosEncolados(c, folio, "emitido"));
+        var (emisor, _) = await EmisorDePrueba();
+        await emisor.Emitir(new PagoId(await c.ExecuteScalarAsync<long>("SELECT pago_id FROM pagos.pago WHERE openpay_id = @id", new { id })));
+        Assert.Equal(1, await AvisosEncolados(c, folio, "emitido"));
+        Assert.Equal(0, await AvisosEncolados(c, folio, "pagado"));
+    }
+
     private sealed class CorreosEnMemoria : ICorreos
     {
         public List<EnviarCorreo> Enviados { get; } = [];

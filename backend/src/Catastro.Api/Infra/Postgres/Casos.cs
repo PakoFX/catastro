@@ -280,7 +280,7 @@ public sealed partial class PgTx : IRepoDevolucion
         await Conexion.ExecuteScalarAsync<string?>(Cmd(
             """
             SELECT u.correo::text FROM tramites.tramite t JOIN seguridad.usuario u ON u.usuario_id = t.solicitante_id
-             WHERE t.tramite_id = @id AND u.correo_verificado_en IS NOT NULL
+             WHERE t.tramite_id = @id AND u.correo_verificado_en IS NOT NULL AND u.estado NOT IN ('baja', 'bloqueada')
             """,
             new { id = tramite.Valor },
             ct)) is { } c ? Correo.Nuevo(c) : null;

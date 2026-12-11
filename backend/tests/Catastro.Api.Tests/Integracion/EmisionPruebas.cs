@@ -76,12 +76,17 @@ public sealed class EmisionPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True(await conexion.ExecuteScalarAsync<bool>(
             "SELECT EXISTS (SELECT 1 FROM auditoria.cola_trabajo WHERE tipo = 'emitir_documento' AND (payload->>'tramite_id')::bigint = @tramite)",
             new { tramite }), "la emisión va al outbox en la misma transacción");
+        // #770: «ya puedes descargar» sale hasta que el documento existe, una sola vez.
+        const string avisosEmitido =
+            "SELECT count(*) FROM auditoria.cola_trabajo WHERE tipo = 'avisar_tramite' AND (payload->>'tramite_id')::bigint = @tramite AND lower(payload->>'estado') = 'emitido'";
+        Assert.Equal(0, await conexion.ExecuteScalarAsync<long>(avisosEmitido, new { tramite }));
 
         var rutaDoc = $"/api/v1/tramites/{folio}/documento-emitido";
         Assert.Equal(HttpStatusCode.NotFound, (await Get(ca, rutaDoc)).Item1); // aún no lo emite el worker
         var cedula = await emisor.Emitir(new TramiteId(tramite));
         Assert.StartsWith("CED-", cedula.Folio, StringComparison.Ordinal);
         Assert.Equal(cedula, await emisor.Emitir(new TramiteId(tramite))); // idempotente
+        Assert.Equal(1, await conexion.ExecuteScalarAsync<long>(avisosEmitido, new { tramite }));
 
         var (e2, doc) = await Get(ca, rutaDoc);
         Assert.Equal((HttpStatusCode.OK, "vigente"), (e2, doc.GetProperty("estado").GetString()));

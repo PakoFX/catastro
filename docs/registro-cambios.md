@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Avisos del trámite: «ya puedes descargar» sale con el archivo, textos exactos y sin cuentas de baja (#770)
+
+- **Qué cambió:**
+  - El aviso de «emitido» de la cédula y la constancia ya no se encola al firmar: lo encola el worker en cuanto guarda el documento, en la misma transacción. El del predial pagado, igual: sale con su recibo.
+  - Al guardarse el recibo oficial de cualquier otro trámite se avisa «Recibimos tu pago» (antes, pagar una cédula no mandaba ningún correo).
+  - «Tu trámite tiene observaciones» ya no dice que Ventanilla revisó la solicitud (también llega cuando vence un documento) y «Tu orden de pago está lista» ya no dice que Ventanilla aprobó el expediente (en el alta autoriza el Director).
+  - Los avisos del trámite, del recibo cancelado y los de casos (`CorreoSolicitante`) ya no van a cuentas dadas de baja o bloqueadas, como los de oposición y vínculo.
+- **Por qué:** el correo podía llegar antes que el PDF (y si el PDF fallaba y se reintentaba, el aviso ya había salido), y los textos culpaban a Ventanilla de cambios que no hizo.
+- **Pruebas:** `PagosPruebas.Pak_770_ElPagoSeAvisaCuandoElReciboYaExiste`, `Pak_770_ElPredialPagadoSeAvisaConSuRecibo` y `EmisionPruebas.Rf_Tra_05_CedulaYConstanciaFirmadasPorElDirector`.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Los avisos que ya estén en la cola se mandan igual.
+
 ## 2026-12-11 · La base cuida quién ve y quién cambia a los dueños de los predios (#813)
 
 - **Qué cambió:** la migración 0130 activa RLS en `padron.propietario_predio`.
@@ -19,7 +31,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Cambiar:** solo el Director, que es quien autoriza los movimientos. Nadie borra.
 - **Por qué:** solo la protegían los filtros de la API; si a una consulta le faltaba uno, la base no la detenía.
 - **Pruebas:** `PrediosPruebas.Rls_DuenosDePredios`.
-- **Commit:** `pendiente`
+- **Commit:** `d8de76fe`
 - **Cómo revertirlo:** una migración nueva con `ALTER TABLE padron.propietario_predio DISABLE ROW LEVEL SECURITY`.
 
 ## 2026-12-11 · Un trámite cancelado por perder el acceso al predio expira su orden de pago (#762)
@@ -29,7 +41,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Web:** la pantalla de pago de un trámite cancelado, rechazado o vencido dice «Este trámite está «cancelado»: ya no hay nada que pagar.» en lugar de «primero se revisan tus documentos».
 - **Por qué:** la CLABE SPEI o la referencia de tienda seguían vivas; si la persona pagaba, Openpay cobraba, la orden se quedaba «pendiente» y había que devolver el dinero a mano.
 - **Pruebas:** `TramitesPruebas.Tramite_762_SinAccesoAlPredioExpiraLaOrden` (integración) y `e2e/errores-y-envios.spec.ts` («#762 · un trámite cancelado no dice que falta revisar los documentos»).
-- **Commit:** `pendiente`.
+- **Commit:** `930ceb4a`.
 - **Cómo revertirlo:** `git revert <hash>`. Las órdenes que ya expiraron se quedan expiradas.
 
 ## 2026-12-11 · Administración: catálogos piden permiso antes que datos, «Cerrar sesiones», «Actualizar» que se nota y la ERS al día con ADR-0011 (#769)
@@ -44,7 +56,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** auditoría de permisos de Pako (#769).
 - **Lo que no entra aquí:** la lista de permisos que la web no ofrece y los permisos de ciudadano en roles del personal son de César (roles y permisos): #815. El menú «Órdenes de trabajo» del Administrador es de Kat: #816. La RLS de la bitácora espera a que César ajuste una prueba suya: #817.
 - **Pruebas:** `AdministracionPruebas.Rf_Adm_01_CatalogosEditables` (403 antes que 422), `Rf_Adm_01_CerrarSesionesSinBloquear` y la lista de 403 del ciudadano; e2e `usuario-baja.spec.ts` y `trabajos-actualizar.spec.ts`.
-- **Commit:** `pendiente` (6 commits)
+- **Commit:** `724abaa5` (6 commits; el registro llegó aparte en `da1ba5d8`)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. No escribe datos.
 
 ## 2026-12-11 · El Administrador genera la llave de firma de un Director nuevo (#703)

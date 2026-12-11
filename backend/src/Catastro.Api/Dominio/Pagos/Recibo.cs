@@ -51,6 +51,8 @@ public sealed partial class EmisorRecibos(PgSistema pg, IFirmador firmador, IArc
             // Otra corrida ganó: el PDF subido queda huérfano.
             return await tx2.ReciboDePago(pago, ct) ?? throw new NoEncontrado("recibo");
         }
+        // #770: con el recibo ya guardado se avisa del pago: el predial termina con él; lo demás sigue su curso.
+        await tx2.Encolar(new AvisarTramite(datos.TramiteId, datos.TipoTramite == TipoTramite.Predial ? EstadoTramite.Emitido : EstadoTramite.Pagado), null, ct);
         await tx2.Confirmar(ct);
         Emitido(log, folio, pago.Valor);
         return new ReciboEmitido(folio, uuid, pdfLlave, false);
