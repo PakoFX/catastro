@@ -12,6 +12,20 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · CI más rápido: las e2e prueban el build y se reparten en 6
+
+- **Qué cambió:**
+  - En el CI, Playwright levanta `vite build` + `vite preview` en vez del servidor de desarrollo. En local sigue el de desarrollo.
+  - Las e2e se reparten en 6 máquinas en vez de 4.
+  - Se instala solo el Chromium sin interfaz.
+  - Dos pruebas dependían del servidor de desarrollo y se corrigieron:
+    - `consulta-ine` importaba `/src/lib/…` desde el navegador. Ahora toma la imagen unida del envío y se la da al diálogo del Gestor.
+    - `recuadro-pago #490` pasaba por una carrera: leía el recuadro del expediente antes de navegar, y su fixture no tenía el evento `pagado` que pide la página de pago.
+- **Por qué:** las partes de e2e tardaban de 4.5 a 6.5 minutos y eran lo más lento del CI. El servidor de desarrollo sirve cientos de módulos sueltos a cada contexto nuevo; el build, unos cuantos archivos. En local, la misma parte con 2 workers bajó de 8.3 a 5.9 minutos.
+- **Pruebas:** la suite completa pasó contra el build (714 pruebas). `consulta-ine` y `recuadro-pago` pasan con los dos servidores.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · Siempre queda un Administrador activo (#626)
 
 - **Qué cambió:** antes de quitarle el rol de Administrador a una cuenta, bloquearla o darla de baja, se revisa con un candado (`pg_advisory_xact_lock`) que no sea el único Administrador activo. Si lo es, la respuesta es 409: «Es el único Administrador activo; antes de …, asigna el rol a otra cuenta».

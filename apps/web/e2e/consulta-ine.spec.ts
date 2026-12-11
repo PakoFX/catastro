@@ -45,6 +45,25 @@ async function abrir(page: Page, { mime = 'image/jpeg', estado = 'en_revision_ma
   return hechas
 }
 
+/** El archivo de un envío multipart/form-data (el primero que trae nombre de archivo). */
+function archivoDe(cuerpo: Buffer, tipoContenido: string) {
+  const limite = /boundary=(.+)$/.exec(tipoContenido)?.[1]
+  if (!limite) throw new Error(`sin boundary: ${tipoContenido}`)
+  const separador = Buffer.from(`--${limite}`)
+  let inicio = cuerpo.indexOf(separador)
+  while (inicio >= 0) {
+    const siguiente = cuerpo.indexOf(separador, inicio + separador.length)
+    const parte = cuerpo.subarray(inicio + separador.length, siguiente < 0 ? cuerpo.length : siguiente)
+    const fin = parte.indexOf('\r\n\r\n')
+    const cabeceras = parte.subarray(0, fin).toString()
+    if (fin >= 0 && /filename=/.test(cabeceras)) {
+      return { tipo: /content-type:\s*([^\r\n]+)/i.exec(cabeceras)?.[1]?.trim(), datos: parte.subarray(fin + 4, parte.length - 2) }
+    }
+    inicio = siguiente
+  }
+  throw new Error('el envío no trae archivo')
+}
+
 const consulta = { documento_id: 7, resultado: 'vigente', simulada: true, consulto: 'DEMO GES', consultado_en: '2026-12-10T05:00:00Z', coincide_curp: true, coincide_nombre: true }
 
 test('DIO-8 · RF-DOC-03 · lee el QR de la foto, consulta y deja la decisión al Gestor', async ({ page }) => {
@@ -135,8 +154,10 @@ test('DIO-8 · el ciudadano sube frente y reverso, y el QR se lee en la imagen u
     await r.fulfill({ json: { ...base, requisitos: [{ clave: 'INE', nombre: 'Identificación oficial (INE)', obligatorio: true, condicion: null, documento: null }] } })
   })
   const subidas: string[] = []
+  let cuerpo = Buffer.alloc(0)
   await page.route(`${TRAMITE}/documentos`, (r) => {
     subidas.push(r.request().headers()['content-type'] ?? '')
+    cuerpo = r.request().postDataBuffer() ?? cuerpo
     return r.fulfill(problema(409, { type: 'conflicto-estado', title: 'La operación no es posible en el estado actual', detail: 'Prueba: no se guarda' }))
   })
   await page.goto(`/mis-tramites/${FOLIO}`)
@@ -159,19 +180,13 @@ test('DIO-8 · el ciudadano sube frente y reverso, y el QR se lee en la imagen u
   await expect(dialogo).toBeVisible() // si falla, las fotos elegidas se conservan
   await expect(subir).toBeEnabled()
 
-  // Un frente sin QR arriba y el reverso abajo: lo que el Gestor abre trae los números.
-  const leido = await page.evaluate(async (base64) => {
-    const [{ unirFotos }, { leerQrIne }] = await Promise.all([
-      import(/* @vite-ignore */ `${location.origin}/src/lib/unirFotos.ts`),
-      import(/* @vite-ignore */ `${location.origin}/src/lib/leerQrIne.ts`),
-    ])
-    const lienzo = document.createElement('canvas')
-    lienzo.width = 2600
-    lienzo.height = 1600
-    const frente = await new Promise((listo) => lienzo.toBlob(listo, 'image/png'))
-    const reverso = await (await fetch(`data:image/jpeg;base64,${base64}`)).blob()
-    const unida: File = await unirFotos(frente, reverso)
-    return { tipo: unida.type, numeros: await leerQrIne(unida) }
-  }, FOTO.toString('base64'))
-  expect(leido).toEqual({ tipo: 'image/jpeg', numeros: { cic: '900000001', identificador_ciudadano: '000000001' } })
+  // La imagen unida es la que sube el ciudadano y la que abre el Gestor: el QR del reverso se lee en ella.
+  // (Se toma del envío, no de importar src/lib: el CI prueba el build, donde esos archivos no existen.)
+  const unida = archivoDe(cuerpo, subidas[0])
+  expect(unida.tipo).toBe('image/jpeg')
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await abrir(page, { foto: unida.datos })
+  await page.getByRole('button', { name: 'Comprobar INE' }).click()
+  await expect(page.getByRole('dialog').getByLabel('CIC')).toHaveValue('900000001')
+  await expect(page.getByRole('dialog').getByLabel('Identificador del ciudadano')).toHaveValue('000000001')
 })

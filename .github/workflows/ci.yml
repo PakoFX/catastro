@@ -4,7 +4,7 @@
 # Para que no tarde:
 # - Un PR que solo cambia documentos (docs/, menos docs/api, y archivos .md) no corre pruebas: los dos checks
 #   obligatorios salen en verde en segundos. Un push a develop o main siempre corre todo.
-# - Las e2e se reparten en 4 máquinas (--shard). El check obligatorio «Web (contrato, tipos, pruebas, build)»
+# - Las e2e se reparten en 6 máquinas (--shard) y prueban el build servido con `vite preview` (playwright.config.ts). El check obligatorio «Web (contrato, tipos, pruebas, build)»
 #   es un trabajo que solo espera a las partes y falla si alguna falló; no cambies su nombre ni el del backend,
 #   porque la protección de develop y main los exige con ese nombre exacto.
 name: CI
@@ -126,7 +126,7 @@ jobs:
         run: bun run build
 
   e2e:
-    name: Web · e2e (${{ matrix.parte }}/4)
+    name: Web · e2e (${{ matrix.parte }}/6)
     needs: cambios
     if: needs.cambios.outputs.codigo == 'true'
     runs-on: ubuntu-24.04
@@ -134,7 +134,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parte: [1, 2, 3, 4]
+        parte: [1, 2, 3, 4, 5, 6]
     defaults:
       run:
         working-directory: apps/web
@@ -148,12 +148,13 @@ jobs:
       - name: Dependencias
         run: bun install --frozen-lockfile
 
+      # Solo el Chromium sin interfaz (headless shell), que es el que usan las pruebas: baja la mitad.
       - name: Navegadores de Playwright
-        run: bun x playwright install --with-deps chromium
+        run: bun x playwright install --with-deps --only-shell chromium
 
       # El API está simulado (page.route): las llaves son falsas, solo prenden el pago con tarjeta.
       - name: Pruebas e2e
-        run: bun run test:e2e --shard=${{ matrix.parte }}/4
+        run: bun run test:e2e --shard=${{ matrix.parte }}/6
         env:
           CI: "true"
           VITE_OPENPAY_MERCHANT_ID: mprueba0000000000000
