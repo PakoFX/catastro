@@ -58,7 +58,7 @@ function Catalogos() {
           {catalogos.isError && <ErrorConsulta consulta={catalogos} />}
           {catalogos.data?.data.elementos.map((c) =>
             c.clave === 'tarifa' ? (
-              <Link key={c.clave} to="/personal/tarifas" search={{ pagina: 1 }} className="flex justify-between rounded-lg px-3 py-2 hover:bg-accent">
+              <Link key={c.clave} to="/personal/tarifas" search={{}} className="flex justify-between rounded-lg px-3 py-2 hover:bg-accent">
                 {c.nombre} <span className="tabular-nums text-muted-foreground">{c.registros}</span>
               </Link>
             ) : (

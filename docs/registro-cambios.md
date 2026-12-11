@@ -12,13 +12,26 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Tarifas: un renglón por concepto, cambiar precio, historial y corregir el cambio programado (#860)
+
+- **Qué cambió:**
+  - **Pantalla «Tarifas»:** un renglón por concepto con el precio de hoy, desde cuándo rige y una nota del próximo cambio («Cambia a $330.00 el 10 ene 2027») o de cuándo deja de cobrarse. Antes salía un renglón por versión.
+  - **Acciones del renglón:** «Cambiar precio» (pide solo el monto y la fecha; publica la versión nueva y cierra la anterior, como antes), «Ver historial» (solo consulta), «Corregir» y «Cancelar» el cambio programado, y «Retirar» con una casilla de confirmación. El botón de arriba ahora dice «Nuevo concepto».
+  - **API:** `GET /tarifas/conceptos` (un renglón por concepto), `PUT /tarifas/{id}` (corrige monto y primer día de una versión que no ha empezado y mueve el fin de la anterior), filtro `concepto` en `GET /tarifas`, y `retirar` en `POST /tarifas/{id}/fin`: sin `retirar: true` responde 422, porque la versión sin fin es la última y el concepto se quedaría sin precio.
+  - **Migración 0138:** el trigger de `catalogo.tarifa` deja cambiar el monto y el primer día solo si la versión todavía no empieza y no se mueve al pasado. La vigente y las anteriores siguen sin editarse; el cambio queda en la bitácora (`aud_tarifa`).
+- **Por qué:** la lista se llenaba de versiones viejas, una versión programada no se podía corregir sin cancelarla y volverla a publicar, y «ponerle fin» podía dejar un trámite sin precio sin avisar (#860, de Eve).
+- **Lo que no cambia:** los recibos y las órdenes siguen apuntando a su versión, con el precio de su fecha.
+- **Pruebas:** unitarias `ReglasTarifaPruebas`; integración `AdministracionPruebas.Rf_Adm_01_TarifaProgramadaSeEditaEnSuLugar` (adelantar y atrasar, límites, 404, 409, trigger directo en la base, bitácora, permisos) y `Rf_Adm_01_TarifaFuturaSeCancelaYUnConceptoSeCierra` (ahora exige `retirar`); e2e `tarifas.spec.ts`; contrato.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <primero>^..<último>` (2 commits) y una migración nueva que vuelva a poner `catalogo.fn_tarifa_historial()` como en la 0102. La 0138 no se edita. Las correcciones hechas a versiones programadas se quedan como están.
+
 ## 2026-12-11 · La captura de la cédula no acepta construcciones más grandes que el terreno
 
 - **Qué cambió:** al guardar la captura, la planta de las construcciones (el área de cada una entre sus niveles, sumada) no puede pasar la superficie del terreno, con 1 % de margen por redondeo (`Catastro.Core/Tramites/PlantaConstruida.cs`). Si se pasa, la API responde 422 en `campos.construcciones` con las dos cifras («Las construcciones ocupan 99,999.00 m² de planta… y el terreno mide 49.93 m²…»), y la pantalla lo muestra como ya mostraba los demás errores de la captura.
 - **Por qué:** en el recorrido de hoy, la captura aceptó 99,999 m² de construcción en un lote de 49.93 m² y el avalúo de construcción salió en $485 millones. De los 171,159 predios con construcciones de la base local, solo uno se pasa de su terreno, por 0.3 %.
 - **Pruebas:** unitarias `PlantaConstruidaPruebas`; integración `CedulaG7Pruebas` (99,999 m² → 422 con el mensaje). En `OrdenesPruebas.Rf_Tra_11_CapturaDeLaCedula`, la segunda construcción pasa de 80.5 a 40.5 m² en dos niveles, porque la de antes no cabía en el lote de prueba de 64 m².
-- **Commit:** `pendiente`.
-- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+- **Commit:** `bd2bba7` (2 commits).
+- **Cómo revertirlo:** `git revert b18b93b^..bd2bba7`. No toca datos.
 
 ## 2026-12-11 · La bitácora tiene RLS (#769)
 

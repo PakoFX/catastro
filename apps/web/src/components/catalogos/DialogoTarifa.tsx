@@ -23,14 +23,17 @@ const esquema = z.object({
   vigente_desde: z.iso.date('Elige la fecha').refine((f) => f >= hoy(), 'No puede empezar en el pasado'),
 })
 
-/** Publica una versión nueva de una tarifa; la anterior se cierra un día antes y no se modifica. */
-export function DialogoTarifa({ onHecho }: { onHecho: () => void }) {
+/**
+ * Publica una versión nueva de una tarifa; la anterior se cierra un día antes y no se modifica. Con `fijo` (#860) es
+ * «Cambiar precio» de un concepto que ya existe: solo pide el monto y desde cuándo.
+ */
+export function DialogoTarifa({ onHecho, fijo }: { onHecho: () => void; fijo?: { tipo_tramite: string; concepto: string } }) {
   const [abierto, setAbierto] = useState(false)
   const publicar = usePublicarTarifa()
   const form = useForm({
     resolver: zodResolver(esquema),
     mode: 'onTouched',
-    defaultValues: { tipo_tramite: '', concepto: '', monto: '', vigente_desde: hoy() },
+    defaultValues: { tipo_tramite: fijo?.tipo_tramite ?? '', concepto: fijo?.concepto ?? '', monto: '', vigente_desde: hoy() },
   })
 
   async function enviar(data: z.infer<typeof esquema>) {
@@ -48,16 +51,25 @@ export function DialogoTarifa({ onHecho }: { onHecho: () => void }) {
   return (
     <Dialog open={abierto} onOpenChange={setAbierto}>
       <DialogTrigger asChild>
-        <Button>Nueva versión de tarifa</Button>
+        {fijo ? (
+          <Button variant="outline" size="sm" aria-label={`Cambiar el precio de ${fijo.concepto}`}>Cambiar precio</Button>
+        ) : (
+          <Button>Nuevo concepto</Button>
+        )}
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Nueva versión de tarifa</DialogTitle>
-          <DialogDescription>La versión vigente se cierra un día antes de la fecha de inicio; su monto nunca se modifica.</DialogDescription>
+          <DialogTitle>{fijo ? `Cambiar el precio de «${fijo.concepto}»` : 'Nuevo concepto de tarifa'}</DialogTitle>
+          <DialogDescription>
+            {fijo
+              ? 'El precio de hoy se cobra hasta un día antes de la fecha que elijas; después rige el nuevo. El de antes queda en el historial.'
+              : 'Si el concepto ya existe en ese trámite, se publica como su precio nuevo.'}
+          </DialogDescription>
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
             <ErrorFormulario mensaje={form.formState.errors.root?.message} />
+            {!fijo && (<>
             <FormField
               control={form.control}
               name="tipo_tramite"
@@ -81,8 +93,9 @@ export function DialogoTarifa({ onHecho }: { onHecho: () => void }) {
               )}
             />
             <Campo control={form.control} name="concepto" etiqueta="Concepto" />
+            </>)}
             <div className="grid gap-x-4 sm:grid-cols-2">
-              <Campo control={form.control} name="monto" etiqueta="Monto (MXN)" inputMode="decimal" className="font-mono" />
+              <Campo control={form.control} name="monto" etiqueta={fijo ? 'Precio nuevo (MXN)' : 'Monto (MXN)'} inputMode="decimal" className="font-mono" />
               <Campo control={form.control} name="vigente_desde" etiqueta="Vigente desde" type="date" />
             </div>
             <DialogFooter>
