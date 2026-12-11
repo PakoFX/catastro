@@ -46,7 +46,7 @@ test('RF-CAS-06 · el Administrador encuentra y asigna un caso libre con motivo 
   await expect(page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Bandeja de trámites' })).toBeVisible()
   await page.getByRole('link', { name: 'Ver casos sin asignar' }).click()
   await expect(page).toHaveURL(/\/personal\/bandeja\?caso=libres/)
-  await expect(page.getByLabel('Caso')).toHaveText('Sin asignar')
+  await expect(page.getByRole('navigation', { name: 'Casos' }).getByRole('link', { name: 'Libres' })).toHaveAttribute('aria-current', 'page')
   await page.getByLabel('Gestor', { exact: true }).click()
   await expect(page.getByRole('option', { name: 'Rosa Relevo · 2 casos abiertos' })).toBeVisible()
   await page.keyboard.press('Escape')

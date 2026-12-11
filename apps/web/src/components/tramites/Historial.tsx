@@ -1,31 +1,50 @@
+import type { ReactNode } from 'react'
+
 import type { EventoTramiteOutput } from '@/lib/api/modelos'
 import { formatoFecha } from '@/lib/formato'
 import { estadoTramite } from '@/lib/tramites'
+
+/** Un paso de la línea del tiempo: qué pasó, cuándo, quién (o «—») y por qué. */
+export interface PasoHistorial {
+  clave: string
+  titulo: ReactNode
+  fecha: string
+  quien: string | null
+  motivo?: string | null
+}
+
+/** Línea de tiempo del más viejo al más nuevo. El último punto va relleno. */
+export function LineaTiempo({ pasos }: { pasos: PasoHistorial[] }) {
+  return (
+    <ol className="flex flex-col">
+      {pasos.map((p, i) => (
+        <li key={p.clave} className="relative flex gap-4 pb-5 last:pb-0">
+          {i < pasos.length - 1 && <span aria-hidden className="absolute left-[7px] top-5 h-full w-0.5 bg-border" />}
+          <span
+            aria-hidden
+            className="relative mt-1 size-4 shrink-0 rounded-full border-2 border-primary bg-background data-[ultimo=true]:bg-primary"
+            data-ultimo={i === pasos.length - 1}
+          />
+          <div className="min-w-0">
+            <p className="wrap-anywhere text-b1 font-semibold">{p.titulo}</p>
+            <p className="text-sd text-muted-foreground">{formatoFecha(p.fecha)}</p>
+            {/* Siempre presente («—» sin dato) para que la línea del tiempo no brinque cuando llega. */}
+            <p className="text-sd text-muted-foreground">{p.quien ? `por ${p.quien}` : '—'}</p>
+            {p.motivo && <p className="mt-1 wrap-anywhere text-sd">{p.motivo}</p>}
+          </div>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+export const pasosDeEventos = (eventos: EventoTramiteOutput[]): PasoHistorial[] =>
+  eventos.map((e, i) => ({ clave: `e-${e.creado_en}-${i}`, titulo: estadoTramite(e.a).etiqueta, fecha: e.creado_en, quien: e.quien ?? null, motivo: e.motivo }))
 
 /**
  * Línea de tiempo de estados del trámite, del más viejo al más nuevo, con quién hizo cada paso
  * (`quien`: el nombre para el personal; el rol, «Solicitante» o «Sistema» para los demás).
  */
 export function Historial({ eventos }: { eventos: EventoTramiteOutput[] }) {
-  return (
-    <ol className="flex flex-col">
-      {eventos.map((e, i) => (
-        <li key={`${e.creado_en}-${i}`} className="relative flex gap-4 pb-5 last:pb-0">
-          {i < eventos.length - 1 && <span aria-hidden className="absolute left-[7px] top-5 h-full w-0.5 bg-border" />}
-          <span
-            aria-hidden
-            className="relative mt-1 size-4 shrink-0 rounded-full border-2 border-primary bg-background data-[ultimo=true]:bg-primary"
-            data-ultimo={i === eventos.length - 1}
-          />
-          <div>
-            <p className="text-b1 font-semibold">{estadoTramite(e.a).etiqueta}</p>
-            <p className="text-sd text-muted-foreground">{formatoFecha(e.creado_en)}</p>
-            {/* Siempre presente («—» sin dato) para que la línea del tiempo no brinque cuando llega. */}
-            <p className="text-sd text-muted-foreground">{e.quien ? `por ${e.quien}` : '—'}</p>
-            {e.motivo && <p className="mt-1 text-sd">{e.motivo}</p>}
-          </div>
-        </li>
-      ))}
-    </ol>
-  )
+  return <LineaTiempo pasos={pasosDeEventos(eventos)} />
 }
