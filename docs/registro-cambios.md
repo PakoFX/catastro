@@ -12,6 +12,20 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Un cargo devuelto en Openpay cancela su recibo y regresa el adeudo (#643)
+
+- **Qué cambió:** cuando la conciliación (webhook, «Ya pagué» o la corrida periódica) ve que un cargo completado pasó a `refunded` en Openpay:
+  - se cancelan el recibo y su documento, con el motivo «Cargo devuelto en Openpay»;
+  - si la orden ya había abonado predial, esos bimestres vuelven a deber;
+  - el folio del recibo deja de servir para vincular el predio.
+
+  La migración 0106 permite que esa cancelación no tenga a una persona en `cancelado_por`; el motivo sigue siendo obligatorio.
+- **Por qué:** lo encontró la revisión de QA del 10 dic (#643). Un reembolso hecho en el sandbox dejaba el recibo `vigente` en el verificador y el predial en $0.00, aunque la conciliación lo mostraba como discrepancia. La devolución hecha desde el sistema sí cancelaba el recibo.
+- **Pruebas:**
+  - `PagosPruebas.Rf_Pag_07_DevolucionEnOpenpayCancelaElReciboYRegresaElAdeudo`. Sin el arreglo, falla.
+  - `Rf_Pag_07_RecuperaLaRespuestaPerdidaYDetectaLaDevolucionDeUnCargoAntiguo` ahora espera el recibo cancelado; antes fijaba el comportamiento viejo.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>` y volver a poner la restricción `cancelacion_justificada` de la 0001, después de revisar que ningún recibo quedó cancelado sin `cancelado_por`.
 ## 2026-12-11 · El personal tiene su propia Ayuda y la del ciudadano dice los requisitos reales (#686)
 
 - **Qué cambió:**
