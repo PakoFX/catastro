@@ -12,6 +12,12 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Estadísticas → Contribuyentes carga en 1.4 s en vez de cortarse a los 30 (#698)
+
+- **Qué cambió:** `ContribuyentesPredialEstadisticas` (`Infra/Postgres/Estadisticas.cs`) arma una sola vez por petición los predios activos con su titular y su adeudo, en una tabla temporal que se borra al terminar la transacción. Las tres consultas del reporte (resumen, colonias y lista) leen de ahí. El titular de cada predio sale con un `DISTINCT ON (predio_id)` en vez de un `JOIN LATERAL … LIMIT 1` por predio.
+- **Por qué:** con los 184 mil predios de Datagen, el LATERAL tomaba el índice de exclusión de `propietario_predio` (que empieza por `persona_id`) y cada consulta pasaba de 120 s: la API cortaba a los 30 con 408 y la pestaña nunca cargaba.
+- **Pruebas:** `EstadisticasPruebas` (15). Con los datos de Datagen en local, `EXPLAIN ANALYZE` de la lista: antes se cancela a los 120 s, ahora 0.98 s. El endpoint completo (tabla + tres consultas): 1.4 s.
+- **Commit:** `pendiente`
 ## 2026-12-10 · La API encuentra la llave de firma del `.env` aunque arranque desde la carpeta del proyecto (#699)
 
 - **Qué cambió:** `FIRMA_LLAVE_PRIVADA_PATH` relativa (`./secrets/firma_dev.key`, la del `.env.example`) se busca primero desde el directorio de trabajo, como antes, y si ahí no está, desde la raíz del repo (la carpeta con `db/migrations`). Lo usan la API, el llavero, `catastro-api llave` (que ahora crea la llave nueva en la raíz) y el aviso de arranque, que además dice que `make llave` la crea.

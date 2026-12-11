@@ -77,7 +77,13 @@ public sealed partial class PgTx : IRepoEstadisticas
         public long Total { get; init; }
     }
 
-    private const string CteContribuyentesPredial = """
+    /// <summary>
+    /// #698: los predios activos con su titular y su adeudo, una vez por petición: las tres consultas del reporte leen de
+    /// esta tabla temporal (se borra al terminar la transacción) en vez de repetir el cálculo.
+    /// </summary>
+    private const string TablaPrediosTitular = """
+        DROP TABLE IF EXISTS est_predios_titular;
+        CREATE TEMP TABLE est_predios_titular ON COMMIT DROP AS
         WITH adeudo_predio AS (
             SELECT h.predio_id,
                    coalesce(sum(h.saldo), 0) AS saldo,
@@ -88,10 +94,18 @@ public sealed partial class PgTx : IRepoEstadisticas
                AND NOT padron.predial_prescrito(h.ejercicio, h.periodo, @hoy)
              GROUP BY h.predio_id
         ),
+        -- #698: el titular de cada predio (el de mayor porcentaje) en una pasada. Un LATERAL … LIMIT 1 por predio tomaba el
+        -- índice de exclusión (persona_id primero) y pasaba de 60 s con los 184 mil predios de Datagen.
+        titular AS (
+            SELECT DISTINCT ON (pp.predio_id) pp.predio_id, pp.persona_id
+              FROM padron.propietario_predio pp
+             WHERE upper_inf(pp.vigencia)
+             ORDER BY pp.predio_id, pp.porcentaje DESC, pp.vinculo_id
+        ),
         predios_titular AS (
             SELECT p.predio_id,
-                   t.persona_id,
-                   t.nombre,
+                   ti.persona_id,
+                   coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS nombre,
                    p.colonia_id,
                    coalesce(c.nombre, 'Sin colonia') AS colonia,
                    CASE WHEN p.exento THEN 0::numeric ELSE coalesce(a.saldo, 0) END AS saldo_predio,
@@ -99,21 +113,17 @@ public sealed partial class PgTx : IRepoEstadisticas
                    CASE WHEN p.exento OR a.min_bimestre IS NULL THEN 0
                         ELSE greatest(@bimestreActual - a.min_bimestre + 1, 1) END AS antiguedad_bimestres
               FROM cartografia.predio p
-              JOIN LATERAL (
-                  SELECT pp.persona_id,
-                         coalesce(pe.razon_social,
-                                  concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS nombre
-                    FROM padron.propietario_predio pp
-                    JOIN padron.persona pe ON pe.persona_id = pp.persona_id
-                   WHERE pp.predio_id = p.predio_id AND upper_inf(pp.vigencia)
-                   ORDER BY pp.porcentaje DESC, pp.vinculo_id
-                   LIMIT 1
-              ) t ON true
+              JOIN titular ti ON ti.predio_id = p.predio_id
+              JOIN padron.persona pe ON pe.persona_id = ti.persona_id
               LEFT JOIN cartografia.colonia c ON c.colonia_id = p.colonia_id
               LEFT JOIN adeudo_predio a ON a.predio_id = p.predio_id
              WHERE p.estado = 'activo'
-        ),
-        contribuyentes_base AS (
+        )
+        SELECT * FROM predios_titular
+        """;
+
+    private const string CteContribuyentesPredial = """
+        WITH contribuyentes_base AS (
             SELECT persona_id,
                    nombre,
                    (array_agg(colonia ORDER BY saldo_predio DESC, predio_id))[1] AS colonia,
@@ -121,7 +131,7 @@ public sealed partial class PgTx : IRepoEstadisticas
                    sum(bimestres_adeudo)::int AS bimestres_adeudo,
                    max(antiguedad_bimestres)::int AS antiguedad_bimestres,
                    coalesce(sum(saldo_predio), 0) AS monto_adeudado
-              FROM predios_titular
+              FROM est_predios_titular
              GROUP BY persona_id, nombre
         ),
         contribuyentes AS (
@@ -213,6 +223,7 @@ public sealed partial class PgTx : IRepoEstadisticas
             desplazamiento = pagina?.Desplazamiento,
         };
 
+        await Conexion.ExecuteAsync(Cmd(TablaPrediosTitular, args, ct));
         var resumenFilas = (await Conexion.QueryAsync<FilaGrupoPredial>(Cmd(
             $"""
             {CteContribuyentesPredial}
@@ -231,7 +242,7 @@ public sealed partial class PgTx : IRepoEstadisticas
             {CteContribuyentesPredial}
             SELECT p.colonia_id, p.colonia, count(DISTINCT p.persona_id) AS contribuyentes,
                    count(*) AS predios, coalesce(sum(p.saldo_predio), 0) AS monto_adeudado
-              FROM predios_titular p
+              FROM est_predios_titular p
               JOIN contribuyentes c USING (persona_id)
              WHERE (@grupo::text IS NULL OR c.grupo = @grupo)
              GROUP BY p.colonia_id, p.colonia
