@@ -43,9 +43,11 @@ public sealed class EstadisticasPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         await using (var c = new NpgsqlConnection(url))
         {
             await c.OpenAsync();
+            // Como en #572: un cuadro de 10 m lejos de la ciudad. Con 5 km junto al centro, los predios que otras pruebas
+            // activan en paralelo caían aquí y la colonia urbana contaba 4 en vez de 3 (falla intermitente).
             const string colonia = """
                 INSERT INTO cartografia.colonia (nombre, tipo_asentamiento, codigo_postal, geom)
-                VALUES (@nombre, 'Colonia', '96400', ST_Multi(ST_Transform(ST_MakeEnvelope(329000, 1999000, 334000, 2004000, 32615), 4326)))
+                VALUES (@nombre, 'Colonia', '96400', ST_Multi(ST_Transform(ST_MakeEnvelope(301000, 1951000, 301010, 1951010, 32615), 4326)))
                 RETURNING colonia_id
                 """;
             const string tramo = """
@@ -225,10 +227,11 @@ public sealed class EstadisticasPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
     public async Task Rf_Est_04_AdeudoPorColoniaExcluyePrescritoYRespetaFiltros()
     {
         var nombre = $"Adeudo {Guid.CreateVersion7():N}";
+        // Lejos de la ciudad, como en Preparar: si no, los predios que activan otras pruebas caían aquí.
         var idColonia = await Escenario.Escalar<long>(
             """
             INSERT INTO cartografia.colonia (nombre, tipo_asentamiento, codigo_postal, geom)
-            VALUES (@nombre, 'Colonia', '96400', ST_Multi(ST_MakeEnvelope(-94.45, 18.12, -94.44, 18.13, 4326)))
+            VALUES (@nombre, 'Colonia', '96400', ST_Multi(ST_Transform(ST_MakeEnvelope(301100, 1951100, 301110, 1951110, 32615), 4326)))
             RETURNING colonia_id
             """, new { nombre });
         var (predio, _) = await Escenario.Predio(null);
