@@ -1067,6 +1067,70 @@
         }
       }
     },
+    "/api/v1/cuentas/actual/eliminacion": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "#837: el ciudadano o la persona moral elimina su cuenta con su contraseña (y su segundo factor reciente, si tiene TOTP). Sin trámites abiertos; suelta el correo y la identidad para registrarse otra vez, cierra las sesiones y borra la cookie.",
+        "operationId": "eliminar_cuenta",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudEliminarCuenta"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Cuenta eliminada; la sesión se cerró"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cuenta del personal, o falta confirmar el segundo factor (segundo-factor-reciente)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Tiene trámites abiertos o ya está dada de baja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Contraseña incorrecta (cuenta como intento fallido)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cuentas/recuperar": {
       "post": {
         "tags": [
@@ -17883,6 +17947,18 @@
           }
         }
       },
+      "SolicitudEliminarCuenta": {
+        "type": "object",
+        "required": [
+          "contrasena"
+        ],
+        "properties": {
+          "contrasena": {
+            "type": "string",
+            "description": "Contraseña actual de la cuenta."
+          }
+        }
+      },
       "SolicitudSesion": {
         "type": "object",
         "required": [
@@ -18404,6 +18480,14 @@
           },
           "correo_verificado": {
             "type": "boolean"
+          },
+          "eliminada_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Cuándo la eliminó su dueño; `null` si no. Una cuenta eliminada no se reactiva (#837)."
           },
           "intentos_fallidos": {
             "type": "integer",

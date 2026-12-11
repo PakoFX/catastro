@@ -157,6 +157,8 @@ public class AdministracionPruebas
         Assert.Throws<Conflicto>(() => ReglasAdministracion.ValidarReactivacion(A(2), baja));
         Assert.Throws<Conflicto>(() => ReglasAdministracion.ValidarReactivacion(A(1), O(2)));
         Assert.Throws<Conflicto>(() => ReglasAdministracion.ValidarReactivacion(A(1), O(2) with { Estado = EstadoUsuario.Bloqueada }));
+        // #837: la que eliminó su dueño no vuelve; si quiere, se registra otra vez.
+        Assert.Throws<Conflicto>(() => ReglasAdministracion.ValidarReactivacion(A(1), baja with { Eliminada = true }));
 
         Assert.Equal("Me dieron de baja por error", ReglasReactivacion.Motivo("  Me dieron   de baja\tpor error "));
         Assert.Equal("motivo", Assert.Throws<Validacion>(() => ReglasReactivacion.Motivo("porfa")).Campo);

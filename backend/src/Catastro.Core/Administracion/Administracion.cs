@@ -56,7 +56,8 @@ public sealed record UsuarioDetalle(
     short IntentosFallidos,
     DateTimeOffset? BloqueadoHasta,
     long SesionesActivas,
-    IReadOnlyList<string> Permisos);
+    IReadOnlyList<string> Permisos,
+    DateTimeOffset? EliminadaEn = null);
 
 /// <summary>MIG-5 (#237): nombre de una persona física, ya sin espacios sobrantes.</summary>
 public sealed record NombreEditado(string Nombre, string PrimerApellido, string? SegundoApellido);
@@ -73,7 +74,8 @@ public sealed record CorreoEnviado(long Id, string Asunto, DateTimeOffset Enviad
 /// <summary>#598: un enlace de un solo uso de la cuenta (verificación, recuperación o reactivación). Nunca el token.</summary>
 public sealed record EnlaceCuenta(string Proposito, DateTimeOffset Expira, DateTimeOffset? UsadoEn);
 
-public sealed record Objetivo(UsuarioId Id, string Rol, EstadoUsuario Estado, DateTimeOffset? BloqueadoHasta, bool TieneTotp, bool TieneEfirma, bool TieneNotaria, bool EsMoral = false);
+/// <param name="Eliminada">#837: la eliminó su dueño; no se reactiva.</param>
+public sealed record Objetivo(UsuarioId Id, string Rol, EstadoUsuario Estado, DateTimeOffset? BloqueadoHasta, bool TieneTotp, bool TieneEfirma, bool TieneNotaria, bool EsMoral = false, bool Eliminada = false);
 
 /// <summary>Justificación de un bloqueo: queda en la bitácora.</summary>
 public sealed record Motivo
@@ -497,6 +499,10 @@ public static class ReglasAdministracion
         if (objetivo.Estado != EstadoUsuario.Baja)
         {
             throw new Conflicto("La cuenta no está dada de baja");
+        }
+        if (objetivo.Eliminada)
+        {
+            throw new Conflicto("Su dueño eliminó esta cuenta: no se reactiva. Si quiere volver, se registra otra vez");
         }
     }
 
