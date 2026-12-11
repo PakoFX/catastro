@@ -19,11 +19,27 @@ public sealed class Argon : IHashContrasenas
     private const int Iteraciones = 2;
     private const int Paralelismo = 1;
 
+    // #779: uno por procesador a la vez. Cada cálculo ocupa 19 MB y un hilo; una ráfaga sin tope dejaba sin hilos a lo demás.
+    private static readonly SemaphoreSlim Turno = new(Math.Max(2, Environment.ProcessorCount));
+
+    private static async Task<T> EnTurno<T>(Func<T> calculo)
+    {
+        await Turno.WaitAsync();
+        try
+        {
+            return await Task.Run(calculo);
+        }
+        finally
+        {
+            Turno.Release();
+        }
+    }
+
     public Task<string> Hashear(Contrasena contrasena)
     {
         ArgumentNullException.ThrowIfNull(contrasena);
         var clara = contrasena.Exponer();
-        return Task.Run(() =>
+        return EnTurno(() =>
         {
             var sal = RandomNumberGenerator.GetBytes(16);
             var hash = Calcular(clara, sal, MemoriaKib, Iteraciones, Paralelismo, 32);
@@ -35,7 +51,7 @@ public sealed class Argon : IHashContrasenas
     {
         ArgumentNullException.ThrowIfNull(contrasena);
         var clara = contrasena.Exponer();
-        return Task.Run(() =>
+        return EnTurno(() =>
         {
             if (!Phc.TryParse(hash, out var phc))
             {
