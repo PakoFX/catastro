@@ -140,12 +140,11 @@ public sealed record Registro(
     public NuevaPersonaFisica? Persona => PersonaFisica ?? PersonaMoral?.Representante;
 }
 
-/// <param name="CelularEnOtraCuenta">#606: el celular ya está en otra cuenta. No detiene el registro; la pantalla lo avisa.</param>
 /// <param name="CurpEnOtraCuenta">#606: otra cuenta declaró esa CURP sin probarla. No detiene el registro; la pantalla lo avisa.</param>
-public sealed record CuentaCreada(string Estado, string Mensaje, bool CelularEnOtraCuenta, bool CurpEnOtraCuenta);
+public sealed record CuentaCreada(string Estado, string Mensaje, bool CurpEnOtraCuenta);
 
 /// <summary>#606: lo que la pantalla de registro avisa aunque la cuenta sí se cree.</summary>
-public sealed record ResultadoRegistro(bool CelularEnOtraCuenta, bool CurpEnOtraCuenta);
+public sealed record ResultadoRegistro(bool CurpEnOtraCuenta);
 
 /// <param name="Token">El que llegó en el enlace del correo.</param>
 public sealed record SolicitudVerificacion(string Token);

@@ -70,7 +70,7 @@ public sealed class CorreosCuentaPruebas(ApiDePrueba api) : IClassFixture<ApiDeP
             primer_apellido = "persona",
             curp = Escenario.CurpUnica().Valor,
             correo,
-            celular = "229 765 4321",
+            celular = Escenario.CelularUnico(),
             contrasena = Clave,
         });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, registro);

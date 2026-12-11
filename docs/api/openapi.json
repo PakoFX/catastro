@@ -13080,7 +13080,6 @@
         "required": [
           "estado",
           "mensaje",
-          "celular_en_otra_cuenta",
           "curp_en_otra_cuenta"
         ],
         "properties": {
@@ -13091,10 +13090,6 @@
           "mensaje": {
             "type": "string",
             "example": "Te enviamos un enlace para verificar tu correo; vence en 24 horas."
-          },
-          "celular_en_otra_cuenta": {
-            "type": "boolean",
-            "description": "#606: el celular ya está en otra cuenta. No detiene el registro; la pantalla lo avisa."
           },
           "curp_en_otra_cuenta": {
             "type": "boolean",

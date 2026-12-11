@@ -180,6 +180,15 @@ public sealed partial class PgTx : IRepoCuentas
         Conexion.ExecuteScalarAsync<bool>(Cmd(
             "SELECT EXISTS (SELECT 1 FROM seguridad.usuario WHERE celular = @celular)", new { celular = celular.Valor }, ct));
 
+    public Task<bool> RfcEnOtraCuenta(Rfc rfc, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            """
+            SELECT EXISTS (SELECT 1 FROM seguridad.usuario u JOIN padron.persona p USING (persona_id)
+                            WHERE p.rfc = @rfc OR p.rfc_declarado = @rfc)
+            """,
+            new { rfc = rfc.Valor },
+            ct));
+
     public async Task<Usuario?> UsuarioPorIdentificador(IdentificadorAcceso id, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(id);
