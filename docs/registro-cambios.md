@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Cancelar el recibo de una cédula también cancela la cédula (#704)
+
+- **Qué cambió:** al autorizar la cancelación de un recibo oficial (`CancelarReciboOficial`, `Infra/Postgres/Pagos.cs`), en la misma transacción se cancela, además del PDF del recibo, la cédula o constancia vigente del trámite que se pagó con él, con el mismo motivo. El verificador público y el QR la muestran «cancelado». El trámite y el pago no cambian.
+- **Por qué:** lo encontró Pako en la segunda revisión de QA (#704, RF-PAG-11): el recibo quedaba cancelado, pero la cédula seguía «vigente» en el verificador. La ERS dice que cancelar el recibo cancela el documento ligado.
+- **Pruebas:** `PagosPruebas.Rf_Pag_11_CancelarElReciboCancelaLaCedulaQueSePagoConEl`: la cédula pagada con ese recibo sale «cancelado» y la de otro trámite sigue «vigente».
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. Las cédulas que ya se cancelaron se quedan canceladas.
+
 ## 2026-12-11 · Versión 1.1.0 a producción, con las colonias del INE
 
 - **Qué cambió:**
