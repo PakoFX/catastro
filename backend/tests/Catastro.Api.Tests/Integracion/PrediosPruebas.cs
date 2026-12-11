@@ -977,6 +977,63 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         }
     }
 
+    /// <summary>#813: la base también decide quién ve y quién cambia a los dueños de un predio.</summary>
+    [Fact]
+    public async Task Rls_DuenosDePredios()
+    {
+        var (_, ciudadano) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (_, moral) = await Escenario.ClienteCon(api, Rol.Moral);
+        var (_, otro) = await Con(Rol.Ciudadano);
+        var (yo, empresa) = (await Escenario.PersonaDe(ciudadano), await Escenario.PersonaDe(moral));
+        var (propio, _) = await PredioActivo(yo);
+        var (vinculado, _) = await PredioActivo(otro);
+        var (ajeno, _) = await PredioActivo(otro);
+        await Escenario.Sql(
+            "INSERT INTO padron.predio_vinculado (persona_id, predio_id, propietario_id, medio) SELECT x, @vinculado, @otro, 'curp' FROM unnest(@quienes) x",
+            new { vinculado, otro = otro.Valor, quienes = new[] { yo.Valor, empresa.Valor } });
+        var todos = new[] { propio, vinculado, ajeno };
+
+        async Task<T> Como<T>(string rol, long? usuario, bool sistema, Func<NpgsqlConnection, NpgsqlTransaction, Task<T>> que)
+        {
+            await using var c = new NpgsqlConnection(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL")!));
+            await c.OpenAsync();
+            await using var tx = await c.BeginTransactionAsync();
+            await c.ExecuteAsync(
+                "SELECT set_config('app.usuario_id', @u, true), set_config('app.rol', @rol, true), set_config('app.sistema', @s, true)",
+                new { u = usuario?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "", rol, s = sistema ? "si" : "" }, tx);
+            return await que(c, tx);
+        }
+
+        Task<List<long>> Ve(string rol, long? usuario = null, bool sistema = false) => Como(rol, usuario, sistema, async (c, tx) =>
+            (await c.QueryAsync<long>("SELECT predio_id FROM padron.propietario_predio WHERE predio_id = ANY (@todos) ORDER BY 1", new { todos }, tx)).ToList());
+
+        Assert.Equal([propio, vinculado], await Ve("CIU", ciudadano.Valor));
+        Assert.Equal([vinculado], await Ve("MOR", moral.Valor));
+        foreach (var personal in new[] { "GES", "DIR", "ADM" })
+        {
+            Assert.Equal(todos, await Ve(personal));
+        }
+        Assert.Equal(todos, await Ve("", sistema: true)); // el worker
+        Assert.Empty(await Ve("")); // sin sesión
+        Assert.Empty(await Ve("CIU", sistema: true)); // un rol sin usuario no se cuela con app.sistema
+
+        // Escribir: solo el Director; nadie borra.
+        const string alta = "INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje) VALUES (@yo, @ajeno, 'propietario', 100)";
+        const string cambio = "UPDATE padron.propietario_predio SET porcentaje = 50 WHERE predio_id = @propio";
+        var args = new { yo = yo.Valor, ajeno, propio };
+        foreach (var (rol, usuario) in new (string, long?)[] { ("CIU", ciudadano.Valor), ("MOR", moral.Valor), ("GES", null), ("ADM", null), ("", null) })
+        {
+            var e = await Assert.ThrowsAsync<PostgresException>(() => Como(rol, usuario, false, (c, tx) => c.ExecuteAsync(alta, args, tx)));
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, e.SqlState);
+            Assert.Equal(0, await Como(rol, usuario, false, (c, tx) => c.ExecuteAsync(cambio, args, tx)));
+        }
+        Assert.Equal(0, await Como("", null, true, (c, tx) => c.ExecuteAsync(cambio, args, tx))); // ni el worker
+        Assert.Equal(1, await Como("DIR", null, false, (c, tx) => c.ExecuteAsync(cambio, args, tx)));
+        Assert.Equal(1, await Como("DIR", null, false, (c, tx) => c.ExecuteAsync(
+            "INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje, vigencia) VALUES (@yo, @ajeno, 'propietario', 100, '[2000-01-01,2000-02-01)')", args, tx)));
+        await Assert.ThrowsAsync<PostgresException>(() => Como("DIR", null, false, (c, tx) => c.ExecuteAsync("DELETE FROM padron.propietario_predio WHERE predio_id = @propio", args, tx)));
+    }
+
     /// <summary>La notaría ve los predios de sus instrumentos y nada más.</summary>
     [Fact]
     public async Task NotariaVePrediosDeSuInstrumento()
