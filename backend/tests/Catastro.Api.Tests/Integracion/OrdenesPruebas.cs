@@ -2047,6 +2047,67 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         """,
         new { codigo = $"P{Guid.CreateVersion7():N}", nombre, x0, y0, x1, y1 });
 
+    /// <summary>
+    /// RF-MOV-01: la colonia del alta sale del punto que marca el ciudadano. Si elige otra que no le queda cerca, se le
+    /// dice cuál es; en la orilla (50 m o menos) se respeta la que eligió. Las dos colonias van en una franja al oeste
+    /// donde ninguna otra prueba marca puntos.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Mov_01_LaColoniaDelAltaSaleDelPuntoYNoSeContradice()
+    {
+        var sufijo = Guid.CreateVersion7().ToString("N")[^6..];
+        Task<long> ColoniaEn(double x0, double y0, double x1, double y1, string nombre) => Escalar<long>(
+            """
+            INSERT INTO cartografia.colonia (nombre, tipo_asentamiento, codigo_postal, geom)
+            VALUES (@nombre, 'colonia', '96400', ST_Multi(ST_Transform(ST_MakeEnvelope(@x0, @y0, @x1, @y1, 32615), 4326)))
+            RETURNING colonia_id
+            """,
+            new { nombre, x0, y0, x1, y1 });
+        var y = 2001000 + (Random.Shared.Next(0, 60) * 40);
+        var a = await ColoniaEn(329100, y, 329400, y + 30, $"Norte {sufijo}");
+        var b = await ColoniaEn(329500, y, 329800, y + 30, $"Sur {sufijo}");
+        var enA = (await Rect(329250, y + 15, 329251, y + 16))[0];
+        var orillaDeA = (await Rect(329430, y + 15, 329431, y + 16))[0];
+        var lejos = (await Rect(329050, 2003900, 329051, 2003901))[0];
+
+        using var anonimo = api.CreateClient();
+        string EnPunto(double[] p) => string.Create(CultureInfo.InvariantCulture, $"/api/v1/colonias/en-punto?lng={p[0]}&lat={p[1]}");
+        var (estado, colonia) = await Pedir(anonimo, "GET", EnPunto(enA));
+        Assert.Equal(HttpStatusCode.OK, estado);
+        Assert.Equal(a, colonia.GetProperty("id").GetInt64());
+        Assert.Equal($"Norte {sufijo}", Texto(colonia, "nombre"));
+        Assert.Equal(HttpStatusCode.NotFound, (await Pedir(anonimo, "GET", EnPunto(lejos))).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(anonimo, "GET", "/api/v1/colonias/en-punto?lng=0&lat=0")).Estado);
+
+        var (cc, _, _) = await Con(api, Rol.Ciudadano);
+        object Alta(long? coloniaId, double[]? punto) =>
+            new { tipo_predio = "urbano", superficie_m2 = "64", colonia_id = coloniaId, domicilio = $"Calle {sufijo} 12", punto };
+
+        // Sin colonia, sale del punto.
+        var (creada, tramite) = await Pedir(cc, "POST", "/api/v1/tramites/alta", Alta(null, enA));
+        Assert.True(creada == HttpStatusCode.Created, tramite.ToString());
+        Assert.Equal(a, await Escalar<long>(
+            """
+            SELECT p.colonia_id FROM tramites.tramite t JOIN tramites.tramite_predio tp USING (tramite_id)
+              JOIN cartografia.predio p USING (predio_id) WHERE t.folio = @folio
+            """,
+            new { folio = Texto(tramite, "folio") }));
+
+        // Otra colonia que no le queda cerca: 422 en el punto, con el nombre de la suya.
+        var (otra, error) = await Pedir(cc, "POST", "/api/v1/tramites/alta", Alta(b, enA));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, otra);
+        Assert.Contains($"Norte {sufijo}", Texto(error.GetProperty("campos"), "punto"), StringComparison.Ordinal);
+
+        // En la orilla (30 m fuera de A, 70 m de B) se respeta la que eligió.
+        Assert.Equal(HttpStatusCode.Created, (await Pedir(cc, "POST", "/api/v1/tramites/alta", Alta(a, orillaDeA))).Estado);
+
+        // Ni colonia ni punto: se pide la colonia. Un punto que no cae en ninguna, también.
+        var (sinNada, e1) = await Pedir(cc, "POST", "/api/v1/tramites/alta", Alta(null, null));
+        Assert.True(sinNada == HttpStatusCode.UnprocessableEntity && e1.GetProperty("campos").TryGetProperty("colonia_id", out _), e1.ToString());
+        var (sinColonia, e2) = await Pedir(cc, "POST", "/api/v1/tramites/alta", Alta(null, lejos));
+        Assert.True(sinColonia == HttpStatusCode.UnprocessableEntity && e2.GetProperty("campos").TryGetProperty("colonia_id", out _), e2.ToString());
+    }
+
     /// <summary>#506: la calle del alta sale del catálogo cercano y el Gestor ve si coincide con la del trazo.</summary>
     [Fact]
     public async Task Pak_506_LaCalleDelAltaSaleDelCatalogoYElGestorVeSiCoincide()
