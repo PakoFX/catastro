@@ -717,6 +717,7 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", ruta, c, new { permisos = new[] { "no:existe:nada" } })).Estado);
         // #204: ni el GES ni el DIR de sistema reciben permisos de administrar.
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", ruta, c, new { permisos = originales.Append("usuario:administrar:todos") })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", ruta, c, new { permisos = originales.Append("pago:pagar:propios") })).Estado); // #815
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", "/api/v1/roles/DIR/permisos", c, new { permisos = PermisosDe(roles, "DIR").Append("trabajo:administrar:todos") })).Estado);
         // Agregar y devolver: solo se agrega para no estorbar a otras pruebas que usen GES.
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", ruta, c, new { permisos = originales.Append("bitacora:leer:todos") })).Estado);
@@ -862,6 +863,23 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         Assert.Equal(0, await d.ExecuteScalarAsync<long>("SELECT count(*) FROM seguridad.rol WHERE clave IN ('NOT', 'VEN', 'EDI', 'ANA', 'AUT', 'CAJ')"));
     }
 
+    /// <summary>#815: lo que la API dice de cada permiso es justo lo que la base prohíbe, para cada base.</summary>
+    [Fact]
+    public async Task Rf_Rol_02_LaApiYLaBaseProhibenLoMismo()
+    {
+        var (_, c) = await Adm();
+        await using var d = Dueno();
+        var permisos = Elementos((await Get("/api/v1/permisos", c)).Cuerpo).ToList();
+        Assert.NotEmpty(permisos);
+        foreach (var p in permisos)
+        {
+            var prohibe = await d.QueryAsync<string>(
+                "SELECT b FROM unnest(@bases) b WHERE seguridad.fn_permiso_prohibido(b::char(3), @permiso)",
+                new { bases = Enum.GetValues<Rol>().Select(r => r.Clave()).ToArray(), permiso = p.GetProperty("permiso").GetString() });
+            Assert.Equal(prohibe.Order(StringComparer.Ordinal), p.GetProperty("no_lo_reciben").EnumerateArray().Select(x => x.GetString()!).Order(StringComparer.Ordinal));
+        }
+    }
+
     /// <summary>RF-ROL-02: la BD no deja darle a una base los permisos que su separación de funciones prohíbe.</summary>
     [Theory]
     [InlineData("ADM", "cedula:firmar:todos")]
@@ -877,6 +895,9 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
     [InlineData("ADM", "controversia:resolver:todos")]
     [InlineData("DIR", "predio:trazar:ot")]
     [InlineData("DIR", "cedula:editar:todos")]
+    [InlineData("GES", "pago:pagar:propios")] // #815
+    [InlineData("DIR", "tramite:solicitar:instrumento")]
+    [InlineData("ADM", "predio:ver:propios")]
     [InlineData("GES", "usuario:administrar:todos")] // #204: administrar solo el ADM
     [InlineData("GES", "catalogo:administrar:todos")]
     [InlineData("GES", "trabajo:administrar:todos")]

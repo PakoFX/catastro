@@ -15,6 +15,7 @@ export const ListaRoles = zod.object({
   "nombre": zod.string(),
   "permisos": zod.array(zod.object({
   "descripcion": zod.string(),
+  "no_lo_reciben": zod.array(zod.string()).describe('Bases de rol que nunca reciben este permiso, por separación de funciones (RF-ROL-02).'),
   "permiso": zod.string()
 })),
   "sistema": zod.boolean().describe('Uno de los 8 de la ERS: no se borra.'),
