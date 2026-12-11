@@ -12,6 +12,16 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · CI más rápido: e2e en 8 partes con 3 workers y la base de pruebas arranca mientras se compila
+
+- **Qué cambió:**
+  - Las e2e corren en 8 partes (antes 6), con 3 workers cada una (antes 2, la mitad de las 4 CPU del runner).
+  - En el backend, la base de pruebas arranca en segundo plano al inicio, y el formato va después de compilar, con `--no-restore`.
+- **Por qué:** las pruebas e2e suman unos 1 200 s y se reparten disparejas: la parte más lenta tardaba 163 s en pruebas contra 66 s la más rápida. El tiempo fijo de cada parte (dependencias, navegador y build) es de unos 30 s.
+- **Pruebas:** el CI de este PR.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
 ## 2026-12-10 · Pantallas del Gestor más ordenadas: bandeja por plazo, caso arriba y un solo historial (#685)
 
 - **Qué cambió:**
