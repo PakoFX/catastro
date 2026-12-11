@@ -43,7 +43,7 @@ if (args is ["llave", ..])
     string Exigir(string n) => Environment.GetEnvironmentVariable(n) is { Length: > 0 } v ? v : throw new InvalidOperationException($"falta {n}");
     await LlaveLocal.Registrar(
         Entorno.CadenaNpgsql(Exigir("DATABASE_URL_MIGRACIONES")),
-        Exigir("FIRMA_LLAVE_PRIVADA_PATH"),
+        LlaveLocal.Resolver(Exigir("FIRMA_LLAVE_PRIVADA_PATH")),
         Exigir("FIRMA_KID"),
         Environment.GetEnvironmentVariable("FIRMA_TITULAR") ?? "dir@demo.catastro.example",
         Console.Out);

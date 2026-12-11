@@ -65,7 +65,7 @@ public sealed partial class Llavero(LlaveLocal? principal, string? carpeta)
         var ruta = Environment.GetEnvironmentVariable("FIRMA_LLAVE_PRIVADA_PATH");
         var carpeta = Environment.GetEnvironmentVariable("FIRMA_LLAVES_DIR") is { Length: > 0 } d
             ? d
-            : string.IsNullOrEmpty(ruta) ? null : Path.GetDirectoryName(Path.GetFullPath(ruta));
+            : string.IsNullOrEmpty(ruta) ? null : Path.GetDirectoryName(Path.GetFullPath(LlaveLocal.Resolver(ruta)));
         return new Llavero(LlaveLocal.DesdeEntorno(), carpeta);
     }
 
