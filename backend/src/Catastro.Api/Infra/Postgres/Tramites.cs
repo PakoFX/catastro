@@ -479,7 +479,8 @@ public sealed partial class PgTx : IRepoAperturaMovimientos
             """,
             new { tramite = tramite.Valor, tipo = tipo.Texto(), por = abiertaPor.Valor },
             ct));
-        // Fusión: el lote menor conserva su clave (RF-MOV-03) y se propone la unión como borrador.
+        // Fusión: el lote menor conserva su clave (RF-MOV-03) y se propone la unión como borrador. El trazo viaja con
+        // 7 decimales (1 cm): se redondea aquí, porque redondear después podía dejarlo inválido (#700).
         await Conexion.ExecuteAsync(Cmd(
             """
             INSERT INTO tramites.ot_predio (ot_id, predio_id, rol)
@@ -498,8 +499,8 @@ public sealed partial class PgTx : IRepoAperturaMovimientos
                 """
                 UPDATE tramites.ot_predio
                    SET lotes = ARRAY(SELECT (ST_Dump(u)).geom
-                                       FROM (SELECT ST_Union(p.geom) AS u FROM tramites.ot_predio x
-                                               JOIN cartografia.predio p USING (predio_id) WHERE x.ot_id = @id) s)
+                                       FROM (SELECT ST_ReducePrecision(cartografia.union_predios(array_agg(x.predio_id)), 0.0000001) AS u
+                                               FROM tramites.ot_predio x WHERE x.ot_id = @id) s)
                  WHERE ot_id = @id AND rol = 'resultado'
                 """,
                 new { id },
