@@ -45,6 +45,7 @@ export * from './coeficienteCaptura.zod';
 export * from './coleccionPredios.zod';
 export * from './coloniaAdeudo.zod';
 export * from './coloniaContribuyentesPredial.zod';
+export * from './coloniaEnPuntoParams.zod';
 export * from './coloniaMapa.zod';
 export * from './coloniaServicios.zod';
 export * from './conceptoPago.zod';

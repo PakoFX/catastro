@@ -12,6 +12,32 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · El alta del ciudadano: el mapa va primero, la colonia sale del punto y el número va aparte (RF-MOV-01)
+
+- **Qué cambió:**
+  - **API:**
+    - `GET /colonias/en-punto?lng&lat` (público) devuelve la colonia que contiene el punto, o la que pasa a 50 m o menos.
+    - `POST /tramites/alta` sin `colonia_id` la saca del punto. Si se manda una colonia que no le queda a 50 m o menos al punto, responde 422 en `punto` con el nombre de la colonia correcta. En la orilla se respeta la elegida.
+  - **Web (`DialogoAlta`):**
+    - Tres secciones: «¿Dónde está tu terreno?», «Domicilio» y «El terreno».
+    - Marcar el punto llena la colonia y lo dice; si la persona había elegido otra, avisa que la cambió. «No puedo marcarlo en el mapa» quita el mapa y deja escribir la calle.
+    - La calle se elige de las cercanas (una vez cada nombre, con el tipo de vialidad) o se escribe. Ya no se escribe dos veces.
+    - Número exterior aparte, con al menos un dígito (12, 12-A, Mz 3 Lt 5) o «Sin número», e interior opcional. El `domicilio` se arma con la calle y el número.
+    - La superficie acepta la coma decimal y tiene el mismo tope que la API (10,000,000 m²).
+    - Sin el hueco vacío arriba del formulario.
+  - **ERS:** se actualizó RF-MOV-01.
+- **Por qué:** la auditoría del flujo encontró varios problemas:
+  - la calle se escribía en «Calle y número» y luego se volvía a elegir del mapa, sin aviso si no coincidían;
+  - «aaaaa» pasaba como domicilio;
+  - la colonia elegida y el punto podían contradecirse;
+  - las calles salían repetidas;
+  - «120,5» se rechazaba sin decir por qué.
+- **Pruebas:**
+  - `Rf_Mov_01_LaColoniaDelAltaSaleDelPuntoYNoSeContradice`, que falla sin el cambio de la API.
+  - e2e `mis-predios-mapa.spec.ts` (el alta completo, más uno nuevo de número, colonia corregida y punto sin colonia) y `cambio-propietario.spec.ts` (sin mapa).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos ni migraciones.
+
 ## 2026-12-11 · El worker de correos ya no apaga la API si Resend tarda, ni manda correos dobles
 
 - **Qué cambió:**

@@ -406,6 +406,13 @@ public interface IRepoOrdenes
     /// <summary>RF-MOV-01: predio en trámite (sin geometría ni clave) que solo ve quien lo pide.</summary>
     Task<PredioId> CrearPredioEnTramite(string tipoPredio, decimal superficieM2, long? colonia, string domicilio, double[]? punto, string? terreno, long? calle, long[]? entreCalles, CancellationToken ct = default);
 
+    /// <summary>
+    /// RF-MOV-01: la colonia del punto que marcó el ciudadano: la que lo contiene o, en un hueco entre colonias, la que
+    /// pase a 50 m o menos. Si <paramref name="preferida"/> pasa a 50 m o menos, gana ella: un terreno en la orilla
+    /// puede quedar del otro lado del trazo de la colonia. <c>null</c> si no hay ninguna cerca.
+    /// </summary>
+    Task<Catastro.Core.Predios.Colonia?> ColoniaDelPunto(double lng, double lat, long? preferida = null, CancellationToken ct = default);
+
     /// <summary>#506: el campo y el mensaje si una calle declarada no existe o no pasa a 500 m o menos del punto.</summary>
     Task<(string Campo, string Mensaje)?> ValidarCalles(long? calle, long[] entreCalles, double[]? punto, CancellationToken ct = default);
 

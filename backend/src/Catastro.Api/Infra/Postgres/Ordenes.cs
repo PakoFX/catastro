@@ -66,6 +66,23 @@ public sealed partial class PgTx : IRepoOrdenes
             new { predio = predio.Valor, tramite = tramite.Valor, causa },
             ct));
 
+    public async Task<Catastro.Core.Predios.Colonia?> ColoniaDelPunto(double lng, double lat, long? preferida = null, CancellationToken ct = default)
+    {
+        var f = await Conexion.QueryFirstOrDefaultAsync<FilaPredioColonia>(Cmd(
+            """
+            WITH p AS (SELECT ST_SetSRID(ST_MakePoint(@lng, @lat), 4326) AS g)
+            SELECT c.colonia_id, c.nombre, coalesce(c.codigo_postal::text, '') AS codigo_postal,
+                   ST_XMin(c.geom) AS x0, ST_YMin(c.geom) AS y0, ST_XMax(c.geom) AS x1, ST_YMax(c.geom) AS y1
+              FROM cartografia.colonia c, p
+             WHERE ST_DWithin(c.geom::geography, p.g::geography, 50)
+             ORDER BY c.colonia_id = @preferida DESC NULLS LAST, ST_Distance(c.geom::geography, p.g::geography), c.nombre
+             LIMIT 1
+            """,
+            new { lng, lat, preferida },
+            ct));
+        return f is null ? null : new(f.ColoniaId, f.Nombre, f.CodigoPostal, [f.X0, f.Y0, f.X1, f.Y1]);
+    }
+
     public async Task<(string Campo, string Mensaje)?> ValidarCalles(long? calle, long[] entreCalles, double[]? punto, CancellationToken ct = default)
     {
         var todas = calle is { } c ? [c, .. entreCalles] : entreCalles;

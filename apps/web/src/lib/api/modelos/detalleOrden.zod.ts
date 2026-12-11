@@ -62,7 +62,7 @@ export const DetalleOrden = zod.object({
   "superficie_m2": zod.string(),
   "uuid": zod.uuid()
 }).describe('Predio de la orden con su papel.')).describe('Alta: el predio nuevo. Fusión: el que conserva la clave y los que se dan de baja.\nSubdivisión: la madre y, ya autorizada, los lotes nuevos.'),
-  "punto": zod.array(zod.number()).nullish().describe('`[longitud, latitud]` WGS84 donde el ciudadano marcó su terreno (opcional).'),
+  "punto": zod.array(zod.number()).nullish().describe('`[longitud, latitud]` WGS84 donde el ciudadano marcó su terreno (opcional, pero es el camino normal). Con el punto, la colonia sale sola (`GET /colonias/en-punto`); si se manda una que no le queda a 50 m o menos, 422 en `punto`.'),
   "terreno": zod.string().nullish().describe('Qué declara el ciudadano que hay en el terreno (opcional): `baldio`, `casa_1`, `casa_2`, `casa_3`, `local`, `casa_con_local`, `en_construccion`, `bodega_taller` u `otro`. Lo oficial lo captura el Gestor.'),
   "validacion": zod.union([zod.null(),zod.object({
   "area_m2": zod.string().describe('Suma de los lotes en m² (UTM 15N).'),

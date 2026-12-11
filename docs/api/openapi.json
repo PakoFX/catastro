@@ -781,6 +781,69 @@
         }
       }
     },
+    "/api/v1/colonias/en-punto": {
+      "get": {
+        "tags": [
+          "mapa"
+        ],
+        "summary": "RF-MOV-01: la colonia de un punto (la que lo contiene o la que pasa a 50 m o menos), para llenarla sola al marcar el terreno. Público.",
+        "operationId": "colonia_en_punto",
+        "parameters": [
+          {
+            "name": "lng",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            },
+            "example": -94.4358
+          },
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            },
+            "example": 18.1401
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ColoniaMapa"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cuentas": {
       "post": {
         "tags": [
@@ -13847,7 +13910,7 @@
                   "type": "number",
                   "format": "double"
                 },
-                "description": "`[longitud, latitud]` WGS84 donde el ciudadano marcó su terreno (opcional)."
+                "description": "`[longitud, latitud]` WGS84 donde el ciudadano marcó su terreno (opcional, pero es el camino normal). Con el punto, la colonia sale sola (`GET /colonias/en-punto`); si se manda una que no le queda a 50 m o menos, 422 en `punto`."
               },
               "terreno": {
                 "type": [
@@ -16582,7 +16645,7 @@
               "type": "number",
               "format": "double"
             },
-            "description": "`[longitud, latitud]` WGS84 donde el ciudadano marcó su terreno (opcional)."
+            "description": "`[longitud, latitud]` WGS84 donde el ciudadano marcó su terreno (opcional, pero es el camino normal). Con el punto, la colonia sale sola (`GET /colonias/en-punto`); si se manda una que no le queda a 50 m o menos, 422 en `punto`."
           },
           "superficie_m2": {
             "type": "string",

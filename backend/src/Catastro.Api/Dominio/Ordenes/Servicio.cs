@@ -56,11 +56,26 @@ public static class ServicioOrdenes
         ArgumentNullException.ThrowIfNull(s);
         var actor = ctx.ExigirActor();
         ValidarAlta(s);
-        if (s.Colonia is null)
+        if (s.Colonia is null && s.Punto is null)
         {
-            throw new Validacion("colonia_id", "Elige la colonia");
+            throw new Validacion("colonia_id", "Elige la colonia o marca tu terreno en el mapa");
         }
         await using var tx = await almacen.Iniciar(ctx, ct);
+        // La colonia sale del punto; si la persona eligió otra que no le queda cerca, se le dice cuál es.
+        var colonia = s.Colonia;
+        if (s.Punto is [var lng, var lat])
+        {
+            var delPunto = await tx.ColoniaDelPunto(lng, lat, s.Colonia, ct);
+            if (s.Colonia is null)
+            {
+                colonia = delPunto?.Id ?? throw new Validacion("colonia_id", "Ese punto no cae en ninguna colonia; elige la colonia");
+            }
+            else if (delPunto is { } otra && otra.Id != s.Colonia)
+            {
+                throw new Validacion("punto", $"El punto que marcaste está en la colonia {otra.Nombre}; corrige la colonia o el punto");
+            }
+        }
+        s = s with { Colonia = colonia };
         if ((s.CalleId is not null || s.EntreCalles is { Length: > 0 })
             && await tx.ValidarCalles(s.CalleId, s.EntreCalles ?? [], s.Punto, ct) is { } malo)
         {
