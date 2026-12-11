@@ -172,8 +172,13 @@ public sealed class ServicioCaptura(Pg pg, IReloj reloj)
         return v;
     }
 
-    /// <summary>Lo que la base exige también, con mensajes por campo.</summary>
-    private void Validar(DatosCaptura d, string tipoPredio, IReadOnlyList<CoeficienteCaptura> coeficientes, IReadOnlyList<TipologiaCaptura> tipologias)
+    /// <summary>
+    /// Lo que la base exige también, con mensajes por campo. El estado y la terminación salen de
+    /// <see cref="EtiquetasCaptura"/> o de lo que ya tenían el predio o la captura (datos viejos), que son las opciones que
+    /// ve el Gestor (#627).
+    /// </summary>
+    private void Validar(
+        DatosCaptura d, string tipoPredio, IReadOnlyList<CoeficienteCaptura> coeficientes, IReadOnlyList<TipologiaCaptura> tipologias, IReadOnlyList<ConstruccionCaptura> previas)
     {
         if (!Usos.Contains(d.Uso))
         {
@@ -197,15 +202,23 @@ public sealed class ServicioCaptura(Pg pg, IReloj reloj)
             throw new Validacion("construcciones", "A lo más 50 construcciones");
         }
         var anio = reloj.Hoy().Year;
+        var estados = EtiquetasCaptura.ConCapturados(EtiquetasCaptura.Conservaciones, previas.Select(c => c.Estado));
+        var terminaciones = EtiquetasCaptura.ConCapturados(EtiquetasCaptura.Terminaciones, previas.Select(c => c.Terminacion));
+        static bool Entre(IReadOnlyList<OpcionCaptura> opciones, string? valor) =>
+            valor is not null && opciones.Any(o => string.Equals(o.Clave, valor, StringComparison.OrdinalIgnoreCase));
         foreach (var c in d.Construcciones)
         {
+            if (c is null)
+            {
+                throw new Validacion("construcciones", "Hay una construcción vacía");
+            }
             if (tipologias.All(t => t.Id != c.TipologiaId))
             {
                 throw new Validacion("construcciones", "Elige la tipología de cada construcción");
             }
-            if (string.IsNullOrWhiteSpace(c.Estado) || c.Estado.Length > 60 || string.IsNullOrWhiteSpace(c.Terminacion) || c.Terminacion.Length > 60)
+            if (!Entre(estados, c.Estado) || !Entre(terminaciones, c.Terminacion))
             {
-                throw new Validacion("construcciones", "Escribe el estado y la terminación de cada construcción");
+                throw new Validacion("construcciones", "Elige el estado y la terminación de cada construcción de la lista");
             }
             if (c.Anio < 1800 || c.Anio > anio)
             {
@@ -236,10 +249,11 @@ public sealed class ServicioCaptura(Pg pg, IReloj reloj)
         {
             await ServicioCasos.Llevar(tx, t, actor, ct);
         }
-        var (tipo, _) = await tx.PredioParaCaptura(t.Id, ct) ?? throw new NoEncontrado("predio del trámite");
+        var (tipo, actual) = await tx.PredioParaCaptura(t.Id, ct) ?? throw new NoEncontrado("predio del trámite");
         var limpio = d with { Coeficientes = d.Coeficientes ?? [], Construcciones = d.Construcciones ?? [] };
         var (coeficientes, tipologias) = await tx.CatalogoCaptura(ct);
-        Validar(limpio, tipo, coeficientes, tipologias);
+        var guardada = await tx.CapturaCedula(t.Id, ct) is { } json ? JsonSerializer.Deserialize<DatosCaptura>(json, Json.Opciones)!.Construcciones : [];
+        Validar(limpio, tipo, coeficientes, tipologias, [.. actual.Construcciones, .. guardada]);
         await tx.GuardarCaptura(t.Id, JsonSerializer.Serialize(limpio, Json.Opciones), actor.UsuarioId, ct);
         var v = await Vista(tx, t, reloj.Hoy().Year, ct);
         await tx.Confirmar(ct);
