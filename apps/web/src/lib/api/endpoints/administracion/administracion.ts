@@ -78,6 +78,7 @@ import type {
   PropuestasValorParams,
   ResumenPanelOutput,
   SolicitudBloqueo,
+  SolicitudFinTarifa,
   SolicitudTarifa,
   SolicitudValor,
   TablaCatalogoOutput,
@@ -2873,6 +2874,270 @@ export const usePublicarTarifa = <TError = globalThis.Error & { info?: Problema;
         TContext
       > => {
       return useMutation(getPublicarTarifaMutationOptions(options), queryClient);
+    }
+    export type cancelarTarifaResponse204 = {
+  data: void
+  status: 204
+}
+
+export type cancelarTarifaResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type cancelarTarifaResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type cancelarTarifaResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type cancelarTarifaResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type cancelarTarifaResponseSuccess = (cancelarTarifaResponse204) & {
+  headers: Headers;
+};
+export type cancelarTarifaResponseError = (cancelarTarifaResponse401 | cancelarTarifaResponse403 | cancelarTarifaResponse404 | cancelarTarifaResponse409) & {
+  headers: Headers;
+};
+
+export const getCancelarTarifaUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tarifas/${id}`
+}
+
+/**
+ * @summary Cancela una versión de tarifa que todavía no entra en vigor (#625). La versión
+anterior del concepto vuelve a quedar como estaba antes de publicarla.
+Permiso `catalogo:administrar:todos`.
+ */
+export const cancelarTarifa = async (id: number, options?: RequestInit): Promise<cancelarTarifaResponseSuccess> => {
+
+  const res = await fetch(getCancelarTarifaUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: cancelarTarifaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : cancelarTarifaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: cancelarTarifaResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as cancelarTarifaResponseSuccess
+}
+
+
+
+
+
+export const getCancelarTarifaMutationKey = () => ['cancelarTarifa'] as const;
+
+export const getCancelarTarifaMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelarTarifa>>, TError,CancelarTarifaMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof cancelarTarifa>>, TError,CancelarTarifaMutationVariables, TContext> => {
+
+const mutationKey = getCancelarTarifaMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cancelarTarifa>>, CancelarTarifaMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  cancelarTarifa(id,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CancelarTarifaMutationResult = NonNullable<Awaited<ReturnType<typeof cancelarTarifa>>>
+
+    export type CancelarTarifaMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type CancelarTarifaMutationVariables = {id: number}
+
+    /**
+ * @summary Cancela una versión de tarifa que todavía no entra en vigor (#625). La versión
+anterior del concepto vuelve a quedar como estaba antes de publicarla.
+Permiso `catalogo:administrar:todos`.
+ */
+export const useCancelarTarifa = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelarTarifa>>, TError,CancelarTarifaMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof cancelarTarifa>>,
+        TError,
+        CancelarTarifaMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCancelarTarifaMutationOptions(options), queryClient);
+    }
+    export type cerrarTarifaResponse204 = {
+  data: void
+  status: 204
+}
+
+export type cerrarTarifaResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type cerrarTarifaResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type cerrarTarifaResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type cerrarTarifaResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type cerrarTarifaResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type cerrarTarifaResponseSuccess = (cerrarTarifaResponse204) & {
+  headers: Headers;
+};
+export type cerrarTarifaResponseError = (cerrarTarifaResponse401 | cerrarTarifaResponse403 | cerrarTarifaResponse404 | cerrarTarifaResponse409 | cerrarTarifaResponse422) & {
+  headers: Headers;
+};
+
+export const getCerrarTarifaUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tarifas/${id}/fin`
+}
+
+/**
+ * @summary Le pone fecha de fin a una versión que no la tiene (#625): desde ese día el
+concepto deja de cobrarse. Permiso `catalogo:administrar:todos`.
+ */
+export const cerrarTarifa = async (id: number,
+    solicitudFinTarifa: SolicitudFinTarifa, options?: RequestInit): Promise<cerrarTarifaResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getCerrarTarifaUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudFinTarifa)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: cerrarTarifaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : cerrarTarifaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: cerrarTarifaResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as cerrarTarifaResponseSuccess
+}
+
+
+
+
+
+export const getCerrarTarifaMutationKey = () => ['cerrarTarifa'] as const;
+
+export const getCerrarTarifaMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cerrarTarifa>>, TError,CerrarTarifaMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof cerrarTarifa>>, TError,CerrarTarifaMutationVariables, TContext> => {
+
+const mutationKey = getCerrarTarifaMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cerrarTarifa>>, CerrarTarifaMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  cerrarTarifa(id,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CerrarTarifaMutationResult = NonNullable<Awaited<ReturnType<typeof cerrarTarifa>>>
+    export type CerrarTarifaMutationBody = SolicitudFinTarifa
+    export type CerrarTarifaMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type CerrarTarifaMutationVariables = {id: number;data: SolicitudFinTarifa}
+
+    /**
+ * @summary Le pone fecha de fin a una versión que no la tiene (#625): desde ese día el
+concepto deja de cobrarse. Permiso `catalogo:administrar:todos`.
+ */
+export const useCerrarTarifa = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cerrarTarifa>>, TError,CerrarTarifaMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof cerrarTarifa>>,
+        TError,
+        CerrarTarifaMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCerrarTarifaMutationOptions(options), queryClient);
     }
     export type tarifasVigentesResponse200 = {
   data: ListaTarifasVigentesOutput

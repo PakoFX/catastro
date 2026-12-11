@@ -396,6 +396,10 @@ public static class ServicioAdministracion
         ArgumentNullException.ThrowIfNull(a);
         ArgumentNullException.ThrowIfNull(nueva);
         await using var tx = await a.Iniciar(ctx, ct);
+        if (await tx.ConceptoRegistrado(nueva.TipoTramite, nueva.Concepto, ct) is { } registrado && registrado != nueva.Concepto)
+        {
+            nueva = nueva.ConConcepto(registrado);
+        }
         var traslapadas = await tx.TarifasTraslapadas(nueva.TipoTramite, nueva.Concepto, nueva.Desde, ct);
         if (nueva.VersionACerrar(traslapadas) is { } id)
         {
@@ -404,6 +408,45 @@ public static class ServicioAdministracion
         var t = await tx.CrearTarifa(nueva, ct);
         await tx.Confirmar(ct);
         return t;
+    }
+
+    /// <summary>#625: cancela una versión que todavía no entra en vigor; la anterior vuelve a quedar como estaba.</summary>
+    public static async Task CancelarTarifa<TTx>(IAlmacen<TTx> a, Contexto ctx, long id, DateOnly hoy, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTarifas
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var t = await tx.TarifaParaCambiar(id, ct) ?? throw new NoEncontrado("tarifa");
+        if (t.Desde <= hoy)
+        {
+            throw new Conflicto("Esta versión ya entró en vigor y no se cancela; para dejar de cobrarla, ponle fecha de fin");
+        }
+        await tx.CancelarTarifa(t, ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>#625: le pone fin a una versión sin fecha de fin; después de <paramref name="ultimoDia"/> el concepto deja de cobrarse.</summary>
+    public static async Task CerrarTarifa<TTx>(IAlmacen<TTx> a, Contexto ctx, long id, DateOnly ultimoDia, DateOnly hoy, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTarifas
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        if (ultimoDia < hoy)
+        {
+            throw new Validacion("ultimo_dia", "El último día de cobro es de hoy en adelante");
+        }
+        var hasta = ultimoDia.AddDays(1); // daterange '[)'
+        await using var tx = await a.Iniciar(ctx, ct);
+        var t = await tx.TarifaParaCambiar(id, ct) ?? throw new NoEncontrado("tarifa");
+        if (t.Hasta is not null)
+        {
+            throw new Conflicto("Esta versión ya tiene fecha de fin");
+        }
+        if (ultimoDia < t.Desde)
+        {
+            throw new Validacion("ultimo_dia", "El último día de cobro no puede ser antes del inicio de la vigencia");
+        }
+        await tx.CerrarTarifa(t.Id, hasta, ct);
+        await tx.Confirmar(ct);
     }
 
     public static async Task<IReadOnlyList<(Catalogo Catalogo, long Registros)>> Catalogos<TTx>(IAlmacen<TTx> a, Contexto ctx, CancellationToken ct = default)
