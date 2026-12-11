@@ -12,6 +12,19 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Los casos solo van a Gestores que ya entraron y pueden revisar (#624)
+
+- **Qué cambió:** con la migración 0101, el reparto automático, la reasignación y la lista de `/casos/gestores` solo consideran a quien cumple las tres condiciones (`tramites.atiende_casos`):
+  - su cuenta está verificada;
+  - ya inició sesión alguna vez;
+  - su rol tiene `documento:revisar:todos`.
+- **Por qué:** lo encontró la revisión de QA del 10 dic (#624).
+  - Un Gestor recién dado de alta, con la invitación pendiente, recibía el siguiente caso del reparto, porque nunca había recibido uno. Si su invitación vencía, el caso se quedaba ahí.
+  - Un rol personalizado con base GES sin el permiso de revisar recibía casos por reasignación y luego no podía ni soltarlos (403).
+- **Pruebas:** `RepartoCasosPruebas.SoloRecibeCasosQuienYaEntroYPuedeRevisar`: ninguno de los dos sale en la lista, la reasignación da 422 en `gestor` y el reparto no les da nada. Sin la 0101, falla. En `RepartoCasosPruebas`, el ayudante `Activos` ahora también abre una sesión.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>` y volver a correr las definiciones de la 0052 (`repartir_casos`) y la 0086 (`reasignar_caso`, `gestores_activos`).
+
 ## 2026-12-10 · Volver a registrarse con la CURP de una cuenta dada de baja lleva a reactivarla (#619)
 
 - **Qué cambió:**
