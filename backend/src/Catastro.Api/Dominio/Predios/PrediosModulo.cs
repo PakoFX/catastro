@@ -56,8 +56,8 @@ public sealed class PrediosModulo : IModulo
             .ProducesProblem(401).ProducesProblem(403);
         predios.MapPost("/vincular", Vincular).WithName("vincular").WithTags("predios")
             .WithSummary("Vincula un predio con la CURP o RFC del propietario y el folio del último recibo predial (RF-VIN-01/02).")
-            .WithDescription("5 intentos fallidos en una hora bloquean. Permiso: `predio:vincular:propios`.")
-            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422).ProducesProblem(429);
+            .WithDescription("Con los datos de otra persona responde 202 y le pide permiso al dueño. 5 intentos fallidos en una hora bloquean. Permiso: `predio:vincular:propios`.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(409).ProducesProblem(422).ProducesProblem(429);
         mapa.MapGet("/tiles/predios/{z}/{x}/{y}", TeselaPredios).WithName("tesela")
             .WithSummary("Tesela vectorial (MVT) de predios, filtrada por RLS según el rol.")
             .WithDescription("Plano incluye la capa `cuerpos` desde z13. "
@@ -132,11 +132,13 @@ public sealed class PrediosModulo : IModulo
         return TypedResults.Ok(new SugerenciasVinculacion(identificador, [.. predios.Select(PredioSugeridoDto.De)]));
     }
 
-    private static async Task<Ok<MiPredio>> Vincular(SolicitudVinculacion solicitud, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
+    private static async Task<Results<Ok<MiPredio>, Accepted>> Vincular(SolicitudVinculacion solicitud, Sesion s, Pg pg, IReloj reloj, Configuracion config, CancellationToken ct)
     {
         s.Exigir("predio:vincular:propios");
         var (propietario, folio) = solicitud.Validar();
-        return TypedResults.Ok(MiPredio.De(await ServicioPredios.Vincular(pg, reloj, s.Ctx, propietario, folio, ct)));
+        return await ServicioPredios.Vincular(pg, reloj, config.UrlPublica, s.Ctx, propietario, folio, ct) is { } predio
+            ? TypedResults.Ok(MiPredio.De(predio))
+            : TypedResults.Accepted((string?)null);
     }
 
     /// <param name="ifNoneMatch">ETag de una respuesta anterior.</param>

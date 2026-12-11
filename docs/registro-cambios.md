@@ -12,6 +12,19 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Para ligar el predio de otra persona, el dueño tiene que aceptar (#638)
+
+- **Qué cambió:**
+  - en «Vincular predio», si la CURP o el RFC no son de quien lo pide, la API responde 202, le manda un correo al dueño y no muestra nada; el dueño acepta, rechaza o retira desde «Quién puede ver tus predios»;
+  - quien fue rechazado espera 30 días para volver a pedirlo;
+  - con los datos propios funciona igual que antes.
+- **Por qué:** con una CURP ajena y el folio de un recibo (un papel que se presta o se pierde) se veía el predio de otra persona sin que se enterara. Se usa la misma regla que al seguir un predio ajeno (RF-MOR-03).
+- **Límite:** si el dueño no tiene cuenta con identidad probada, nadie puede aceptar y el predio no se liga por esta vía.
+- **Migración:** `0112_vincular_con_permiso.sql`. Los vínculos que ya existían se quedan.
+- **Pruebas:** `Rf_Vin_01_ConDatosAjenosElDuenoDebeAceptar` y `mis-predios-mapa.spec.ts` (e2e).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Las solicitudes pendientes se quedan en `padron.seguimiento` y no estorban.
+
 ## 2026-12-11 · El trámite dice «Pagado» hasta que se envía el trazo, y el Director ve qué espera oposición (#702)
 
 - **Qué cambió:**

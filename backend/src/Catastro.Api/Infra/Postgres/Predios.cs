@@ -360,19 +360,41 @@ public sealed partial class PgTx : IRepoPredios
         return (filas.FirstOrDefault()?.Identificador, [.. filas.Select(f => new PredioSugerido(f.Colonia, f.TipoPredio, f.TerminaEn))]);
     }
 
+    private static (string? Curp, string? Rfc) DatosDe(IdPropietario propietario) => propietario switch
+    {
+        IdPropietario.PorCurp c => (c.Curp.Valor, null),
+        IdPropietario.PorRfc r => (null, r.Rfc.Valor),
+        _ => throw new ArgumentOutOfRangeException(nameof(propietario)),
+    };
+
     public async Task<Candidato?> PredioParaVincular(IdPropietario propietario, string folioRecibo, CancellationToken ct = default)
     {
-        var (curp, rfc) = propietario switch
-        {
-            IdPropietario.PorCurp c => (c.Curp.Valor, (string?)null),
-            IdPropietario.PorRfc r => ((string?)null, r.Rfc.Valor),
-            _ => throw new ArgumentOutOfRangeException(nameof(propietario)),
-        };
+        var (curp, rfc) = DatosDe(propietario);
         var f = await Conexion.QuerySingleOrDefaultAsync<FilaPredioCandidato>(Cmd(
             "SELECT predio_id, propietario_id, medio FROM padron.predio_para_vincular(@curp, @rfc, @folio)",
             new { curp, rfc, folio = folioRecibo },
             ct));
         return f is null ? null : new Candidato(new PredioId(f.PredioId), new PersonaId(f.PropietarioId), f.Medio);
+    }
+
+    public Task<bool> EsMiPersona(PersonaId persona, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd("SELECT padron.es_mi_persona(@p)", new { p = persona.Valor }, ct));
+
+    private sealed record FilaPedirVinculo(long? NuevoPredio, string? MotivoNo);
+
+    private sealed record FilaCorreoDueno(string Correo, string Clave);
+
+    public async Task<(string? Motivo, IReadOnlyList<(Correo Correo, string Clave)> Avisos)> PedirVinculo(IdPropietario propietario, string folioRecibo, CancellationToken ct = default)
+    {
+        var (curp, rfc) = DatosDe(propietario);
+        var r = await Conexion.QuerySingleAsync<FilaPedirVinculo>(Cmd(
+            "SELECT nuevo_predio, motivo_no FROM padron.pedir_vinculo(@curp, @rfc, @folio)", new { curp, rfc, folio = folioRecibo }, ct));
+        if (r.NuevoPredio is not { } predio)
+        {
+            return (r.MotivoNo, []);
+        }
+        var correos = await Conexion.QueryAsync<FilaCorreoDueno>(Cmd("SELECT correo, clave FROM padron.correos_de_duenos(@predio)", new { predio }, ct));
+        return (null, [.. correos.Select(c => (Correo.Desde(c.Correo), c.Clave))]);
     }
 
     public Task VincularPredio(PersonaId personaId, Candidato c, CancellationToken ct = default)

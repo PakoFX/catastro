@@ -123,9 +123,10 @@ public sealed partial class PgTx
     public Task<string?> PedirSeguimiento(string clave, string motivo, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT padron.pedir_seguimiento(@clave, @motivo)", new { clave, motivo }, ct));
 
+    // Sin los permisos para vincular (#638): quien los pide no conoce la clave, y no se le dice antes de que acepten.
     public async Task<IReadOnlyList<Seguimiento>> MisSeguimientos(CancellationToken ct = default) =>
         [.. (await Conexion.QueryAsync<FilaSeguimiento>(Cmd(
-            "SELECT seguimiento_id, clave, motivo, estado, creado_en FROM padron.seguimiento WHERE usuario_id = seguridad.usuario_actual() ORDER BY creado_en DESC LIMIT 100",
+            "SELECT seguimiento_id, clave, motivo, estado, creado_en FROM padron.seguimiento WHERE usuario_id = seguridad.usuario_actual() AND medio IS NULL ORDER BY creado_en DESC LIMIT 100",
             null,
             ct))).Select(f => new Seguimiento(f.SeguimientoId, f.Clave, null, f.Motivo, f.Estado, Utc(f.CreadoEn)))];
 
