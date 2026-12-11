@@ -11,11 +11,11 @@ public sealed partial class PgTx : IRepoCuentas
 {
     public Task<bool> ExisteCurp(Curp curp, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<bool>(Cmd(
-            "SELECT EXISTS (SELECT 1 FROM padron.persona WHERE curp = @curp)", new { curp = curp.Valor }, ct));
+            "SELECT EXISTS (SELECT 1 FROM padron.buscar_persona(@curp, NULL) WHERE probada)", new { curp = curp.Valor }, ct));
 
     public Task<bool> ExisteRfc(Rfc rfc, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<bool>(Cmd(
-            "SELECT EXISTS (SELECT 1 FROM padron.persona WHERE rfc = @rfc)",
+            "SELECT EXISTS (SELECT 1 FROM padron.buscar_persona(NULL, @rfc) WHERE probada)",
             new { rfc = rfc.Valor }, ct));
 
     public async Task<UsuarioId> CrearCuentaProvisional(NuevaCuenta cuenta, CancellationToken ct = default)
@@ -23,8 +23,7 @@ public sealed partial class PgTx : IRepoCuentas
         ArgumentNullException.ThrowIfNull(cuenta);
         async Task<long> Fisica(NuevaPersonaFisica p) => await Conexion.ExecuteScalarAsync<long>(Cmd(
             """
-            INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, apellido_materno, provisional, curp_declarada, rfc_declarado)
-            VALUES ('fisica', @nombre, @paterno, @materno, true, @curp, @rfc) RETURNING persona_id
+            SELECT padron.crear_persona_provisional('fisica', @nombre, @paterno, @materno, NULL, NULL, @curp, @rfc)
             """,
             new { nombre = p.Nombre, paterno = p.PrimerApellido, materno = p.SegundoApellido, curp = p.Curp.Valor, rfc = p.Rfc?.Valor },
             ct));
@@ -33,8 +32,7 @@ public sealed partial class PgTx : IRepoCuentas
         {
             persona = await Conexion.ExecuteScalarAsync<long>(Cmd(
                 """
-                INSERT INTO padron.persona (tipo_persona, razon_social, representante_id, provisional, rfc_declarado)
-                VALUES ('moral', @razon, @persona, true, @rfc) RETURNING persona_id
+                SELECT padron.crear_persona_provisional('moral', NULL, NULL, NULL, @razon, @persona, NULL, @rfc)
                 """,
                 new { razon = m.RazonSocial, persona, rfc = m.Rfc.Valor },
                 ct));
@@ -161,16 +159,15 @@ public sealed partial class PgTx : IRepoCuentas
     // #606: `curp` en el padrón es la probada; `curp_declarada` de una persona provisional, la que solo se escribió.
     public async Task<Usuario?> UsuarioConCurpProbada(Curp curp, CancellationToken ct = default) =>
         AUsuario(await Conexion.QueryFirstOrDefaultAsync<FilaUsuario>(Cmd(
-            SelectUsuario + " WHERE u.eliminada_en IS NULL AND u.persona_id = (SELECT persona_id FROM padron.persona WHERE tipo_persona = 'fisica' AND curp = @curp::char(18))",
+            SelectUsuario + " WHERE u.eliminada_en IS NULL AND u.persona_id IN (SELECT b.persona_id FROM padron.buscar_persona(@curp, NULL) b WHERE b.probada AND b.fisica)",
             new { curp = curp.Valor },
             ct)));
 
     public async Task<Usuario?> UsuarioConCurpDeclarada(Curp curp, CancellationToken ct = default) =>
         AUsuario(await Conexion.QueryFirstOrDefaultAsync<FilaUsuario>(Cmd(
             SelectUsuario + """
-             WHERE u.eliminada_en IS NULL
-               AND u.persona_id IN (SELECT persona_id FROM padron.persona
-                                     WHERE provisional AND tipo_persona = 'fisica' AND curp_declarada = @curp::char(18))
+             WHERE u.eliminada_en IS NULL AND u.persona_id IN (SELECT b.persona_id FROM padron.buscar_persona(@curp, NULL) b
+                                     WHERE b.provisional AND b.fisica AND NOT b.probada)
              ORDER BY (u.estado = 'pendiente'), u.usuario_id
              LIMIT 1
             """,
@@ -184,8 +181,7 @@ public sealed partial class PgTx : IRepoCuentas
     public Task<bool> RfcEnOtraCuenta(Rfc rfc, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<bool>(Cmd(
             """
-            SELECT EXISTS (SELECT 1 FROM seguridad.usuario u JOIN padron.persona p USING (persona_id)
-                            WHERE u.eliminada_en IS NULL AND (p.rfc = @rfc OR p.rfc_declarado = @rfc))
+            SELECT EXISTS (SELECT 1 FROM seguridad.usuario u JOIN padron.buscar_persona(NULL, @rfc) b USING (persona_id) WHERE u.eliminada_en IS NULL)
             """,
             new { rfc = rfc.Valor },
             ct));
@@ -197,20 +193,19 @@ public sealed partial class PgTx : IRepoCuentas
         {
             return await UsuarioPorCorreo(correo, ct);
         }
-        var (columna, declarada, valor) = id.Curp is { } c
-            ? ("curp = @valor::char(18)", "curp_declarada = @valor::char(18)", c.Valor)
-            : ("rfc = @valor", "rfc_declarado = @valor", id.Rfc!.Valor);
+        var valores = new { curp = id.Curp?.Valor, rfc = id.Curp is null ? id.Rfc!.Valor : null };
+        const string Buscada = "padron.buscar_persona(@curp::text, @rfc::text) b"; // #812: sin sesión, la base no deja leer el padrón
         // Manda la cuenta que ya probó esa identidad. Sin ella, la que la declaró, pero solo si es una. #621: las dadas de
         // baja solo cuentan si no hay otra; con dos en uso no se adivina cuál es y cada quien entra con su correo.
         var filas = (await Conexion.QueryAsync<FilaUsuario>(Cmd(
-            SelectUsuario + $" WHERE u.eliminada_en IS NULL AND u.persona_id = (SELECT persona_id FROM padron.persona WHERE {columna})", new { valor }, ct))).ToList();
+            SelectUsuario + $" WHERE u.eliminada_en IS NULL AND u.persona_id IN (SELECT b.persona_id FROM {Buscada} WHERE b.probada)", valores, ct))).ToList();
         if (filas.Count == 0)
         {
             filas = [.. await Conexion.QueryAsync<FilaUsuario>(Cmd(
-                SelectUsuario + $" WHERE u.estado <> 'pendiente' AND u.eliminada_en IS NULL AND u.persona_id IN (SELECT persona_id FROM padron.persona WHERE provisional AND {declarada})"
-                + " AND (u.estado <> 'baja' OR NOT EXISTS (SELECT 1 FROM seguridad.usuario o JOIN padron.persona q USING (persona_id)"
-                + $" WHERE o.estado NOT IN ('pendiente', 'baja') AND q.provisional AND q.{declarada})) LIMIT 2",
-                new { valor },
+                SelectUsuario + $" WHERE u.estado <> 'pendiente' AND u.eliminada_en IS NULL AND u.persona_id IN (SELECT b.persona_id FROM {Buscada} WHERE b.provisional AND NOT b.probada)"
+                + " AND (u.estado <> 'baja' OR NOT EXISTS (SELECT 1 FROM seguridad.usuario o"
+                + $" WHERE o.estado NOT IN ('pendiente', 'baja') AND o.persona_id IN (SELECT b.persona_id FROM {Buscada} WHERE b.provisional AND NOT b.probada))) LIMIT 2",
+                valores,
                 ct))];
         }
         return filas.Count == 1 ? AUsuario(filas[0]) : null;

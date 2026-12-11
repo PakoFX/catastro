@@ -304,7 +304,8 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(JsonValueKind.Null, iva.GetProperty("monto").ValueKind);
         Assert.Equal("derecho municipal", iva.GetProperty("motivo").GetString());
 
-        var (_, datosPdf) = await Pagos.DatosOrdenPdf(contexto, folio, CancellationToken.None);
+        var quien = await Escenario.Usuario(Rol.Gestor); // #812: sin sesión no se ve el nombre del contribuyente
+        var (_, datosPdf) = await Pagos.DatosOrdenPdf(new Contexto(new Actor(quien, await Escenario.PersonaDe(quien), Rol.Gestor), Guid.CreateVersion7()), folio, CancellationToken.None);
         Assert.Equal(Dinero.Parse(resumen.GetProperty("monto").GetString()!).ToString(), datosPdf["total"]!.GetValue<string>());
         Assert.Equal(montoAnterior.ToString(), datosPdf["subtotal"]!.GetValue<string>());
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(impuestos.GetRawText()), datosPdf["impuestos"]));

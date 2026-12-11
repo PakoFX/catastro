@@ -20,7 +20,7 @@ public static class Demo
     public static async Task Sembrar(NpgsqlDataSource fuente, TextWriter salida)
     {
         ArgumentNullException.ThrowIfNull(salida);
-        var pg = new Pg(fuente);
+        var pg = new PgSistema(fuente); // #812: crear personas sin sesión es cosa del sistema
         var contrasena = Environment.GetEnvironmentVariable("DEMO_CONTRASENA") is { Length: > 0 } c ? c : ContrasenaPublica;
         var hash = await new Argon().Hashear(Contrasena.Nueva(contrasena));
         await salida.WriteLineAsync(contrasena == ContrasenaPublica

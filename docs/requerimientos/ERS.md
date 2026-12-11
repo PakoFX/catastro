@@ -131,7 +131,7 @@ Se validan en el dominio y con restricciones `CHECK` en la base de datos, no sol
 
 - Permisos como cadenas canónicas `recurso:acción:alcance` (por ejemplo `predio:ver:propios`, `predio:ver:todos`, `movimiento:autorizar:todos`), guardados en `seguridad.permiso` y asociados a cada rol en `seguridad.rol_permiso`, tanto a los 8 roles de sistema como a los personalizados.
 - **Roles personalizados (migración 0027):** no hay tablas aparte: viven en `seguridad.rol` junto a los 8 de sistema, con una columna `base` que dice de cuál de los 8 parten (en los de sistema, `base` es su propia clave). El Administrador puede crear perfiles con nombre y descripción propia (ej. "Coordinador de Cartografía", "Auditor Externo") asignando subconjuntos específicos de permisos. La `base` decide qué ve en la base de datos (RLS lee el rol base) y qué pasos del flujo puede dar.
-- Cada request abre una transacción con `SET LOCAL app.usuario_id` y `SET LOCAL app.rol` antes de cualquier consulta; las políticas RLS de `cartografia.predio`, `padron.propietario_predio`, `tramites.tramite` y `tramites.documento` leen esas variables en el motor de PostgreSQL.
+- Cada request abre una transacción con `SET LOCAL app.usuario_id` y `SET LOCAL app.rol` antes de cualquier consulta; las políticas RLS de `cartografia.predio`, `padron.propietario_predio`, `padron.persona`, `tramites.tramite` y `tramites.documento` leen esas variables en el motor de PostgreSQL.
 - Sesiones del lado del servidor en cookie `HttpOnly` + `SameSite=Strict`; expiración por inactividad y renovación de token.
 - Segundo factor TOTP obligatorio para todo el personal (`VEN`, `EDI`, `DIR`, `CAJ`, `ANA`, `ADM` y roles personalizados) con códigos de 6 dígitos validados mediante HMAC-SHA1 (RFC 6238).
 
