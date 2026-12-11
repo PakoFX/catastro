@@ -12,12 +12,20 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · La búsqueda de predios encuentra la clave con espacios o guiones y «calle + número» (#717)
+
+- **Qué cambió:** `FiltroPredios` (Core) da `PrefijoClave`, la clave sin separadores si el texto solo trae dígitos, espacios y guiones, y `CalleYNumero`, si el texto termina en un número (como «Magnolia 114» o «27B»). La búsqueda (`Infra/Postgres/Predios.cs`) usa el prefijo limpio y agrega la rama de calle con ese número de casa (`numero_postal`).
+- **Por qué:** la clave como la muestra la ficha (`01 040 0001 65 …`) o con guiones daba «No se encontraron predios», y «Magnolia 114» comparaba el texto entero contra calle, colonia y persona.
+- **Pruebas:** unitarias del filtro (12 casos) y `Rf_Map_04_BusquedaPaginadaDelPersonal` con la clave con espacios, con guiones y «calle + número». La de integración falla sin la corrección.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
 ## 2026-12-11 · Un carácter NUL en el texto da 422 «Hay caracteres no válidos» en toda la API, no 500 (#691)
 
 - **Qué cambió:** el convertidor `TextoSinNul` (en las opciones JSON de toda la API) rechaza cualquier texto del cuerpo con `\u0000`: 422 con el campo donde viene y el mensaje «Hay caracteres no válidos». Un middleware hace lo mismo con la consulta (`?q=%00`).
 - **Por qué:** PostgreSQL no acepta ese carácter en `text`; el inicio de sesión, el registro, la recuperación, la vinculación y el alta respondían 500. #651 solo lo había arreglado en el buscador de predios.
 - **Pruebas:** `CaracterNulPruebas` (6): los cinco endpoints del issue y una consulta. Fallan sin la corrección.
-- **Commit:** `pendiente`
+- **Commit:** `d80104d6`
 - **Cómo revertirlo:** `git revert <hash>`. No toca datos.
 
 ## 2026-12-10 · CI más rápido: e2e en 8 partes con 3 workers y la base de pruebas arranca mientras se compila
