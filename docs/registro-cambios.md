@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · La fusión acepta vecinos separados por unos centímetros (#700)
+
+- **Qué cambió:** la migración `0113_fusion_tolera_huecos.sql` agrega `cartografia.union_predios`, que une los predios y cierra los huecos de hasta 0.1 m sin encimarse con otros vecinos. La usan la regla de colindancia (`motivo_no_movimiento`), la unión que se le propone al Gestor y la validación del trazo (`DiferenciaConUnion`).
+- **Por qué:** en la cartografía casi todos los predios quedan a 2–5 cm del vecino y solo se toleraba 1 cm: ninguna fusión pasaba de «Los predios no colindan».
+- **Pruebas:** `OrdenesPruebas.Rf_Mov_03_LaFusionCierraElHuecoEntreVecinos` (3 cm: se fusiona y queda un polígono sin huecos; 15 cm: no colindan). Con la cartografía local, 600 pares de vecinos al azar: todos dan un solo polígono válido y sin traslapes.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` y una migración que regrese `motivo_no_movimiento` a la versión de 0048. Lo ya fusionado no cambia.
+
 ## 2026-12-11 · Zonas y valores: la región de la manzana se deduce del polígono y el Director anula un valor futuro aprobado (#696)
 
 - **Qué cambió:**
@@ -883,7 +891,6 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `985e772` (4 commits, desde `b48344f`; uno de Pako)
 - **Cómo revertirlo:** `git revert <primero>^..<último>` y una migración nueva con `DELETE FROM seguridad.rol_permiso` de `predio:ver:todos` para el ADM. La 0094 aplicada no se edita.
 
-
 ## 2026-12-10 · Colonias reales de Coatzacoalcos en el mapa: OSM y SEPOMEX (#495)
 
 - **Qué cambió:** `make datos` ya no inventa colonias. El paso nuevo `Catastro.Datagen/ColoniasReales.cs` las arma con los datos de `db/colonias/`, que van dentro del binario:
@@ -1730,7 +1737,6 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `39a412e` (fusionado con merge commit `d58eab9`)
 - **Cómo revertirlo:** `git revert <hash>`.
 
-
 ## 2026-12-09 · Filtro y textos de Ayuda (KAT-2, #184)
 
 - **Qué cambió:** el buscador revisa las preguntas y el contenido de las respuestas. Se actualizaron los controles, encabezados, enlaces y textos de vigencia, recuperación, clave catastral y cuentas de notarías.
@@ -1769,7 +1775,6 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - toda la integración: 265/265.
 - **Commit:** `e71b669`
 - **Cómo revertirlo:** `git revert <hash>`. No toca datos, contrato ni migraciones.
-
 
 ## 2026-12-09 · La subdivisión ya no repite claves cuando la manzana llega al lote 999 (EVE-2, #214)
 
@@ -1822,7 +1827,6 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `513105e`
 - **Cómo revertirlo:** `git revert <hash>`. No toca datos ni migraciones.
 
-
 ## 2026-12-09 · La constancia devuelta dice qué documento corrige el solicitante (MIG-1)
 
 - **Qué cambió:**
@@ -1836,7 +1840,6 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** issue #234 (MIG-1, RF-CAS-04). La constancia regresada quedaba en observaciones con todo el expediente aprobado y el solicitante no tenía nada que corregir.
 - **Commit:** `e7be5d1` (4 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. La función queda en la base (para quitarla, una migración con `DROP FUNCTION tramites.reabrir_documento(bigint, text)`). Los documentos que se reabrieron siguen «rechazados» hasta que el solicitante suba otro.
-
 
 ## 2026-12-09 · El plazo de 15 días hábiles respeta los periodos inhábiles largos (DIO-7)
 
@@ -1870,7 +1873,6 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `e32e0f4` (4 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. No hay migración. Las llaves creadas con `make llave CORREO=… KID=…` quedan en `seguridad.llave_firma` y en la carpeta de llaves.
 
-
 ## 2026-12-09 · Una carga fallida en «Mi identidad» no deja el archivo huérfano (CES-11)
 
 - **Qué cambió:**
@@ -1882,7 +1884,6 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** issue #210 (CES-11, RF-MOR-01).
 - **Commit:** `60e549d`
 - **Cómo revertirlo:** `git revert <hash>`. La función queda en la base (para quitarla, una migración con `DROP FUNCTION seguridad.archivo_en_uso(text)`); los trabajos `limpiar_archivo` pendientes se quedan en la cola sin manejador.
-
 
 ## 2026-12-09 · La recuperación manda un enlace por minuto (CES-8)
 
@@ -1961,7 +1962,6 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** evitar cobrar la constancia a predios con adeudo y alinear la verificación con la regla de prescripción de 30 bimestres (RF-TRA-02, #225).
 - **Commit:** `cb2b192`
 - **Cómo revertirlo:** `git revert <hash>`.
-
 
 ## 2026-12-09 · Acuse de recibo firmado de la solicitud (migración 0062, DIO-2)
 
@@ -2391,7 +2391,6 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `7c0cc53`
 - **Cómo revertirlo:** revertir los cambios de API y cliente generado. No requiere revertir datos ni migraciones.
 
-
 ## 2026-12-07 · La consulta conserva los importes de la orden (RF-PAG-01)
 
 - **Qué cambió:** el resumen y el PDF leen los conceptos guardados en la orden. El PDF muestra el importe de cada renglón y el total.
@@ -2572,7 +2571,6 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `2ac7264` (7 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. No hay migración. Las cédulas que se queden en `pagado` o `en_revision` esperando al Gestor se pasan a firma con `UPDATE tramites.tramite SET estado = 'por_autorizar'` y su renglón en `tramite_evento`.
 
-
 ## 2026-12-06 · Quién hizo cada paso del trámite, y su Gestor y Director (puntos 2 y 4 del profe)
 
 - **Qué cambió:**
@@ -2612,7 +2610,6 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** presentar los trámites con el diseño solicitado sin perder el flujo de selección incorporado en `develop`.
 - **Commit:** `4c9ba2c`
 - **Cómo revertirlo:** `git revert <hash>`; no modifica datos.
-
 
 ## 2026-12-06 · Cada «Iniciar trámite» de la portada lleva su trámite (punto 3 del profe)
 
