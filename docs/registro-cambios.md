@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Sin «Reintentar» en 404 y 403, el pago de un folio que no existe avisa y un doble clic pide un solo trámite (#650)
+
+- **Qué cambió:**
+  - **`ErrorConsulta`:** un 404 (no existe) o un 403 (no es tuyo) ya no ofrece «Reintentar», que no servía: repetir la consulta da lo mismo. Los demás errores (500, sin conexión) lo conservan.
+  - **Pago** (`/mis-tramites/{folio}/pago`): si el trámite no carga, el aviso va en lugar de los pasos y del pago. Antes los 4 recuadros de pasos se quedaban en esqueleto para siempre.
+  - **Doble clic:** `useEnvioUnico` (`lib/envio.ts`) es un candado que se cierra en el mismo clic; «Solicitar cédula catastral» y «Constancia de no adeudo» lo usan. `disabled={isPending}` no bastaba: TanStack Query avisa el cambio después del evento y el segundo clic llegaba con el botón activo, así que se pedían dos trámites. El backend ya rechaza el segundo desde #633; ahora la web ni lo manda.
+  - **Campo de archivo en inglés:** los envíos de archivos del ciudadano (documentos, INE, verificador) ya usan su propio botón en español. Solo quedan nativos el «Importar archivo» del editor y la carga de manzanas en valores, en el backoffice. Su texto lo pone el navegador en el idioma de su interfaz: el Chromium sin interfaz de las pruebas siempre lo muestra en inglés, aun con `--lang=es-MX`.
+- **Por qué:** lo encontró Pako en la revisión de QA.
+- **Pruebas:** e2e `errores-y-envios.spec.ts`: expediente y pago con 404 y 403 sin «Reintentar» y sin esqueletos; un 500 en el pago deja reintentar; un doble clic en «Solicitar cédula catastral» manda una sola petición y el botón espera la respuesta. KAT-6 (`errores-consulta.spec.ts`) ahora va de 500 con reintento a 404 sin él.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-11 · En celular y tableta, Ayuda, los créditos del mapa y el aviso del editor ya no tapan contenido (#649)
 
 - **Qué cambió:**
@@ -21,7 +33,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Tabla de vértices:** un solo contenedor con scroll en los dos sentidos y el encabezado fijo. Antes la barra horizontal quedaba al fondo del scroll vertical y en teléfono la Longitud se veía cortada.
 - **Por qué:** lo encontró Pako en la revisión de QA a 360, 768 y 1280 px.
 - **Pruebas:** e2e `flotantes-responsive.spec.ts`: a 360, 768 y 1280 px el aviso y las herramientas del editor no se enciman con Plano/Satelital ni con los botones de acercar; los créditos empiezan plegados en un mapa angosto y la «i» los abre; la tabla de vértices se desliza de lado hasta la columna de quitar; en teléfono Ayuda mide 48 × 48 y no tapa lo último de la pantalla ni el pie.
-- **Commit:** `pendiente`.
+- **Commit:** `942cc76`.
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-10 · Siempre queda un Administrador activo (#626)

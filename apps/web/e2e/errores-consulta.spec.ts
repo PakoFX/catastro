@@ -9,7 +9,7 @@ const rutas = [
 ] as const
 
 for (const [ruta, endpoint] of rutas) {
-  test(`KAT-6: ${ruta} muestra 404 y 500 con reintento`, async ({ page }) => {
+  test(`KAT-6: ${ruta} muestra 500 con reintento y 404 sin reintento`, async ({ page }) => {
     await page.route('**/api/v1/sesiones/actual', (peticion) => peticion.fulfill({
       json: {
         rol: 'CIU', elevada: false, segundo_factor: false, tiene_efirma: false,
@@ -17,18 +17,20 @@ for (const [ruta, endpoint] of rutas) {
       },
     }))
     await page.route('**/api/v1/tarifas/vigentes', (peticion) => peticion.fulfill({ json: { elementos: [], total: 0 } }))
-    let status = 404
+    let status = 500
     await page.route(endpoint, (peticion) => peticion.fulfill({
       status,
       contentType: 'application/problem+json',
       json: { type: 'error-prueba', status, title: status === 404 ? 'Consulta no encontrada' : 'Error al consultar' },
     }))
     await page.goto(ruta)
-    const aviso = page.getByRole('alert').filter({ hasText: 'Consulta no encontrada' })
-    await expect(aviso).toBeVisible()
-    status = 500
+    const falla = page.getByRole('alert').filter({ hasText: 'Error al consultar' })
+    await expect(falla).toBeVisible()
+    // #650: un 404 no cambia al repetir la consulta: después del reintento ya no se ofrece otro.
+    status = 404
     await page.getByRole('button', { name: 'Reintentar', exact: true }).click()
-    await expect(page.getByRole('alert').filter({ hasText: 'Error al consultar' })).toBeVisible()
-    await expect(aviso).toHaveCount(0)
+    await expect(page.getByRole('alert').filter({ hasText: 'Consulta no encontrada' })).toBeVisible()
+    await expect(falla).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Reintentar', exact: true })).toHaveCount(0)
   })
 }

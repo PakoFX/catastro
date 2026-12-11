@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { interpretarError } from '@/lib/api/cliente'
 import { useSolicitar } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput, MiPredioOutput } from '@/lib/api/modelos'
+import { useEnvioUnico } from '@/lib/envio'
 import { FICHAS_SERVICIOS, type TipoServicio } from '@/lib/fichas-servicios'
 import { PERMISOS_MIS_TRAMITES, tieneAlgunPermiso } from '@/lib/roles'
 
@@ -33,14 +34,17 @@ export function TramitesDelPredio({
   const movimientos = puedeMover ? (['fusion', 'subdivision', 'baja'] as const).filter((tipo) => !elegido || elegido === tipo) : []
   const recibos = !elegido || elegido === 'recibos'
 
-  async function pedir(tipo: 'cedula' | 'no_adeudo') {
+  const unaVez = useEnvioUnico()
+
+  // #650: un doble clic pedía dos trámites; el candado deja pasar solo el primero.
+  const pedir = (tipo: 'cedula' | 'no_adeudo') => unaVez(async () => {
     try {
       const { data } = await solicitar.mutateAsync({ data: { tipo, predio } })
       onSolicitado(data)
     } catch (e) {
       toast.error(interpretarError(e).detalle ?? 'No se pudo iniciar el trámite')
     }
-  }
+  })
 
   if (!documentos.length && !movimientos.length && !recibos) return null
 

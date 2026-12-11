@@ -39,17 +39,23 @@ function Pago() {
         {/* Renglón reservado: el tipo llega con el detalle sin mover lo de abajo. */}
         <p className="min-h-6 text-muted-foreground">{t && `${TIPOS_TRAMITE[t.tipo] ?? t.tipo} · ${folio}`}</p>
       </div>
-      <PasosTramite alta={t?.tipo === 'alta'} estado={t?.estado} pasoPorPago={t?.tipo !== 'alta' || pasoPorPago} />
+      {/* #650: si el trámite no carga (no existe, no es tuyo o falló), el aviso va en lugar de los pasos y del pago;
+          antes los pasos se quedaban en esqueleto para siempre. */}
       {detalle.isError ? (
         <ErrorConsulta consulta={detalle} />
-      ) : !t ? (
-        <EsqueletoPago />
-      ) : mostrarPago ? (
-        <PaginaPago folio={folio} tipoTramite={t.tipo} cargoRetorno={id} onPagado={() => detalle.refetch()} />
       ) : (
-        <p role="status" className="rounded-md bg-muted p-4">
-          Este trámite todavía no está listo para pagarse: primero se revisan tus documentos.
-        </p>
+        <>
+          <PasosTramite alta={t?.tipo === 'alta'} estado={t?.estado} pasoPorPago={t?.tipo !== 'alta' || pasoPorPago} />
+          {!t ? (
+            <EsqueletoPago />
+          ) : mostrarPago ? (
+            <PaginaPago folio={folio} tipoTramite={t.tipo} cargoRetorno={id} onPagado={() => detalle.refetch()} />
+          ) : (
+            <p role="status" className="rounded-md bg-muted p-4">
+              Este trámite todavía no está listo para pagarse: primero se revisan tus documentos.
+            </p>
+          )}
+        </>
       )}
     </div>
   )
