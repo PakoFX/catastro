@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Pago: al generar una referencia se oculta el selector, se muestra en pantalla y se permite cambiar de método (#690)
+
+- **Qué cambió:**
+  - `PaginaPago.tsx`: cuando existe un cargo vivo (`in_progress` o `charge_pending`) y la orden no está pagada, se ocultan el selector *«¿Cómo quieres pagar?»* y el botón «Pagar», y se muestra «Pago en curso» en el bloque principal (arriba en escritorio y móvil) con las instrucciones del cargo activo (`cargoActivoId`, respetando el orden `pago_id DESC` del backend), «Ya pagué: verificar», enlace PDF «Orden de pago» y el botón **«Usar otra forma de pago»**.
+  - Al pulsar «Usar otra forma de pago» se preselecciona un método distinto al actual, se muestra un aviso breve indicando que la referencia anterior se cancelará localmente al completarse el nuevo pago (apoyado en #642) y se ofrece «Volver al pago en curso» sin llamar al backend ni duplicar notificaciones. Si se vuelve a elegir un método que ya tiene cargo abierto, se reutiliza sin enviar otro `POST /pagos`.
+  - Al crear una referencia SPEI o de tienda se muestra un aviso (`toast.success`) una sola vez y se desplaza la vista suavemente hacia «Pago en curso».
+  - `FormularioTarjeta.tsx` y `PaginaPago.tsx`: `onPagado()` solo se dispara cuando el backend confirma `orden.estado === 'pagada'`; si la tarjeta queda en `charge_pending`, se muestra «Pago en curso» sin recargar prematuramente el trámite ni mostrar «Pago confirmado».
+- **Por qué:** lo encontró Pako en QA (#690, RF-PAG-02, RF-PAG-03): la referencia SPEI aparecía al final fuera de la vista y el botón «Pagar» seguía activo, permitiendo abrir hasta tres formas de pago vivas a la vez.
+- **Pruebas:** `e2e/pago.spec.ts` y `e2e/recuadro-pago.spec.ts` en escritorio y teléfono (42/42): generación de SPEI y tienda en pantalla (incluyendo móvil), cambio/regreso y reutilización de referencias sin POST extra, selección determinista con varios cargos abiertos, cambio a tarjeta con confirmación y tarjeta en `charge_pending`. `tsc --noEmit` en 0 (`tsc -b` local no completó por dependencias `tesseract.js` y `zxing-wasm` ausentes en `node_modules` local; se valida completo en CI).
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. Solo web.
+
 ## 2026-12-11 · Código de la constancia: no se da por enviado y un doble clic no gasta dos envíos (#676)
 
 - **Qué cambió:**
