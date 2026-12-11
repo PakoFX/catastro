@@ -12,12 +12,24 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · El Gestor rechaza con motivo un trámite en «observaciones» o «por pagar» (#764)
+
+- **Qué cambió:**
+  - **Máquina de estados:** el rechazo con motivo del Gestor (RF-CAS-04) también vale desde «observaciones» y «por pagar». Ya pagado, sigue siendo cosa del Director.
+  - **API:** al rechazar desde «por pagar», la orden de pago pendiente expira en la misma transacción (`ExpirarOrdenes`): la CLABE SPEI o la referencia de tienda deja de cobrarse.
+  - **Cancelación del solicitante (DIO-12):** sigue sin poder cancelar en esos estados, pero `cancelacion.motivo` ahora dice por qué y que acuda a la ventanilla. Ya pagado, dice que está en proceso.
+  - **Web:** el botón «Rechazar trámite» del caso aparece en esos estados; desde «por pagar» avisa que la referencia se cancela.
+- **Por qué:** la ERS §8.1 dice que, pasado el plazo de cancelación, «lo resuelve el Gestor con un rechazo con motivo». En esos dos estados nadie podía cerrar el trámite, y bloqueaba pedir otro del mismo tipo para el predio hasta que venciera.
+- **Pruebas:** `TramitesPruebas.SoloLasTransicionesDeLaErs`, `CancelacionPruebas.Dio_12_EnLosDemasEstadosNuncaYDiceQueHacer` (Core), `RepartoCasosPruebas.Rf_Cas_04_ElGestorRechazaDesdeObservacionesYPorPagar` (integración) y e2e `caso-rechazo-764.spec.ts`.
+- **Commit:** `pendiente` (4 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. Los trámites ya rechazados y las órdenes ya expiradas se quedan así.
+
 ## 2026-12-11 · El Administrador encuentra «Órdenes de trabajo» en el menú (#816)
 
 - **Qué cambió:** el menú del personal tiene la entrada «Órdenes de trabajo» (`/personal/ordenes`, icono de portapapeles) para quien tenga cualquiera de `PERMISOS_LISTA_ORDENES`, los mismos con que la ruta deja entrar. Se omite si otra entrada ya lleva ahí: el Gestor sigue viendo solo «Editor cartográfico» y el Director solo «Autorización de trazos». En `MenuPersonal`, `permiso` acepta una lista (cualquiera de ellos) y la entrada `respaldo` cede ante otra de la misma ruta.
 - **Por qué:** el Administrador podía leer las órdenes (la API le da 200), pero el menú no se lo ofrecía. Punto 2 de la auditoría de Pako (#769 → #816).
 - **Pruebas:** e2e `permisos-ui.spec.ts`: el menú del ADM incluye «Órdenes de trabajo» y los de GES y DIR quedan igual; el ADM entra desde el menú, la entrada queda marcada y la lista no le ofrece «Cambiar clasificación» ni el alta de bien municipal.
-- **Commit:** `pendiente`.
+- **Commit:** `f8481931`.
 - **Cómo revertirlo:** `git revert <hash>`. Solo web.
 
 ## 2026-12-11 · Avisos del trámite: «ya puedes descargar» sale con el archivo, textos exactos y sin cuentas de baja (#770)
