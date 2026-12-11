@@ -9,7 +9,8 @@ import * as zod from 'zod';
 
 export const CuerpoControversia = zod.object({
   "a_favor": zod.string().describe('`comprador` o `propietario`.'),
-  "motivo": zod.string()
+  "motivo": zod.string(),
+  "oposicion_id": zod.int().nullish().describe('Cuál oposición; hace falta si hay varias sin resolver.')
 })
 
 export type CuerpoControversia = zod.input<typeof CuerpoControversia>;

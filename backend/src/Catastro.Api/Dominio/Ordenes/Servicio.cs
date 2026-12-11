@@ -537,7 +537,7 @@ public static class ServicioOrdenes
             }
             if (d.TipoTramite == TipoTramite.CambioPropietario)
             {
-                // RF-MOV-02: pasado el plazo sin oposición, o resuelta a favor del comprador.
+                // RF-MOV-02: vencido el plazo y sin oposiciones, o resueltas todas a favor del comprador.
                 (d.Oposicion ?? throw new Conflicto("El trámite no tiene plazo de oposición")).PermiteAutorizar();
                 if (await tx.MotivoNoCambio(t.Id, ct) is { } no)
                 {
@@ -720,7 +720,7 @@ public static class ServicioOrdenes
         return v;
     }
 
-    /// <summary>El propietario vigente se opone dentro del plazo; el predio pasa a controversia.</summary>
+    /// <summary>El propietario vigente o un vecino se opone dentro del plazo; el predio pasa a controversia.</summary>
     public static async Task Oponerse<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, string motivo, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoPropiedad
     {
@@ -751,10 +751,10 @@ public static class ServicioOrdenes
     }
 
     /// <summary>
-    /// El Director resuelve la controversia. A favor del comprador: el predio vuelve a activo y la orden sigue por
-    /// autorizar. A favor del propietario: la orden se cancela y el trámite se rechaza con el motivo.
+    /// El Director resuelve una oposición. A favor del comprador: la orden sigue por autorizar y, si no queda otra sin
+    /// resolver, el predio vuelve a activo. A favor del propietario: la orden se cancela y el trámite se rechaza con el motivo.
     /// </summary>
-    public static async Task<DetalleOt> Resolver<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, AFavor aFavor, string motivo, CancellationToken ct = default)
+    public static async Task<DetalleOt> Resolver<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, long? oposicionId, AFavor aFavor, string motivo, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoOrdenes, IRepoTramites, IRepoPropiedad
     {
         ArgumentNullException.ThrowIfNull(almacen);
@@ -767,9 +767,13 @@ public static class ServicioOrdenes
             {
                 throw new Conflicto("Solo los cambios de propietario tienen controversia");
             }
-            var o = (d.Oposicion ?? throw new Conflicto("No hay una controversia por resolver")).Resolver(aFavor, motivo);
             var t = await tx.TramiteParaActualizar(d.Resumen.TramiteFolio, ct) ?? throw new NoEncontrado("trámite");
-            await tx.GuardarResolucion(t.Id, o, actor.UsuarioId, ct);
+            var oposicion = await tx.OposicionParaResolver(t.Id, ct) ?? throw new Conflicto("No hay una controversia por resolver");
+            await tx.GuardarResolucion(oposicion.PorResolver(oposicionId).Resolver(aFavor, motivo), actor.UsuarioId, ct);
+            if (aFavor == AFavor.Comprador && oposicion.Presentadas.Count(x => x.AFavor is null) > 1)
+            {
+                return; // #639: queda otra oposición por resolver; el predio sigue en controversia.
+            }
             foreach (var p in d.Predios)
             {
                 var estado = EnumBd.TryParse<EstadoPredio>(p.Estado, out var e) ? e : throw new Validacion("predio", "estado de predio desconocido");

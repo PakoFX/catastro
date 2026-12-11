@@ -176,6 +176,7 @@ export * from './oponerseBody.zod';
 export * from './oponerseEnVentanillaBody.zod';
 export * from './oposicionAbierta.zod';
 export * from './oposicionOrden.zod';
+export * from './oposicionRecibida.zod';
 export * from './oposicionVentanilla.zod';
 export * from './ordenDelTramite.zod';
 export * from './ordenTramite.zod';
