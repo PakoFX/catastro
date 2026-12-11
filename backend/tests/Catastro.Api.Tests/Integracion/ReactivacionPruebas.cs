@@ -184,7 +184,8 @@ public sealed class ReactivacionPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
             "SELECT count(*)::int FROM auditoria.cola_trabajo WHERE payload->>'para' = @correo AND payload->>'html' LIKE '%reactivar-cuenta%'", new { correo = activa.Correo }));
         Assert.Equal(HttpStatusCode.Accepted, (await Pedir("POST", "/api/v1/cuentas/reactivacion/enlace", null, new { correo = $"{Guid.CreateVersion7():N}@correo.mx" })).Estado);
 
-        // Quien se registra otra vez con el correo de una cuenta dada de baja recibe el enlace, no «Ya tienes una cuenta».
+        // Quien se registra otra vez con el correo de una cuenta dada de baja recibe el enlace, no «Ya tienes una cuenta»;
+        // la pantalla le dice que el correo ya tiene cuenta (#606).
         var u = await DadaDeBaja(adm);
         var (estado, _) = await Pedir("POST", "/api/v1/cuentas", null, new
         {
@@ -195,7 +196,7 @@ public sealed class ReactivacionPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
             celular = "229 123 4567",
             contrasena = Clave,
         });
-        Assert.Equal(HttpStatusCode.Created, estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, estado);
         var html = await UltimoHtmlPara(u.Correo);
         Assert.Contains("Tu cuenta está dada de baja", html, StringComparison.Ordinal);
 

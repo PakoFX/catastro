@@ -145,7 +145,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 
 | ID | Requerimiento | Prioridad |
 | --- | --- | --- |
-| RF-CTA-01 | Registro de persona física (nombre, apellidos, CURP, RFC opcional, correo, celular) | M |
+| RF-CTA-01 | Registro de persona física (nombre, apellidos, CURP, RFC opcional, correo, celular). Si el correo ya tiene cuenta, la pantalla de registro lo dice y a la dueña le llega un aviso por correo; lo mismo con una CURP ya probada por otra cuenta (la del representante de una persona moral no cuenta). Un celular repetido no detiene el registro: solo se señala en la pantalla (petición del profe, 10 dic 2026, #606) | M |
 | RF-CTA-02 | Registro de persona moral (razón social, RFC de 12, representante con CURP) | M |
 | RF-CTA-03 | Contraseña de al menos 12 caracteres, hash Argon2id | M |
 | RF-CTA-04 | Verificación de correo con enlace de 24 h y de celular con código de 6 dígitos | M |
@@ -919,7 +919,7 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | RF-CTA-10 | Iniciar sesión y recuperar contraseña con correo, CURP o RFC; mismo mensaje si la cuenta no existe | S1, S3 | 12 |
 | RF-CTA-11 | Para recuperar la contraseña, además del enlace, código de 6 dígitos por correo en lugar del celular (3 envíos y 5 intentos por enlace). Al registrarse basta el enlace: un código al mismo correo no prueba nada más. Sustituye la parte del celular de RF-CTA-04 y RF-CTA-07 | S2, S3 | 12 |
 | RF-CTA-12 | Persona física y moral son cuentas separadas, cada una con su correo | S1 | 12 |
-| RF-CTA-13 | Registrarse no consulta ni aparta nada del padrón: la cuenta nace con una persona provisional y se une a la suya al probar quién es con el folio de un recibo propio, con un Gestor o al autorizarse su primera alta o cambio de propietario. Varias cuentas pueden declarar la misma CURP o RFC; la primera que lo prueba se queda con esa identidad | S2 | 12 |
+| RF-CTA-13 | Registrarse no consulta ni aparta nada del padrón: la cuenta nace con una persona provisional y se une a la suya al probar quién es con el folio de un recibo propio, con un Gestor o al autorizarse su primera alta o cambio de propietario. Varias cuentas pueden declarar la misma CURP o RFC; la primera que lo prueba se queda con esa identidad, y desde entonces esa CURP ya no abre otra cuenta (RF-CTA-01). Si solo está declarada, el registro sigue pero la pantalla lo señala y a la otra cuenta le llega un aviso (#606) | S2 | 12 |
 | RF-VIN-05 | Los predios se sugieren por CURP o RFC y se vinculan con el folio; las coincidencias solo por nombre (mismo nombre del dueño en el padrón, otra CURP o RFC, con el folio del último recibo) las decide un Gestor, que aprueba o rechaza con motivo | S2, G10 | 12 |
 | RF-MOR-01 | Registro con acta constitutiva, identificación y poder del representante, y constancia del RFC | S2 | 12 |
 | RF-MOR-02 | Sin validar, la persona moral entra, ve su estado y corrige documentos, pero no tramita ni ve predios | P1, G6 | 12 |

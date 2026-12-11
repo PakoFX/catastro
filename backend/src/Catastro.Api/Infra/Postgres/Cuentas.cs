@@ -158,6 +158,28 @@ public sealed partial class PgTx : IRepoCuentas
         AUsuario(await Conexion.QuerySingleOrDefaultAsync<FilaUsuario>(Cmd(
             SelectUsuario + " WHERE u.correo = @correo::text::citext", new { correo = correo.Valor }, ct)));
 
+    // #606: `curp` en el padrón es la probada; `curp_declarada` de una persona provisional, la que solo se escribió.
+    public async Task<Usuario?> UsuarioConCurpProbada(Curp curp, CancellationToken ct = default) =>
+        AUsuario(await Conexion.QueryFirstOrDefaultAsync<FilaUsuario>(Cmd(
+            SelectUsuario + " WHERE u.persona_id = (SELECT persona_id FROM padron.persona WHERE tipo_persona = 'fisica' AND curp = @curp::char(18))",
+            new { curp = curp.Valor },
+            ct)));
+
+    public async Task<Usuario?> UsuarioConCurpDeclarada(Curp curp, CancellationToken ct = default) =>
+        AUsuario(await Conexion.QueryFirstOrDefaultAsync<FilaUsuario>(Cmd(
+            SelectUsuario + """
+             WHERE u.persona_id IN (SELECT persona_id FROM padron.persona
+                                     WHERE provisional AND tipo_persona = 'fisica' AND curp_declarada = @curp::char(18))
+             ORDER BY (u.estado = 'pendiente'), u.usuario_id
+             LIMIT 1
+            """,
+            new { curp = curp.Valor },
+            ct)));
+
+    public Task<bool> ExisteCelular(Celular celular, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT EXISTS (SELECT 1 FROM seguridad.usuario WHERE celular = @celular)", new { celular = celular.Valor }, ct));
+
     public async Task<Usuario?> UsuarioPorIdentificador(IdentificadorAcceso id, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(id);

@@ -267,6 +267,15 @@ public interface IRepoCuentas
 
     Task<Usuario?> UsuarioPorCorreo(Correo correo, CancellationToken ct = default);
 
+    /// <summary>#606: la cuenta de persona física que ya probó esa CURP (RF-CTA-13). Las de persona moral no cuentan.</summary>
+    Task<Usuario?> UsuarioConCurpProbada(Curp curp, CancellationToken ct = default);
+
+    /// <summary>#606: una cuenta de persona física que declaró esa CURP sin probarla todavía.</summary>
+    Task<Usuario?> UsuarioConCurpDeclarada(Curp curp, CancellationToken ct = default);
+
+    /// <summary>#606: si otra cuenta ya registró ese celular.</summary>
+    Task<bool> ExisteCelular(Celular celular, CancellationToken ct = default);
+
     /// <summary>RF-CTA-10: por correo, o por la CURP o el RFC de la persona dueña de la cuenta.</summary>
     Task<Usuario?> UsuarioPorIdentificador(IdentificadorAcceso id, CancellationToken ct = default);
 

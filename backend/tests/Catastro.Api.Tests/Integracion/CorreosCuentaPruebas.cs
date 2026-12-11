@@ -73,7 +73,7 @@ public sealed class CorreosCuentaPruebas(ApiDePrueba api) : IClassFixture<ApiDeP
             celular = "229 765 4321",
             contrasena = Clave,
         });
-        Assert.Equal(HttpStatusCode.Created, registro);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, registro);
         Assert.Equal(HttpStatusCode.Accepted, (await Pedir("POST", "/api/v1/cuentas/recuperar", null, new { correo })).Estado);
 
         var (estado, texto) = await Pedir("GET", $"/api/v1/usuarios/{id}/correos", adm);
