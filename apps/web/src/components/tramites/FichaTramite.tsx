@@ -8,6 +8,7 @@ import { formatoClave, formatoDia, formatoFecha } from '@/lib/formato'
 import { TIPOS_TRAMITE, estadoTramite } from '@/lib/tramites'
 
 import { AcuseRecibo } from './AcuseRecibo'
+import { AltaDeclarada } from './AltaDeclarada'
 import { DocumentoEmitido } from './DocumentoEmitido'
 import { Historial } from './Historial'
 import { PredialConsultado } from './PredialConsultado'
@@ -124,6 +125,7 @@ export function FichaTramite({
               {responsables}
             </dl>
           </Panel>
+          {t.alta && <AltaDeclarada alta={t.alta} audiencia={audiencia} />}
           {children}
           {t.estado === 'emitido' && (t.tipo === 'cedula' || t.tipo === 'no_adeudo') && <DocumentoEmitido folio={t.folio} tipo={t.tipo} audiencia={audiencia} />}
           {(t.tipo === 'cedula' || t.tipo === 'no_adeudo') && <AcuseRecibo folio={t.folio} />}

@@ -418,7 +418,22 @@ public sealed record DetalleTramite(
     string? Director = null,
     Cancelacion? Cancelacion = null,
     SituacionPredial? Predial = null,
-    bool SinCuenta = false);
+    bool SinCuenta = false,
+    AltaDeclarada? Alta = null);
+
+/// <summary>
+/// #774 (RF-MOV-01): lo que declaró quien pidió el alta, para que lo revise después de enviarlo. Lo oficial (trazo,
+/// superficie, uso) lo fijan el Gestor y el Director.
+/// </summary>
+public sealed record AltaDeclarada(
+    string? Colonia,
+    string? Domicilio,
+    string? Calle,
+    IReadOnlyList<string> EntreCalles,
+    string? TipoPredio,
+    string? SuperficieM2,
+    string? Terreno,
+    bool ConPunto);
 
 /// <summary>DIO-13 (RF-DOC-04): lo que antes probaba el recibo predial y ahora consulta el sistema.</summary>
 public enum SituacionPredial

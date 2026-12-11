@@ -10,6 +10,7 @@ export * from './abrirAltaExentaBody.zod';
 export * from './aceptarConstanciaBody.zod';
 export * from './adeudoPredial.zod';
 export * from './agregarDiaBody.zod';
+export * from './altaDeclarada.zod';
 export * from './altaPersonal.zod';
 export * from './altaPersonalBody.zod';
 export * from './anulacionValor.zod';

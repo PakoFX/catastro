@@ -13984,6 +13984,67 @@
           }
         }
       },
+      "AltaDeclarada": {
+        "type": "object",
+        "description": "#774 (RF-MOV-01): lo que declaró quien pidió el alta. Lo oficial lo fijan el Gestor y el Director.",
+        "required": [
+          "entre_calles",
+          "con_punto"
+        ],
+        "properties": {
+          "colonia": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "domicilio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Calle y número como los escribió («Hidalgo 12 int. B», «Hidalgo S/N»)."
+          },
+          "calle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "La calle que eligió del mapa, si eligió una."
+          },
+          "entre_calles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tipo_predio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`urbano` o `rural`."
+          },
+          "superficie_m2": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Superficie según la escritura que declaró."
+          },
+          "terreno": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Qué dijo que hay en el terreno (`baldio`, `casa_1`…)."
+          },
+          "con_punto": {
+            "type": "boolean",
+            "description": "Marcó su terreno en el mapa."
+          }
+        }
+      },
       "DetalleTramite": {
         "allOf": [
           {
@@ -13996,6 +14057,17 @@
               "requisitos"
             ],
             "properties": {
+              "alta": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AltaDeclarada"
+                  }
+                ],
+                "description": "#774: en un alta, lo que declaró el solicitante; `null` en los demás trámites o si no se ve el predio."
+              },
               "sin_cuenta": {
                 "type": "boolean",
                 "description": "El expediente de ventanilla no tiene una cuenta solicitante asociada."

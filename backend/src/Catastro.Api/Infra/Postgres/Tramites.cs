@@ -462,8 +462,45 @@ public sealed partial class PgTx : IRepoTramites
         var cancelacion = !f.EsMio ? null
             : f.DeOficio ? Cancelacion.EvaluarExento(resumen.Estado)
             : Cancelacion.Evaluar(resumen.Estado, eventos, f.Tomado, f.ConCobros, Utc(f.Ahora));
+        var alta = resumen.Tipo == TipoTramite.Alta ? await AltaDeclarada(f.TramiteId, ct) : null;
         return new DetalleTramite(resumen, f.Observaciones, eventos, requisitos, documentos, responsables?.Gestor, responsables?.Director, cancelacion,
-            f.Predial is { } predial ? EnumBd.Parse<SituacionPredial>(predial) : null, f.SinCuenta);
+            f.Predial is { } predial ? EnumBd.Parse<SituacionPredial>(predial) : null, f.SinCuenta, alta);
+    }
+
+    // Clase y no record posicional: Dapper no empata el text[] con un constructor.
+    private sealed class FilaAltaDeclarada
+    {
+        public string? Colonia { get; init; }
+        public string? Domicilio { get; init; }
+        public string? Calle { get; init; }
+        public string[] Entre { get; init; } = [];
+        public string? TipoPredio { get; init; }
+        public decimal? SuperficieM2 { get; init; }
+        public string? Terreno { get; init; }
+        public bool ConPunto { get; init; }
+    }
+
+    /// <summary>#774: lo que se declaró al pedir el alta (el predio en trámite que creó la solicitud).</summary>
+    private async Task<AltaDeclarada?> AltaDeclarada(long tramite, CancellationToken ct)
+    {
+        var a = await Conexion.QuerySingleOrDefaultAsync<FilaAltaDeclarada>(Cmd(
+            """
+            SELECT c.nombre AS colonia, p.domicilio_declarado AS domicilio, ca.nombre AS calle,
+                   coalesce((SELECT array_agg(e.nombre ORDER BY array_position(p.entre_calles_declaradas, e.calle_id))
+                               FROM cartografia.calle e WHERE e.calle_id = ANY (p.entre_calles_declaradas)), '{}') AS entre,
+                   p.tipo_predio::text AS tipo_predio, p.superficie_m2, p.terreno_declarado AS terreno,
+                   p.punto_referencia IS NOT NULL AS con_punto
+              FROM tramites.tramite_predio tp
+              JOIN cartografia.predio p USING (predio_id)
+              LEFT JOIN cartografia.colonia c ON c.colonia_id = p.colonia_id
+              LEFT JOIN cartografia.calle ca ON ca.calle_id = p.calle_declarada_id
+             WHERE tp.tramite_id = @tramite
+             ORDER BY p.predio_id
+             LIMIT 1
+            """,
+            new { tramite },
+            ct));
+        return a is null ? null : new AltaDeclarada(a.Colonia, a.Domicilio, a.Calle, a.Entre, a.TipoPredio, a.SuperficieM2?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), a.Terreno, a.ConPunto);
     }
 }
 
