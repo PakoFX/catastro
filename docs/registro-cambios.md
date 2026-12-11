@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Versión 1.1.1 a producción
+
+- **Qué cambió:**
+  - Se libera la 1.1.1 (`release/1.1.1` → `main`) con lo que entró a `develop` después de la 1.1.0: #837, #812, #811, #704, #815, #817, #766 y las entre calles del alta. Migraciones de la `0131` a la `0136`.
+  - Notas en [versiones/v1.1.1.md](versiones/v1.1.1.md).
+  - La versión sube en los `.csproj`, `package.json`, `openapi.json` y el cliente generado.
+- **Por qué:** Pako pidió subir todo a producción.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** volver a desplegar el SHA de la 1.1.0. Si no arranca sobre el esquema nuevo, restaurar el respaldo que `make desplegar` saca antes de migrar.
+
+---
+
 ## 2026-12-11 · `pagos.recibo_oficial` protegido con RLS por rol y lista blanca de columnas (#811)
 
 - **Qué cambió:**
