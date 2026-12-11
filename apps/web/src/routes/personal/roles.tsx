@@ -36,7 +36,7 @@ function Roles() {
     <AnchoPagina tipo="datos">
       <EncabezadoPagina
         titulo="Roles y permisos"
-        descripcion="Cada permiso es recurso:acción:alcance y aplica de inmediato. Un rol nuevo parte de uno del personal y hereda lo que ese rol ve. El administrador no recibe permisos de trámites (separación de funciones)."
+        descripcion="Cada permiso es recurso:acción:alcance y aplica de inmediato. Un rol nuevo parte de uno del personal y hereda lo que ese rol ve. El administrador ve los trámites, pero no los pide, autoriza ni cobra (separación de funciones)."
       >
         {roles.data && <DialogoNuevoRol roles={roles.data.data.elementos} onCreado={(n) => (toast.success(`Rol ${n} creado`), refrescar())} />}
       </EncabezadoPagina>

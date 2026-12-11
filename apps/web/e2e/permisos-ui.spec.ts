@@ -127,9 +127,9 @@ test('#604 · Conciliación distingue permiso de propuesta y propuesta pendiente
 })
 
 test('#604 · Administrador edita solo permisos asignables y conserva el obligatorio', async ({ page }) => {
-  const fijo = { permiso: 'usuario:administrar:todos', descripcion: 'Usuarios y roles' }
-  const permitido = { permiso: 'predio:ver:todos', descripcion: 'Consultar predios' }
-  const prohibido = { permiso: 'cedula:firmar:todos', descripcion: 'Firmar cédulas' }
+  const fijo = { permiso: 'usuario:administrar:todos', descripcion: 'Usuarios y roles', no_lo_reciben: ['GES', 'DIR'] }
+  const permitido = { permiso: 'predio:ver:todos', descripcion: 'Consultar predios', no_lo_reciben: [] }
+  const prohibido = { permiso: 'cedula:firmar:todos', descripcion: 'Firmar cédulas', no_lo_reciben: ['GES', 'ADM'] }
   await sesion(page, 'ADM', [fijo.permiso])
   await page.route('**/api/v1/roles', (r) => r.fulfill({ json: { total: 1, elementos: [
     { clave: 'ADM', nombre: 'Administrador', sistema: true, base: 'ADM', usuarios: 1, permisos: [fijo] },
@@ -151,4 +151,22 @@ test('#604 · Administrador edita solo permisos asignables y conserva el obligat
   await dialogo.getByRole('button', { name: 'Guardar permisos' }).click()
   await expect(dialogo).toHaveCount(0)
   expect(enviados).toEqual({ permisos: [fijo.permiso, permitido.permiso] })
+})
+
+test('#815 · un rol con base Gestor no ofrece los permisos que la API rechaza', async ({ page }) => {
+  const p = (permiso: string, no_lo_reciben: string[] = []) => ({ permiso, descripcion: permiso, no_lo_reciben })
+  const ver = p('predio:ver:todos')
+  await sesion(page, 'ADM', ['usuario:administrar:todos'])
+  await page.route('**/api/v1/roles', (r) => r.fulfill({ json: { total: 1, elementos: [
+    { clave: 'AUX', nombre: 'Auxiliar', sistema: false, base: 'GES', usuarios: 0, permisos: [ver] },
+  ] } }))
+  await page.route('**/api/v1/permisos', (r) => r.fulfill({ json: { total: 4, elementos: [
+    ver, p('valor:autorizar:todos', ['GES', 'ADM']), p('pago:pagar:propios', ['GES', 'DIR', 'ADM']), p('valor:proponer:todos', ['DIR', 'ADM']),
+  ] } }))
+  await page.goto('/personal/roles')
+  await page.getByRole('button', { name: 'Editar permisos' }).click()
+  const casillas = page.getByRole('dialog').getByRole('checkbox')
+  await expect(casillas).toHaveCount(2)
+  await expect(page.getByRole('dialog').getByText('valor:proponer:todos').first()).toBeVisible()
+  await expect(page.getByRole('dialog').getByText('pago:pagar:propios')).toHaveCount(0)
 })

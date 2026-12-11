@@ -9,6 +9,7 @@ import * as zod from 'zod';
 
 export const PermisoDescrito = zod.object({
   "descripcion": zod.string(),
+  "no_lo_reciben": zod.array(zod.string()).describe('Bases de rol que nunca reciben este permiso, por separación de funciones (RF-ROL-02).'),
   "permiso": zod.string()
 })
 
