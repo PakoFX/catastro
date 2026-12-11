@@ -24,6 +24,7 @@ import {
   getCatalogoValoresQueryOptions,
   getPropuestasValorQueryKey,
   getPropuestasValorQueryOptions,
+  useAnularValor,
   useDecidirValor,
   useProponerValor,
 } from '@/lib/api/endpoints/administracion/administracion'
@@ -38,10 +39,11 @@ const ESTADOS = {
   aprobada: { etiqueta: 'Aprobada', tono: 'exito' },
   devuelta: { etiqueta: 'Devuelta', tono: 'aviso' },
   rechazada: { etiqueta: 'Rechazada', tono: 'error' },
+  anulada: { etiqueta: 'Anulada', tono: 'neutro' },
 } as const
 
 export const Route = createFileRoute('/personal/valores')({
-  validateSearch: z.object({ estado: z.enum(['por_autorizar', 'aprobada', 'devuelta', 'rechazada']).optional().catch(undefined) }),
+  validateSearch: z.object({ estado: z.enum(['por_autorizar', 'aprobada', 'devuelta', 'rechazada', 'anulada']).optional().catch(undefined) }),
   beforeLoad: ({ context }) => exigirPermiso(context.sesion, ['valor:proponer:todos', 'valor:autorizar:todos']),
   head: () => ({ meta: [{ title: 'Zonas y valores · Backoffice Catastro' }] }),
   component: Valores,
@@ -112,7 +114,10 @@ function Fila({ p, autoriza }: { p: PropuestaValorOutput; autoriza: boolean }) {
   const queryClient = useQueryClient()
   const decidir = useDecidirValor()
   const e = ESTADOS[p.estado as keyof typeof ESTADOS] ?? ESTADOS.por_autorizar
+  const anular = useAnularValor()
   const decidible = autoriza && p.estado === 'por_autorizar'
+  // #696: un valor aprobado que aún no entra en vigor se anula; el que regía antes sigue.
+  const anulable = autoriza && p.anulable
   return (
     <TableRow>
       {/* #695: el cambio se parte en renglones para que Estado y los botones del Director quepan sin desplazar. */}
@@ -131,7 +136,22 @@ function Fila({ p, autoriza }: { p: PropuestaValorOutput; autoriza: boolean }) {
           {e.etiqueta}
         </Chip>
       </TableCell>
-      <TableCell etiquetaMovil={decidible ? 'Acciones' : undefined}>
+      <TableCell etiquetaMovil={decidible || anulable ? 'Acciones' : undefined}>
+        {anulable && (
+          <DialogoMotivo
+            disparador={<Button variant="outline">Anular</Button>}
+            titulo={`Anular: ${p.descripcion}`}
+            descripcion={`Aún no entra en vigor (vale desde el ${formatoDia(p.desde)}). Se descarta y sigue el valor anterior; después el Gestor puede proponer el correcto.`}
+            confirmar="Anular"
+            variante="destructive"
+            minimo={5}
+            accion={async (motivo) => {
+              await anular.mutateAsync({ id: p.id, data: { motivo } })
+              await queryClient.invalidateQueries({ queryKey: [getPropuestasValorQueryKey()[0]] })
+              toast.success('Valor anulado')
+            }}
+          />
+        )}
         {decidible && (
           <div className="flex flex-wrap gap-2">
             {DECISIONES.map((d) => (
@@ -264,7 +284,7 @@ function Proponer() {
           }
         />
       </div>
-      <Manzana catalogo={catalogo} enviar={(objetivo, numero, poligono, m) => enviar({ ...base, tipo: 'manzana', objetivo, numero, poligono, desde: hoy, motivo: m })} />
+      <Manzana enviar={(numero, poligono, m) => enviar({ ...base, tipo: 'manzana', objetivo: null, numero, poligono, desde: hoy, motivo: m })} />
     </Panel>
   )
 }
@@ -273,7 +293,7 @@ function Proponer() {
  * La manzana se trae de un archivo KML o CSV (o del cuadro de construcción pegado), con vista previa; el servidor
  * revisa que no se encime ni salga de su región. #696: antes era un `<input type="file">` sin forma de botón.
  */
-function Manzana({ catalogo, enviar }: { catalogo: CatalogoValoresOutput; enviar: (region: number, numero: number, poligono: Vertice[], motivo: string) => Promise<void> }) {
+function Manzana({ enviar }: { enviar: (numero: number, poligono: Vertice[], motivo: string) => Promise<void> }) {
   const [poligono, setPoligono] = useState<Vertice[]>()
 
   return (
@@ -287,14 +307,13 @@ function Manzana({ catalogo, enviar }: { catalogo: CatalogoValoresOutput; enviar
         <DialogoFormulario
           disparador={<Button variant="outline">Proponer manzana</Button>}
           titulo="Nueva manzana"
-          descripcion={`Polígono de ${poligono.length} vértices.`}
+          descripcion={`Polígono de ${poligono.length} vértices. La región se deduce del polígono.`}
           confirmar="Proponer"
           campos={[
-            { nombre: 'objetivo', etiqueta: 'Región', tipo: 'buscable', opciones: opciones(catalogo.regiones) },
             { nombre: 'numero', etiqueta: 'Número', tipo: 'number' },
             { nombre: 'motivo', etiqueta: 'Motivo', tipo: 'area', minimo: 5 },
           ]}
-          accion={(v) => enviar(Number(v.objetivo), Math.trunc(Number(v.numero)), poligono, v.motivo!)}
+          accion={(v) => enviar(Math.trunc(Number(v.numero)), poligono, v.motivo!)}
         />
       )}
     </div>
