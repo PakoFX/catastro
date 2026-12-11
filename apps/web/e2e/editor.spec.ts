@@ -190,11 +190,11 @@ test('#652 · un vértice inválido vuelve al valor anterior y salir con cambios
   await page.getByRole('button', { name: 'Agregar vértice' }).click()
   const latitud = page.getByLabel(/Latitud del vértice 1/)
   await expect(latitud).toHaveValue('18.1551357')
-  for (const basura of ['abc', 'NaN', '99999', '-1e400']) {
+  for (const basura of ['abc', 'NaN', '99999', '-1e400', '1e1', '45']) {
     await latitud.fill(basura)
     await latitud.press('Tab')
     await expect(latitud).toHaveValue('18.1551357')
-    await expect(page.getByRole('status').filter({ hasText: 'La latitud del vértice 1 debe ser un número entre -90 y 90' })).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: 'La latitud del vértice 1 debe estar entre 17 y 19' })).toBeVisible()
   }
 
   // El trazo a medias no se ha guardado: salir pide confirmación y «Seguir editando» se queda.
@@ -209,6 +209,55 @@ test('#652 · un vértice inválido vuelve al valor anterior y salir con cambios
   await page.getByRole('link', { name: 'Órdenes de trabajo' }).first().click()
   await dialogo.getByRole('button', { name: 'Salir sin guardar' }).click()
   await expect(page).toHaveURL(/\/personal\/ordenes$/)
+})
+
+test('RF-EDI-02 · en el mapa: Retroceso quita el último punto, Supr borra el polígono en la tabla y Ctrl+Z lo regresa', async ({ page }) => {
+  await simularApi(page, editor, orden('abierta', { lotes: [], caja_colonia: [-94.4599, 18.1439, -94.4575, 18.1463] }))
+  await page.goto('/personal/ordenes/42')
+  const canvas = page.getByRole('region', { name: /Mapa del trazo/ }).locator('canvas')
+  await expect(canvas).toBeVisible()
+  const caja = (await canvas.boundingBox())!
+  const cx = caja.width / 2
+  const cy = caja.height / 2
+  await page.getByRole('button', { name: 'Trazar polígono' }).click()
+  await expect(page.getByText(/Retroceso quita el último punto/)).toBeVisible()
+  const esquinas = [[cx - 60, cy - 60], [cx + 60, cy - 60], [cx + 60, cy + 60], [cx - 60, cy + 60]] as const
+  for (const [x, y] of esquinas) await canvas.click({ position: { x, y } })
+  // Un clic de más, y Retroceso lo quita sin cancelar el trazo.
+  await canvas.click({ position: { x: cx - 100, y: cy + 100 } })
+  await page.keyboard.press('Backspace')
+  await canvas.click({ position: { x: esquinas[0][0], y: esquinas[0][1] } })
+  await expect(page.getByLabel('Latitud del vértice 4')).toBeVisible()
+  await expect(page.getByLabel('Latitud del vértice 5')).toHaveCount(0)
+
+  // Supr sobre el polígono elegido: el mapa, la tabla y el área quedan iguales (vacíos).
+  await page.getByRole('button', { name: 'Seleccionar' }).click()
+  await canvas.click({ position: { x: cx, y: cy } })
+  await page.keyboard.press('Delete')
+  await expect(page.getByLabel('Latitud del vértice 1')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Enviar a autorización' })).toBeDisabled()
+
+  // Ctrl+Z lo regresa, y el botón «Deshacer» deshace lo anterior (el trazo entero).
+  await page.keyboard.press('Control+z')
+  await expect(page.getByLabel('Latitud del vértice 4')).toBeVisible()
+  await page.getByRole('button', { name: 'Deshacer' }).click()
+  await expect(page.getByLabel('Latitud del vértice 1')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Deshacer' })).toBeDisabled()
+})
+
+test('RF-EDI-04 · el contorno cruzado no marca en rojo el municipio ni la manzana, y lo que falta se avisa al abrir', async ({ page }) => {
+  await simularApi(page, editor, orden('en_trazo', { falta_para_enviar: 'Falta la visita al predio: prográmala y registra su resultado antes de enviar el plano' }))
+  const cruzado = { valida: false, area_m2: '0.00', dentro_municipio: false, manzana: null, traslape: null }
+  await page.route('**/api/v1/ordenes-trabajo/42/validar', (r) =>
+    r.fulfill({ json: { ...cruzado, referencia_m2: '200.00', problema: 'El polígono se cruza consigo mismo', dentro_origen: null, cuadra: null, lotes: [cruzado] } }),
+  )
+  await page.goto('/personal/ordenes/42')
+  await expect(page.getByRole('status').filter({ hasText: 'Antes de enviar: Falta la visita al predio' })).toBeVisible()
+  await expect(page.getByText('El polígono se cruza consigo mismo')).toBeVisible()
+  const fila = (texto: string) => page.getByRole('listitem').filter({ hasText: texto })
+  await expect(fila('El contorno no se cruza consigo mismo')).toContainText('(no cumple)')
+  await expect(fila('Dentro del límite municipal')).toContainText('(pendiente)')
+  await expect(fila('Dentro de una manzana')).toContainText('(pendiente)')
 })
 
 test('#490 · sin punto del ciudadano, el primer vértice va al centro de lo que se ve', async ({ page }) => {

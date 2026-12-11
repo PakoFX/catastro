@@ -12,6 +12,36 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Editor de trazo: Supr y deshacer coinciden con la tabla, un doble clic no envía dos veces y lo que falta se avisa al abrir
+
+- **Qué cambió:**
+  - **Supr:** borrar el polígono elegido actualiza la tabla, el área y el botón «Enviar». Antes, el mapa quedaba vacío y la tabla conservaba el trazo, que era lo que se habría enviado.
+  - **Deshacer:**
+    - Mientras se traza, Retroceso o Ctrl+Z quitan el último punto; Esc sigue cancelando.
+    - Fuera del trazo, Ctrl+Z y el botón «Deshacer» regresan el último cambio: borrar, mover, editar en la tabla, importar o descartar.
+    - Un texto sobre el mapa explica los atajos.
+  - **Revisiones:**
+    - Un contorno cruzado (en moño) marca «El contorno no se cruza consigo mismo» y deja pendientes las demás revisiones, en vez de marcar en rojo el municipio y la manzana.
+    - Una diferencia de más de 10 % contra la referencia se avisa; no bloquea el envío.
+  - **Lo que falta para enviar:** la API devuelve `falta_para_enviar` en el detalle de la orden a quien traza (la visita o la captura que falten), y el editor lo avisa desde que se abre. Es la misma regla que usa «Enviar», que se movió a un solo lugar.
+  - **«Enviar a autorización»:** un doble clic ya no manda dos PUT y dos envíos.
+  - **Textos:**
+    - El Gestor que consulta una orden por autorizar ya no ve «antes de autorizar».
+    - La cabecera dice «Manzana 003» fuera del trazo, y «El trazo no cae dentro de una manzana» en vez de la manzana cercana al punto.
+    - El diálogo del Director dice el folio OT-AAAA-NNNN.
+  - **Tabla de vértices:** acepta solo coordenadas de la región de Coatzacoalcos (la misma caja que la API) escritas como decimales; «1e1» ya no se acepta.
+  - **Mapa y teléfono:**
+    - El primer trazo dibujado ya no hace brincar el zoom.
+    - En teléfono, el folio no se parte y el texto de la tabla vacía no se corta.
+- **Por qué:** lo encontró la auditoría en vivo del módulo de Pako, que pidió dejar el editor «mega pulido».
+- **Pruebas:**
+  - e2e nueva que traza en el mapa con Retroceso, Supr, Ctrl+Z y «Deshacer». Sin el arreglo de Supr falla: la tabla sigue con los vértices.
+  - e2e nueva del contorno cruzado y del aviso de lo que falta.
+  - `Rf_Edi_AltaDePuntaAPunta` compara `falta_para_enviar` con cada 409 de «Enviar».
+  - `editor.spec.ts`: 40 de 40.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos ni migraciones.
+
 ## 2026-12-11 · Visor, Zonas y valores y Estadísticas: búsqueda tolerante, el Director compara contra lo vigente y los conteos cuadran
 
 - **Qué cambió:**

@@ -3,7 +3,14 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import maplibregl, { type FilterSpecification, type GeoJSONSource, type LngLatBoundsLike, type PointLike, type StyleSpecification } from 'maplibre-gl'
 import { LocateFixed, MousePointer2, Pentagon } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { type GeoJSONStoreFeatures, TerraDraw, TerraDrawPolygonMode, TerraDrawSelectMode } from 'terra-draw'
+import {
+  type GeoJSONStoreFeatures,
+  TerraDraw,
+  TerraDrawModeUndoRedo,
+  TerraDrawPolygonMode,
+  TerraDrawSelectMode,
+  TerraDrawUndoRedoKeyboardShortcuts,
+} from 'terra-draw'
 import { TerraDrawMapLibreGLAdapter } from 'terra-draw-maplibre-gl-adapter'
 
 import { plegarCreditos } from '@/components/mapa/creditos'
@@ -74,6 +81,7 @@ export function MapaEditor({
   cercana,
   onCentro,
   region,
+  onDeshacer,
   children,
 }: {
   lotes: Vertice[][]
@@ -91,6 +99,8 @@ export function MapaEditor({
   onCentro?: (centro: Vertice) => void
   /** #490: id de la región (teselas `regiones`) cuyo contorno se dibuja mientras se traza una manzana propuesta. */
   region?: number | null
+  /** Ctrl+Z (⌘Z) fuera de un trazo en curso y fuera de un campo: deshace el último cambio del trazo. */
+  onDeshacer?: () => void
   children?: ReactNode
 }) {
   const nodo = useRef<HTMLDivElement>(null)
@@ -107,6 +117,8 @@ export function MapaEditor({
   const encuadrado = useRef(false)
   /** #524: los lotes cambiaron por fuera del dibujo (la tabla, descartar o el servidor), no con el ratón. */
   const cambioDeFuera = useRef(false)
+  /** Mientras el dibujo se rehace con lo que dicen `lotes`, sus borrados no son del usuario. */
+  const sincronizando = useRef(false)
   const [base, setBase] = useState<Base>('plano')
 
   useEffect(() => {
@@ -140,6 +152,21 @@ export function MapaEditor({
       })
       d = new TerraDraw({
         adapter: new TerraDrawMapLibreGLAdapter({ map: m }),
+        // Mientras se traza, Retroceso o Ctrl+Z (⌘Z) quitan el último punto en vez de cancelar todo el trazo.
+        undoRedo: {
+          modeLevel: new TerraDrawModeUndoRedo(),
+          keyboardShortcuts: new TerraDrawUndoRedoKeyboardShortcuts({
+            undo: [
+              { key: 'Backspace', heldKeys: [] },
+              { key: 'z', heldKeys: ['control'] },
+              { key: 'z', heldKeys: ['meta'] },
+            ],
+            redo: [
+              { key: 'z', heldKeys: ['control', 'shift'] },
+              { key: 'z', heldKeys: ['meta', 'shift'] },
+            ],
+          }),
+        },
         modes: [
           new TerraDrawPolygonMode({ styles: { fillColor: color, outlineColor: color, fillOpacity: 0.25, outlineWidth: 2 } }),
           new TerraDrawSelectMode({
@@ -152,6 +179,12 @@ export function MapaEditor({
       d.on('finish', (id) => {
         // Un solo polígono: el trazo nuevo reemplaza al anterior.
         if (tope.current === 1) d!.removeFeatures(poligonosDe(d!).filter((f) => f.id !== id).map((f) => f.id!))
+        avisar.current(poligonosDe(d!).map(anilloDe).filter((a) => a.length >= 3))
+      })
+      // Supr sobre el polígono seleccionado lo borra sin «finish»: sin esto el mapa quedaba vacío y la tabla, el área y
+      // el envío seguían con el trazo borrado.
+      d.on('change', (_ids, tipo) => {
+        if (tipo !== 'delete' || sincronizando.current || d!.getModeState() === 'drawing') return
         avisar.current(poligonosDe(d!).map(anilloDe).filter((a) => a.length >= 3))
       })
       setDibujo(d)
@@ -179,10 +212,15 @@ export function MapaEditor({
     if (!dibujo) return
     if (JSON.stringify(poligonosDe(dibujo).map(anilloDe)) === JSON.stringify(lotes)) return
     cambioDeFuera.current = true
-    dibujo.clear()
-    const completos = lotes.filter((l) => l.length >= 3)
-    if (completos.length)
-      dibujo.addFeatures(completos.map((l) => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates: cerrado(l) }, properties: { mode: 'polygon' } })))
+    sincronizando.current = true
+    try {
+      dibujo.clear()
+      const completos = lotes.filter((l) => l.length >= 3)
+      if (completos.length)
+        dibujo.addFeatures(completos.map((l) => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates: cerrado(l) }, properties: { mode: 'polygon' } })))
+    } finally {
+      sincronizando.current = false
+    }
   }, [dibujo, lotes])
 
   // La referencia se pinta siempre; el primer trazo o referencia que llega centra el mapa.
@@ -199,8 +237,10 @@ export function MapaEditor({
     if (!encuadrado.current) {
       if (!puntos.length) return
       encuadrado.current = true
+      const deFuera = cambioDeFuera.current
       cambioDeFuera.current = false
-      encuadrarYa(puntos)
+      // El primer trazo dibujado con el ratón ya está a la vista: encuadrarlo hacía brincar el zoom a media tarea.
+      if (deFuera || referencia.length) encuadrarYa(puntos)
       return
     }
     // #524: si los vértices llegaron de la tabla y el trazo quedó fuera de la vista o tan chico que no se ve, se encuadra.
@@ -219,6 +259,22 @@ export function MapaEditor({
   }, [mapa, lotes, referencia])
 
   useEffect(() => dibujo?.setMode(editable ? modo : 'static'), [dibujo, editable, modo])
+
+  const deshacer = useRef(onDeshacer)
+  deshacer.current = onDeshacer
+  useEffect(() => {
+    if (!dibujo || !editable) return
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'z' || e.shiftKey || !(e.ctrlKey || e.metaKey)) return
+      // Un campo deshace su propio texto, y un trazo en curso lo maneja Terra Draw (quita el último punto).
+      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, [contenteditable="true"]')) return
+      if (dibujo.getModeState() === 'drawing' || !deshacer.current) return
+      e.preventDefault()
+      deshacer.current()
+    }
+    window.addEventListener('keydown', tecla)
+    return () => window.removeEventListener('keydown', tecla)
+  }, [dibujo, editable])
 
   // Manzana destino: la que dio la validación (RF-EDI-03), buscada por su número entre las teselas
   // pintadas bajo el trazo. Así el mapa nunca ilumina otra distinta de la que acepta la API.
@@ -328,6 +384,13 @@ export function MapaEditor({
         </div>
         <div className="pointer-events-auto">{children}</div>
       </div>
+      {editable && (
+        <p className="pointer-events-none absolute right-12 bottom-2 left-2 w-fit max-w-[calc(100%-4rem)] rounded-md bg-card/90 px-3 py-1.5 text-sd text-muted-foreground shadow-sm">
+          {modo === 'polygon'
+            ? 'Clic en cada esquina (al menos 3); clic en el primer punto o doble clic cierra. Retroceso quita el último punto; Esc cancela.'
+            : 'Arrastra un vértice para moverlo; clic derecho lo quita. Supr borra el polígono elegido. Ctrl+Z deshace.'}
+        </p>
+      )}
     </section>
   )
 }
