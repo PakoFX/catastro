@@ -233,7 +233,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 | --- | --- | --- | --- |
 | RF-MOV-01 | Alta: validación documental y espacial, predio en estado `en_tramite` hasta autorización del Director con clave asignada. El ciudadano debe indicar la colonia y puede marcar un punto en el mapa y declarar qué hay en el terreno. Con el punto, elige su calle entre las del mapa a 400 m o menos y, si quiere, las dos calles entre las que está; si su calle no aparece, el domicilio que escribió queda como referencia (#506). El Gestor ve la calle declarada y un aviso si el lote trazado da a otra. El Gestor captura los datos oficiales. Si falta una manzana, el Gestor puede guardar el lote y proponer su manzana desde el editor (RF-VAL-01) | M | Implementado |
 | RF-MOV-02 | Cambio de propietario con historial; apertura de periodo de oposición vecinal de 15 días hábiles (se pueden oponer el dueño vigente del predio y el de un predio colindante, a 1 m o menos; al vecino solo se le muestran la clave del predio y el plazo, no quién compra); cada persona se opone una vez y el Director no autoriza hasta que venza el plazo y se resuelvan todas; ante oposición formal pasa a estado `en_controversia` para resolución del Director | M | Implementado |
-| RF-MOV-03 | Fusión: dos o más predios colindantes (a 0.1 m o menos; la unión cierra ese hueco), mismo propietario y sin adeudo predial; conserva la clave catastral del lote menor y los demás pasan a `baja` | M | Implementado |
+| RF-MOV-03 | Fusión: dos o más predios colindantes (a 0.1 m o menos; la unión cierra ese hueco), mismo propietario y sin adeudo predial; conserva la clave catastral del lote menor y los demás pasan a `baja`; su superficie pasa a ser la del trazo autorizado | M | Implementado |
 | RF-MOV-04 | Subdivisión: división de un predio madre activo en hasta 50 lotes nuevos; suma de superficies de lotes hijos validada contra la madre con tolerancia técnica; asignación de nuevas claves consecutivas | M | Implementado |
 | RF-MOV-05 | Baja: nunca permitida si el predio presenta adeudos fiscales; en copropiedad la pide cualquiera de los dueños, porque solo procede por una causa administrativa y el Director decide (#641); no se borra físicamente (`estado = 'baja'`); genera ficha catastral histórica con causa | M | Implementado |
 | RF-MOV-06 | Bienes de dominio público municipal, ejidales e institucionales: registro y modificación restringido a perfil Director (el Gestor propone el cambio de clasificación con motivo; solo el Director lo aprueba o lo rechaza, y hasta entonces el predio no cambia) | M | Implementado |
@@ -519,7 +519,8 @@ stateDiagram-v2
     en_revision --> por_autorizar : exento
     por_pagar --> pagado : webhook confirmado
     por_pagar --> vencido : orden expirada
-    pagado --> por_autorizar : solo; la cédula, cuando el Gestor la envía
+    pagado --> por_autorizar : solo; la cédula y el trazo del alta, fusión o subdivisión, cuando el Gestor los envía
+    por_autorizar --> pagado : Director regresa el trazo
     por_autorizar --> emitido : Director firma
     por_autorizar --> observaciones : Director regresa
     por_autorizar --> pagado : Director devuelve al Gestor la cédula o el cambio de propietario
@@ -964,7 +965,7 @@ Se quedan el folio del recibo predial (RF-VIN-02) y el verificador por QR (RF-AD
 ### 14.3 Cambios en los estados
 
 - **Predial:** `recibido` → `por_pagar` → `pagado` → `emitido`, sin expediente. Se abona todo o nada; si algún bimestre cambió, el cargo queda como discrepancia por devolver.
-- **Trámite de alta:** `en_revision` → `por_autorizar` (precios) → `por_pagar` → `pagado` (visita y trazo) → `por_autorizar` (plano) → `emitido`. Si es exento, `en_revision` → `pagado`, y `por_autorizar` cuando el Gestor envía el trazo; si el Director lo regresa, vuelve a `pagado`. Quien lo abrió lo cancela mientras el trazo no esté con el Director, que al autorizar aprueba también el documento. Si la orden expira, el predio sigue `en_tramite` e invisible para otros.
+- **Trámite de alta:** `en_revision` → `por_autorizar` (precios) → `por_pagar` → `pagado` (visita y trazo) → `por_autorizar` (plano) → `emitido`. Pasa de `pagado` a `por_autorizar` cuando el Gestor envía el trazo, y si el Director lo regresa vuelve a `pagado`; la fusión y la subdivisión, igual (#702). Si es exento, `en_revision` → `pagado` sin cobro. Quien lo abrió lo cancela mientras el trazo no esté con el Director, que al autorizar aprueba también el documento. Si la orden expira, el predio sigue `en_tramite` e invisible para otros.
 - **Cualquier trámite:** `por_autorizar` → `observaciones` (devuelto) o `rechazado` (definitivo); los dos exigen motivo. La cédula, en vez de `observaciones`, vuelve al Gestor.
 - **Cédula (G7, D2):** `pagado` (o `en_revision` si es exenta) es la captura del Gestor. Pasa a `por_autorizar` cuando el Gestor la envía a firma, y vuelve con el Gestor si el Director se la devuelve. Antes pasaba sola a firma al pagarse y se firmaba aunque nadie la hubiera capturado.
 - **Ya pagado y corregido:** al aprobarse otra vez el expediente, `en_revision` → `por_autorizar`, sin otra orden de pago.

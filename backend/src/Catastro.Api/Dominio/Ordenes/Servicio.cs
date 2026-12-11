@@ -413,13 +413,13 @@ public static class ServicioOrdenes
             {
                 throw new Conflicto(problema);
             }
-            if (d.TipoTramite != TipoTramite.Alta || await tx.TramiteParaActualizar(d.Resumen.TramiteFolio, ct) is not { } t)
+            if (!Cobro.SeProponen(d.TipoTramite) || await tx.TramiteParaActualizar(d.Resumen.TramiteFolio, ct) is not { } t)
             {
                 return;
             }
             // RF-MOV-08 (EVE-4): el Gestor visita y luego traza; sin visita procedente el plano no va al Director.
             // El alta de oficio de un bien municipal, ejido o institución (RF-MOV-10) no lleva visita.
-            if (!await tx.EsDeOficio(t.Id, ct))
+            if (t.Tipo == TipoTramite.Alta && !await tx.EsDeOficio(t.Id, ct))
             {
                 if (ReglasOrdenes.MotivoVisita(await tx.UltimaVisita(t.Id, ct)) is { } sinVisita)
                 {
@@ -431,14 +431,14 @@ public static class ServicioOrdenes
                     throw new Conflicto(sinCaptura);
                 }
             }
-            // #692 (ERS §14.3): el bien exento pasa a «por autorizar» con el trazo, no antes.
-            else if (t.Estado == EstadoTramite.Pagado
+            // #692 y #702 (ERS §14.3): pasa a «por autorizar» con el trazo, no antes.
+            if (t.Estado == EstadoTramite.Pagado
                 && !await tx.GuardarEstadoTramite(t, t.Transicionar(EventoTramite.EnviarTrazo, actor, null), ct))
             {
                 throw CambioMientras();
             }
             // RF-MOV-08: si mide más de lo pagado, la diferencia llega al Director como propuesta de cobro.
-            if (await tx.TramiteExento(t.Id, ct))
+            if (t.Tipo != TipoTramite.Alta || await tx.TramiteExento(t.Id, ct))
             {
                 return;
             }
@@ -454,11 +454,12 @@ public static class ServicioOrdenes
         ConOt(almacen, ctx, id, new EventoOt.Regresar(motivo), async (tx, d, actor) =>
         {
             await tx.RegistrarDevolucion(d.Resumen.TramiteFolio, motivo, ct); // MIG-9 (#308): historial del caso
-            // La diferencia sin pagar era de ese trazo: al corregirlo se propone otra.
-            if (d.TipoTramite == TipoTramite.Alta && tx is PgTx pg && await tx.TramiteParaActualizar(d.Resumen.TramiteFolio, ct) is { } t)
+            if (Cobro.SeProponen(d.TipoTramite) && tx is PgTx pg && await tx.TramiteParaActualizar(d.Resumen.TramiteFolio, ct) is { } t)
             {
+                // La diferencia sin pagar era de ese trazo: al corregirlo se propone otra.
                 await pg.ExpirarOrdenes(t.Id, ct);
-                if (await tx.EsDeOficio(t.Id, ct) && !await tx.GuardarEstadoTramite(t, t.Transicionar(EventoTramite.DevolverTrazo, actor, motivo), ct))
+                // Lo exento que no es de oficio nunca estuvo en «pagado»: se queda por autorizar.
+                if (await tx.YaPagado(t.Id, ct) && !await tx.GuardarEstadoTramite(t, t.Transicionar(EventoTramite.DevolverTrazo, actor, motivo), ct))
                 {
                     throw CambioMientras();
                 }

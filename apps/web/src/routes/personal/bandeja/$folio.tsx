@@ -87,7 +87,7 @@ function TramiteBandeja() {
       ) : t ? (
         <FichaTramite
           tramite={t}
-          ayuda={deOficio && t.estado === 'pagado' ? 'Sin cobro: falta trazar el predio y enviarlo a Dirección.' : AYUDA_PERSONAL[t.estado]}
+          ayuda={t.estado !== 'pagado' || !['alta', 'fusion', 'subdivision'].includes(t.tipo) ? AYUDA_PERSONAL[t.estado] : deOficio ? 'Sin cobro: falta trazar el predio y enviarlo a Dirección.' : 'El pago fue confirmado: falta trazar el predio y enviarlo a Dirección.'}
           audiencia="personal"
           revisionesDocumento={puedeVerTodo ? <RevisionesDocumento folio={folio} /> : undefined}
           responsables={<Responsables gestor={CERRADOS.includes(t.estado) ? t.gestor : undefined} director={t.director} />}
@@ -123,7 +123,7 @@ function TramiteBandeja() {
               {reasigna && !['emitido', 'rechazado', 'vencido', 'cancelado'].includes(t.estado) && (
                 <ReasignarCaso folio={folio} asignado={t.asignado} onCambio={() => detalle.refetch()} />
               )}
-              {(edita || puedeFirmar) && t.tipo === 'alta' && ['por_autorizar', 'emitido', ...(deOficio ? ['pagado'] : [])].includes(t.estado) && (
+              {(edita || puedeFirmar) && t.tipo === 'alta' && ['pagado', 'por_autorizar', 'emitido'].includes(t.estado) && (
                 <CapturaCedula key={`captura-${t.estado}`} folio={folio} edita={edita} deOficio={deOficio} onEnviada={actualizar} />
               )}
               {(propone || autoriza) && !deOficio && ['alta', 'fusion', 'subdivision'].includes(t.tipo) && (
