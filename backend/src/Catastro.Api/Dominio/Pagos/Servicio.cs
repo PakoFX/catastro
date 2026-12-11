@@ -205,6 +205,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         if (t.Tipo == TipoTramite.Alta && t.Estado == EstadoTramite.PorAutorizar)
         {
             await tx.GuardarOrden(orden, ct);
+            await tx.CancelarOtrosCargosAbiertos(ordenId, pago, ct);
             await tx.Encolar(new EmitirRecibo(pago), null, ct);
             return null;
         }
@@ -223,6 +224,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             return no;
         }
         await tx.GuardarOrden(orden, ct);
+        await tx.CancelarOtrosCargosAbiertos(ordenId, pago, ct);
         if (!await tx.GuardarEstadoTramite(t, c, ct))
         {
             throw new Conflicto("el trámite cambió mientras tanto");

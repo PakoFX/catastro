@@ -163,6 +163,22 @@ public sealed partial class PgTx
             new { id = id.Valor, estado = cargo.Estado.Texto(), monto = cargo.Monto.ComoDecimal, autorizacion = cargo.Autorizacion, errorCode = cargo.ErrorCode },
             ct));
 
+    /// <summary>
+    /// #642: al pagarse la orden, marca cancelados en local los demás cargos abiertos (SPEI/tienda/3DS) de esa orden
+    /// para que dejen de contar como abiertos; si alguno se cobra después en Openpay, pasará a <c>completed</c> como discrepancia.
+    /// </summary>
+    public Task CancelarOtrosCargosAbiertos(OrdenPagoId orden, PagoId pagado, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE pagos.pago
+               SET estado = 'cancelled'
+             WHERE orden_pago_id = @orden
+               AND pago_id <> @pagado
+               AND estado IN ('in_progress', 'charge_pending')
+            """,
+            new { orden = orden.Valor, pagado = pagado.Valor },
+            ct));
+
     private sealed record FilaOrden(long OrdenPagoId, long TramiteId, string OrderId, decimal Monto, DateTime FechaLimite, string Estado);
 
     public Task<OrdenPago?> OrdenParaActualizar(OrdenPagoId id, CancellationToken ct = default) =>

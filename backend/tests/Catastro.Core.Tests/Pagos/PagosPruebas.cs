@@ -71,8 +71,12 @@ public class PagosPruebas
     public void CargoSoloAvanzaYMontoExacto()
     {
         Assert.True(EstadoCargo.InProgress.PuedePasarA(EstadoCargo.Completed));
+        Assert.True(EstadoCargo.Cancelled.PuedePasarA(EstadoCargo.Completed));
         Assert.False(EstadoCargo.Completed.PuedePasarA(EstadoCargo.InProgress));
+        Assert.False(EstadoCargo.Completed.PuedePasarA(EstadoCargo.Cancelled));
         Assert.False(EstadoCargo.Failed.PuedePasarA(EstadoCargo.Completed));
+        Assert.False(EstadoCargo.Refunded.PuedePasarA(EstadoCargo.Completed));
+        Assert.False(EstadoCargo.Cancelled.PuedePasarA(EstadoCargo.InProgress));
         static CargoPasarela Cargo(decimal monto) => new("tr1", EstadoCargo.Completed, Dinero.Nuevo(monto));
         Assert.True(Orden().Cubre(Cargo(350m)));
         Assert.False(Orden().Cubre(Cargo(349.99m)));

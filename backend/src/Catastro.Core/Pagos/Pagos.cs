@@ -34,11 +34,16 @@ public enum MetodoPago
 
 public static class PagosExtensiones
 {
-    /// <summary>Openpay manda eventos repetidos y fuera de orden: solo se avanza.</summary>
+    /// <summary>
+    /// Openpay manda eventos repetidos y fuera de orden: solo se avanza. También se acepta
+    /// <c>cancelled → completed</c> (#642) porque cancelar localmente una referencia SPEI/tienda no impide que
+    /// Openpay confirme un pago tardío antes de su <c>due_date</c> y debe registrarse como discrepancia.
+    /// </summary>
     public static bool PuedePasarA(this EstadoCargo actual, EstadoCargo nuevo) => (actual, nuevo) switch
     {
         (EstadoCargo.ChargePending or EstadoCargo.InProgress,
             EstadoCargo.Completed or EstadoCargo.Failed or EstadoCargo.Cancelled or EstadoCargo.Refunded) => true,
+        (EstadoCargo.Cancelled, EstadoCargo.Completed) => true,
         (EstadoCargo.Completed, EstadoCargo.Refunded) => true,
         _ => false,
     };

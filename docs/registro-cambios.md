@@ -12,6 +12,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Pagar una orden cancela en local las referencias abiertas y registra cualquier cobro tardío como discrepancia (#642)
+
+- **Qué cambió:**
+  - `CancelarOtrosCargosAbiertos` (`Infra/Postgres/Pagos.cs`) marca como `cancelled` los demás cargos en `in_progress` o `charge_pending` de la misma orden cuando se paga por otro método.
+  - `PagarOrden` (`Dominio/Pagos/Servicio.cs`) invoca `CancelarOtrosCargosAbiertos` dentro de la misma transacción en ambos puntos donde guarda la orden pagada (flujo normal/predial y retorno temprano de la diferencia del alta).
+  - `EstadoCargo.PuedePasarA` (`Catastro.Core/Pagos/Pagos.cs`) permite `cancelled → completed` para que, si Openpay confirma después un pago tardío sobre una referencia cerrada localmente (Openpay no expone cancelación de referencias SPEI/tienda), el cobro no se ignore y aparezca en `pagos.v_discrepancia` como cobro duplicado.
+- **Por qué:** segunda parte pendiente del #642 (RF-PAG-03, RF-PAG-05): tras el candado de `bcdf497`, al pagar con tarjeta una orden con referencias SPEI o tienda abiertas, esas referencias seguían apareciendo como cargos abiertos en conciliación.
+- **Pruebas:** unitarias en `Catastro.Core.Tests/Pagos/PagosPruebas.cs` (`CargoSoloAvanzaYMontoExacto`, 12/12) e integración en `PagosPruebas` (3 nuevas contra PostGIS, 29/29): cancelación de referencias SPEI/tienda al pagar con tarjeta + pago tardío como discrepancia sin duplicar abono ni recibo, concurrencia entre tarjeta y SPEI, y retorno temprano de la diferencia del alta.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-11 · El visor cabe con el teléfono acostado, sus controles toman el tema oscuro y nada tapa los créditos (#719, #773)
 
 - **Qué cambió:**
