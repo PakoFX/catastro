@@ -12,6 +12,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · El ingreso dice cuántos intentos quedan y, bloqueada la cuenta, cuenta los minutos en el botón
+
+- **Qué cambió:**
+  - Al fallar la contraseña, junto al botón sale «Te quedan N intentos antes de que la cuenta se bloquee 15 minutos» (4, 3, 2 y «Te queda 1 intento»). Antes salía siempre el mismo texto fijo, «Tras 5 intentos fallidos…».
+  - Al quinto fallo, un aviso dice que ya no se puede intentar y a qué hora sí. El botón se desactiva con un candado y la cuenta regresiva («Bloqueada · 14:19»); al acabarse vuelve a «Iniciar sesión» con los 5 intentos. Recargar no lo quita y otro correo sí puede intentar.
+  - La API responde igual a una contraseña mal escrita, a una cuenta que no existe y a una bloqueada (RF-CTA-10), así que no dice cuántos intentos quedan. La pantalla lleva la cuenta en el navegador (`lib/intentos-ingreso.ts`, en `localStorage`) con la misma regla del servidor: 5 fallos seguidos bloquean 15 minutos y luego vuelve a contar desde cero. Pasa igual exista la cuenta o no, y guarda solo una huella del correo, CURP o RFC, no el texto. El bloqueo de verdad lo sigue haciendo el servidor.
+- **Por qué:** comentario de revisión: al poner una contraseña incorrecta seguía marcando el mismo número de intentos y no decía que la cuenta ya estaba bloqueada.
+- **Pruebas:** unitarias `intentos-ingreso.test.ts` (los intentos bajan, al quinto se bloquea 15 minutos, cada cuenta aparte, no guarda el correo y la cuenta regresiva); e2e `intentos-ingreso.spec.ts` (con reloj simulado: los cuatro avisos, el bloqueo con «Bloqueada · 15:00» → «13:55», recargar, otra cuenta y el fin del bloqueo).
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. Solo web; lo guardado en `localStorage` (`catastro.intentos-ingreso`) se ignora.
+
 ## 2026-12-11 · Versión 1.1.1 a producción
 
 - **Qué cambió:**
@@ -19,7 +30,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Notas en [versiones/v1.1.1.md](versiones/v1.1.1.md).
   - La versión sube en los `.csproj`, `package.json`, `openapi.json` y el cliente generado.
 - **Por qué:** Pako pidió subir todo a producción.
-- **Commit:** `pendiente`.
+- **Commit:** `d075845`.
 - **Cómo revertirlo:** volver a desplegar el SHA de la 1.1.0. Si no arranca sobre el esquema nuevo, restaurar el respaldo que `make desplegar` saca antes de migrar.
 
 ---
