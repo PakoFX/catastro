@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { toast } from 'sonner'
 import { z } from 'zod'
 
 import { Campo } from '@/components/acceso/Campo'
@@ -11,7 +12,7 @@ import { PrediosSugeridos } from '@/components/predios/PrediosSugeridos'
 import { RevisionPorNombre } from '@/components/predios/RevisionPorNombre'
 import { Form } from '@/components/ui/form'
 import { useSugerenciasVinculacion, useVincular } from '@/lib/api/endpoints/predios/predios'
-import type { MiPredioOutput } from '@/lib/api/modelos'
+import { MiPredio, type MiPredioOutput } from '@/lib/api/modelos'
 import { curp, rfc } from '@/lib/esquemas/comunes'
 import { aplicarErrorApi } from '@/lib/formulario'
 
@@ -25,7 +26,8 @@ const esquema = z.object({
 })
 
 /**
- * RF-VIN-01/02: vincula un predio con la CURP o RFC del propietario y el folio del último recibo predial.
+ * RF-VIN-01/02: vincula un predio con la CURP o RFC del propietario y el folio del último recibo predial. Si los datos
+ * son de otra persona, se le pide permiso al dueño.
  * RF-VIN-05: debajo sugiere los predios que están a la CURP o RFC de la cuenta; elegir uno llena el dato. Si el predio
  * solo coincide por nombre, con el mismo folio se pide que lo revise un Gestor.
  */
@@ -38,10 +40,12 @@ export function DialogoVincular({ onVinculado }: { onVinculado: (predio: MiPredi
   async function enviar({ identificador, folio_recibo }: z.output<typeof esquema>) {
     const persona = identificador.length === 18 ? { curp: identificador } : { rfc: identificador }
     try {
-      const { data } = await vincular.mutateAsync({ data: { ...persona, folio_recibo } })
+      const r = await vincular.mutateAsync({ data: { ...persona, folio_recibo } })
       setAbierto(false)
       form.reset()
-      onVinculado(data)
+      // #638: los datos son de otra persona; nada se muestra hasta que el dueño acepte.
+      if (r.status === 202) toast.success('Solicitud enviada. Verás el predio cuando el dueño acepte desde su cuenta.')
+      else onVinculado(MiPredio.parse(r.data))
     } catch (e) {
       const error = aplicarErrorApi(form, e)
       if (error.status === 429) form.setError('root', { message: 'Demasiados intentos. Espera una hora antes de volver a intentar.' })

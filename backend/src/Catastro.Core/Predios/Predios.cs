@@ -344,6 +344,15 @@ public interface IRepoPredios
     /// <summary>Idempotente: vincular dos veces no duplica.</summary>
     Task VincularPredio(PersonaId personaId, Candidato c, CancellationToken ct = default);
 
+    /// <summary>La cuenta es de esa persona del padrón, con su identidad probada.</summary>
+    Task<bool> EsMiPersona(PersonaId persona, CancellationToken ct = default);
+
+    /// <summary>
+    /// #638: pide permiso al dueño para vincular su predio. Regresa los correos a los que hay que avisar (vacío si ya
+    /// estaba pedido o ningún dueño tiene cuenta) o el motivo por el que no se puede.
+    /// </summary>
+    Task<(string? Motivo, IReadOnlyList<(Correo Correo, string Clave)> Avisos)> PedirVinculo(IdPropietario propietario, string folioRecibo, CancellationToken ct = default);
+
     /// <summary>RF-CTA-13: nombres declarado y del padrón si la cuenta, aún sin probar, declaró ser ese propietario.</summary>
     Task<(string Declarado, string Padron)?> DeclaroSer(UsuarioId usuario, PersonaId propietario, CancellationToken ct = default);
 
