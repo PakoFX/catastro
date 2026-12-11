@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · La base cuida quién ve la CURP, el RFC y el nombre de cada persona (#812)
+
+- **Qué cambió:** la migración 0134 activa RLS en `padron.persona`.
+  - **Ver:** el ciudadano y la persona moral, sus datos y los de quienes aparecen en sus predios y trámites (dueño, titular, quien vende, quien se opuso, el Gestor que lo lleva); el personal (GES, DIR, ADM), todos; el worker, todos. Sin sesión, nada.
+  - **Cambiar:** el Administrador y el sistema. El registro, la prueba de identidad y los movimientos escriben por funciones de la base.
+  - Entrar y registrarse buscan la CURP o el RFC con `padron.buscar_persona`, que solo regresa ids; las personas provisionales se crean con `padron.crear_persona_provisional`.
+- **Por qué:** solo la protegían los filtros de la API; si a una consulta le faltaba uno, la base no la detenía.
+- **Ojo:** una prueba que lea `padron.persona` con `api.Fuente` sin usuario ve 0 filas; se lee como dueña de la base.
+- **Pruebas:** `CuentasPruebas.Rls_Personas`.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** una migración nueva con `ALTER TABLE padron.persona DISABLE ROW LEVEL SECURITY`.
+
 ## 2026-12-11 · Roles: la pantalla ya no ofrece permisos que la API rechaza (#815, #817)
 
 - **Qué cambió:**

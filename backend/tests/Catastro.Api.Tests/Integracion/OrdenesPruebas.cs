@@ -2348,7 +2348,8 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             Texto(desglose, "descuentos"), Texto(desglose, "abonos_anteriores")));
 
         var servicio = api.Services.GetRequiredService<ServicioPagos>();
-        var (_, ordenPdf) = await servicio.DatosOrdenPdf(Contexto.Sistema(), folio, CancellationToken.None);
+        var quien = await Escenario.Usuario(Rol.Gestor); // #812: sin sesión no se ve el nombre del contribuyente
+        var (_, ordenPdf) = await servicio.DatosOrdenPdf(new Contexto(new Actor(quien, await Escenario.PersonaDe(quien), Rol.Gestor), Guid.CreateVersion7()), folio, CancellationToken.None);
         using var respuestaPdf = await cc.GetAsync(U($"/api/v1/tramites/{folio}/orden-pago"));
         Assert.Equal(HttpStatusCode.OK, respuestaPdf.StatusCode);
         Assert.True((await respuestaPdf.Content.ReadAsByteArrayAsync()).AsSpan().StartsWith("%PDF-"u8));
