@@ -29,7 +29,7 @@ import {
   useProponerValor,
 } from '@/lib/api/endpoints/administracion/administracion'
 import type { CatalogoValoresOutput, PropuestaValorOutput, SolicitudValor } from '@/lib/api/modelos'
-import { formatoDia, hoyLocal } from '@/lib/formato'
+import { formatoDia, formatoFecha, hoyLocal } from '@/lib/formato'
 import type { Vertice } from '@/lib/ordenes'
 import { consultaSesion } from '@/lib/sesion'
 import { exigirPermiso } from '@/lib/sesion-guardia'
@@ -123,7 +123,12 @@ function Fila({ p, autoriza }: { p: PropuestaValorOutput; autoriza: boolean }) {
       {/* #695: el cambio se parte en renglones para que Estado y los botones del Director quepan sin desplazar. */}
       <TableCell etiquetaMovil="Cambio" className="min-w-64 whitespace-normal">
         <span className="block font-semibold">{p.descripcion}</span>
+        {/* El Director compara contra lo que rige hoy antes de decidir. */}
+        {p.actual && <span className="block text-sd">Hoy: {p.actual}</span>}
         <span className="block text-sd text-muted-foreground">{p.motivo}</span>
+        <span className="block text-sd text-muted-foreground">
+          Propuesta {p.propuesta_por ? `por ${p.propuesta_por} ` : ''}el {formatoFecha(p.propuesta_en)}
+        </span>
         {p.motivo_decision && <span className="block text-sd">Director: {p.motivo_decision}</span>}
         {p.poligono && p.poligono.length >= 3 && <VerEnMapa p={p} poligono={p.poligono} />}
       </TableCell>

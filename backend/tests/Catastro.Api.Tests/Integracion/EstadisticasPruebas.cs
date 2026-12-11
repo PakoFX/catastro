@@ -236,6 +236,13 @@ public sealed class EstadisticasPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
             """, new { nombre });
         var (predio, _) = await Escenario.Predio(null);
         var (alCorriente, _) = await Escenario.Predio(null);
+        // Uno en trámite en la misma colonia: no es predio activo y el adeudo no lo cuenta (como «Predios activos»).
+        var (enTramite, _) = await Escenario.Predio(null);
+        await Escenario.AsignarClave(predio);
+        await Escenario.AsignarClave(alCorriente);
+        await Escenario.Sql(
+            "UPDATE cartografia.predio SET colonia_id = @idColonia, tipo_zona = 'urbana', uso = 'habitacional' WHERE predio_id = @enTramite",
+            new { idColonia, enTramite });
         await Escenario.Sql(
             """
             UPDATE cartografia.predio SET colonia_id = @idColonia, tipo_zona = 'urbana', uso = 'habitacional'
@@ -383,6 +390,11 @@ public sealed class EstadisticasPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         Assert.Equal(sumaSql, Monto(mes, "monto"));
         Assert.Equal(sumaSql, metodos.Sum(m => Monto(m, "monto")));
         Assert.Equal(metodos.Sum(m => m.GetProperty("pagos").GetInt64()), cuerpo.GetProperty("total_pagos").GetInt64());
+
+        // El CSV dice el método como lo lee una persona, igual que el PDF.
+        var csv = await dir.GetStringAsync(U($"{Reportes}/recaudacion/csv?desde=2000-01&hasta=2000-01"));
+        Assert.Contains("2000-01,Transferencia SPEI,", csv, StringComparison.Ordinal);
+        Assert.DoesNotContain("bank_account", csv, StringComparison.Ordinal);
 
         var (invalido, error) = await Get(dir, $"{Reportes}/recaudacion?desde=2000-13");
         Assert.Equal(HttpStatusCode.UnprocessableEntity, invalido);

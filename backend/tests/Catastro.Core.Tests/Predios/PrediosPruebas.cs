@@ -59,8 +59,21 @@ public class PrediosPruebas
     [InlineData("Magnolia 114", "Magnolia", "114")]
     [InlineData("Av. Juárez  27B", "Av. Juárez", "27B")]
     [InlineData("Calle 5 de Mayo 300", "Calle 5 de Mayo", "300")]
+    [InlineData("Hidalgo #152", "Hidalgo", "152")]
+    [InlineData("Hidalgo, 152", "Hidalgo", "152")]
+    [InlineData("Hidalgo No. 152", "Hidalgo", "152")]
+    [InlineData("Centeno 12", "Centeno", "12")]
     public void CalleYNumero(string texto, string calle, string numero) =>
         Assert.Equal((calle, numero), FiltroPredios.Nuevo(texto, null, 1, 20).CalleYNumero);
+
+    [Theory]
+    [InlineData("Col. Centro", "Centro")]
+    [InlineData("colonia Petrolera", "Petrolera")]
+    [InlineData("Fracc. Las Palmas", "Las Palmas")]
+    [InlineData("Colosio", "Colosio")]
+    [InlineData("Col.", "Col.")]
+    public void LaColoniaSeBuscaSinSuPrefijo(string texto, string buscado) =>
+        Assert.Equal(buscado, FiltroPredios.Nuevo(texto, null, 1, 20).TextoBuscado);
 
     [Theory]
     [InlineData("Magnolia")]

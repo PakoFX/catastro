@@ -12,6 +12,38 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Visor, Zonas y valores y Estadísticas: búsqueda tolerante, el Director compara contra lo vigente y los conteos cuadran
+
+- **Qué cambió:**
+  - **Visor:**
+    - «Hidalgo #152», «Hidalgo, 152» y «Hidalgo No. 152» se buscan como calle y número.
+    - «Col. Centro», «Colonia …» y «Fracc. …» encuentran la colonia.
+    - El mínimo de 3 cuenta solo letras y números: dos emojis ya no buscan.
+    - Con el teléfono acostado, el panel va a la izquierda y el predio elegido queda a la vista.
+    - «Dominio público municipal» se llama «Bien municipal», como en el resto del sistema.
+  - **Zonas y valores:**
+    - Junto a cada propuesta por autorizar, el Director ve lo que rige hoy («Hoy: $100.00 por m²», «zona urbana», «44 de 53 tramos con el servicio») y quién la propuso y cuándo.
+    - La misma propuesta dos veces da 409.
+    - La vigencia llega a lo más al 31 de diciembre del año siguiente: 31/12/9999 era un error de dedo.
+    - El servicio se describe «Servicio en la colonia X: con …».
+    - La migración `0125` cambia «Predios que cambian» de un servicio: cuenta solo los predios cuyo tramo hoy no lo tiene como se propone. Antes contaba toda la colonia. Las propuestas por autorizar se recalculan.
+  - **Estadísticas:**
+    - El adeudo por colonia cuenta solo predios activos, como «Predios activos». Antes sumaba los que están en trámite y los dados de baja.
+    - Los CSV de recaudación y de trámites dicen «Transferencia SPEI», «Alta de predio» o «Por autorizar», como el PDF, en vez de los códigos.
+  - **Importar trazo:** un cuadro con coma de miles (344,618.31) explica que hay que quitarla, en vez de «Encabezado inválido».
+- **Por qué:** lo encontró la auditoría en vivo del módulo de Pako (mapa, visor, valores y estadísticas).
+- **Pruebas:**
+  - Unitarias de la búsqueda: calle y número con «#», «,» o «No.», y la colonia sin su prefijo.
+  - `Rf_Val_01`: valor vigente, quién propuso, duplicado, vigencia lejana y descripción del servicio.
+  - `Rf_Est_04_AdeudoPorColonia`: un predio en trámite en la colonia no cuenta.
+  - Recaudación: el CSV con «Transferencia SPEI».
+  - Unitaria del cuadro con coma de miles.
+  - e2e del visor, valores, estadísticas y accesibilidad: 69 de 69.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:**
+  - `git revert <hash>`.
+  - Para la función de la migración `0125`: una migración nueva que vuelva a crear `catalogo.impacto_propuesta` como en `0043` y borre `catalogo.valor_actual_propuesta`.
+
 ## 2026-12-11 · «Mi identidad»: subir otra vez reemplaza el archivo y no te manda al final de la fila (#679)
 
 - **Qué cambió:**

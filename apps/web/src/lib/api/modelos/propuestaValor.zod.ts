@@ -16,9 +16,11 @@ export const PropuestaValor = zod.object({
   "afectados": zod.int().describe('Predios que cambian si se aprueba.'),
   "estado": zod.string().describe('`por_autorizar`, `aprobada`, `devuelta`, `rechazada` o `anulada`.'),
   "motivo_decision": zod.string().nullish().describe('Por qué se devolvió, rechazó o anuló.'),
+  "actual": zod.string().nullish().describe('Por autorizar: lo que rige hoy para lo mismo («$1,200.00 por m²», «zona urbana», «44 de 53 tramos con el servicio»).'),
   "anulable": zod.boolean().optional().describe('Valor de suelo o de construcción aprobado que aún no entra en vigor: el Director lo puede anular.'),
   "mia": zod.boolean().describe('La propuso quien pregunta: no la puede decidir.'),
   "propuesta_en": zod.iso.datetime({"offset":true}).nullish(),
+  "propuesta_por": zod.string().nullish().describe('Quién la propuso.'),
   "poligono": zod.array(zod.array(zod.number())).nullish().describe('Manzana: su contorno `[lng, lat]`, para verla en el mapa antes de decidir.'),
   "lote": zod.array(zod.array(zod.number())).nullish().describe('Manzana propuesta desde una orden de alta: el lote que la originó.'),
   "region_id": zod.int().nullish().describe('Manzana: la región (id de las teselas) donde quedaría.')

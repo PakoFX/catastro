@@ -192,7 +192,7 @@ public sealed partial class PgTx : IRepoPredios
     public async Task<Pagina<PredioEncontrado>> BuscarPredios(FiltroPredios filtro, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filtro);
-        var texto = filtro.Texto;
+        var texto = filtro.TextoBuscado;
         var args = new
         {
             patron = texto is null ? null : PatronPredios(texto),

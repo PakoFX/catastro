@@ -509,7 +509,12 @@ export function parsearCsv(contenido: string, opciones: OpcionesImportacion = {}
     return {
       formato: 'csv',
       poligonos: [],
-      errores: ['Encabezado inválido: usa columnas lon,lat (WGS84) o x,y (UTM 15N).'],
+      // «344,618.31»: la coma de miles parte el número en dos columnas y el renglón parecía un encabezado.
+      errores: [
+        /\d,\d{3}\.\d/.test(primera)
+          ? 'Los números traen coma de miles (344,618.31). Quítala (344618.31) o copia el cuadro desde Excel, que pega con tabuladores.'
+          : 'Encabezado inválido: usa columnas lon,lat (WGS84) o x,y (UTM 15N).',
+      ],
       avisos: [],
       totalVertices: 0,
     }

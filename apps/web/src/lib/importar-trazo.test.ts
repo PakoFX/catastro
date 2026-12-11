@@ -173,3 +173,11 @@ describe('ejemplos descargables', () => {
     expect(parsearKml(leer('trazo.kml'), { parsearXml: xml }).errores).toEqual([])
   })
 })
+
+describe('cuadro con coma de miles', () => {
+  test('dice que quite la coma en vez de «encabezado inválido»', () => {
+    const r = parsearCsv('344,618.31 2,005,123.45\n344,630.10 2,005,123.45\n344,630.10 2,005,140.00')
+    expect(r.poligonos).toEqual([])
+    expect(r.errores[0]).toContain('coma de miles')
+  })
+})

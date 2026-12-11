@@ -53,6 +53,8 @@ public sealed record SolicitudValor(
 /// <param name="Lote">Manzana propuesta desde una orden de alta: el lote que la originó.</param>
 /// <param name="RegionId">Manzana: la región (id de las teselas) donde quedaría.</param>
 /// <param name="Anulable">Valor de suelo o de construcción aprobado que aún no entra en vigor: el Director lo puede anular (#696).</param>
+/// <param name="Actual">Por autorizar: lo que rige hoy para lo mismo («$1,200.00 por m²», «zona urbana», «44 de 53 tramos con el servicio»).</param>
+/// <param name="PropuestaPor">Quién la propuso.</param>
 public sealed record PropuestaValor(
     long Id,
     string Tipo,
@@ -67,7 +69,9 @@ public sealed record PropuestaValor(
     double[][]? Poligono = null,
     double[][]? Lote = null,
     long? RegionId = null,
-    bool Anulable = false);
+    bool Anulable = false,
+    string? Actual = null,
+    string? PropuestaPor = null);
 
 /// <param name="Decision"><c>aprueba</c>, <c>devuelve</c> o <c>rechaza</c>.</param>
 public sealed record DecisionValor(string Decision, string? Motivo);
@@ -216,6 +220,12 @@ public sealed class ServicioValores(Pg pg, IReloj reloj)
         {
             throw new Validacion("desde", "Elige hoy o una fecha posterior");
         }
+        // Los valores se fijan para el ejercicio que corre o el siguiente; una fecha como 31/12/9999 era un error de dedo.
+        var tope = new DateOnly(reloj.Hoy().Year + 1, 12, 31);
+        if (c.Desde > tope)
+        {
+            throw new Validacion("desde", $"Elige una fecha a más tardar el {tope:dd/MM/yyyy}");
+        }
         await using var tx = await pg.Iniciar(ctx, ct);
         // #696: la región de una manzana nueva sale de su polígono si no se eligió.
         var objetivo = c.Objetivo
@@ -250,7 +260,7 @@ public sealed class ServicioValores(Pg pg, IReloj reloj)
                 datos = new JsonObject { ["colonia_id"] = objetivo, ["servicio"] = c.Servicio, ["disponible"] = c.Disponible ?? true };
                 // #654: con acentos, como en Estadísticas («con energía eléctrica», no «con energia electrica»).
                 var servicio = EnumBd.TryParse<Catastro.Core.Estadisticas.Servicio>(c.Servicio, out var sv) ? Catastro.Core.Estadisticas.Servicios.Nombre(sv).ToLowerInvariant() : c.Servicio.Replace('_', ' ');
-                descripcion = $"{nombre}: {((c.Disponible ?? true) ? "con" : "sin")} {servicio}";
+                descripcion = $"Servicio en {nombre}: {((c.Disponible ?? true) ? "con" : "sin")} {servicio}";
                 break;
             case "manzana":
                 (datos, descripcion) = await DatosManzana(tx, objetivo, nombre, c.Numero, ServicioOrdenes.Poligono(c.Poligono ?? []), ct);
@@ -266,6 +276,11 @@ public sealed class ServicioValores(Pg pg, IReloj reloj)
             throw new Validacion("desde", ultimo > reloj.Hoy()
                 ? $"Ya hay un valor aprobado desde el {ultimo:dd/MM/yyyy}; elige una fecha posterior o pide al Director que lo anule"
                 : $"Ya hay un valor aprobado desde el {ultimo:dd/MM/yyyy}; elige una fecha posterior");
+        }
+        // Dos clics o dos personas proponiendo lo mismo dejaban dos propuestas idénticas por autorizar.
+        if (await tx.PropuestaIgualPendiente(c.Tipo, datos.ToJsonString(), ct))
+        {
+            throw new Conflicto("Ya hay una propuesta igual esperando al Director");
         }
         var id = await tx.CrearPropuestaValor(c.Tipo, datos.ToJsonString(), descripcion, motivo, desde, actor.UsuarioId, ct);
         var p = (await tx.PropuestasValor(null, id, ct)).Single();

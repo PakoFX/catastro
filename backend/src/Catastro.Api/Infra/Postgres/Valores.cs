@@ -64,6 +64,13 @@ public sealed partial class PgTx
             new { ot },
             ct));
 
+    /// <summary>Ya espera al Director una propuesta del mismo tipo con los mismos datos.</summary>
+    public Task<bool> PropuestaIgualPendiente(string tipo, string datos, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT EXISTS (SELECT 1 FROM catalogo.propuesta_valor WHERE tipo = @tipo AND estado = 'por_autorizar' AND datos = @datos::jsonb)",
+            new { tipo, datos },
+            ct));
+
     public Task<long> CrearPropuestaValor(string tipo, string datos, string descripcion, string motivo, DateOnly desde, UsuarioId por, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<long>(Cmd(
             """
@@ -76,7 +83,7 @@ public sealed partial class PgTx
 
     private sealed record FilaPropuestaValor(
         long PropuestaId, string Tipo, string Descripcion, string Motivo, DateOnly Desde, int Afectados, string Estado, string? MotivoDecision, bool Anulable, bool Mia, DateTime PropuestaEn,
-        string? Poligono, string? Lote, long? RegionId);
+        string? Poligono, string? Lote, long? RegionId, string? Actual, string? PropuestaPor);
 
     private static double[][]? Anillo(string? json) => json is null ? null : System.Text.Json.JsonSerializer.Deserialize<double[][]>(json);
 
@@ -92,15 +99,19 @@ public sealed partial class PgTx
                       FROM tramites.ot_predio op
                      WHERE v.tipo = 'manzana' AND op.ot_id = (v.datos ->> 'ot_id')::bigint AND cardinality(op.lotes) > 0
                      ORDER BY op.rol DESC LIMIT 1) AS lote,
-                   CASE WHEN v.tipo = 'manzana' THEN (v.datos ->> 'region_id')::bigint END AS region_id
+                   CASE WHEN v.tipo = 'manzana' THEN (v.datos ->> 'region_id')::bigint END AS region_id,
+                   CASE WHEN v.estado = 'por_autorizar' THEN catalogo.valor_actual_propuesta(v.tipo, v.datos) END AS actual,
+                   coalesce(nullif(concat_ws(' ', pp.nombres, pp.apellido_paterno), ''), pu.correo::text) AS propuesta_por
               FROM catalogo.propuesta_valor v
+              LEFT JOIN seguridad.usuario pu ON pu.usuario_id = v.propuesta_por
+              LEFT JOIN padron.persona pp ON pp.persona_id = pu.persona_id
              WHERE (@estado::text IS NULL OR v.estado = @estado) AND (@id::bigint IS NULL OR v.propuesta_id = @id)
              ORDER BY v.propuesta_id DESC LIMIT 200
             """,
             new { estado, id },
             ct))).Select(f => new PropuestaValor(
                 f.PropuestaId, f.Tipo, f.Descripcion, f.Motivo, f.Desde, f.Afectados, f.Estado, f.MotivoDecision, f.Mia, Utc(f.PropuestaEn),
-                Anillo(f.Poligono), Anillo(f.Lote), f.RegionId, f.Anulable))];
+                Anillo(f.Poligono), Anillo(f.Lote), f.RegionId, f.Anulable, f.Actual, f.PropuestaPor))];
 
     /// <summary>#696: anula un valor futuro aprobado; null si se pudo, si no el motivo.</summary>
     public Task<string?> AnularPropuestaValor(long id, string motivo, CancellationToken ct = default) =>
