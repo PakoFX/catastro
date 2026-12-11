@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · El Gestor rechaza con motivo un trámite en «observaciones» o «por pagar» (#764)
+
+- **Qué cambió:**
+  - **Máquina de estados:** el rechazo con motivo del Gestor (RF-CAS-04) también vale desde «observaciones» y «por pagar». Ya pagado, sigue siendo cosa del Director.
+  - **API:** al rechazar desde «por pagar», la orden de pago pendiente expira en la misma transacción (`ExpirarOrdenes`): la CLABE SPEI o la referencia de tienda deja de cobrarse.
+  - **Cancelación del solicitante (DIO-12):** sigue sin poder cancelar en esos estados, pero `cancelacion.motivo` ahora dice por qué y que acuda a la ventanilla. Ya pagado, dice que está en proceso.
+  - **Web:** el botón «Rechazar trámite» del caso aparece en esos estados; desde «por pagar» avisa que la referencia se cancela.
+- **Por qué:** la ERS §8.1 dice que, pasado el plazo de cancelación, «lo resuelve el Gestor con un rechazo con motivo». En esos dos estados nadie podía cerrar el trámite, y bloqueaba pedir otro del mismo tipo para el predio hasta que venciera.
+- **Pruebas:** `TramitesPruebas.SoloLasTransicionesDeLaErs`, `CancelacionPruebas.Dio_12_EnLosDemasEstadosNuncaYDiceQueHacer` (Core), `RepartoCasosPruebas.Rf_Cas_04_ElGestorRechazaDesdeObservacionesYPorPagar` (integración) y e2e `caso-rechazo-764.spec.ts`.
+- **Commit:** `pendiente` (4 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. Los trámites ya rechazados y las órdenes ya expiradas se quedan así.
+
 ## 2026-12-11 · Avisos del trámite: «ya puedes descargar» sale con el archivo, textos exactos y sin cuentas de baja (#770)
 
 - **Qué cambió:**
@@ -21,7 +33,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Los avisos del trámite, del recibo cancelado y los de casos (`CorreoSolicitante`) ya no van a cuentas dadas de baja o bloqueadas, como los de oposición y vínculo.
 - **Por qué:** el correo podía llegar antes que el PDF (y si el PDF fallaba y se reintentaba, el aviso ya había salido), y los textos culpaban a Ventanilla de cambios que no hizo.
 - **Pruebas:** `PagosPruebas.Pak_770_ElPagoSeAvisaCuandoElReciboYaExiste`, `Pak_770_ElPredialPagadoSeAvisaConSuRecibo` y `EmisionPruebas.Rf_Tra_05_CedulaYConstanciaFirmadasPorElDirector`.
-- **Commit:** `pendiente`
+- **Commit:** `3c12f210`
 - **Cómo revertirlo:** `git revert <hash>`. Los avisos que ya estén en la cola se mandan igual.
 
 ## 2026-12-11 · La base cuida quién ve y quién cambia a los dueños de los predios (#813)
