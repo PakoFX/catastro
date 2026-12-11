@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { MapPin, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
@@ -16,6 +16,7 @@ import { getBuscarQueryOptions, getFichaQueryOptions } from '@/lib/api/endpoints
 import { BuscarParams } from '@/lib/api/modelos/buscarParams.zod'
 import { ZONAS } from '@/lib/ordenes'
 import { formatoDireccion } from '@/lib/formato'
+import { useConsultaMedios } from '@/lib/pantalla'
 import { exigirPermiso } from '@/lib/sesion-guardia'
 import { cn } from '@/lib/utils'
 
@@ -23,6 +24,11 @@ import { cn } from '@/lib/utils'
 const MIN_BUSQUEDA = 3
 const MAX_BUSQUEDA = 100
 const POR_PAGINA = 5
+// #716: lo que tapa el panel, para que el mapa centre el predio en lo libre. A la izquierda en pantalla ancha
+// (25rem + márgenes); abajo en el teléfono (el panel llega a la mitad de la altura). Plegado, casi nada.
+const MARGEN_ANCHO = { top: 0, right: 0, bottom: 0, left: 432 }
+const MARGEN_ANGOSTO = { top: 0, right: 0, bottom: 320, left: 0 }
+const MARGEN_PLEGADO = { top: 56, right: 0, bottom: 0, left: 0 }
 
 const filtros = BuscarParams.pick({ zona: true, uso: true, tipo_registro: true })
 const USOS = [
@@ -59,6 +65,10 @@ function VisorCatastral() {
   const [cuantos, setCuantos] = useState(POR_PAGINA)
   // El panel se pliega para dejar libre el mapa; elegir un predio lo vuelve a abrir para mostrar su ficha.
   const [abierto, setAbierto] = useState(true)
+  const [vacia, setVacia] = useState(false)
+  const [acercado, setAcercado] = useState(false)
+  const ancho = useConsultaMedios('(min-width: 64rem)')
+  const fichaRef = useRef<HTMLDivElement>(null)
 
   const seleccionar = (uuid: string) => {
     navegar({ search: (s) => ({ ...s, predio: uuid }), replace: true })
@@ -69,6 +79,12 @@ function VisorCatastral() {
     ...getFichaQueryOptions(predio ?? ''),
     enabled: !!predio,
   })
+
+  // #716: al elegir un predio, su ficha se ve sin desplazar el panel a mano. Se repite al cargar la ficha: mientras
+  // carga, el panel cambia de alto y el primer desplazamiento se queda corto.
+  useEffect(() => {
+    if (predio) fichaRef.current?.scrollIntoView({ block: 'start' })
+  }, [predio, ficha.status])
 
   const q = consultaActiva.length >= MIN_BUSQUEDA ? consultaActiva : undefined
   const hayBusqueda = Boolean(q || zona || uso || tipo_registro)
@@ -87,7 +103,10 @@ function VisorCatastral() {
     const texto = busqueda.trim()
     const corta = texto.length > 0 && texto.length < MIN_BUSQUEDA
     setMuyCorta(corta)
-    if (corta) return
+    // #716: «Buscar» sin texto ni filtros no hacía nada; ahora dice qué escribir.
+    const sinNada = texto.length === 0 && !zona && !uso && !tipo_registro
+    setVacia(sinNada)
+    if (corta || sinNada) return
     setCuantos(POR_PAGINA)
     navegar({ search: (s) => ({ ...s, q: texto || undefined }), replace: true })
   }
@@ -101,6 +120,8 @@ function VisorCatastral() {
       <MapaMunicipalDirector
         predioSeleccionado={predio}
         onSeleccionarPredio={seleccionar}
+        onAcercar={() => setAcercado(true)}
+        margen={!abierto ? MARGEN_PLEGADO : ancho ? MARGEN_ANCHO : MARGEN_ANGOSTO}
         className="absolute inset-0 rounded-none border-0"
       />
       {/* Capa transparente: deja pasar el ratón al mapa salvo sobre el panel. */}
@@ -147,9 +168,10 @@ function VisorCatastral() {
                   onChange={(e) => {
                     setBusqueda(e.target.value)
                     setMuyCorta(false)
+                    setVacia(false)
                   }}
-                  aria-invalid={muyCorta || undefined}
-                  aria-describedby={muyCorta ? 'visor-busqueda-corta' : undefined}
+                  aria-invalid={muyCorta || vacia || undefined}
+                  aria-describedby={muyCorta ? 'visor-busqueda-corta' : vacia ? 'visor-busqueda-vacia' : undefined}
                   className="pl-8"
                 />
               </div>
@@ -157,6 +179,11 @@ function VisorCatastral() {
                 Buscar
               </Button>
             </form>
+            {vacia && (
+              <p id="visor-busqueda-vacia" role="alert" className="-mt-2 text-sd text-destructive">
+                Escribe una clave, calle, colonia o titular.
+              </p>
+            )}
             {muyCorta && (
               <p id="visor-busqueda-corta" role="alert" className="-mt-2 text-sd text-destructive">
                 Escribe al menos {MIN_BUSQUEDA} letras o números para buscar.
@@ -235,7 +262,7 @@ function VisorCatastral() {
             )}
 
             {predio ? (
-              <div className="flex flex-col gap-2">
+              <div ref={fichaRef} className="flex scroll-mt-4 flex-col gap-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                     Predio seleccionado
@@ -255,8 +282,10 @@ function VisorCatastral() {
               <div className="flex flex-col items-center justify-center gap-2 rounded-md border border-dashed border-border bg-card/60 p-4 text-center text-muted-foreground lg:gap-3 lg:p-8">
                 <MapPin className="hidden size-10 stroke-1 lg:block" aria-hidden />
                 <p className="text-sd font-medium">Ningún predio seleccionado</p>
-                <p className="text-xs max-w-xs leading-relaxed">
-                  Navega en el mapa, acércate hasta nivel de calle (z≥16.5) y haz clic en cualquier lote o casa para desplegar aquí toda su información técnica, propietario, avalúo y adeudo.
+                <p role="status" className="text-xs max-w-xs leading-relaxed">
+                  {acercado
+                    ? 'Ya se ven los lotes: haz clic en uno para ver aquí su información, propietario, avalúo y adeudo.'
+                    : 'Haz clic en el mapa para acercarte hasta ver los lotes, y después en un lote o casa para ver aquí su información, propietario, avalúo y adeudo.'}
                 </p>
               </div>
             )}

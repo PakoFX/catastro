@@ -12,12 +12,24 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Visor: el predio elegido queda en la parte libre del mapa, la ficha a la vista y el clic lejos acerca (#716)
+
+- **Qué cambió:**
+  - `MapaMunicipalDirector` recibe `margen` (lo que tapa el panel), como `MapaPredios`. Encuadra el predio en lo libre y solo da por «ya se ve» el lote que cabe ahí.
+  - Antes de z16.5, un clic acerca el mapa a ese punto y el panel dice «Ya se ven los lotes…»; se quitó «z≥16.5» del texto.
+  - Al elegir un resultado, el panel baja hasta la ficha.
+  - «Buscar» sin texto ni filtros dice «Escribe una clave, calle, colonia o titular».
+- **Por qué:** en el teléfono el panel tapaba el lote elegido; la ficha aparecía debajo de la lista sin moverse; un clic lejos y «Buscar» en vacío no hacían nada.
+- **Pruebas:** cuatro e2e en `visor-mapa.spec.ts`, a 390 y 1280 px.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
 ## 2026-12-11 · La búsqueda de predios encuentra la clave con espacios o guiones y «calle + número» (#717)
 
 - **Qué cambió:** `FiltroPredios` (Core) da `PrefijoClave`, la clave sin separadores si el texto solo trae dígitos, espacios y guiones, y `CalleYNumero`, si el texto termina en un número (como «Magnolia 114» o «27B»). La búsqueda (`Infra/Postgres/Predios.cs`) usa el prefijo limpio y agrega la rama de calle con ese número de casa (`numero_postal`).
 - **Por qué:** la clave como la muestra la ficha (`01 040 0001 65 …`) o con guiones daba «No se encontraron predios», y «Magnolia 114» comparaba el texto entero contra calle, colonia y persona.
 - **Pruebas:** unitarias del filtro (12 casos) y `Rf_Map_04_BusquedaPaginadaDelPersonal` con la clave con espacios, con guiones y «calle + número». La de integración falla sin la corrección.
-- **Commit:** `pendiente`
+- **Commit:** `c32107f1`
 - **Cómo revertirlo:** `git revert <hash>`. No toca datos.
 
 ## 2026-12-11 · Un carácter NUL en el texto da 422 «Hay caracteres no válidos» en toda la API, no 500 (#691)
