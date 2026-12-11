@@ -117,7 +117,7 @@ public sealed class EmisionPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             "INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base, pagado) VALUES (@predioId, extract(year FROM now())::smallint, 1, 300, 0)",
             new { predioId });
         Assert.Equal(HttpStatusCode.Conflict, (await Post(cDir, $"/api/v1/tramites/{folioNad}/firmar")).Item1);
-        await Escenario.Sql("UPDATE padron.historial_predial SET pagado = 300, fecha_pago = current_date WHERE predio_id = @predioId", new { predioId });
+        await Escenario.Sql("UPDATE padron.historial_predial SET pagado = 300, fecha_pago = catalogo.hoy() WHERE predio_id = @predioId", new { predioId });
         Assert.Equal(HttpStatusCode.OK, (await Post(cDir, $"/api/v1/tramites/{folioNad}/firmar")).Item1);
         var constancia = await emisor.Emitir(new TramiteId(tramiteNad));
         Assert.StartsWith("NAD-", constancia.Folio, StringComparison.Ordinal);

@@ -134,7 +134,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         // Se autoriza el cambio de propietario: a deja de ser dueño y b lo es. El otro predio sigue siendo de a.
         await Escenario.Sql(
             """
-            UPDATE padron.propietario_predio SET vigencia = daterange(current_date - 30, current_date) WHERE predio_id = @predio;
+            UPDATE padron.propietario_predio SET vigencia = daterange(catalogo.hoy() - 30, catalogo.hoy()) WHERE predio_id = @predio;
             INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje) VALUES (@b, @predio, 'propietario', 100);
             """,
             new { predio, b = b.Valor });
@@ -176,7 +176,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         var (_, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio = pa });
         var folio = t.GetProperty("folio").GetString()!;
         await Escenario.Sql("UPDATE tramites.tramite SET estado = 'observaciones' WHERE folio = @folio", new { folio });
-        await Escenario.Sql("UPDATE padron.propietario_predio SET vigencia = daterange(current_date - 30, current_date) WHERE predio_id = @predio", new { predio });
+        await Escenario.Sql("UPDATE padron.propietario_predio SET vigencia = daterange(catalogo.hoy() - 30, catalogo.hoy()) WHERE predio_id = @predio", new { predio });
         Assert.Equal(HttpStatusCode.NotFound, (await Subir(ca, folio, "INE", Pdf)).Item1);
         Assert.Equal("cancelado", await Escenario.Escalar<string>("SELECT estado::text FROM tramites.tramite WHERE folio = @folio", new { folio }));
 
@@ -185,7 +185,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         await Escenario.Sql(
             """
             UPDATE tramites.tramite SET estado = 'pagado' WHERE folio = @folio2;
-            UPDATE padron.propietario_predio SET vigencia = daterange(current_date - 30, current_date)
+            UPDATE padron.propietario_predio SET vigencia = daterange(catalogo.hoy() - 30, catalogo.hoy())
              WHERE predio_id = (SELECT predio_id FROM tramites.tramite_predio JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio2);
             """,
             new { folio2 });
@@ -841,7 +841,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
 
         // Se pone al corriente en los últimos 30 bimestres (lo prescrito sigue sin pagar): pasa a por_pagar.
         await Escenario.Sql(
-            "UPDATE padron.historial_predial SET pagado = 300, fecha_pago = current_date WHERE predio_id = @p AND ejercicio = @e AND periodo = @b",
+            "UPDATE padron.historial_predial SET pagado = 300, fecha_pago = catalogo.hoy() WHERE predio_id = @p AND ejercicio = @e AND periodo = @b",
             new { p = predioId, e = hace4Anos.Ejercicio, b = hace4Anos.Periodo });
         var (eRev, enPago) = await Post(ges, $"/api/v1/tramites/{folio}/documentos/{ine}/revision", new { aprobar = true });
         Assert.Equal((HttpStatusCode.OK, "por_pagar"), (eRev, enPago.GetProperty("estado").GetString()));
@@ -865,7 +865,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
 
         // Al corriente sí abre orden de pago y completa el pago.
         await Escenario.Sql(
-            "UPDATE padron.historial_predial SET pagado = 300, fecha_pago = current_date WHERE predio_id = @p AND ejercicio = @e AND periodo = @b",
+            "UPDATE padron.historial_predial SET pagado = 300, fecha_pago = catalogo.hoy() WHERE predio_id = @p AND ejercicio = @e AND periodo = @b",
             new { p = predioId, e = hace4Anos.Ejercicio, b = hace4Anos.Periodo });
         string openpayId;
         using (var reqPagoOk = new HttpRequestMessage(HttpMethod.Post, U($"/api/v1/tramites/{folio}/pagos"))
@@ -889,7 +889,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         Assert.Equal(HttpStatusCode.Conflict, (await Post(dir, $"/api/v1/tramites/{folio}/firmar")).Item1);
 
         await Escenario.Sql(
-            "UPDATE padron.historial_predial SET pagado = 300, fecha_pago = current_date WHERE predio_id = @p AND ejercicio = @e AND periodo = @b",
+            "UPDATE padron.historial_predial SET pagado = 300, fecha_pago = catalogo.hoy() WHERE predio_id = @p AND ejercicio = @e AND periodo = @b",
             new { p = predioId, e = hace4Anos.Ejercicio, b = hace4Anos.Periodo });
         var (eFirmar, emitido) = await Post(dir, $"/api/v1/tramites/{folio}/firmar");
         Assert.Equal((HttpStatusCode.OK, "emitido"), (eFirmar, emitido.GetProperty("estado").GetString()));

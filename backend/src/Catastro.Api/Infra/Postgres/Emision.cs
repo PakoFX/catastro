@@ -99,7 +99,7 @@ public sealed partial class PgTx : IRepoEmision
               FROM cartografia.construccion c
               JOIN catalogo.tipologia_construccion tc USING (tipologia_id)
               LEFT JOIN catalogo.valor_construccion v
-                     ON v.tipologia_id = c.tipologia_id AND v.vigencia @> current_date
+                     ON v.tipologia_id = c.tipologia_id AND v.vigencia @> catalogo.hoy()
              WHERE c.predio_id = @predio AND c.vigente ORDER BY c.construccion_id
             """,
             new { predio = f.PredioId },

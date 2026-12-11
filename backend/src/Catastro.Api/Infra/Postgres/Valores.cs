@@ -21,7 +21,7 @@ public sealed partial class PgTx
             """
             SELECT t.tipologia_id::bigint AS id, t.descripcion AS nombre, v.valor_m2::text AS detalle
               FROM catalogo.tipologia_construccion t
-              LEFT JOIN catalogo.valor_construccion v ON v.tipologia_id = t.tipologia_id AND v.vigencia @> current_date
+              LEFT JOIN catalogo.valor_construccion v ON v.tipologia_id = t.tipologia_id AND v.vigencia @> catalogo.hoy()
              ORDER BY t.descripcion
             """,
             ct),
@@ -159,7 +159,7 @@ public sealed partial class PgTx
             """
             SELECT t.tipologia_id AS id, t.descripcion AS nombre, v.valor_m2
               FROM catalogo.tipologia_construccion t
-              LEFT JOIN catalogo.valor_construccion v ON v.tipologia_id = t.tipologia_id AND v.vigencia @> current_date
+              LEFT JOIN catalogo.valor_construccion v ON v.tipologia_id = t.tipologia_id AND v.vigencia @> catalogo.hoy()
              ORDER BY t.descripcion
             """,
             null,

@@ -36,10 +36,10 @@ public sealed class HistorialPredioPruebas(ApiDePrueba api) : IClassFixture<ApiD
             INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, apellido_materno, curp)
             VALUES ('fisica', 'Juan Carlos', 'Pérez', 'López', @curp);
             INSERT INTO tramites.tramite (folio, tipo, estado, solicitante_id, titular_id, fecha_limite, fecha_solicitud)
-            VALUES (@f1, 'cambio_propietario', 'emitido', @a, @persona, current_date, '2024-04-01'),
-                   (@f2, 'cambio_zona', 'emitido', @g, @persona, current_date, '2025-01-10'),
-                   (@f3, 'subdivision', 'en_revision', @g, @persona, current_date, '2026-11-01'),
-                   (@f4, 'no_adeudo', 'emitido', @a, @persona, current_date, '2026-11-02');
+            VALUES (@f1, 'cambio_propietario', 'emitido', @a, @persona, catalogo.hoy(), '2024-04-01'),
+                   (@f2, 'cambio_zona', 'emitido', @g, @persona, catalogo.hoy(), '2025-01-10'),
+                   (@f3, 'subdivision', 'en_revision', @g, @persona, catalogo.hoy(), '2026-11-01'),
+                   (@f4, 'no_adeudo', 'emitido', @a, @persona, catalogo.hoy(), '2026-11-02');
             INSERT INTO tramites.tramite_predio (tramite_id, predio_id)
             SELECT tramite_id, @id FROM tramites.tramite WHERE folio IN (@f1, @f2, @f3, @f4);
             INSERT INTO tramites.tramite_evento (tramite_id, de_estado, a_estado, creado_en)

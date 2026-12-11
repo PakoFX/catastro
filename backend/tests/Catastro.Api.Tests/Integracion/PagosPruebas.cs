@@ -91,7 +91,7 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var tarifaAnterior = await dueno.ExecuteScalarAsync<long>(
             """
             INSERT INTO catalogo.tarifa (tipo_tramite, concepto, monto, vigencia)
-            VALUES ('cedula', @concepto, @monto, daterange(current_date - 2, current_date - 1))
+            VALUES ('cedula', @concepto, @monto, daterange(catalogo.hoy() - 2, catalogo.hoy() - 1))
             RETURNING tarifa_id
             """,
             new { concepto = $"{descripcion} {Nueva()}", monto = montoAnterior.ComoDecimal });
@@ -286,7 +286,7 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (tramite, folio) = await bd.QuerySingleAsync<(long, string)>(
             """
             INSERT INTO tramites.tramite (tipo, estado, titular_id, fecha_limite)
-            VALUES ('cedula', 'por_pagar', @titular, current_date + 15)
+            VALUES ('cedula', 'por_pagar', @titular, catalogo.hoy() + 15)
             RETURNING tramite_id, folio
             """, new { titular });
         await bd.ExecuteAsync("INSERT INTO tramites.tramite_predio VALUES (@tramite, @predio)", new { tramite, predio });

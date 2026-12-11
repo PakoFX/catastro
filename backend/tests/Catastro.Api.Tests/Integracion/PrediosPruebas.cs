@@ -776,7 +776,7 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
                        SELECT calle_id, @colonia, ST_Transform(ST_SetSRID(ST_MakeLine(ST_MakePoint(300000, 1950005), ST_MakePoint(300010, 1950005)), 32615), 4326) FROM ca
                        RETURNING tramo_id),
                  v AS (INSERT INTO cartografia.valor_suelo (tramo_id, valor_m2, vigencia, autorizado)
-                       SELECT tramo_id, 1850.00, daterange(current_date - 1, NULL), true FROM t)
+                       SELECT tramo_id, 1850.00, daterange(catalogo.hoy() - 1, NULL), true FROM t)
             SELECT tramo_id FROM t
             """,
             new { codigo = $"PRE-{marca}", calle = $"Calle {marca}", colonia });
@@ -908,7 +908,7 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
                 UPDATE cartografia.predio SET estado = 'en_tramite', solicitado_por = @u WHERE predio_id = @idBorrador;
                 WITH n AS (INSERT INTO padron.notaria (numero, entidad, titular_id) VALUES (@numero, 'Pruebas', @p) RETURNING notaria_id),
                      u AS (UPDATE seguridad.usuario SET notaria_id = (SELECT notaria_id FROM n) WHERE usuario_id = @u),
-                     i AS (INSERT INTO padron.instrumento_publico (notaria_id, numero, fecha) SELECT notaria_id, '1', current_date FROM n RETURNING instrumento_id)
+                     i AS (INSERT INTO padron.instrumento_publico (notaria_id, numero, fecha) SELECT notaria_id, '1', catalogo.hoy() FROM n RETURNING instrumento_id)
                 INSERT INTO padron.instrumento_predio (instrumento_id, predio_id) SELECT instrumento_id, @instrumento FROM i;
                 INSERT INTO padron.seguimiento (usuario_id, clave, predio_id, motivo, estado, decidido_por, decidido_en)
                 SELECT @u, 'CLAVE-688', @idSeguido, 'Prueba', 'aceptado', usuario_id, now() FROM seguridad.usuario WHERE persona_id = @dueno;
@@ -949,7 +949,7 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
                        RETURNING notaria_id),
                  u AS (UPDATE seguridad.usuario SET notaria_id = (SELECT notaria_id FROM n) WHERE usuario_id = @usuario),
                  i AS (INSERT INTO padron.instrumento_publico (notaria_id, numero, fecha)
-                       SELECT notaria_id, '1', current_date FROM n RETURNING instrumento_id)
+                       SELECT notaria_id, '1', catalogo.hoy() FROM n RETURNING instrumento_id)
             INSERT INTO padron.instrumento_predio (instrumento_id, predio_id) SELECT instrumento_id, @predio FROM i
             """,
             new { numero = (int)(dentroId + 1000), persona = persona.Valor, usuario = usuario.Valor, predio = dentroId });
