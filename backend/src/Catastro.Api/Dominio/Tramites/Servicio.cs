@@ -29,6 +29,7 @@ public static class ServicioTramites
         }
         await using var tx = await almacen.Iniciar(ctx, ct);
         var p = await tx.PredioParaTramite(predio, ct) ?? throw new NoEncontrado("predio");
+        await tx.BloquearPredio($"predio:{p.PredioId.Valor}", ct);
         if (await tx.TramiteAbierto(p.PredioId, tipo, ct) is { } folioAbierto)
         {
             throw new Conflicto($"Ya hay un trámite abierto para este predio: {folioAbierto}");
