@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · En el alta, las «entre calles» ya no ofrecen la calle que ya se eligió
+
+- **Qué cambió:** en «Dar de alta un predio» (`components/predios/DialogoAlta.tsx`), «Entre la calle» y «Y la calle» ya no listan la calle del predio ni la que se eligió en la otra. Si después se elige como calle del predio una que ya estaba como «entre calle», esa vuelve a «Sin especificar». La regla «Elige calles distintas» se queda como respaldo.
+- **Por qué:** las tres listas ofrecían las mismas calles. Se podía elegir la misma tres veces y el error salía hasta enviar, siempre en «Y la calle», aunque la que se repetía fuera la otra.
+- **Pruebas:** e2e `mis-predios-mapa.spec.ts` (RF-MOV-01): las «entre calles» no ofrecen las ya elegidas, y cambiar la calle del predio quita la «entre calle» repetida.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-11 · La base cuida quién ve la CURP, el RFC y el nombre de cada persona (#812)
 
 - **Qué cambió:** la migración 0134 activa RLS en `padron.persona`.
