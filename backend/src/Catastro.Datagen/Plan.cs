@@ -205,7 +205,8 @@ internal static class Planes
             for (short periodo = 1; periodo <= 6; periodo++, n++)
             {
                 var debe = n >= total - adeudo;
-                var atraso = total - n;
+                // #646: el último bimestre es el que está en curso y todavía no vence; no lleva recargo.
+                var atraso = total - 1 - n;
                 var recargos = debe ? @base.Multiplicar(2 * atraso / 100m) : Dinero.Cero;
                 var mes = (periodo * 2) - 1;
                 // El último bimestre de 2026 abre en noviembre: pagos hasta el día 12.
