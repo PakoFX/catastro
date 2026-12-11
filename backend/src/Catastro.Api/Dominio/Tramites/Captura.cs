@@ -178,7 +178,7 @@ public sealed class ServicioCaptura(Pg pg, IReloj reloj)
     /// ve el Gestor (#627).
     /// </summary>
     private void Validar(
-        DatosCaptura d, string tipoPredio, IReadOnlyList<CoeficienteCaptura> coeficientes, IReadOnlyList<TipologiaCaptura> tipologias, IReadOnlyList<ConstruccionCaptura> previas)
+        DatosCaptura d, string tipoPredio, decimal superficieM2, IReadOnlyList<CoeficienteCaptura> coeficientes, IReadOnlyList<TipologiaCaptura> tipologias, IReadOnlyList<ConstruccionCaptura> previas)
     {
         if (!Usos.Contains(d.Uso))
         {
@@ -229,6 +229,10 @@ public sealed class ServicioCaptura(Pg pg, IReloj reloj)
                 throw new Validacion("construcciones", "Revisa el área (dos decimales) y los niveles de cada construcción");
             }
         }
+        if (PlantaConstruida.PorQueNoCabe(superficieM2, d.Construcciones.Select(c => (c.AreaM2, c.Niveles))) is { } motivo)
+        {
+            throw new Validacion("construcciones", motivo);
+        }
     }
 
     public async Task<CapturaCedula> Guardar(Contexto ctx, string folio, DatosCaptura d, CancellationToken ct)
@@ -253,7 +257,8 @@ public sealed class ServicioCaptura(Pg pg, IReloj reloj)
         var limpio = d with { Coeficientes = d.Coeficientes ?? [], Construcciones = d.Construcciones ?? [] };
         var (coeficientes, tipologias) = await tx.CatalogoCaptura(ct);
         var guardada = await tx.CapturaCedula(t.Id, ct) is { } json ? JsonSerializer.Deserialize<DatosCaptura>(json, Json.Opciones)!.Construcciones : [];
-        Validar(limpio, tipo, coeficientes, tipologias, [.. actual.Construcciones, .. guardada]);
+        var superficie = (await tx.DatosEmision(t.Id, ct))?.SuperficieM2 ?? 0m;
+        Validar(limpio, tipo, superficie, coeficientes, tipologias, [.. actual.Construcciones, .. guardada]);
         await tx.GuardarCaptura(t.Id, JsonSerializer.Serialize(limpio, Json.Opciones), actor.UsuarioId, ct);
         var v = await Vista(tx, t, reloj.Hoy().Year, ct);
         await tx.Confirmar(ct);

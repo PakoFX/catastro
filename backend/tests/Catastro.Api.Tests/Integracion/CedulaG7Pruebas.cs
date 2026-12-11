@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Catastro.Api.Infra;
 using Catastro.Core;
 using Dapper;
@@ -68,6 +69,20 @@ public sealed class CedulaG7Pruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         var (_, vista) = await Get(cGes, captura);
         Assert.Equal((true, false), (vista.GetProperty("editable").GetBoolean(), vista.GetProperty("enviable").GetBoolean()));
         var datos = vista.GetProperty("datos");
+        // Las construcciones caben en el terreno: 99,999 m² de planta en un lote chico se rechaza.
+        var enorme = JsonNode.Parse(datos.GetRawText())!.AsObject();
+        enorme["construcciones"] = new JsonArray(new JsonObject
+        {
+            ["tipologia_id"] = vista.GetProperty("tipologias")[0].GetProperty("id").GetInt16(),
+            ["estado"] = vista.GetProperty("conservaciones")[0].GetProperty("clave").GetString(),
+            ["terminacion"] = vista.GetProperty("terminaciones")[0].GetProperty("clave").GetString(),
+            ["anio"] = 2000,
+            ["area_m2"] = 99_999,
+            ["niveles"] = 1,
+        });
+        var (en, sobra) = await Put(cGes, captura, enorme);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, en);
+        Assert.Contains("de planta", sobra.GetProperty("campos").GetProperty("construcciones").GetString(), StringComparison.Ordinal);
         var (eg, guardada) = await Put(cGes, captura, datos);
         Assert.Equal((HttpStatusCode.OK, true), (eg, guardada.GetProperty("enviable").GetBoolean()));
         Assert.Equal(HttpStatusCode.Conflict, (await Post(cOtro, enviar)).Estado); // la lleva otro Gestor
