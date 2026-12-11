@@ -105,6 +105,34 @@ public sealed class ReactivacionPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
             .Single(e => e.GetProperty("usuario").GetInt64() == usuario).GetProperty("id").GetInt64();
     }
 
+    /// <summary>
+    /// #619 (el caso del profe): quien fue dado de baja y se registra otra vez con su CURP no abre otra cuenta. La
+    /// pantalla dice que la CURP es de una cuenta dada de baja y al correo de esa cuenta le llega el enlace para reactivarla.
+    /// </summary>
+    [Fact]
+    public async Task RegistrarseOtraVezConLaCurpDeUnaCuentaDadaDeBajaLlevaAReactivarla()
+    {
+        var (_, adm) = await Adm();
+        var u = await DadaDeBaja(adm);
+        await using var c = Dueno();
+        var curp = await c.QuerySingleAsync<string>(
+            "SELECT p.curp::text FROM seguridad.usuario JOIN padron.persona p USING (persona_id) WHERE usuario_id = @id", new { id = u.Id });
+        var nuevo = $"{Guid.CreateVersion7():N}@correo.mx";
+        var (estado, cuerpo) = await Pedir("POST", "/api/v1/cuentas", null, new
+        {
+            nombre = "ana",
+            primer_apellido = "pérez",
+            curp,
+            correo = nuevo,
+            celular = Escenario.CelularUnico(),
+            contrasena = Clave,
+        });
+        Assert.True(estado == HttpStatusCode.UnprocessableEntity, cuerpo.ToString());
+        Assert.Contains("dada de baja", cuerpo.GetProperty("campos").GetProperty("curp").GetString(), StringComparison.Ordinal);
+        Assert.Contains("reactivar-cuenta?token=", await UltimoHtmlPara(u.Correo), StringComparison.Ordinal);
+        Assert.Equal(0L, await c.ExecuteScalarAsync<long>("SELECT count(*) FROM seguridad.usuario WHERE correo = @nuevo::citext", new { nuevo }));
+    }
+
     [Fact]
     public async Task LaPersonaPideReactivarSuCuentaYElAdministradorLaAprueba()
     {
