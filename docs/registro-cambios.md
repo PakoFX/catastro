@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Siempre queda un Administrador activo (#626)
+
+- **Qué cambió:** antes de quitarle el rol de Administrador a una cuenta, bloquearla o darla de baja, se revisa con un candado (`pg_advisory_xact_lock`) que no sea el único Administrador activo. Si lo es, la respuesta es 409: «Es el único Administrador activo; antes de …, asigna el rol a otra cuenta».
+- **Por qué:** lo encontró la revisión de QA del 10 dic (#626). Dos administradores que se quitaban el rol el uno al otro al mismo tiempo recibían 204 los dos, y no quedaba ningún Administrador.
+- **Pruebas:** `UltimoAdministradorPruebas.DosAdministradoresNoSeQuitanElRolAlMismoTiempo`: uno da 204 y el otro 409. Sin el arreglo, falla. Corre sin otras clases a la vez, porque aparta a los demás administradores mientras dura.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración.
+
 ## 2026-12-10 · Tarifas: cancelar una versión programada, ponerle fin a un concepto y montos que caben (#625)
 
 - **Qué cambió:**

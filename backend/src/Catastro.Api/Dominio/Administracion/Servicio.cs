@@ -82,10 +82,24 @@ public static class ServicioAdministracion
         var o = await tx.ObjetivoAdmin(id, ct) ?? throw new NoEncontrado("usuario");
         var rol = await RolPorClave(tx, clave, ct);
         ReglasAdministracion.ValidarCambioRol(actor, o, rol.Clave, rol.Base);
+        if (rol.Base != Catastro.Core.Rol.Administrador)
+        {
+            await NoDejarSinAdministrador(tx, id, "quitarle el rol", ct);
+        }
         await tx.AsignarRolUsuario(id, rol.Clave, ct);
         await tx.RevocarSesionesDeUsuario(id, ct);
         await tx.RegistrarEventoBitacora("CAMBIAR_ROL", Usuario, Id(id), Json(new Dictionary<string, string> { ["rol_anterior"] = o.Rol, ["rol_nuevo"] = rol.Clave }), ct);
         await tx.Confirmar(ct);
+    }
+
+    /// <summary>#626: siempre queda al menos un Administrador activo.</summary>
+    private static async Task NoDejarSinAdministrador<TTx>(TTx tx, UsuarioId id, string que, CancellationToken ct)
+        where TTx : IRepoAdministracion
+    {
+        if (await tx.EsUltimoAdministrador(id, ct))
+        {
+            throw new Conflicto($"Es el único Administrador activo; antes de {que}, asigna el rol a otra cuenta");
+        }
     }
 
     /// <summary>RF-ADM-01: bloqueo administrativo con motivo; cierra sus sesiones.</summary>
@@ -99,6 +113,7 @@ public static class ServicioAdministracion
         await using var tx = await a.Iniciar(ctx, ct);
         var o = await tx.ObjetivoAdmin(id, ct) ?? throw new NoEncontrado("usuario");
         ReglasAdministracion.ValidarBloqueo(actor, o);
+        await NoDejarSinAdministrador(tx, id, "bloquearlo", ct);
         await tx.FijarBloqueoUsuario(id, true, ct);
         await tx.RevocarSesionesDeUsuario(id, ct);
         await tx.RegistrarEventoBitacora("BLOQUEAR", Usuario, Id(id), Json(new Dictionary<string, string> { ["motivo"] = motivo.Texto }), ct);
@@ -116,6 +131,7 @@ public static class ServicioAdministracion
         await using var tx = await a.Iniciar(ctx, ct);
         var o = await tx.ObjetivoAdmin(id, ct) ?? throw new NoEncontrado("usuario");
         ReglasAdministracion.ValidarBaja(actor, o);
+        await NoDejarSinAdministrador(tx, id, "darlo de baja", ct);
         await tx.DarDeBajaUsuario(id, ct);
         await tx.RevocarSesionesDeUsuario(id, ct);
         await tx.RegistrarEventoBitacora("BAJA", Usuario, Id(id), Json(new Dictionary<string, string> { ["motivo"] = motivo.Texto }), ct);
