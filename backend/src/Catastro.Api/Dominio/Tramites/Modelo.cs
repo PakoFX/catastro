@@ -79,6 +79,7 @@ public sealed record CancelacionTramite(bool Puede, DateTimeOffset? Hasta, strin
 /// <param name="Director">Nombre del Director que firmó; <c>null</c> para quien no es del personal.</param>
 /// <param name="Cancelacion">Si se puede cancelar; <c>null</c> para quien no lo solicitó.</param>
 /// <param name="Predial"><c>al_corriente</c>, <c>con_adeudo</c> o <c>exento</c>; <c>null</c> si no aplica o no se puede ver el predio.</param>
+/// <param name="Alta">#774: en un alta, lo que declaró el solicitante; <c>null</c> en los demás trámites o si no se ve el predio.</param>
 public sealed record DetalleTramiteDto(
     string Folio,
     string Tipo,
@@ -101,7 +102,8 @@ public sealed record DetalleTramiteDto(
     string? Devolucion,
     OrdenDelTramite? Orden,
     bool? Mio,
-    bool SinCuenta)
+    bool SinCuenta,
+    AltaDeclarada? Alta = null)
 {
     public static DetalleTramiteDto De(DetalleTramite d)
     {
@@ -124,7 +126,8 @@ public sealed record DetalleTramiteDto(
             r.Devolucion,
             r.Orden,
             r.Mio,
-            d.SinCuenta);
+            d.SinCuenta,
+            d.Alta);
     }
 }
 

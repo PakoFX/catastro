@@ -619,3 +619,31 @@ test('KAT-11: el expediente del personal se recupera de un error de carga', asyn
     expect(await anchoPanel('Cédula')).toBeGreaterThan(await anchoPanel('Historial'))
   }
 })
+
+test('#774 · en el alta, quien la pidió y el Gestor ven lo que se declaró', async ({ page }) => {
+  const alta = {
+    colonia: 'Centro',
+    domicilio: 'Hidalgo 12 int. B',
+    calle: 'Hidalgo',
+    entre_calles: ['Juárez', 'Morelos'],
+    tipo_predio: 'urbano',
+    superficie_m2: '1250.50',
+    terreno: 'casa_1',
+    con_punto: true,
+  }
+  await page.route('**/api/v1/sesiones/actual', (r) =>
+    r.fulfill({ json: { rol: 'CIU', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['tramite:solicitar:propios'] } }),
+  )
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: { ...tramite('pagado', 'alta'), alta } }))
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  const panel = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Lo que declaraste' }) })
+  for (const texto of ['Centro', 'Hidalgo 12 int. B', 'Juárez y Morelos', 'Urbano', '1,250.50 m²', 'Casa de 1 piso', 'Marcada']) {
+    await expect(panel.getByText(texto, { exact: true })).toBeVisible()
+  }
+  await page.unroute('**/api/v1/sesiones/actual')
+  await sesion(page, 'GES', ['tramite:ver:todos', 'documento:revisar:todos'])
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso**`, (r) => r.fulfill({ json: caso }))
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  const delPersonal = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Lo que declaró el solicitante' }) })
+  await expect(delPersonal.getByText('Hidalgo 12 int. B')).toBeVisible()
+})

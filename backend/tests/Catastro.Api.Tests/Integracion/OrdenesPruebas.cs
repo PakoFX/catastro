@@ -2107,6 +2107,15 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
               JOIN cartografia.predio p USING (predio_id) WHERE t.folio = @folio
             """,
             new { folio = Texto(tramite, "folio") }));
+        // #774: quien lo pidió ve en el detalle lo que declaró.
+        var (vista, detalle) = await Pedir(cc, "GET", $"/api/v1/tramites/{Texto(tramite, "folio")}");
+        Assert.True(vista == HttpStatusCode.OK, detalle.ToString());
+        var alta = detalle.GetProperty("alta");
+        Assert.Equal($"Norte {sufijo}", Texto(alta, "colonia"));
+        Assert.Equal($"Calle {sufijo} 12", Texto(alta, "domicilio"));
+        Assert.Equal("urbano", Texto(alta, "tipo_predio"));
+        Assert.Equal("64.00", Texto(alta, "superficie_m2"));
+        Assert.True(alta.GetProperty("con_punto").GetBoolean());
 
         // Otra colonia que no le queda cerca: 422 en el punto, con el nombre de la suya.
         var (otra, error) = await Pedir(cc, "POST", "/api/v1/tramites/alta", Alta(b, enA));

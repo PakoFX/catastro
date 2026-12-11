@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Alta: el detalle del trámite muestra lo que se declaró (#774)
+
+- **Qué cambió:**
+  - **API:** `GET /tramites/{folio}` trae `alta` en las altas, con lo que se declaró al pedirla: colonia, calle y número, calle del mapa, entre calles, tipo de predio, superficie según escritura, lo que hay en el terreno y si marcó la ubicación. En los demás trámites es `null`.
+  - **Web:** la ficha del trámite agrega el panel «Lo que declaraste» para el ciudadano y «Lo que declaró el solicitante» para el personal.
+- **Por qué:** después de enviar el alta, nadie podía revisar lo que había escrito (#774).
+- **Pruebas:**
+  - `Rf_Mov_01_LaColoniaDelAltaSaleDelPuntoYNoSeContradice` revisa el campo `alta`.
+  - e2e del panel para el ciudadano y el Gestor, en escritorio y teléfono.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca la base.
+
 ## 2026-12-11 · Estadísticas en teléfono: la cobertura enseña los cuatro servicios y no hace una página de 9,000 px
 
 - **Qué cambió:**
