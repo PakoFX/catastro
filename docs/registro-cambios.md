@@ -12,6 +12,23 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Capas del visor: cada casilla apaga lo suyo y dice si se ve a este zoom; leyenda y número de lote sin repetir (#718)
+
+- **Qué cambió:**
+  - «Lotes / Casas» apaga también los números y el contorno del lote seleccionado.
+  - «Calles» se llama «Nombres de calles», como en Mis predios: el trazo de calles es del fondo.
+  - Una casilla fuera de su rango de zoom se atenúa y dice «se ve al acercar» o «se ve al alejar».
+  - Leyenda plegable con los colores por categoría.
+  - La pista «Inclina el mapa…» sube sobre los créditos.
+  - Migración `0110`: las teselas de predios traen la capa `numeros` desde z18, con un punto por lote (`ST_PointOnSurface`) solo en la tesela que lo contiene. El número de lote se rotula desde ahí.
+- **Por qué:** QA de Pako del 10 dic. El número se repetía en los lotes partidos entre teselas, y las casillas no hacían nada fuera de su zoom.
+- **Migración:** `0110`, porque la `0109` la usa el PR #736. Solo reemplaza `cartografia.mvt_predios`; no toca datos. Las teselas en caché se regeneran al reiniciar la API.
+- **Pruebas:**
+  - `Rf_Map_02_ElNumeroDeLoteSaleUnaVezEntreDosTeselas`: falla con la función de la 0072.
+  - e2e de las casillas y la leyenda en `visor-mapa.spec.ts`.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` y una migración nueva con el cuerpo de `mvt_predios` de la 0072.
+
 ## 2026-12-11 · Editor y valores: el Director rechaza una OT abierta, la manzana se importa con vista previa y la fecha se valida al proponer (#696)
 
 - **Qué cambió:**
@@ -26,7 +43,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Pruebas:**
   - `Rf_Val_01_ProponeElGestorYApruebaElDirector` revisa el 422 al proponer y conserva el 409 de dos propuestas pendientes. Falla sin la corrección.
   - e2e en `editor.spec.ts`, `clasificacion.spec.ts` y el nuevo `valores-propuestas.spec.ts`.
-- **Commit:** `pendiente`
+- **Commit:** `36a6baf9`
 - **Cómo revertirlo:** `git revert <hash>`. No toca datos.
 
 ## 2026-12-11 · Visor: el predio elegido queda en la parte libre del mapa, la ficha a la vista y el clic lejos acerca (#716)
