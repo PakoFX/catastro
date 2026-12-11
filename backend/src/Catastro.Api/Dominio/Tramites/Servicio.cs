@@ -112,7 +112,7 @@ public static class ServicioTramites
     /// <summary>
     /// #634 (RF-MOV-11, RF-MOR-03): quien pidió la cédula o la constancia tiene que seguir viendo el predio para subir,
     /// enviar o pagar. Si ya no lo ve (le retiraron el seguimiento o el predio cambió de dueño), el trámite se cancela
-    /// con el motivo, se confirma la transacción y se responde 404, como con cualquier predio ajeno. Ya pagado no se
+    /// con el motivo, su orden de pago expira (#762), se confirma la transacción y se responde 404, como con cualquier predio ajeno. Ya pagado no se
     /// cancela solo: lo resuelve el personal.
     /// </summary>
     public static async Task ExigirAccesoAlPredio<TTx>(TTx tx, Tramite t, CancellationToken ct)
@@ -129,6 +129,8 @@ public static class ServicioTramites
             var cambio = t.Transicionar(EventoTramite.PerderAcceso, null, "Quien lo pidió ya no tiene acceso al predio");
             if (await tx.GuardarEstadoTramite(t, cambio, ct))
             {
+                // #762: la CLABE SPEI o la referencia de tienda que ya tenía deja de cobrarse.
+                await tx.ExpirarOrdenes(t.Id, ct);
                 await tx.Confirmar(ct);
             }
         }

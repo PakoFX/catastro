@@ -51,6 +51,14 @@ test('#650 · un error del servidor en el pago deja reintentar y luego muestra l
   await expect(page.getByRole('status').filter({ hasText: 'todavía no está listo para pagarse' })).toBeVisible()
 })
 
+test('#762 · un trámite cancelado no dice que falta revisar los documentos', async ({ page }) => {
+  await comoCiudadano(page)
+  await page.route('**/api/v1/tramites/CAT-2026-000007', (r) => r.fulfill({ json: { folio: 'CAT-2026-000007', tipo: 'cedula', estado: 'cancelado', titular: 'Ana', fecha_limite: '2026-12-31', fecha_solicitud: '2026-12-01T10:00:00-06:00', eventos: [], requisitos: [] } }))
+  await page.goto('/mis-tramites/CAT-2026-000007/pago')
+  await expect(page.getByRole('status').filter({ hasText: 'Este trámite está «cancelado»: ya no hay nada que pagar.' })).toBeVisible()
+  await expect(page.getByText('todavía no está listo para pagarse')).toHaveCount(0)
+})
+
 const PREDIO = '01a1d405-582f-7a5c-aa4b-0cc1dec0070a'
 const predio = {
   uuid: PREDIO, clave: '0104000010100100700001', colonia: 'Centro', calle_frente: 'Hidalgo', numero_postal: '12',

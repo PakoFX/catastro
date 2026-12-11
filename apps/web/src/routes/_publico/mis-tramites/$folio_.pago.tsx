@@ -9,7 +9,9 @@ import { PasosTramite } from '@/components/tramites/PasosTramite'
 import { getDetalleQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
 import { PERMISOS_MIS_TRAMITES } from '@/lib/roles'
 import { exigirPermiso, exigirSesion } from '@/lib/sesion-guardia'
-import { TIPOS_TRAMITE } from '@/lib/tramites'
+import { estadoTramite, TIPOS_TRAMITE } from '@/lib/tramites'
+
+const TERMINADOS = ['cancelado', 'rechazado', 'vencido']
 
 export const Route = createFileRoute('/_publico/mis-tramites/$folio_/pago')({
   beforeLoad: async ({ context, location }) => {
@@ -52,7 +54,10 @@ function Pago() {
             <PaginaPago folio={folio} tipoTramite={t.tipo} cargoRetorno={id} onPagado={() => detalle.refetch()} />
           ) : (
             <p role="status" className="rounded-md bg-muted p-4">
-              Este trámite todavía no está listo para pagarse: primero se revisan tus documentos.
+              {/* #762: un trámite que ya terminó (cancelado, rechazado o vencido) no espera revisión: ya no se paga. */}
+              {TERMINADOS.includes(t.estado)
+                ? `Este trámite está «${estadoTramite(t.estado).etiqueta.toLowerCase()}»: ya no hay nada que pagar.`
+                : 'Este trámite todavía no está listo para pagarse: primero se revisan tus documentos.'}
             </p>
           )}
         </>

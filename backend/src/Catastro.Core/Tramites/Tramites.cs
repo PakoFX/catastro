@@ -508,6 +508,9 @@ public interface IRepoTramites
     /// <summary>#634: la cuenta actual ve (RLS) todos los predios del trámite, sin dar de baja.</summary>
     Task<bool> VePrediosDelTramite(TramiteId tramite, CancellationToken ct = default);
 
+    /// <summary>#762: el trámite ya no se cobra: sus órdenes pendientes expiran y las por autorizar se cancelan.</summary>
+    Task ExpirarOrdenes(TramiteId tramite, CancellationToken ct = default);
+
     /// <summary>
     /// #633/#637: forma en fila a quienes piden un trámite sobre el mismo predio (candado hasta el fin de la transacción).
     /// Sin él, un doble clic revisaba «¿hay uno abierto?» dos veces antes de que existiera alguno y creaba dos.

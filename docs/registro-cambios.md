@@ -12,6 +12,16 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Un trámite cancelado por perder el acceso al predio expira su orden de pago (#762)
+
+- **Qué cambió:**
+  - **API:** cuando un trámite «por pagar» se cancela porque quien lo pidió ya no ve el predio (`ExigirAccesoAlPredio`, #634), su orden de pago expira en la misma transacción (`ExpirarOrdenes`), como en las demás cancelaciones. `ExpirarOrdenes` pasa a la interfaz `IRepoTramites`.
+  - **Web:** la pantalla de pago de un trámite cancelado, rechazado o vencido dice «Este trámite está «cancelado»: ya no hay nada que pagar.» en lugar de «primero se revisan tus documentos».
+- **Por qué:** la CLABE SPEI o la referencia de tienda seguían vivas; si la persona pagaba, Openpay cobraba, la orden se quedaba «pendiente» y había que devolver el dinero a mano.
+- **Pruebas:** `TramitesPruebas.Tramite_762_SinAccesoAlPredioExpiraLaOrden` (integración) y `e2e/errores-y-envios.spec.ts` («#762 · un trámite cancelado no dice que falta revisar los documentos»).
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. Las órdenes que ya expiraron se quedan expiradas.
+
 ## 2026-12-11 · Administración: catálogos piden permiso antes que datos, «Cerrar sesiones», «Actualizar» que se nota y la ERS al día con ADR-0011 (#769)
 
 - **Qué cambió:**
