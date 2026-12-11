@@ -54,7 +54,7 @@ export function FechaPortada({ variante = 'barra' }: { variante?: 'barra' | 'fic
     const ficha = 'flex min-w-0 items-center justify-center gap-2 bg-footer-surface px-2 py-2 text-white sm:px-3'
 
     return (
-      <div className="grid min-h-14 w-full max-w-[23rem] grid-cols-2 overflow-hidden rounded-xl lg:justify-self-end">
+      <div className="grid min-h-14 w-full max-w-[23rem] grid-cols-2 overflow-hidden rounded-xl lg:w-[19rem] lg:justify-self-end">
         <section className={ficha} aria-label="Fecha">
           <CalendarDays aria-hidden className="size-5 shrink-0 text-progress" />
           <time className="text-xs leading-tight font-semibold first-letter:uppercase sm:text-sm" dateTime={fechaIso.format(hoy)}>{fecha}</time>

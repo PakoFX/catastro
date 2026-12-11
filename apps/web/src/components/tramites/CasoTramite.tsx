@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
+import { Chip } from '@/components/datos/Chip'
 import { DialogoFormulario } from '@/components/datos/DialogoFormulario'
 import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
@@ -21,8 +22,9 @@ import {
   useTomarCaso,
 } from '@/lib/api/endpoints/tramites/tramites'
 import type { CasoTramiteOutput, DetalleTramiteOutput } from '@/lib/api/modelos'
-import { formatoClave, formatoFecha } from '@/lib/formato'
+import { formatoClave, formatoDia, formatoFecha } from '@/lib/formato'
 import { motivoCaso } from '@/lib/motivo'
+import { DIAS_AVISO_PLAZO, estadoTramite, textoPlazo } from '@/lib/tramites'
 
 const MOTIVOS: Record<string, string> = { compra: 'Compra o donación', herencia: 'Herencia', sentencia: 'Sentencia' }
 export const CAUSAS_BAJA: Record<string, string> = {
@@ -111,8 +113,17 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
   const devuelto = t.orden?.estado === 'devuelta'
   const rechaza =
     (trabajable && !devuelto && t.estado === 'en_revision') || (director && t.estado === 'por_autorizar' && ['cedula', 'no_adeudo'].includes(t.tipo))
+  const estado = estadoTramite(t.estado)
+  const dias = t.dias_habiles ?? null
   return (
-    <Panel titulo="Caso">
+    <Panel titulo="Caso" className="gap-3">
+      {/* #685: estado y plazo también aquí: la barra queda fija arriba y el encabezado de la ficha se va al bajar. */}
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sd">
+        <Chip tono={estado.tono} tamano="chico">{estado.etiqueta}</Chip>
+        <span className={dias !== null && dias <= DIAS_AVISO_PLAZO ? 'font-semibold text-destructive' : 'text-muted-foreground'}>
+          {dias !== null ? `${textoPlazo(dias)} · ` : ''}vence el {formatoDia(t.fecha_limite)}
+        </span>
+      </p>
       <div className="flex flex-wrap items-center gap-3">
         <p className="wrap-anywhere text-b1">{propio && !c.asignado ? 'Lo abriste tú.' : gestor && c.mio ? 'Lo llevas tú.' : c.asignado ? `Gestor asignado: ${c.asignado}.` : gestor ? 'Está libre.' : 'El caso aún no tiene Gestor asignado.'}</p>
         {gestor && (c.mio ? (
