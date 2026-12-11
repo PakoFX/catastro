@@ -12,6 +12,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · El Administrador genera la llave de firma de un Director nuevo (#703)
+
+- **Qué cambió:**
+  - En la ficha de un Director en Usuarios, el Administrador ve si tiene llave de firma y la genera con un botón (`POST /usuarios/{id}/llave-firma`, con segundo factor reciente). Queda en la bitácora y vale 2 años.
+  - `GET /sesiones/actual` trae `tiene_llave_firma`: sin llave, «Firmar y emitir» sale deshabilitado y explica qué hacer. Devolver el trámite sigue disponible.
+- **Por qué:** un Director dado de alta desde la app no podía firmar (409) y la llave solo se creaba con `make llave` en el servidor.
+- **Ojo en producción:** la llave privada va en un archivo del servidor, nunca en la base. Ahí la carpeta de secretos se monta de **solo lectura**, así que el botón responde «El servidor no puede guardar llaves de firma» hasta que Pako le dé una carpeta con escritura (`FIRMA_LLAVES_DIR`).
+- **Pruebas:** `EmisionPruebas.Rf_43_ElAdministradorGeneraLaLlaveDelDirector` y `Rf_43_SinCarpetaDeLlavesNoSeGenera`; e2e en `emision.spec.ts` y `usuario-baja.spec.ts`.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Las llaves ya generadas siguen sirviendo.
+
 ## 2026-12-11 · Identidades por validar: la tarjeta dice qué Gestor decidió la última vez y cuándo (#721)
 
 - **Qué cambió:** `GET /identidades` y `GET /identidades/{id}` traen `decidio` (nombre del Gestor) y `decidida_en`. La tarjeta de `/personal/identidades` lo muestra: «Pidió corrección Demo GES · 10 dic 2026».

@@ -14,6 +14,7 @@ export const UsuarioDetalle = zod.object({
   "intentos_fallidos": zod.int(),
   "permisos": zod.array(zod.string()).describe('Permisos de su rol.'),
   "sesiones_activas": zod.int().describe('Sesiones vigentes (no revocadas, no expiradas, con uso en los últimos 30 min).'),
+  "tiene_llave_firma": zod.boolean().nullish().describe('Si el Director puede firmar documentos con su llave; `null` en los demás roles (#703).'),
   "usuario": zod.object({
   "correo": zod.string(),
   "creado_en": zod.iso.datetime({"offset":true}),

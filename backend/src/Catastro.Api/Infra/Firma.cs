@@ -111,6 +111,19 @@ public sealed class LlaveLocal : IFirmador
     public Task<byte[]> Firmar(byte[] cargaCanonica, CancellationToken ct = default) =>
         Task.FromResult(Ed25519.Firmar(_privada, cargaCanonica));
 
+    /// <summary>Escribe una llave nueva en ese archivo, que no debe existir; solo lo lee el dueño del proceso.</summary>
+    public static async Task Crear(string ruta, CancellationToken ct = default)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(ruta))!);
+        var opciones = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+        if (!OperatingSystem.IsWindows())
+        {
+            opciones.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+        await using var archivo = new StreamWriter(ruta, opciones);
+        await archivo.WriteAsync(Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32)).AsMemory(), ct);
+    }
+
     /// <summary>
     /// <c>catastro-api llave</c>: crea la llave si no existe y registra su clave pública en
     /// <c>seguridad.llave_firma</c> a nombre de <paramref name="titular"/> (con el DUEÑO de las tablas).
@@ -121,12 +134,7 @@ public sealed class LlaveLocal : IFirmador
         ArgumentNullException.ThrowIfNull(salida);
         if (!File.Exists(ruta))
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(ruta))!);
-            await File.WriteAllTextAsync(ruta, Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32)));
-            if (!OperatingSystem.IsWindows())
-            {
-                File.SetUnixFileMode(ruta, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            }
+            await Crear(ruta);
             await salida.WriteLineAsync($"llave nueva en {ruta}");
         }
         var publica = DesdeArchivo(ruta, kid).ClavePublica;

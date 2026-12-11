@@ -130,6 +130,21 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
             f.BloqueadoHasta is { } b ? Utc(b) : null, f.SesionesActivas, f.Permisos);
     }
 
+    public Task<bool> EsDirector(UsuarioId id, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT EXISTS (SELECT 1 FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id) WHERE u.usuario_id = @id AND r.base = 'DIR')",
+            new { id = id.Valor },
+            ct));
+
+    public Task RegistrarLlaveFirma(UsuarioId titular, string kid, byte[] clavePublica, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            INSERT INTO seguridad.llave_firma (kid, clave_publica, huella_sha256, titular_id, vigencia)
+            VALUES (@kid, @clavePublica, sha256(@clavePublica), @titular, tstzrange(now() - interval '1 minute', now() + interval '2 years'))
+            """,
+            new { kid, clavePublica, titular = titular.Valor },
+            ct));
+
     public async Task<bool> EsUltimoAdministrador(UsuarioId id, CancellationToken ct = default)
     {
         await Conexion.ExecuteAsync(Cmd("SELECT pg_advisory_xact_lock(hashtext('seguridad.administradores'))", null, ct));

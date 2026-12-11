@@ -141,7 +141,7 @@ function TramiteBandeja() {
               {(propone || autoriza) && !deOficio && ['alta', 'fusion', 'subdivision'].includes(t.tipo) && (
                 <CobrosMovimiento key={`cobros-${t.estado}`} folio={folio} propone={propone} autoriza={autoriza} onCambio={() => detalle.refetch()} />
               )}
-              {puedeFirmar && t.estado === 'por_autorizar' && ['cedula', 'no_adeudo'].includes(t.tipo) && <FirmaDirector tramite={t} onCambio={actualizar} onConflicto={recargar} />}
+              {puedeFirmar && t.estado === 'por_autorizar' && ['cedula', 'no_adeudo'].includes(t.tipo) && <FirmaDirector tramite={t} sinLlave={sesion?.tiene_llave_firma === false} onCambio={actualizar} onConflicto={recargar} />}
               <DatosCaso folio={folio} />
             </>
           )}
