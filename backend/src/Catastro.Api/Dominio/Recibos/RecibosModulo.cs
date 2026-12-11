@@ -28,7 +28,7 @@ public sealed class RecibosModulo : IModulo
         s.Exigir(Ver.FirstOrDefault(s.Tiene) ?? Ver[0]);
         var predio = Guid.TryParse(uuid, out var u) ? u : throw new NoEncontrado("predio");
         var (recibos, total) = await ServicioRecibos.Consultar(pg, s.Ctx, predio, q.Paginado(), ct);
-        var hoy = DateOnly.FromDateTime(reloj.Ahora().UtcDateTime);
+        var hoy = reloj.Hoy();
         return TypedResults.Ok(new RecibosPredio([.. recibos.Select(r => ReciboPredial.De(r, hoy))], total));
     }
 }

@@ -29,7 +29,7 @@ public sealed record Opuesta(string Por, string Motivo, DateTimeOffset En);
 public sealed record Espera(string Tipo, string Motivo, DateOnly? Hasta);
 
 /// <summary>Plazo de oposición de un cambio de propietario y lo que pasó en él.</summary>
-/// <param name="PlazoVencido"><c>plazo &lt; hoy</c> según la base (misma fecha que usa <c>tramites.oponerse</c>).</param>
+/// <param name="PlazoVencido"><c>plazo &lt; hoy</c> con la fecha de México (<c>catalogo.hoy()</c>, la misma que usa <c>tramites.oponerse</c>).</param>
 /// <param name="Espera">RF-MOV-09: la controversia espera <c>pruebas</c> o a un <c>juez</c>.</param>
 public sealed record Oposicion(DateOnly Plazo, bool PlazoVencido, Opuesta? Opuesta, AFavor? AFavor, string? MotivoResolucion, Espera? Espera = null)
 {

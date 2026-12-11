@@ -601,7 +601,7 @@ public sealed partial class PgTx : IRepoOrdenes
             $"""
             UPDATE cartografia.predio p
                SET geom = ST_Multi({GeomOrden}), manzana_id = @manzana_id, zona = @zona, localidad = '0001', region = @region,
-                   manzana = @manzana, lote = @lote, digito_verificador = @digito, estado = 'activo', fecha_alta = current_date,
+                   manzana = @manzana, lote = @lote, digito_verificador = @digito, estado = 'activo', fecha_alta = catalogo.hoy(),
                    colonia_id = coalesce((SELECT c.colonia_id FROM cartografia.colonia c
                                            WHERE ST_Covers(c.geom, ST_PointOnSurface({GeomOrden})) LIMIT 1), p.colonia_id),
                    -- RF-EDI-02: el índice da los 10 tramos más cercanos en grados; entre ellos decide la distancia en UTM 15N.
@@ -633,7 +633,7 @@ public sealed partial class PgTx : IRepoOrdenes
                 """
                 INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje, tramite_id)
                 SELECT persona_id, @predio, tipo_vinculo, porcentaje, @tramite FROM padron.propietario_predio
-                 WHERE predio_id = @madre AND vigencia @> current_date
+                 WHERE predio_id = @madre AND vigencia @> catalogo.hoy()
                 """,
                 new { predio = predio.Valor, madre = madre.Valor, tramite = tramite.Valor },
                 ct));
@@ -683,7 +683,7 @@ public sealed partial class PgTx : IRepoOrdenes
         // Nada se borra (RF-MOV-05): la propiedad vigente cierra hoy, inclusive.
         await Conexion.ExecuteAsync(Cmd(
             """
-            UPDATE padron.propietario_predio SET vigencia = daterange(lower(vigencia), current_date, '[]')
+            UPDATE padron.propietario_predio SET vigencia = daterange(lower(vigencia), greatest(lower(vigencia), catalogo.hoy()), '[]')
              WHERE predio_id = @predio AND upper_inf(vigencia)
             """,
             new { predio = predio.Valor },
@@ -735,7 +735,7 @@ public sealed partial class PgTx : IRepoPropiedad
     {
         var o = await Conexion.QuerySingleOrDefaultAsync<FilaOrdenOposicion>(Cmd(
             """
-            SELECT o.plazo, o.plazo < current_date AS vencido, o.motivo, o.opuesta_en, o.a_favor,
+            SELECT o.plazo, o.plazo < catalogo.hoy() AS vencido, o.motivo, o.opuesta_en, o.a_favor,
                    o.motivo_resolucion, o.espera, o.espera_motivo, o.espera_hasta,
                    concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno, pe.razon_social) AS por
               FROM tramites.oposicion o
@@ -804,7 +804,7 @@ public sealed partial class PgTx : IRepoPropiedad
         await Conexion.ExecuteAsync(Cmd(
             """
             WITH cerrado AS (
-                UPDATE padron.propietario_predio SET vigencia = daterange(lower(vigencia), current_date)
+                UPDATE padron.propietario_predio SET vigencia = daterange(lower(vigencia), greatest(lower(vigencia), catalogo.hoy()))
                  WHERE predio_id = @predio AND upper_inf(vigencia) AND (@parte = 100 OR persona_id = @transmite)
                 RETURNING persona_id, tipo_vinculo, porcentaje)
             INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje, tramite_id)
@@ -816,7 +816,7 @@ public sealed partial class PgTx : IRepoPropiedad
         await Conexion.ExecuteAsync(Cmd(
             """
             WITH previa AS (
-                UPDATE padron.propietario_predio SET vigencia = daterange(lower(vigencia), current_date)
+                UPDATE padron.propietario_predio SET vigencia = daterange(lower(vigencia), greatest(lower(vigencia), catalogo.hoy()))
                  WHERE predio_id = @predio AND persona_id = @nuevo AND upper_inf(vigencia)
                 RETURNING porcentaje)
             INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje, tramite_id)

@@ -1141,7 +1141,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         }
         await Pagar(cc, folio);
         Assert.True(await Escalar<int>(
-            "SELECT plazo - current_date FROM tramites.oposicion JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio", new { folio }) >= 19, "15 días hábiles");
+            "SELECT plazo - catalogo.hoy() FROM tramites.oposicion JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio", new { folio }) >= 19, "15 días hábiles");
         var ot = await Escalar<long>(
             """
             SELECT o.ot_id FROM tramites.orden_trabajo o JOIN tramites.tramite t USING (tramite_id)
@@ -1163,6 +1163,42 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     private static Task<(HttpStatusCode Estado, JsonElement Cuerpo)> Oponer(HttpClient http, string folio, string motivo) =>
         Pedir(http, "POST", $"/api/v1/tramites/{folio}/oposicion", new { motivo });
 
+    /// <summary>#640 (RF-MOV-02): el último día para oponerse termina a medianoche de México, no a las 18:00 (medianoche UTC).</summary>
+    [Fact]
+    public async Task Rf_Mov_02_ElPlazoTerminaAMedianocheDeMexico()
+    {
+        // Las 23:00 y las 00:00 de Coatzacoalcos: la base ya va en el 5 de enero en las dos.
+        Assert.Equal("2027-01-04", await Escalar<string>("SELECT catalogo.hoy('2027-01-05 05:00+00')::text"));
+        Assert.Equal("2027-01-05", await Escalar<string>("SELECT catalogo.hoy('2027-01-05 06:00+00')::text"));
+        // Nada en la base usa la fecha UTC: ni funciones, ni vistas, ni valores por omisión.
+        Assert.Equal("", await Escalar<string>(
+            """
+            SELECT coalesce(string_agg(x, ', '), '') FROM (
+                SELECT p.oid::regprocedure::text AS x FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                 WHERE n.nspname IN ('auditoria', 'cartografia', 'catalogo', 'padron', 'pagos', 'seguridad', 'tramites') AND p.prosrc ILIKE '%current_date%'
+                UNION ALL SELECT viewname FROM pg_views WHERE schemaname NOT IN ('pg_catalog', 'information_schema') AND definition ILIKE '%current_date%'
+                UNION ALL SELECT adrelid::regclass::text FROM pg_attrdef WHERE pg_get_expr(adbin, adrelid) ILIKE '%current_date%') y
+            """));
+
+        // El último día, la oposición se acepta y el Director todavía no autoriza.
+        var (ven, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        var k = await CasoCambio(ven);
+        await Escenario.Sql(
+            "UPDATE tramites.oposicion SET plazo = catalogo.hoy() WHERE tramite_id = (SELECT tramite_id FROM tramites.tramite WHERE folio = @folio)", new { folio = k.Folio });
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"/api/v1/ordenes-trabajo/{k.Ot}/autorizar")).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Oponer(k.VendedorHttp, k.Folio, "No firmé esa escritura")).Estado);
+
+        // Al autorizar, el nuevo dueño entra con la fecha de hoy en México.
+        k = await CasoCambio(ven);
+        await Escenario.Sql(
+            "UPDATE tramites.oposicion SET plazo = catalogo.hoy() - 1 WHERE tramite_id = (SELECT tramite_id FROM tramites.tramite WHERE folio = @folio)", new { folio = k.Folio });
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"/api/v1/ordenes-trabajo/{k.Ot}/autorizar")).Estado);
+        Assert.True(await Escalar<bool>(
+            "SELECT lower(vigencia) = catalogo.hoy() FROM padron.propietario_predio WHERE predio_id = @predio AND persona_id = @nuevo AND upper_inf(vigencia)",
+            new { predio = k.Predio, nuevo = k.Comprador.Valor }));
+    }
+
     /// <summary>EVE-9 (RF-MOV-02): la oposición es vecinal. Se opone el dueño de un predio colindante, dentro del plazo; un tercero no. Al vecino no le llega quién compra.</summary>
     [Fact]
     public async Task Eve_9_OposicionDeUnVecino()
@@ -1180,7 +1216,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         async Task<bool> VeElAviso(HttpClient http) =>
             (await Pedir(http, "GET", "/api/v1/predios/mios/oposiciones")).Cuerpo.EnumerateArray().Any(o => Texto(o, "folio") == k.Folio);
         Task Plazo(int dias) => Escenario.Sql(
-            "UPDATE tramites.oposicion SET plazo = current_date + @dias WHERE tramite_id = (SELECT tramite_id FROM tramites.tramite WHERE folio = @folio)",
+            "UPDATE tramites.oposicion SET plazo = catalogo.hoy() + @dias WHERE tramite_id = (SELECT tramite_id FROM tramites.tramite WHERE folio = @folio)",
             new { dias, folio = k.Folio });
 
         // Un tercero no ve el aviso ni se puede oponer; el comprador tampoco.
@@ -1336,7 +1372,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         k = await CasoCambio(ven);
         await Escenario.Sql(
             """
-            UPDATE tramites.oposicion SET plazo = current_date - 1
+            UPDATE tramites.oposicion SET plazo = catalogo.hoy() - 1
              WHERE tramite_id = (SELECT tramite_id FROM tramites.tramite WHERE folio = @folio)
             """,
             new { folio = k.Folio });
@@ -1377,7 +1413,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var folio = Texto(t, "folio");
         await ExpedienteAprobado(eva, ges, t);
         await Pagar(eva, folio);
-        await Escenario.Sql("UPDATE tramites.oposicion SET plazo = current_date - 1 WHERE tramite_id = (SELECT tramite_id FROM tramites.tramite WHERE folio = @folio)", new { folio });
+        await Escenario.Sql("UPDATE tramites.oposicion SET plazo = catalogo.hoy() - 1 WHERE tramite_id = (SELECT tramite_id FROM tramites.tramite WHERE folio = @folio)", new { folio });
         var ot = await Escalar<long>("SELECT ot_id FROM tramites.orden_trabajo JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio", new { folio });
 
         // Con adeudo no se autoriza.
@@ -2096,7 +2132,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             """
             UPDATE cartografia.predio SET tipo_registro = @registro::catalogo.tipo_registro WHERE predio_id = @predio;
             INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base, pagado)
-            VALUES (@predio, extract(year FROM current_date)::smallint, 1, 100, @pagado)
+            VALUES (@predio, extract(year FROM catalogo.hoy())::smallint, 1, 100, @pagado)
             """, new { predio, registro, pagado = exento ? 0 : 100 });
         var ruta = $"/api/v1/predios/{uuid}";
         var (estadoFicha, ficha) = await Pedir(ciudadano, "GET", ruta);
@@ -2128,7 +2164,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await Escenario.Sql(
             """
             INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base)
-            VALUES (@predio, extract(year FROM current_date)::smallint, 1, 100)
+            VALUES (@predio, extract(year FROM catalogo.hoy())::smallint, 1, 100)
             """, new { predio });
         var ruta = $"/api/v1/predios/{uuid}/predial";
         var (estado, tramite) = await Pedir(ciudadano, "POST", $"{ruta}/pago", new { cuantos = 1 });
@@ -2369,7 +2405,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         // Se transmite el predio completo, como lo hace la autorización del cambio de propietario.
         await Escenario.Sql(
             """
-            UPDATE padron.propietario_predio SET vigencia = daterange(lower(vigencia), current_date) WHERE predio_id = @predio AND upper_inf(vigencia);
+            UPDATE padron.propietario_predio SET vigencia = daterange(lower(vigencia), catalogo.hoy()) WHERE predio_id = @predio AND upper_inf(vigencia);
             INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje) VALUES (@nuevo, @predio, 'propietario', 100);
             SELECT padron.quitar_vinculos_de_exduenos(@predio);
             """,
@@ -2388,7 +2424,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         // Si el dueño cambió por otro camino (sin pasar por la transmisión), volver a pedir también destraba.
         await Escenario.Sql(
             """
-            UPDATE padron.propietario_predio SET vigencia = daterange(lower(vigencia), current_date) WHERE predio_id = @predio AND upper_inf(vigencia);
+            UPDATE padron.propietario_predio SET vigencia = daterange(lower(vigencia), catalogo.hoy()) WHERE predio_id = @predio AND upper_inf(vigencia);
             INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje) VALUES (@otro, @predio, 'propietario', 100);
             """,
             new { predio, otro = duenoAnterior.Valor });

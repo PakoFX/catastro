@@ -58,6 +58,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`.
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-10 · Los plazos de oposición terminan a medianoche de México, no a las 18:00 (#640)
+
+- **Qué cambió:**
+  - La base calculaba «hoy» en UTC. Ahora usa `catalogo.hoy()`, la fecha en México (migración 0107): plazos de oposición, historial de propietarios, altas, bajas, valores vigentes y días restantes.
+  - El historial de recibos del predial decide qué prescribió con la fecha de México.
+- **Por qué:** el último día, después de las 18:00, se rechazaba la oposición y el Director ya podía autorizar; un cambio autorizado a esa hora quedaba con la fecha de mañana.
+- **Datos:** las fechas de mañana que ya se guardaron no se corrigen.
+- **Pruebas:** integración `Rf_Mov_02_ElPlazoTerminaAMedianocheDeMexico`, que además falla si algo en la base vuelve a usar `current_date`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`; la función `catalogo.hoy()` puede quedarse.
+
 ## 2026-12-10 · El alta de un bien municipal, ejido o institución espera su trazo y se puede cancelar (#692)
 
 - **Qué cambió:**

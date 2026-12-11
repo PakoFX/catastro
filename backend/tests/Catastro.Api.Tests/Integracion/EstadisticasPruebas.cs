@@ -63,9 +63,9 @@ public sealed class EstadisticasPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
             await c.ExecuteAsync(
                 """
                 INSERT INTO cartografia.servicio_tramo (tramo_id, servicio, disponible, fecha)
-                SELECT @tramoU, s, true, current_date FROM unnest(enum_range(NULL::catalogo.servicio)) s
+                SELECT @tramoU, s, true, catalogo.hoy() FROM unnest(enum_range(NULL::catalogo.servicio)) s
                 UNION ALL
-                SELECT @tramoS, s, s = 'agua_potable', current_date FROM unnest(enum_range(NULL::catalogo.servicio)) s
+                SELECT @tramoS, s, s = 'agua_potable', catalogo.hoy() FROM unnest(enum_range(NULL::catalogo.servicio)) s
                 """,
                 new { tramoU, tramoS });
         }
@@ -351,7 +351,7 @@ public sealed class EstadisticasPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
             """
             WITH t AS (
                 INSERT INTO tramites.tramite (tipo, solicitante_id, titular_id, fecha_limite)
-                VALUES ('cedula', @solicitante, @persona, current_date + 15) RETURNING tramite_id
+                VALUES ('cedula', @solicitante, @persona, catalogo.hoy() + 15) RETURNING tramite_id
             ), o AS (
                 INSERT INTO pagos.orden_pago (tramite_id, order_id, monto, fecha_limite, estado)
                 SELECT tramite_id, @marca, 30.30, now(), 'pagada' FROM t RETURNING orden_pago_id
