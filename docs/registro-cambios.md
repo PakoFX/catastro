@@ -12,6 +12,16 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · La base cuida quién ve y quién cambia a los dueños de los predios (#813)
+
+- **Qué cambió:** la migración 0130 activa RLS en `padron.propietario_predio`.
+  - **Ver:** el ciudadano y la persona moral, sus predios y los que tienen autorizados, vinculados o de su instrumento; el personal (GES, DIR, ADM), todos; el worker, todos para emitir recibos. Sin sesión, nada.
+  - **Cambiar:** solo el Director, que es quien autoriza los movimientos. Nadie borra.
+- **Por qué:** solo la protegían los filtros de la API; si a una consulta le faltaba uno, la base no la detenía.
+- **Pruebas:** `PrediosPruebas.Rls_DuenosDePredios`.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** una migración nueva con `ALTER TABLE padron.propietario_predio DISABLE ROW LEVEL SECURITY`.
+
 ## 2026-12-11 · Administración: catálogos piden permiso antes que datos, «Cerrar sesiones», «Actualizar» que se nota y la ERS al día con ADR-0011 (#769)
 
 - **Qué cambió:**
