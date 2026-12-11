@@ -12,6 +12,19 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Un doble clic ya no crea dos trámites del mismo predio (#633, #637)
+
+- **Qué cambió:**
+  - Pedir cédula, no adeudo, fusión, subdivisión, baja o cambio de propietario toma un candado por predio (`pg_advisory_xact_lock`) dentro de la transacción, antes de revisar si ya hay uno abierto.
+  - En fusión y subdivisión los predios se bloquean en orden de id, para que dos solicitudes con los mismos predios no se esperen entre sí.
+  - El cambio de propietario se bloquea por clave catastral.
+- **Por qué:** lo encontró la revisión de QA del 10 dic.
+  - Dos solicitudes iguales a la vez (doble clic, dos pestañas) pasaban las dos la revisión de «ya hay uno abierto» antes de que existiera alguno, y se creaban dos trámites con dos cobros (#633, #637).
+  - De paso: las colonias de prueba de `EstadisticasPruebas` se mueven lejos de la ciudad (como en #572). Con un cuadro de 5 km junto al centro, los predios que otras pruebas activan en paralelo caían ahí y `Rf_Est_01_02_03` fallaba a veces.
+- **Pruebas:**
+  - `OrdenesPruebas.SolicitudesSimultaneasCreanUnSoloTramite`: 6 cédulas, 5 bajas y 4 cambios de propietario a la vez dan un 201 y lo demás 409. Sin el candado, falla.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración.
 ## 2026-12-11 · Un id inválido en la URL muestra 404 dentro del backoffice (#648)
 
 - **Qué cambió:**
