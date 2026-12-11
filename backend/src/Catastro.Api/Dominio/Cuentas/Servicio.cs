@@ -137,20 +137,33 @@ public static class ServicioCuentas
         return id;
     }
 
-    /// <summary>RF-CTA-04: el enlace del correo activa la cuenta. Un solo uso, 24 h. La primera vez llega la bienvenida.</summary>
-    public static async Task VerificarCorreo<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, string token, CancellationToken ct = default)
+    /// <summary>
+    /// RF-CTA-04: el enlace del correo activa la cuenta. Un solo uso, 24 h. La primera vez llega la bienvenida.
+    /// #681: el mismo enlace, ya usado y con el correo confirmado, responde <c>true</c> (ya estaba verificado) sin
+    /// cambiar nada; un token que no existe o venció sin usarse sigue siendo error.
+    /// </summary>
+    public static async Task<bool> VerificarCorreo<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, string token, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoCuentas, IColaTrabajo
     {
         ArgumentNullException.ThrowIfNull(almacen);
         ArgumentNullException.ThrowIfNull(p);
         await using var tx = await almacen.Iniciar(ctx, ct);
-        var id = await tx.ConsumirToken(PropositoToken.VerificarCorreo, Hash.Sha256((token ?? "").Trim()), p.Reloj.Ahora(), ct)
-            ?? throw new Validacion("token", "El enlace no es válido o ya venció");
+        var hash = Hash.Sha256((token ?? "").Trim());
+        if (await tx.ConsumirToken(PropositoToken.VerificarCorreo, hash, p.Reloj.Ahora(), ct) is not { } id)
+        {
+            if (!await tx.TokenUsadoConCorreoVerificado(PropositoToken.VerificarCorreo, hash, ct))
+            {
+                throw new Validacion("token", "El enlace no es válido o ya venció");
+            }
+            await tx.Confirmar(ct);
+            return true;
+        }
         if (await tx.MarcarCorreoVerificado(id, ct) is { } activada)
         {
             await tx.Encolar(Correos.Bienvenida(activada.Correo, activada.Moral, $"{p.UrlPublica}/identidad"), null, ct);
         }
         await tx.Confirmar(ct);
+        return false;
     }
 
     /// <summary>Espera entre dos enlaces de verificación de la misma cuenta.</summary>

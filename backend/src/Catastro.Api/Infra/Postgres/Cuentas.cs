@@ -436,6 +436,17 @@ public sealed partial class PgTx : IRepoCuentas
         return id is { } v ? new UsuarioId(v) : null;
     }
 
+    public Task<bool> TokenUsadoConCorreoVerificado(PropositoToken proposito, byte[] tokenHash, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            """
+            SELECT EXISTS (SELECT 1 FROM seguridad.token_un_uso t
+                             JOIN seguridad.usuario u ON u.usuario_id = t.usuario_id
+                            WHERE t.token_hash = @tokenHash AND t.proposito = @p
+                              AND t.usado_en IS NOT NULL AND u.correo_verificado_en IS NOT NULL)
+            """,
+            new { tokenHash, p = proposito.Texto() },
+            ct));
+
     public Task<bool> TieneReactivacionPendiente(UsuarioId id, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<bool>(Cmd(
             "SELECT EXISTS (SELECT 1 FROM seguridad.solicitud_reactivacion WHERE usuario_id = @u AND estado = 'pendiente')",

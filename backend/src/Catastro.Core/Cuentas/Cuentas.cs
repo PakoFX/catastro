@@ -332,6 +332,9 @@ public interface IRepoCuentas
     /// <summary>Marca usado y devuelve el dueño si existía, no estaba usado y no expiró.</summary>
     Task<UsuarioId?> ConsumirToken(PropositoToken proposito, byte[] tokenHash, DateTimeOffset ahora, CancellationToken ct = default);
 
+    /// <summary>#681: ¿el token ya se usó y el correo de su cuenta está verificado? Solo lo sabe quien tiene el enlace.</summary>
+    Task<bool> TokenUsadoConCorreoVerificado(PropositoToken proposito, byte[] tokenHash, CancellationToken ct = default);
+
     /// <summary>#592: ¿la cuenta ya tiene una solicitud de reactivación sin decidir?</summary>
     Task<bool> TieneReactivacionPendiente(UsuarioId id, CancellationToken ct = default);
 

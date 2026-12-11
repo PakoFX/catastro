@@ -82,12 +82,9 @@ public sealed class CuentasModulo : IModulo
             new CuentaCreada("pendiente", "Te enviamos un enlace para verificar tu correo; vence en 24 horas.", r.CurpEnOtraCuenta));
     }
 
-    private static async Task<NoContent> VerificarCorreo(
-        SolicitudVerificacion s, Anonimo anonimo, Pg pg, PuertosCuentas p, CancellationToken ct)
-    {
-        await ServicioCuentas.VerificarCorreo(pg, p, anonimo.Ctx, s.Token, ct);
-        return TypedResults.NoContent();
-    }
+    private static async Task<Ok<CorreoVerificado>> VerificarCorreo(
+        SolicitudVerificacion s, Anonimo anonimo, Pg pg, PuertosCuentas p, CancellationToken ct) =>
+        TypedResults.Ok(new CorreoVerificado(await ServicioCuentas.VerificarCorreo(pg, p, anonimo.Ctx, s.Token, ct)));
 
     private static async Task<Accepted> ReenviarVerificacion(
         SolicitudReenvio s, Anonimo anonimo, Pg pg, PuertosCuentas p, CancellationToken ct)

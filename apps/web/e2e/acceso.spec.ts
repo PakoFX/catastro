@@ -130,6 +130,27 @@ test('RF-CTA-04 · después del registro el reenvío espera dos minutos y reinic
   expect(reenvios).toBe(1)
 })
 
+for (const [yaVerificado, titulo, texto] of [
+  [false, 'Correo verificado', 'Tu cuenta está lista. Ya puedes iniciar sesión.'],
+  [true, 'Tu correo ya está confirmado', 'Este enlace ya se usó. Inicia sesión para continuar.'],
+] as const) {
+  test(`#681 · el enlace ${yaVerificado ? 'ya usado' : 'nuevo'} dice «${titulo}» y lleva a iniciar sesión`, async ({ page }) => {
+    await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
+    let envios = 0
+    await page.route('**/api/v1/cuentas/verificar-correo', (r) => {
+      envios += 1
+      return r.fulfill({ json: { ya_verificado: yaVerificado } })
+    })
+    await page.goto('/verificar-correo?token=prueba')
+    await expect(page.getByRole('heading', { level: 1, name: titulo })).toBeVisible()
+    await expect(page.getByText(texto)).toBeVisible()
+    await expect(page.getByText('No pudimos verificar tu correo')).toHaveCount(0)
+    await page.getByRole('status').getByRole('link', { name: 'Iniciar sesión' }).click()
+    await expect(page).toHaveURL(/\/ingreso$/)
+    expect(envios).toBe(1)
+  })
+}
+
 test('RF-CTA-04 · un reenvío fallido no inicia el cronómetro y el plazo corresponde al correo', async ({ page }) => {
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
   await page.route('**/api/v1/cuentas/verificar-correo', (r) => r.fulfill({
