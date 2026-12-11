@@ -234,3 +234,23 @@ test('#716 · un clic lejos acerca el mapa a ese punto y lo avisa', async ({ pag
   // Las teselas de lotes solo se piden desde z16.5: el mapa sí se acercó.
   await expect.poll(() => teselas.some((z) => z >= 16), { timeout: 15_000 }).toBe(true)
 })
+
+// #718: cada casilla dice si su capa se ve a este zoom; «Lotes» apaga sus números y hay leyenda de colores.
+test('#718 · las capas fuera de su zoom lo avisan y la leyenda trae las categorías', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: director }))
+  await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  await page.goto('/personal/visor-catastral')
+  const capas = page.getByRole('group', { name: 'Capas visuales' })
+  // Abre en z13: regiones se ve; lo demás, al acercar.
+  await expect(capas.getByText('Regiones / Zonas', { exact: true })).toBeVisible()
+  await expect(capas.locator('label').filter({ hasText: 'Regiones / Zonas' })).not.toContainText('se ve al')
+  for (const capa of ['Colonias', 'Manzanas', 'Nombres de calles', 'Lotes / Casas']) {
+    await expect(capas.locator('label').filter({ hasText: capa })).toContainText('(se ve al acercar)')
+  }
+  await page.getByText('Leyenda', { exact: true }).click()
+  for (const categoria of ['Casa', 'Edificio', 'Comercio', 'Industria', 'Público', 'Escuela', 'En obra', 'Baldío']) {
+    await expect(page.getByRole('listitem').filter({ hasText: new RegExp(`^${categoria}$`) })).toBeVisible()
+  }
+})

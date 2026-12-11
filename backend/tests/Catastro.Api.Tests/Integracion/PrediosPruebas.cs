@@ -141,6 +141,34 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     private sealed record Pieza3D(string Caso, int Zoom, string Parte, double Base, double Alto, string Material,
         short Variante, bool Contenida, int Huecos, bool SinCruces, string Huella);
 
+    /// <summary>#718: un lote partido por el borde de dos teselas lleva su número (capa «numeros») en una sola.</summary>
+    [Fact]
+    public async Task Rf_Map_02_ElNumeroDeLoteSaleUnaVezEntreDosTeselas()
+    {
+        var (http, dueno) = await Con(Rol.Ciudadano);
+        using var cliente = http;
+        var (id, uuid) = await PredioActivo(dueno);
+        // El borde vertical de tesela z22 (cada ~10 m) más cercano al centro del predio: el lote se reduce a un metro
+        // sobre ese borde, dentro de su propio terreno (sin salir del municipio ni encimarse con otro).
+        const int Z = 22;
+        var n = (double)(1 << Z);
+        var lon = await Uno<double>("SELECT ST_X(ST_Centroid(geom)) FROM cartografia.predio WHERE predio_id = @id", new { id });
+        var lat = await Uno<double>("SELECT ST_Y(ST_Centroid(geom)) FROM cartografia.predio WHERE predio_id = @id", new { id });
+        var columna = Math.Round((lon + 180.0) / 360.0 * n);
+        var borde = columna / n * 360.0 - 180.0;
+        await Escenario.Sql(
+            "UPDATE cartografia.predio SET uso = 'indefinido', geom = ST_Multi(ST_MakeEnvelope(@oeste, @sur, @este, @norte, 4326)) WHERE predio_id = @id",
+            new { id, oeste = borde - 0.000004, este = borde + 0.000006, sur = lat - 0.000003, norte = lat + 0.000003 });
+        var r = lat * Math.PI / 180.0;
+        var fila = Math.Floor((1.0 - Math.Log(Math.Tan(r) + 1.0 / Math.Cos(r)) / Math.PI) / 2.0 * n);
+        var izquierda = await Get(cliente, $"/api/v1/tiles/predios/{Z}/{columna - 1}/{fila}.mvt");
+        var derecha = await Get(cliente, $"/api/v1/tiles/predios/{Z}/{columna}/{fila}.mvt");
+        Assert.True(Contiene(izquierda.Cuerpo, uuid) && Contiene(derecha.Cuerpo, uuid)); // el polígono está en las dos
+        static bool Numeros(byte[] mvt) => Encoding.ASCII.GetString(mvt).Contains("numeros", StringComparison.Ordinal);
+        // El punto del lote (ST_PointOnSurface) cae a la derecha del borde: el número solo va ahí.
+        Assert.Equal((false, true), (Numeros(izquierda.Cuerpo), Numeros(derecha.Cuerpo)));
+    }
+
     [Fact]
     public async Task Rf_Map_03_LoteSinConstruccionVigenteNoTieneVolumen()
     {
