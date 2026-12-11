@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · La búsqueda por calle de `Rf_Map_04` ya no recibe predios de otras pruebas
+
+- **Qué cambió:** la calle de prueba de `PrediosPruebas.Rf_Map_04` pasa al mismo cuadro de 10 m, lejos de la ciudad, donde ya estaba su colonia (#572, #651).
+- **Por qué:** con la calle en el centro, los predios que otras pruebas activan cerca la tomaban como frente, y la búsqueda por calle daba 4 en vez de 3. Falló así el CI de `develop` al fusionar el #660.
+- **Pruebas:** `PrediosPruebas`, 28 de 28.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · Una ráfaga de contraseñas ya no brinca el bloqueo de cuenta (#620)
 
 - **Qué cambió:** al iniciar sesión, el usuario se vuelve a leer con su fila bloqueada (`FOR UPDATE`) antes de revisar el bloqueo y la contraseña. Los intentos simultáneos de una cuenta se forman, y cada uno ve los fallos y el bloqueo que dejó el anterior.
