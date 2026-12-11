@@ -24,7 +24,7 @@ export function DocumentosDelCatalogo({ tipo, extra = [], className }: { tipo: s
     <ul className={className}>
       {documentos.data?.data.map((r) => (
         <li key={r.nombre + (r.para ?? '')}>
-          {textoRequisito(r)}
+          <span>{textoRequisito(r)}</span>
           {r.condicion && <span className="block text-sd text-muted-foreground">{r.condicion}</span>}
         </li>
       ))}

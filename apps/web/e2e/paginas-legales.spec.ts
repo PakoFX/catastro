@@ -4,16 +4,20 @@ import { expect, test } from '@playwright/test'
 test('KAT-368 · la Ayuda y el aviso de privacidad piden representación notariada', async ({ page }) => {
   await page.route('**/api/v1/sesiones/actual', (peticion) => peticion.fulfill({ status: 401 }))
   const requisito = 'Instrumento público o carta poder notariada, si el predio es de otra persona.'
+  // #636: en las fichas y la Ayuda, la representación sale del catálogo, como el resto de los documentos.
+  await page.route('**/api/v1/tramites/requisitos?*', (peticion) =>
+    peticion.fulfill({ json: [{ nombre: 'Instrumento público o carta poder notariada', obligatorio: false, condicion: 'Solo si el predio es de otra persona', para: null }] }))
+  const delCatalogo = 'Instrumento público o carta poder notariada (opcional).'
 
   await page.goto('/servicios/cedula')
-  await expect(page.getByText(requisito, { exact: true })).toBeVisible()
+  await expect(page.getByText(delCatalogo, { exact: true })).toBeVisible()
 
   await page.goto('/servicios/no_adeudo')
-  await expect(page.getByText(requisito, { exact: true })).toBeVisible()
+  await expect(page.getByText(delCatalogo, { exact: true })).toBeVisible()
 
   await page.goto('/ayuda')
   await page.getByText('¿Cuáles son los requisitos para solicitar la cédula catastral?').click()
-  await expect(page.getByText(requisito, { exact: true })).toBeVisible()
+  await expect(page.getByText(delCatalogo, { exact: true })).toBeVisible()
 
   await page.goto('/privacidad')
   await page.getByRole('tab', { name: 'Cédulas Catastrales' }).click()
