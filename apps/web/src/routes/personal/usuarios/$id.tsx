@@ -19,6 +19,7 @@ import {
   getDetalleUsuarioQueryOptions,
   getListarUsuariosQueryKey,
   useBloquear,
+  useCerrarSesionesUsuario,
   useCambiarRol,
   useDarDeBaja,
   useDesbloquear,
@@ -62,6 +63,7 @@ function DetalleUsuario() {
   const reiniciarTotp = useReiniciarTotp()
   const reiniciarEfirma = useReiniciarEfirma()
   const generarLlave = useGenerarLlaveFirma()
+  const cerrarSesiones = useCerrarSesionesUsuario()
   const [rol, setRol] = useState<string>()
   const opcionesRol = useOpcionesRol()
 
@@ -202,6 +204,16 @@ function DetalleUsuario() {
                 confirmar="Generar"
                 variante="default"
                 accion={() => generarLlave.mutateAsync({ id }).then(refrescarDetalle('Llave de firma generada'))}
+              />
+            )}
+            {/* #769: sacarla de todos lados sin bloquearla */}
+            {d.sesiones_activas > 0 && (
+              <DialogoMotivo
+                disparador={<Button variant="outline">Cerrar sesiones</Button>}
+                titulo="Cerrar sus sesiones"
+                descripcion="Sale de todos los dispositivos donde tenga la sesión abierta. La cuenta no se bloquea: puede volver a entrar. Queda en la bitácora."
+                confirmar="Cerrar sesiones"
+                accion={() => cerrarSesiones.mutateAsync({ id }).then(refrescarDetalle('Sesiones cerradas'))}
               />
             )}
           </div>

@@ -66,6 +66,9 @@ public sealed class AdministracionModulo : IModulo
         g.MapPost("/usuarios/{id:long}/desbloquear", Desbloquear).WithName("desbloquear")
             .WithSummary("Quita el bloqueo administrativo y el temporal por intentos fallidos.")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
+        g.MapDelete("/usuarios/{id:long}/sesiones", CerrarSesiones).WithName("cerrar_sesiones_usuario")
+            .WithSummary("#769: cierra todas las sesiones de la cuenta sin bloquearla; puede volver a entrar. Queda en la bitácora.")
+            .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapDelete("/usuarios/{id:long}/totp", ReiniciarTotp).WithName("reiniciar_totp")
             .WithSummary("Quita el segundo factor (TOTP) para que la persona lo vuelva a enrolar; cierra sus sesiones.")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
@@ -252,6 +255,13 @@ public sealed class AdministracionModulo : IModulo
     {
         s.ExigirReciente(Usuarios);
         await ServicioAdministracion.Desbloquear(pg, reloj, s.Ctx, new UsuarioId(id), ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<NoContent> CerrarSesiones(long id, Sesion s, Pg pg, CancellationToken ct)
+    {
+        s.ExigirReciente(Usuarios);
+        await ServicioAdministracion.CerrarSesiones(pg, s.Ctx, new UsuarioId(id), ct);
         return TypedResults.NoContent();
     }
 

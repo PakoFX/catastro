@@ -25,7 +25,7 @@ async function preparar(page: Page) {
     const ruta = new URL(q.url()).pathname
     if (q.method() === 'GET') {
       return r.fulfill({
-        json: { usuario: usuario(estado), celular_verificado: true, correo_verificado: true, intentos_fallidos: 0, sesiones_activas: 1, permisos: [] },
+        json: { usuario: usuario(estado), celular_verificado: true, correo_verificado: true, intentos_fallidos: 0, sesiones_activas: pedidos.some((p) => p.ruta.endsWith('/sesiones')) ? 0 : 1, permisos: [] },
       })
     }
     pedidos.push({ metodo: q.method(), ruta, cuerpo: q.postDataJSON() })
@@ -91,4 +91,16 @@ test('MIG-5 · dar de baja pide motivo y deja la ficha sin acciones', async ({ p
   expect(pedidos).toEqual([{ metodo: 'POST', ruta: '/api/v1/usuarios/7/baja', cuerpo: { motivo: 'Dejó de laborar en Catastro' } }])
   await expect(page.getByText('La cuenta está dada de baja')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Bloquear cuenta' })).toHaveCount(0)
+})
+
+test('#769 · «Cerrar sesiones» las cierra sin bloquear la cuenta', async ({ page }) => {
+  const pedidos = await preparar(page)
+  await page.getByRole('button', { name: 'Cerrar sesiones' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Cerrar sus sesiones' })
+  await dialogo.getByRole('button', { name: 'Cerrar sesiones' }).click()
+  await expect(dialogo).toBeHidden()
+  expect(pedidos).toEqual([{ metodo: 'DELETE', ruta: '/api/v1/usuarios/7/sesiones', cuerpo: null }])
+  await expect(page.getByText('Sesiones cerradas')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cerrar sesiones' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Bloquear cuenta' })).toBeVisible()
 })
