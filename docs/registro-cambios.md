@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Identidades por validar: la tarjeta dice qué Gestor decidió la última vez y cuándo (#721)
+
+- **Qué cambió:** `GET /identidades` y `GET /identidades/{id}` traen `decidio` (nombre del Gestor) y `decidida_en`. La tarjeta de `/personal/identidades` lo muestra: «Pidió corrección Demo GES · 10 dic 2026».
+- **Por qué:** faltaba para el #685; la API no lo mandaba.
+- **Detalle:** si la identidad se probó por otro camino (un trámite o el folio de un recibo), no se muestra la última decisión del Gestor, porque ya no es la que cuenta.
+- **Pruebas:** `CuentasPruebas.Rf_Cta_13_DosGestoresNoDecidenEncimaUnoDelOtro` y e2e `identidad-reabrir.spec.ts`.
+- **Commit:** `pendiente`
+
 ## 2026-12-11 · Registro e inicio de sesión: límites de avisos e intentos y salidas para quien no podía entrar (#621, #622, #623, #680, #767, #779)
 
 - **Qué cambió:**
