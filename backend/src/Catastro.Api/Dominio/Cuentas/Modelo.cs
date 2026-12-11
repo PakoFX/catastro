@@ -149,6 +149,9 @@ public sealed record ResultadoRegistro(bool CurpEnOtraCuenta);
 /// <param name="Token">El que llegó en el enlace del correo.</param>
 public sealed record SolicitudVerificacion(string Token);
 
+/// <param name="YaVerificado">#681: el enlace ya se había usado y el correo ya estaba confirmado; no se cambió nada.</param>
+public sealed record CorreoVerificado(bool YaVerificado);
+
 /// <param name="Correo">Correo, CURP o RFC de la cuenta (RF-CTA-10).</param>
 public sealed record SolicitudSesion(string Correo, string Contrasena);
 

@@ -62,6 +62,7 @@ export * from './conteoEntidad.zod';
 export * from './conteoRolEstado.zod';
 export * from './contribuyentePredial.zod';
 export * from './correoCuentaFila.zod';
+export * from './correoVerificado.zod';
 export * from './correosCuenta.zod';
 export * from './corridaConciliacion.zod';
 export * from './crearRolBody.zod';

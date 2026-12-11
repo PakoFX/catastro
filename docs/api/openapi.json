@@ -1063,11 +1063,18 @@
           "required": true
         },
         "responses": {
-          "204": {
-            "description": "Correo verificado; ya puede iniciar sesión"
+          "200": {
+            "description": "Correo verificado; ya puede iniciar sesión. `ya_verificado` dice si el enlace ya se había usado antes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorreoVerificado"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Enlace inválido, usado o vencido",
+            "description": "Enlace inválido o vencido",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13565,6 +13572,18 @@
           "ordenes_expiradas": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "CorreoVerificado": {
+        "type": "object",
+        "required": [
+          "ya_verificado"
+        ],
+        "properties": {
+          "ya_verificado": {
+            "type": "boolean",
+            "description": "#681: el enlace ya se había usado y el correo ya estaba confirmado; no se cambió nada."
           }
         }
       },
