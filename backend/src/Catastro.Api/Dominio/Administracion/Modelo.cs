@@ -420,12 +420,13 @@ public sealed record EnlaceCuentaFila(string Proposito, DateTimeOffset Expira, D
 /// <param name="Motivo">Justificación (5 a 500 caracteres); le llega a la persona y queda en la bitácora.</param>
 public sealed record DecisionReactivacion(bool Aprobar, string Motivo);
 
-public sealed record PermisoDescritoDto(string Permiso, string Descripcion)
+/// <param name="NoLoReciben">#815: bases que nunca reciben este permiso (separación de funciones).</param>
+public sealed record PermisoDescritoDto(string Permiso, string Descripcion, IReadOnlyList<string> NoLoReciben)
 {
     public static PermisoDescritoDto De(PermisoDescrito p)
     {
         ArgumentNullException.ThrowIfNull(p);
-        return new(p.Permiso, p.Descripcion);
+        return new(p.Permiso, p.Descripcion, [.. ReglasAdministracion.BasesQueNoLoReciben(p.Permiso).Select(r => r.Clave())]);
     }
 }
 

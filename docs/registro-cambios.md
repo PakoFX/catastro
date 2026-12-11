@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Roles: la pantalla ya no ofrece permisos que la API rechaza (#815, #817)
+
+- **Qué cambió:**
+  - `GET /permisos` y `GET /roles` dicen, por permiso, qué bases no lo reciben (`no_lo_reciben`). La pantalla de permisos filtra con eso y ya no lleva su propia lista, que se había quedado atrás.
+  - Un rol del personal (base GES, DIR o ADM) ya no recibe permisos `…:propios` ni `…:instrumento`, como pagar en línea. La migración 0131 lo prohíbe en la base y borra los que hubiera.
+  - El texto de `/personal/roles` dice lo que el Administrador sí ve desde ADR-0011.
+  - La prueba de la ráfaga de contraseñas lee la bitácora como dueña de la base, para cuando la bitácora tenga RLS (#817).
+- **Por qué:** se marcaba una casilla y al guardar salía «Separación de funciones».
+- **Pruebas:** `AdministracionPruebas` (unitarias e integración: la API y la base prohíben lo mismo, permiso por permiso) y e2e en `permisos-ui.spec.ts`.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` y una migración que devuelva `seguridad.fn_permiso_prohibido` a la de la 0086.
+
 ## 2026-12-11 · El ciudadano elimina su cuenta y puede registrarse otra vez con los mismos datos (#837)
 
 - **Qué cambió:**

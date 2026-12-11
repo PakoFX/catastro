@@ -409,6 +409,20 @@ public static class ReglasAdministracion
         _ => SoloAdm,
     };
 
+    /// <summary>
+    /// #815: ¿la base nunca recibe este permiso? Además de <see cref="Prohibidos"/>, el personal no recibe los de una
+    /// cuenta sobre lo suyo (<c>:propios</c>, <c>:instrumento</c>).
+    /// </summary>
+    public static bool NoLoRecibe(Rol @base, string permiso)
+    {
+        ArgumentNullException.ThrowIfNull(permiso);
+        return Prohibidos(@base).Any(r => permiso.StartsWith(r, StringComparison.Ordinal))
+            || (@base.EsPersonal() && (permiso.EndsWith(":propios", StringComparison.Ordinal) || permiso.EndsWith(":instrumento", StringComparison.Ordinal)));
+    }
+
+    /// <summary>#815: las bases que nunca reciben el permiso; la web no lo ofrece en sus roles.</summary>
+    public static IReadOnlyList<Rol> BasesQueNoLoReciben(string permiso) => [.. Enum.GetValues<Rol>().Where(r => NoLoRecibe(r, permiso))];
+
     private static readonly string[] Sensibles = ["hash", "secret", "token", "totp", "contrasena", "password", "llave_privada"];
 
     private static void NoASiMismo(Actor actor, Objetivo objetivo, string que)
@@ -577,7 +591,7 @@ public static class ReglasAdministracion
         {
             throw new Validacion("permisos", $"No existe el permiso {noExiste}");
         }
-        if (lista.FirstOrDefault(p => Prohibidos(@base).Any(r => p.StartsWith(r, StringComparison.Ordinal))) is { } prohibido)
+        if (lista.FirstOrDefault(p => NoLoRecibe(@base, p)) is { } prohibido)
         {
             throw new Validacion("permisos", $"Separación de funciones: {@base.Nombre()} no recibe {prohibido}");
         }

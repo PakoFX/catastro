@@ -413,7 +413,9 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     public async Task Rf_Cta_06_RafagaEnParaleloEvaluaSoloCinco()
     {
         var u = await Usuario(Rol.Ciudadano);
-        await using var c = await api.Fuente.OpenConnectionAsync();
+        // #817: como dueña de la base; con RLS en la bitácora, la conexión de la app sin usuario no vería nada.
+        await using var c = new NpgsqlConnection(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!));
+        await c.OpenAsync();
         Task<long> Cambios() => c.ExecuteScalarAsync<long>(
             "SELECT count(*) FROM auditoria.bitacora WHERE entidad = 'seguridad.usuario' AND entidad_id = @id AND accion = 'UPDATE'",
             new { id = u.Id.Valor.ToString() });
