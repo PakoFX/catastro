@@ -2505,6 +2505,19 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(["terminada", "obra_negra", "Completa"], Claves("terminaciones")); // «Completa» es un valor viejo
         Assert.Contains(v.GetProperty("terminaciones").EnumerateArray(), o => o.GetProperty("nombre").GetString() == "Obra negra");
         Assert.Contains(v.GetProperty("coeficientes").EnumerateArray(), o => o.GetProperty("nombre").GetString() == "Topografía: pendiente fuerte");
+
+        // #627: una construcción vacía o un estado o terminación fuera de la lista dan 422 y no cambian lo guardado.
+        var antes = await Escalar<string>("SELECT datos::text FROM tramites.captura_cedula c JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio", new { folio });
+        object Construccion(string estado, string terminacion) => new { tipologia_id = tipologia, estado, terminacion, anio = 2010, area_m2 = 10, niveles = 1 };
+        foreach (var mala in new object?[] { null, Construccion("<script>alert(1)</script>", "terminada"), Construccion("bueno", "a medias") })
+        {
+            var (em, pm) = await Pedir(ges, "PUT", ruta, new { uso = "habitacional", estado_fisico = "construido", coeficientes = Array.Empty<short>(), construcciones = new[] { mala } });
+            Assert.True(em == HttpStatusCode.UnprocessableEntity, pm.ToString());
+        }
+        Assert.Equal(antes, await Escalar<string>("SELECT datos::text FROM tramites.captura_cedula c JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio", new { folio }));
+        // Lo que ya estaba (como «Completa») se puede seguir guardando.
+        var (eg, pr) = await Pedir(ges, "PUT", ruta, Datos("comercial"));
+        Assert.True(eg == HttpStatusCode.OK, pr.ToString());
         Assert.Equal("indefinido", await Escalar<string>("SELECT uso::text FROM cartografia.predio WHERE predio_id = @predio", new { predio }));
 
         await Escenario.Sql("UPDATE tramites.tramite SET estado = 'por_autorizar' WHERE folio = @folio", new { folio });

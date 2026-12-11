@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · La captura de la cédula rechaza construcciones vacías y estados fuera de la lista (#627)
+
+- **Qué cambió:** `PUT /tramites/{folio}/captura` responde 422 si una construcción viene vacía (`null`) o si su estado de conservación o su terminación no están entre las opciones que ve el Gestor. Esas opciones son la lista de `EtiquetasCaptura` más los valores que ya tenían el predio o la captura guardada (datos viejos, como «Completa»).
+- **Por qué:** una construcción `null` daba 500, y cualquier texto (incluso `<script>`) se guardaba y aparecía después como opción nueva en la captura.
+- **Pruebas:** `OrdenesPruebas.Rf_Tra_11_CapturaDeLaCedula` manda los tres cuerpos malos, comprueba que den 422 y que no cambie lo guardado. Falla sin la corrección.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
 ## 2026-12-10 · Un cargo devuelto en Openpay cancela su recibo y regresa el adeudo (#643)
 
 - **Qué cambió:** cuando la conciliación (webhook, «Ya pagué» o la corrida periódica) ve que un cargo completado pasó a `refunded` en Openpay:
@@ -24,7 +32,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Pruebas:**
   - `PagosPruebas.Rf_Pag_07_DevolucionEnOpenpayCancelaElReciboYRegresaElAdeudo`. Sin el arreglo, falla.
   - `Rf_Pag_07_RecuperaLaRespuestaPerdidaYDetectaLaDevolucionDeUnCargoAntiguo` ahora espera el recibo cancelado; antes fijaba el comportamiento viejo.
-- **Commit:** `pendiente`.
+- **Commit:** `6e72e639`.
 - **Cómo revertirlo:** `git revert <hash>` y volver a poner la restricción `cancelacion_justificada` de la 0001, después de revisar que ningún recibo quedó cancelado sin `cancelado_por`.
 ## 2026-12-10 · Colonias reales del INE: 205 con su contorno verdadero, en todo el municipio
 
