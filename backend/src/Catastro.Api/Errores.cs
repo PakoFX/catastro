@@ -32,6 +32,9 @@ public static partial class Problemas
     [System.Text.RegularExpressions.GeneratedRegex("'([^']+)'")]
     private static partial System.Text.RegularExpressions.Regex CamposFaltantes();
 
+    [System.Text.RegularExpressions.GeneratedRegex("^Failed to bind parameter \".* ([A-Za-z_]+)\" from ")]
+    private static partial System.Text.RegularExpressions.Regex ParametroInvalido();
+
     public const string ContentType = "application/problem+json";
 
     /// <summary>#691: el texto trae un carácter que la base no guarda (NUL).</summary>
@@ -90,6 +93,11 @@ public static partial class Problemas
                     campo.Length > 0 ? campo : "cuerpo",
                     j.Message.StartsWith(Infra.TextoSinNul.Mensaje, StringComparison.Ordinal) ? CaracteresNoValidos : "El dato no tiene el formato esperado");
             }
+        }
+        // #632: un dato de la ruta o de la consulta con otro tipo (?gestor=abc): se dice cuál.
+        if (e is BadHttpRequestException { StatusCode: 400 } m && ParametroInvalido().Match(m.Message) is { Success: true } p)
+        {
+            return new Validacion(JsonNamingPolicy.SnakeCaseLower.ConvertName(p.Groups[1].Value), "El dato no tiene el formato esperado");
         }
         return e is BadHttpRequestException b && b.StatusCode is 400 or 415
             ? new Validacion("cuerpo", "La solicitud no tiene el formato esperado")

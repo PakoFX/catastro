@@ -12,6 +12,19 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Administración: catálogos, cuentas y validaciones (#629, #631, #632)
+
+- **Qué cambió:**
+  - **Catálogos (#629):** cada trámite guarda los requisitos que había al crearse; un cambio del catálogo solo alcanza a los nuevos. Un día inhábil nuevo dentro del plazo recorre la fecha límite de los trámites abiertos; quitarlo no la acorta.
+  - **Cuentas (#631):** una cuenta bloqueada que se da de baja vuelve bloqueada al reactivarla, y el correo lo dice. Bloquear, desbloquear, reiniciar el TOTP o la e.firma y borrar un rol piden un segundo factor de los últimos 30 minutos. La bitácora ya no guarda el hash de la contraseña ni el secreto TOTP.
+  - **Validaciones (#632):** `/trabajos` rechaza páginas fuera de rango; no se repite el nombre de un tipo de documento; un sábado o domingo no se agrega como inhábil; al editar una cuenta, el nombre solo lleva letras y va en mayúsculas, y guardar lo mismo no deja evento; un filtro con otro tipo de dato (`gestor=abc`) se señala en su campo.
+- **Por qué:** cambiar un catálogo alteraba trámites en curso, un bloqueo se perdía con la baja y quedaban secretos en una tabla que no se borra.
+- **Notas:** lo que la bitácora ya guardaba no se toca (no se reescribe). «Tomar caso» en el trámite propio ya no se ofrecía: no hizo falta cambiarlo.
+- **Migraciones:** `0122_requisitos_y_plazos_del_tramite.sql` y `0123_bloqueo_y_secretos.sql`.
+- **Pruebas:** `AdministracionPruebas`, `ReactivacionPruebas`, `RepartoCasosPruebas` y `CatalogosPruebas`.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` y una migración que quite los disparadores `guardar_requisitos` y `recorrer_plazos`.
+
 ## 2026-12-11 · Casos: avisos al reasignar, el reparto no se detiene y reglas de las visitas (#683, #630, #628)
 
 - **Qué cambió:**

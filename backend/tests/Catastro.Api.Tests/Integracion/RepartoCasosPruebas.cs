@@ -109,6 +109,48 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         await tx.RollbackAsync();
     }
 
+    /// <summary>
+    /// #629: un requisito nuevo no alcanza a los trámites que ya estaban, y un día inhábil nuevo recorre su fecha límite.
+    /// Está aquí porque cambia catálogos que todos comparten y esta clase corre sola.
+    /// </summary>
+    [Fact]
+    public async Task LosCambiosDeCatalogoNoAlteranLosTramitesEnCurso()
+    {
+        var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (viejo, id) = await Cedula(cCiu, ciu);
+        const string Poner = """
+            INSERT INTO catalogo.tipo_documento (clave, nombre, aplica_a) VALUES ('QA_629', 'Documento de prueba 629', 'ambas') ON CONFLICT DO NOTHING;
+            INSERT INTO catalogo.requisito_tramite (tipo_tramite, tipo_documento_id) SELECT 'cedula', tipo_documento_id FROM catalogo.tipo_documento WHERE clave = 'QA_629';
+            """;
+        const string Quitar = "DELETE FROM catalogo.requisito_tramite WHERE tipo_documento_id = (SELECT tipo_documento_id FROM catalogo.tipo_documento WHERE clave = 'QA_629')";
+        await Escenario.Sql(Poner);
+        try
+        {
+            async Task<bool> Pide(string folio)
+            {
+                var (_, t) = await Leer(await cCiu.GetAsync(U($"/api/v1/tramites/{folio}")));
+                return t.GetProperty("requisitos").EnumerateArray().Any(r => r.GetProperty("clave").GetString() == "QA_629");
+            }
+            Assert.False(await Pide(viejo));
+            Assert.True(await Pide((await Cedula(cCiu, ciu)).Folio));
+        }
+        finally
+        {
+            await Escenario.Sql(Quitar);
+        }
+
+        // Todo el plazo en una transacción que se deshace: el calendario lo usan las demás pruebas.
+        await using var c = new NpgsqlConnection(Dueno);
+        await c.OpenAsync();
+        await using var tx = await c.BeginTransactionAsync();
+        const string Plazo = "SELECT fecha_limite::text || ' ' || tramites.dias_habiles_hasta(fecha_limite) FROM tramites.tramite WHERE tramite_id = @id";
+        var antes = (await c.ExecuteScalarAsync<string>(Plazo, new { id }, tx))!.Split(' ');
+        await c.ExecuteAsync("INSERT INTO catalogo.dia_inhabil (fecha, motivo) SELECT fecha_limite, 'Prueba' FROM tramites.tramite WHERE tramite_id = @id", new { id }, tx);
+        var despues = (await c.ExecuteScalarAsync<string>(Plazo, new { id }, tx))!.Split(' ');
+        Assert.True(string.CompareOrdinal(despues[0], antes[0]) > 0, $"{antes[0]} → {despues[0]}");
+        Assert.Equal(antes[1], despues[1]); // los mismos días hábiles
+    }
+
     private sealed class RepartoQueFalla : IManejadorTrabajo
     {
         public string Tipo => "repartir_casos";

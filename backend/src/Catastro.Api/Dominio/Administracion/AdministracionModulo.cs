@@ -185,7 +185,7 @@ public sealed class AdministracionModulo : IModulo
 
     private static async Task<NoContent> Bloquear(long id, SolicitudBloqueo b, Sesion s, Pg pg, CancellationToken ct)
     {
-        s.Exigir(Usuarios);
+        s.ExigirReciente(Usuarios);
         var motivo = Motivo.Nuevo(b.Motivo);
         await ServicioAdministracion.Bloquear(pg, s.Ctx, new UsuarioId(id), motivo, ct);
         return TypedResults.NoContent();
@@ -239,21 +239,21 @@ public sealed class AdministracionModulo : IModulo
 
     private static async Task<NoContent> Desbloquear(long id, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
     {
-        s.Exigir(Usuarios);
+        s.ExigirReciente(Usuarios);
         await ServicioAdministracion.Desbloquear(pg, reloj, s.Ctx, new UsuarioId(id), ct);
         return TypedResults.NoContent();
     }
 
     private static async Task<NoContent> ReiniciarTotp(long id, Sesion s, Pg pg, CancellationToken ct)
     {
-        s.Exigir(Usuarios);
+        s.ExigirReciente(Usuarios);
         await ServicioAdministracion.ReiniciarTotp(pg, s.Ctx, new UsuarioId(id), ct);
         return TypedResults.NoContent();
     }
 
     private static async Task<NoContent> ReiniciarEfirma(long id, Sesion s, Pg pg, CancellationToken ct)
     {
-        s.Exigir(Usuarios);
+        s.ExigirReciente(Usuarios);
         await ServicioAdministracion.ReiniciarEfirma(pg, s.Ctx, new UsuarioId(id), ct);
         return TypedResults.NoContent();
     }
@@ -275,7 +275,7 @@ public sealed class AdministracionModulo : IModulo
 
     private static async Task<NoContent> BorrarRol(string clave, Sesion s, Pg pg, CancellationToken ct)
     {
-        s.Exigir(Usuarios);
+        s.ExigirReciente(Usuarios);
         await ServicioAdministracion.BorrarRol(pg, s.Ctx, clave, ct);
         return TypedResults.NoContent();
     }

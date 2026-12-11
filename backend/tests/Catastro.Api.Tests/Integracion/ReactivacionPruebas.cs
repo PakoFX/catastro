@@ -105,6 +105,22 @@ public sealed class ReactivacionPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
             .Single(e => e.GetProperty("usuario").GetInt64() == usuario).GetProperty("id").GetInt64();
     }
 
+    /// <summary>#631: una cuenta bloqueada que se da de baja vuelve bloqueada.</summary>
+    [Fact]
+    public async Task UnaCuentaBloqueadaVuelveBloqueada()
+    {
+        var (_, adm) = await Adm();
+        var u = await CrearUsuario(Rol.Ciudadano);
+        foreach (var paso in new[] { "bloquear", "baja", "reactivar" })
+        {
+            Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", $"/api/v1/usuarios/{u.Id}/{paso}", adm, new { motivo = "Uso indebido de la cuenta" })).Estado);
+        }
+        Assert.NotEqual(HttpStatusCode.OK, await Login(u.Correo));
+        Assert.Contains("sigue bloqueada", await UltimoHtmlPara(u.Correo), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", $"/api/v1/usuarios/{u.Id}/desbloquear", adm)).Estado);
+        Assert.Equal("verificada", await Escenario.Escalar<string>("SELECT estado::text FROM seguridad.usuario WHERE usuario_id = @id", new { id = u.Id }));
+    }
+
     /// <summary>
     /// #619 (el caso del profe): quien fue dado de baja y se registra otra vez con su CURP no abre otra cuenta. La
     /// pantalla dice que la CURP es de una cuenta dada de baja y al correo de esa cuenta le llega el enlace para reactivarla.

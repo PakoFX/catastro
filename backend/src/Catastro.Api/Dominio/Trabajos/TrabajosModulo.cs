@@ -57,6 +57,7 @@ public sealed class TrabajosModulo : IModulo
         s.Exigir(Permiso);
         EstadoTrabajo? estado = c.Estado is null ? null
             : EnumBd.TryParse<EstadoTrabajo>(c.Estado, out var e) ? e : throw new Validacion("estado", "Estado de trabajo desconocido");
+        _ = Paginacion.Nueva(c.Pagina, c.PorPagina); // #632: 422, como los demás listados
         await using var tx = await pg.Iniciar(s.Ctx, ct);
         var (elementos, total) = await tx.ListarTrabajos(new FiltroTrabajos(estado, c.Tipo), Pagina.Nueva(c.Pagina, c.PorPagina), ct);
         await tx.Confirmar(ct);

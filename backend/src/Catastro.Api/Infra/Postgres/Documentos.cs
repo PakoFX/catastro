@@ -27,9 +27,9 @@ public sealed partial class PgTx : IRepoDocumentos
                                        ELSE NOT EXISTS (SELECT 1 FROM padron.propietario_predio pp JOIN tramites.tramite_predio tp USING (predio_id)
                                                          WHERE tp.tramite_id = t.tramite_id AND pp.persona_id = su.persona_id AND upper_inf(pp.vigencia)) END) AS obligatorio,
                                   r.condicion, 1 AS orden
-                             FROM catalogo.requisito_tramite r
+                             FROM tramites.requisito_del_tramite r
                              JOIN catalogo.tipo_documento d0 USING (tipo_documento_id)
-                            WHERE r.tipo_tramite = t.tipo AND (r.tipo_persona IS NULL OR r.tipo_persona::text = pe.tipo_persona::text)
+                            WHERE r.tramite_id = t.tramite_id AND (r.tipo_persona IS NULL OR r.tipo_persona::text = pe.tipo_persona::text)
                               AND CASE WHEN t.de_oficio THEN 'exento' = ANY (r.motivos)
                                        ELSE r.motivos IS NULL OR coalesce(t.motivo_cambio, 'compra') = ANY (r.motivos) END
                            UNION ALL

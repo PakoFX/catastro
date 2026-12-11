@@ -146,7 +146,10 @@ public static class ServicioAdministracion
         await using var tx = await a.Iniciar(ctx, ct);
         var o = await tx.ObjetivoAdmin(id, ct) ?? throw new NoEncontrado("usuario");
         ReglasAdministracion.ValidarEdicion(o, nombre is not null);
-        await tx.EditarDatosUsuario(id, nombre, celular, ct);
+        if (!await tx.EditarDatosUsuario(id, nombre, celular, ct))
+        {
+            return; // #632: no cambió nada, no hay qué registrar
+        }
         var detalle = new Dictionary<string, string>();
         if (nombre is not null)
         {
@@ -209,16 +212,17 @@ public static class ServicioAdministracion
         var actor = ctx.ExigirActor();
         await using var tx = await a.Iniciar(ctx, ct);
         var s = await tx.ReactivacionPendiente(solicitud, ct) ?? throw new NoEncontrado("solicitud");
+        var bloqueada = false;
         if (aprobar)
         {
             var o = await tx.ObjetivoAdmin(s.Usuario, ct) ?? throw new NoEncontrado("usuario");
             ReglasAdministracion.ValidarReactivacion(actor, o);
-            await tx.ReactivarUsuario(s.Usuario, ct);
+            bloqueada = await tx.ReactivarUsuario(s.Usuario, ct);
         }
         await tx.CerrarReactivacion(s.Usuario, aprobar, motivo.Texto, ct);
         await tx.RegistrarEventoBitacora(aprobar ? "REACTIVAR" : "RECHAZAR_REACTIVACION", Usuario, Id(s.Usuario),
             Json(new Dictionary<string, string> { ["motivo"] = motivo.Texto, ["solicitud"] = s.Id.ToString(CultureInfo.InvariantCulture) }), ct);
-        await tx.Encolar(Correos.ReactivacionDecidida(Correo.Nuevo(s.Correo), aprobar, motivo.Texto, $"{urlPublica.TrimEnd('/')}/ingreso"), null, ct);
+        await tx.Encolar(Correos.ReactivacionDecidida(Correo.Nuevo(s.Correo), aprobar, motivo.Texto, $"{urlPublica.TrimEnd('/')}/ingreso", bloqueada), null, ct);
         await tx.Confirmar(ct);
     }
 
@@ -233,10 +237,10 @@ public static class ServicioAdministracion
         await using var tx = await a.Iniciar(ctx, ct);
         var o = await tx.ObjetivoAdmin(id, ct) ?? throw new NoEncontrado("usuario");
         ReglasAdministracion.ValidarReactivacion(actor, o);
-        await tx.ReactivarUsuario(id, ct);
+        var bloqueada = await tx.ReactivarUsuario(id, ct);
         await tx.CerrarReactivacion(id, true, motivo.Texto, ct);
         await tx.RegistrarEventoBitacora("REACTIVAR", Usuario, Id(id), Json(new Dictionary<string, string> { ["motivo"] = motivo.Texto }), ct);
-        await tx.Encolar(Correos.ReactivacionDecidida(Correo.Nuevo(await tx.CorreoDeUsuario(id, ct)), true, motivo.Texto, $"{urlPublica.TrimEnd('/')}/ingreso"), null, ct);
+        await tx.Encolar(Correos.ReactivacionDecidida(Correo.Nuevo(await tx.CorreoDeUsuario(id, ct)), true, motivo.Texto, $"{urlPublica.TrimEnd('/')}/ingreso", bloqueada), null, ct);
         await tx.Confirmar(ct);
     }
 
@@ -511,6 +515,16 @@ public static class ServicioAdministracion
         ArgumentNullException.ThrowIfNull(a);
         ArgumentNullException.ThrowIfNull(reloj);
         await using var tx = await a.Iniciar(ctx, ct);
+        var tipo = e switch
+        {
+            EdicionCatalogo.CrearTipoDocumento c => c.Tipo,
+            EdicionCatalogo.EditarTipoDocumento ed => ed.Tipo,
+            _ => null,
+        };
+        if (tipo is not null && await tx.NombreDeDocumentoUsado(tipo, ct))
+        {
+            throw new Validacion("nombre", "Ya hay un tipo de documento con ese nombre");
+        }
         var (hecho, siNo) = e switch
         {
             EdicionCatalogo.AgregarDia d => (await tx.AgregarDiaInhabil(d.Dia, ct), (ErrorDominio)new Conflicto("Esa fecha ya es inhábil")),
