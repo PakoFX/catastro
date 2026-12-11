@@ -33,7 +33,8 @@ public sealed record SolicitudAlta(string TipoPredio, string SuperficieM2, long?
 public sealed record SolicitudMovimiento(string Tipo, Guid[] Predios, string? Causa);
 
 /// <summary>Lotes del trazo: cada uno, vértices <c>[longitud, latitud]</c> en WGS84; el anillo se cierra solo.</summary>
-public sealed record Trazo(double[][][] Poligonos);
+/// <param name="Version"><c>version_borrador</c> del detalle que se editó. Si el borrador guardado ya es otro, 409.</param>
+public sealed record Trazo(double[][][] Poligonos, string? Version = null);
 
 /// <summary>Manzana propuesta para un lote que aún no tiene cobertura, con ambos trazos en WGS84.</summary>
 public sealed record SolicitudManzanaOt(long Objetivo, int Numero, double[][] Lote, double[][] Poligono, string Motivo);
@@ -203,6 +204,9 @@ public sealed record DetalleOrden(
     /// <summary>Con la orden en trazo, lo que falta en el trámite (visita, captura) para poder enviarla; <c>null</c> si nada.</summary>
     public string? FaltaParaEnviar { get; init; }
 
+    /// <summary>Huella del borrador guardado; el editor la devuelve al guardar (<see cref="Trazo.Version"/>).</summary>
+    public string VersionBorrador { get; init; } = "";
+
     public static DetalleOrden De(DetalleOt d, ValidacionOt? v)
     {
         ArgumentNullException.ThrowIfNull(d);
@@ -223,7 +227,8 @@ public sealed record DetalleOrden(
             d.Terreno,
             d.Cercana,
             d.PropuestaManzana,
-            d.CalleDeclarada);
+            d.CalleDeclarada)
+        { VersionBorrador = d.VersionBorrador() };
     }
 }
 

@@ -144,7 +144,7 @@ public sealed class OrdenesModulo : IModulo
     private static async Task<Ok<DetalleOrden>> Trazar(long id, Trazo t, Sesion s, Pg pg, CancellationToken ct)
     {
         s.Exigir(TrazarPermiso);
-        await ServicioOrdenes.Trazar(pg, s.Ctx, id, t.Poligonos, ct);
+        await ServicioOrdenes.Trazar(pg, s.Ctx, id, t.Poligonos, t.Version, ct);
         var (d, v) = await ServicioOrdenes.Detalle(pg, s.Ctx, id, ct);
         return TypedResults.Ok(DetalleOrden.De(d, v));
     }

@@ -378,12 +378,17 @@ public static class ServicioOrdenes
         d.Trazo()?.PredioId ?? throw new Conflicto("La orden no tiene predio que trazar");
 
     /// <summary>RF-EDI-01/03: el editor guarda su borrador (uno o varios lotes); se rechaza si no valida.</summary>
-    public static Task<DetalleOt> Trazar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, IReadOnlyList<double[][]> lotes, CancellationToken ct = default)
+    public static Task<DetalleOt> Trazar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, IReadOnlyList<double[][]> lotes, string? version = null, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoOrdenes, IRepoTramites
     {
         var geo = Poligonos(lotes);
         return ConOt(almacen, ctx, id, new EventoOt.Trazar(), async (tx, d, _) =>
         {
+            // La OT ya está bloqueada (FOR UPDATE): la comparación y el guardado no se cruzan con otro guardado.
+            if (version is not null && version != d.VersionBorrador())
+            {
+                throw new Conflicto("El trazo de esta orden cambió en otra pestaña o por otra persona. Recarga la orden para ver el último antes de guardar");
+            }
             if ((await ValidarEn(tx, d, geo, ct)).Problema is { } p)
             {
                 throw new Validacion("poligonos", p);

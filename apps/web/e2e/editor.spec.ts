@@ -260,6 +260,28 @@ test('RF-EDI-04 · el contorno cruzado no marca en rojo el municipio ni la manza
   await expect(fila('Dentro de una manzana')).toContainText('(pendiente)')
 })
 
+test('Dos pestañas · si el trazo cambió en otra, guardar no lo pisa y ofrece recargar la orden', async ({ page }) => {
+  await simularApi(page, editor, orden('en_trazo', { version_borrador: 'abc123' }))
+  let version: unknown
+  await page.route('**/api/v1/ordenes-trabajo/42/trazo', (r) => {
+    version = r.request().postDataJSON().version
+    return r.fulfill({
+      status: 409,
+      contentType: 'application/problem+json',
+      json: { type: 'about:blank', title: 'Conflicto', status: 409, detail: 'El trazo de esta orden cambió en otra pestaña o por otra persona. Recarga la orden para ver el último antes de guardar' },
+    })
+  })
+  await page.goto('/personal/ordenes/42')
+  const enviar = page.getByRole('button', { name: 'Enviar a autorización' })
+  await expect(enviar).toBeEnabled()
+  await enviar.click()
+  await expect(page.getByText(/cambió en otra pestaña/)).toBeVisible()
+  expect(version).toBe('abc123')
+  const detalle = page.waitForRequest((r) => r.url().endsWith('/api/v1/ordenes-trabajo/42') && r.method() === 'GET')
+  await page.getByRole('button', { name: 'Recargar la orden' }).click()
+  await detalle
+})
+
 test('#490 · sin punto del ciudadano, el primer vértice va al centro de lo que se ve', async ({ page }) => {
   await simularApi(page, editor, orden('abierta', { lotes: [], caja_colonia: [-94.4599, 18.1439, -94.4575, 18.1463] }))
   await page.goto('/personal/ordenes/42')
