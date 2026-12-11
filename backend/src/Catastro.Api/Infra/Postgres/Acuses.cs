@@ -45,7 +45,11 @@ public sealed partial class PgTx : IRepoAcuses
             SELECT t.tramite_id, t.folio, t.tipo::text AS tipo, t.fecha_solicitud, t.fecha_limite,
                    tp.predio_id, f.clave_catastral::text AS clave,
                    nullif(concat_ws(' ', f.calle_frente, f.numero_postal), '') AS direccion, f.colonia,
-                   coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS titular,
+                   -- #636 (RF-VIN-04): «y copropietario(s)», como la ficha del predio.
+                   coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno))
+                       || CASE WHEN f.titular_id = t.titular_id AND f.copropietarios > 0
+                               THEN CASE WHEN f.copropietarios = 1 THEN ' y copropietario' ELSE ' y copropietarios' END
+                               ELSE '' END AS titular,
                    coalesce(ps.razon_social, concat_ws(' ', ps.nombres, ps.apellido_paterno, ps.apellido_materno)) AS solicitante,
                    coalesce(ps.curp::text, ps.rfc::text) AS identificador
               FROM tramites.tramite t
@@ -55,7 +59,7 @@ public sealed partial class PgTx : IRepoAcuses
               LEFT JOIN LATERAL (SELECT predio_id FROM tramites.tramite_predio
                                   WHERE tramite_id = t.tramite_id ORDER BY predio_id LIMIT 1) tp ON true
               -- LATERAL + LIMIT: la ficha solo de este predio (con un JOIN normal, RLS recorre todo el padrón).
-              LEFT JOIN LATERAL (SELECT v.clave_catastral, v.calle_frente, v.numero_postal, v.colonia
+              LEFT JOIN LATERAL (SELECT v.clave_catastral, v.calle_frente, v.numero_postal, v.colonia, v.titular_id, v.copropietarios
                                    FROM cartografia.v_predio_ficha v WHERE v.predio_id = tp.predio_id LIMIT 1) f ON true
              WHERE t.tramite_id = @id
             """,

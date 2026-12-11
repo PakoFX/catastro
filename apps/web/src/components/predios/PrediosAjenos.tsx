@@ -6,6 +6,7 @@ import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
 import { Panel } from '@/components/datos/Panel'
 import { Button } from '@/components/ui/button'
 import { Chip } from '@/components/datos/Chip'
+import { useColonias } from '@/lib/api/endpoints/mapa/mapa'
 import {
   getMisSeguimientosQueryKey,
   getMisSeguimientosQueryOptions,
@@ -169,6 +170,7 @@ export function DialogoAltaDeOtro({ onSolicitado }: { onSolicitado: (t: DetalleT
 /** RF-MOV-10: el Gestor abre el alta de un bien municipal, ejido o institución. */
 export function DialogoAltaExenta({ onAbierta }: { onAbierta: (t: DetalleTramiteOutput) => void }) {
   const abrir = useAbrirAltaExenta()
+  const colonias = useColonias().data?.data ?? []
   return (
     <DialogoFormulario
       disparador={<Button>Bien municipal, ejido o institución</Button>}
@@ -187,6 +189,13 @@ export function DialogoAltaExenta({ onAbierta }: { onAbierta: (t: DetalleTramite
           ],
         },
         ...PREDIO,
+        {
+          nombre: 'colonia_id',
+          etiqueta: 'Colonia (si la conoces)',
+          tipo: 'opciones',
+          opcional: true,
+          opciones: colonias.map((x) => ({ valor: String(x.id), etiqueta: x.nombre })),
+        },
         { nombre: 'razon_social', etiqueta: 'Nombre de la entidad' },
         { nombre: 'rfc', etiqueta: 'RFC de la entidad' },
         ...persona('del representante'),
@@ -197,6 +206,7 @@ export function DialogoAltaExenta({ onAbierta }: { onAbierta: (t: DetalleTramite
             await abrir.mutateAsync({
               data: {
                 tipo_registro: v.tipo_registro!,
+                colonia_id: v.colonia_id ? Number(v.colonia_id) : null,
                 tipo_predio: v.tipo_predio!,
                 superficie_m2: v.superficie_m2!,
                 domicilio: v.domicilio!,

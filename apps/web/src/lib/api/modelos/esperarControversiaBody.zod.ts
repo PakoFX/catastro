@@ -3,14 +3,15 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.0.0
+ * OpenAPI spec version: 1.1.0
  */
 import * as zod from 'zod';
 
 export const EsperarControversiaBody = zod.object({
   "tipo": zod.string().describe('`pruebas` (con fecha límite) o `juez`.'),
   "motivo": zod.string(),
-  "hasta": zod.iso.date().nullish()
+  "hasta": zod.iso.date().nullish(),
+  "oposicion_id": zod.int().nullish().describe('Cuál oposición; hace falta si hay varias sin resolver.')
 })
 
 export type EsperarControversiaBody = zod.input<typeof EsperarControversiaBody>;

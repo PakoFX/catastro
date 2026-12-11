@@ -75,7 +75,7 @@ public sealed class RenapoPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             primer_apellido = "pérez",
             curp = Escenario.CurpUnica().Valor,
             correo,
-            celular = "229 123 4567",
+            celular = Escenario.CelularUnico(),
             contrasena = "una-contrasena-larga",
         });
         Assert.Equal(HttpStatusCode.Created, r.StatusCode);
@@ -97,7 +97,7 @@ public sealed class RenapoPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             "SELECT curp_verificada_en IS NOT NULL FROM padron.persona WHERE curp = @curp", new { curp }));
         var (servicio, gestor) = await Gestor();
         Assert.Equal("coincide", (await servicio.Detalle(gestor, u.Valor, CancellationToken.None)).Renapo);
-        var d = await servicio.Decidir(gestor, u.Valor, "valida", "Revisé la INE en ventanilla", 0, CancellationToken.None);
+        var d = await servicio.Decidir(gestor, u.Valor, "valida", "Revisé la INE en ventanilla", (await servicio.Detalle(gestor, u.Valor, CancellationToken.None)).Revision, CancellationToken.None);
         Assert.Equal("validada", d.Resumen.Estado);
     }
 
@@ -112,11 +112,11 @@ public sealed class RenapoPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(resultado, await Resultado(curp));
         var (servicio, gestor) = await Gestor();
         Assert.Equal(resultado, (await servicio.Detalle(gestor, u.Valor, CancellationToken.None)).Renapo);
-        var e = await Assert.ThrowsAsync<Conflicto>(() => servicio.Decidir(gestor, u.Valor, "valida", "Revisé la INE en ventanilla", 0, CancellationToken.None));
+        var e = await Assert.ThrowsAsync<Conflicto>(async () => await servicio.Decidir(gestor, u.Valor, "valida", "Revisé la INE en ventanilla", (await servicio.Detalle(gestor, u.Valor, CancellationToken.None)).Revision, CancellationToken.None));
         Assert.Contains("RENAPO", e.Message, StringComparison.Ordinal);
         Assert.False(await Escenario.Escalar<bool>("SELECT identidad_probada FROM seguridad.usuario WHERE usuario_id = @u", new { u = u.Valor }));
         // Pedir corrección sí se puede: la persona revisa su CURP.
-        var d = await servicio.Decidir(gestor, u.Valor, "observa", "Tu CURP no aparece en RENAPO", 0, CancellationToken.None);
+        var d = await servicio.Decidir(gestor, u.Valor, "observa", "Tu CURP no aparece en RENAPO", (await servicio.Detalle(gestor, u.Valor, CancellationToken.None)).Revision, CancellationToken.None);
         Assert.Equal("observada", d.Resumen.Estado);
     }
 
@@ -131,7 +131,7 @@ public sealed class RenapoPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.False(await Escenario.Escalar<bool>(
             "SELECT curp_verificada_en IS NOT NULL FROM padron.persona WHERE curp = @curp", new { curp }));
         var (servicio, gestor) = await Gestor();
-        Assert.Equal("validada", (await servicio.Decidir(gestor, u.Valor, "valida", "El nombre de la INE es el correcto", 0, CancellationToken.None)).Resumen.Estado);
+        Assert.Equal("validada", (await servicio.Decidir(gestor, u.Valor, "valida", "El nombre de la INE es el correcto", (await servicio.Detalle(gestor, u.Valor, CancellationToken.None)).Revision, CancellationToken.None)).Resumen.Estado);
     }
 
     /// <summary>

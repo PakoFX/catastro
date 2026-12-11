@@ -9,6 +9,7 @@ import { aplicarErrorApi } from '@/lib/formulario'
 import { ErrorTarjeta, tokenizar } from '@/lib/openpay'
 import { problemaNumero } from '@/lib/rechazoTarjeta'
 
+import type { CargoCreadoOutput } from '@/lib/api/modelos'
 import { TarjetasAceptadas } from './LogosPago'
 import { usePagar } from './usePagar'
 
@@ -43,7 +44,7 @@ export const FORMULARIO_TARJETA = 'formulario-tarjeta'
  * RF-PAG-02: Openpay.js tokeniza en el navegador; a la API solo van `source_id` y
  * `device_session_id`. Si el banco pide 3D Secure, se redirige.
  */
-export function FormularioTarjeta({ folio, onCargo, onEnviando }: { folio: string; onCargo: () => void; onEnviando: (b: boolean) => void }) {
+export function FormularioTarjeta({ folio, onCargo, onEnviando }: { folio: string; onCargo: (cargo: CargoCreadoOutput) => void | Promise<void>; onEnviando: (b: boolean) => void }) {
   const pagar = usePagar(folio)
   const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: VACIO })
 
@@ -63,7 +64,7 @@ export function FormularioTarjeta({ folio, onCargo, onEnviando }: { folio: strin
         window.location.assign(r.data.url_3ds)
         return
       }
-      onCargo()
+      await onCargo(r.data)
     } catch (e) {
       form.reset({ ...t, numero: '', cvv: '' }, { keepErrors: false })
       // Lo que rechaza Openpay.js no es un error de la API: se muestra tal cual, no como «sin conexión».

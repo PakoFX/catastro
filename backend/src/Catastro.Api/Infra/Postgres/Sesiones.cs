@@ -7,10 +7,10 @@ namespace Catastro.Api.Infra.Postgres;
 /// <summary><c>IRepoSesiones</c> sobre la transacción (portado de infra/postgres/sesiones.rs).</summary>
 public sealed partial class PgTx : IRepoSesiones
 {
-    public Task<Guid> CrearSesion(UsuarioId usuarioId, DateTimeOffset expira, CancellationToken ct = default) =>
+    public Task<Guid> CrearSesion(UsuarioId usuarioId, DateTimeOffset expira, OrigenAcceso? origen = null, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<Guid>(Cmd(
-            "INSERT INTO seguridad.sesion (usuario_id, expira) VALUES (@u, @expira) RETURNING sesion_id",
-            new { u = usuarioId.Valor, expira },
+            "INSERT INTO seguridad.sesion (usuario_id, expira, ip, user_agent) VALUES (@u, @expira, @ip::inet, @agente) RETURNING sesion_id",
+            new { u = usuarioId.Valor, expira, ip = origen?.Ip?.ToString(), agente = origen?.Agente },
             ct));
 
     private sealed record FilaSesion(

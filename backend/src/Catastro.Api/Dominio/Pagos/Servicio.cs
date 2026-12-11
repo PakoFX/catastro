@@ -7,6 +7,7 @@ using Catastro.Core.Pagos;
 using Catastro.Core.Puertos;
 using Catastro.Core.Tramites;
 using Catastro.Core.Valores;
+using Npgsql;
 
 namespace Catastro.Api.Dominio.Pagos;
 
@@ -140,6 +141,20 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             {
                 error = await PagarOrden(tx, pago.Id, pago.OrdenId, tramite, cargo, ct);
             }
+            else if (pago.Estado == EstadoCargo.Completed && cargo.Estado == EstadoCargo.Refunded)
+            {
+                // #643 y #761: bloquea la orden para serializar reembolsos simultáneos de la misma orden.
+                await tx.OrdenParaActualizar(pago.OrdenId, ct);
+                var (predialRevertido, pagoSustituto) = await tx.AnularPorReembolso(pago.Id, ct);
+                if (predialRevertido)
+                {
+                    await tx.Encolar(new RefrescarAdeudos(), null, ct);
+                }
+                if (pagoSustituto is { } sustituto)
+                {
+                    await tx.Encolar(new EmitirRecibo(sustituto), null, ct);
+                }
+            }
             resultado = new Conciliacion.Avanzo(cargo.Estado);
         }
         else
@@ -190,6 +205,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         if (t.Tipo == TipoTramite.Alta && t.Estado == EstadoTramite.PorAutorizar)
         {
             await tx.GuardarOrden(orden, ct);
+            await tx.CancelarOtrosCargosAbiertos(ordenId, pago, ct);
             await tx.Encolar(new EmitirRecibo(pago), null, ct);
             return null;
         }
@@ -208,6 +224,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             return no;
         }
         await tx.GuardarOrden(orden, ct);
+        await tx.CancelarOtrosCargosAbiertos(ordenId, pago, ct);
         if (!await tx.GuardarEstadoTramite(t, c, ct))
         {
             throw new Conflicto("el trámite cambió mientras tanto");
@@ -225,8 +242,9 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             return null;
         }
         // Pagado y con expediente aprobado: pasa solo a la firma del Director (§8.1). La cédula no: se queda
-        // pagada con el Gestor, que la captura y la envía a firma (BPMN G7).
-        if (t.Tipo != TipoTramite.Cedula)
+        // pagada con el Gestor, que la captura y la envía a firma (BPMN G7). Lo que se traza tampoco (#702): espera
+        // pagado hasta que el Gestor envía el trazo.
+        if (t.Tipo != TipoTramite.Cedula && !Cobro.SeProponen(t.Tipo))
         {
             var siguiente = Siguiente(t);
             var c2 = siguiente.Transicionar(EventoTramite.PasarAAutorizacion, null, null);
@@ -241,14 +259,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             await tx.AbrirOrdenTrabajo(t.Id, t.Tipo, abre, ct);
             if (t.Tipo == TipoTramite.CambioPropietario)
             {
-                var hoy = reloj.Hoy();
-                var inhabiles = await tx.DiasInhabiles(hoy, hoy.AddDays(45), ct);
-                await tx.AbrirOposicion(t.Id, DiasHabiles.Sumar(hoy, DiasHabiles.PlazoOposicion, inhabiles), ct);
-                // EVE-12: el aviso a quien se puede oponer sale por la cola, en esta misma transacción.
-                foreach (var (correo, clave, plazo, vecino) in await tx.AvisosOposicion(t.Id, ct))
-                {
-                    await tx.Encolar(Correos.AvisoOposicion(correo, clave, plazo, vecino, $"{config.UrlPublica.TrimEnd('/')}/mis-predios"), null, ct);
-                }
+                await Tramites.ServicioTramites.AbrirOposicion(tx, t.Id, reloj.Hoy(), config.UrlPublica, ct);
             }
         }
         await tx.Encolar(new EmitirRecibo(pago), null, ct);
@@ -438,6 +449,30 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         Contexto ctx, string folio, MetodoCargo metodo, Correo? correoVentanilla, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
+        // #642: los cargos de un trámite se crean de uno en uno. Sin esto, dos SPEI en paralelo pasaban los dos la revisión
+        // de «¿hay una referencia viva?» antes de que existiera alguna y quedaban dos CLABE vivas para la misma orden.
+        // Candado de sesión en una conexión aparte: no deja ninguna transacción abierta mientras se llama a Openpay.
+        await using var candado = await pg.Fuente.OpenConnectionAsync(ct);
+        await using (var bloquear = new NpgsqlCommand("SELECT pg_advisory_lock(hashtext('cargo_tramite'), hashtext($1))", candado))
+        {
+            bloquear.Parameters.Add(new NpgsqlParameter { Value = folio });
+            bloquear.CommandTimeout = 60;
+            await bloquear.ExecuteNonQueryAsync(ct);
+        }
+        try
+        {
+            return await CrearCargoTramiteFormado(ctx, folio, metodo, correoVentanilla, ct);
+        }
+        finally
+        {
+            await using var soltar = new NpgsqlCommand("SELECT pg_advisory_unlock_all()", candado);
+            await soltar.ExecuteNonQueryAsync(CancellationToken.None);
+        }
+    }
+
+    private async Task<(CargoPasarela Cargo, MetodoPago Metodo)> CrearCargoTramiteFormado(
+        Contexto ctx, string folio, MetodoCargo metodo, Correo? correoVentanilla, CancellationToken ct)
+    {
         var actor = ctx.ExigirActor();
         OrdenPago orden;
         long intentos;
@@ -455,6 +490,11 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             else if (t.SolicitanteId != actor.UsuarioId)
             {
                 throw new Prohibido("solo quien solicitó el trámite lo paga en línea");
+            }
+            else
+            {
+                // #634: si ya no ve el predio, el trámite se cancela y no se cobra.
+                await Tramites.ServicioTramites.ExigirAccesoAlPredio(tx, t, ct);
             }
             if (await tx.TramiteExento(t.Id, ct))
             {

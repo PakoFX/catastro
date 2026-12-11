@@ -89,6 +89,11 @@ test('#490 · la diferencia de un alta le explica al ciudadano por qué se le co
     orden: { estado: 'pendiente', fecha_limite: '2026-12-13T12:00:00Z' }, cargos: [], recibo: null, explicacion,
   }
   await simularApi(page, folio, 'alta', 'por_autorizar', { status: 200, json: diferencia })
+  // La diferencia se cobra después del primer pago: el alta ya pasó por «pagado» (sin eso no se puede pagar).
+  await page.route(`**/api/v1/tramites/${folio}`, (r) => r.fulfill({ json: { ...detalle(folio, 'alta', 'por_autorizar'), eventos: [
+    { de: 'por_pagar', a: 'pagado', motivo: null, creado_en: '2026-11-14T10:00:00Z' },
+    { de: 'pagado', a: 'por_autorizar', motivo: null, creado_en: '2026-11-20T10:00:00Z' },
+  ] } }))
   // El alta se cobra: aquí sí tiene tarifa vigente (la ruta registrada al final es la que responde).
   await page.route('**/api/v1/tarifas/vigentes', (r) => r.fulfill({ json: {
     elementos: [...tarifas.elementos, { tipo_tramite: 'alta', concepto: 'Plano catastral', monto: '500.00', unidad_cobro: 'MXN', vigencia_desde: '2026-01-01' }],
@@ -101,5 +106,7 @@ test('#490 · la diferencia de un alta le explica al ciudadano por qué se le co
   expect(auditoria.violations.map(({ id, nodes }) => [id, nodes.map(({ target }) => target)])).toEqual([])
 
   await page.getByRole('link', { name: /Pagar \$150\.00/ }).click()
+  // Primero la página de pago: si no, la aserción encuentra el recuadro del expediente antes de navegar.
+  await expect(page.getByRole('heading', { name: 'Pago de tu trámite' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Por qué se te cobra' })).toContainText('se cobran 3 bloques más')
 })

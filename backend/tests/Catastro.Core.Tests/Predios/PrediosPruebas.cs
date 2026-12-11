@@ -39,7 +39,47 @@ public class PrediosPruebas
         Assert.Equal((null, 40L), (f.Texto, f.Desplazamiento));
         Assert.Throws<Validacion>(() => FiltroPredios.Nuevo(null, null, 0, 20));
         Assert.Throws<Validacion>(() => FiltroPredios.Nuevo(null, null, 1, 101));
+        Assert.Equal("García", FiltroPredios.Nuevo(" García ", null, 1, 20).Texto);
+        Assert.Throws<Validacion>(() => FiltroPredios.Nuevo("a\0b", null, 1, 20));
+        Assert.Throws<Validacion>(() => FiltroPredios.Nuevo(new string('a', FiltroPredios.MaxTexto + 1), null, 1, 20));
         ReglasPredio.PuedeIntentarVincular(4);
         Assert.Throws<DemasiadosIntentos>(() => ReglasPredio.PuedeIntentarVincular(5));
     }
+
+    [Theory]
+    [InlineData("01 040 0001 65 002 007 00 00 9", "0104000016500200700009")]
+    [InlineData("01-040-0001", "010400001")]
+    [InlineData("0104", "0104")]
+    [InlineData("Magnolia 114", null)]
+    [InlineData("calle - 3", null)]
+    public void LaClaveSeBuscaSinEspaciosNiGuiones(string texto, string? prefijo) =>
+        Assert.Equal(prefijo, FiltroPredios.Nuevo(texto, null, 1, 20).PrefijoClave);
+
+    [Theory]
+    [InlineData("Magnolia 114", "Magnolia", "114")]
+    [InlineData("Av. Juárez  27B", "Av. Juárez", "27B")]
+    [InlineData("Calle 5 de Mayo 300", "Calle 5 de Mayo", "300")]
+    [InlineData("Hidalgo #152", "Hidalgo", "152")]
+    [InlineData("Hidalgo, 152", "Hidalgo", "152")]
+    [InlineData("Hidalgo No. 152", "Hidalgo", "152")]
+    [InlineData("Centeno 12", "Centeno", "12")]
+    public void CalleYNumero(string texto, string calle, string numero) =>
+        Assert.Equal((calle, numero), FiltroPredios.Nuevo(texto, null, 1, 20).CalleYNumero);
+
+    [Theory]
+    [InlineData("Col. Centro", "Centro")]
+    [InlineData("colonia Petrolera", "Petrolera")]
+    [InlineData("Fracc. Las Palmas", "Las Palmas")]
+    [InlineData("Colosio", "Colosio")]
+    [InlineData("Col.", "Col.")]
+    public void LaColoniaSeBuscaSinSuPrefijo(string texto, string buscado) =>
+        Assert.Equal(buscado, FiltroPredios.Nuevo(texto, null, 1, 20).TextoBuscado);
+
+    [Theory]
+    [InlineData("Magnolia")]
+    [InlineData("01 040 0001")]
+    [InlineData("Calle 20 de Noviembre")]
+    [InlineData("Lote 12AB")]
+    public void SinNumeroAlFinalNoEsCalleYNumero(string texto) =>
+        Assert.Null(FiltroPredios.Nuevo(texto, null, 1, 20).CalleYNumero);
 }

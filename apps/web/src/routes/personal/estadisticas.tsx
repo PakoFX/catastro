@@ -13,6 +13,7 @@ import { MarcoTabla } from '@/components/datos/MarcoTabla'
 import { CoberturaColonias } from '@/components/estadisticas/CoberturaColonias'
 import { MapaCobertura } from '@/components/estadisticas/MapaCobertura'
 import { ReporteAdeudo } from '@/components/estadisticas/ReporteAdeudo'
+import { ReporteContribuyentesPredial, type GrupoPredialClave } from '@/components/estadisticas/ReporteContribuyentesPredial'
 import { ReporteRecaudacion } from '@/components/estadisticas/ReporteRecaudacion'
 import { ReporteTramites } from '@/components/estadisticas/ReporteTramites'
 import { Button } from '@/components/ui/button'
@@ -20,21 +21,25 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ZONAS } from '@/lib/ordenes'
 import { getEstadisticasCsvUrl, getEstadisticasPdfUrl, getEstadisticasServiciosQueryOptions } from '@/lib/api/endpoints/estadisticas/estadisticas'
+import { exigirPermiso } from '@/lib/sesion-guardia'
 
 const USOS = [
   { valor: 'habitacional', etiqueta: 'Habitacional' },
   { valor: 'comercial', etiqueta: 'Comercial' },
   { valor: 'industrial', etiqueta: 'Industrial' },
 ]
-const pestanas = z.enum(['servicios', 'adeudo', 'recaudacion', 'tramites'])
+const pestanas = z.enum(['servicios', 'adeudo', 'contribuyentes', 'recaudacion', 'tramites'])
+const gruposPredial = z.enum(['al_corriente', 'vencidos', 'un_anio', 'dos_anios', 'cinco_anios'])
 const busqueda = z.object({
   pestana: pestanas.optional().catch(undefined),
   zona: z.enum(['urbana', 'suburbana', 'rural']).optional().catch(undefined),
   uso: z.enum(['habitacional', 'comercial', 'industrial']).optional().catch(undefined),
+  grupo: gruposPredial.optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/personal/estadisticas')({
   validateSearch: busqueda,
+  beforeLoad: ({ context }) => exigirPermiso(context.sesion, ['estadistica:ver:todos']),
   head: () => ({ meta: [{ title: 'Estadísticas · Backoffice Catastro' }] }),
   component: Estadisticas,
 })
@@ -43,7 +48,7 @@ export const Route = createFileRoute('/personal/estadisticas')({
 const TABLERO = 4
 
 function Estadisticas() {
-  const { pestana } = Route.useSearch()
+  const { pestana, grupo } = Route.useSearch()
   const navegar = useNavigate({ from: Route.fullPath })
 
   return (
@@ -56,14 +61,21 @@ function Estadisticas() {
           void navegar({ search: (s) => ({ ...s, pestana: siguiente }) })
         }}
       >
-        <TabsList aria-label="Reportes de estadísticas" className="grid w-full grid-cols-2 gap-1 group-data-[orientation=horizontal]/tabs:h-auto sm:w-fit sm:grid-cols-4">
+        <TabsList aria-label="Reportes de estadísticas" className="grid w-full grid-cols-2 gap-1 group-data-[orientation=horizontal]/tabs:h-auto sm:w-fit sm:grid-cols-5">
           <TabsTrigger value="servicios" className="min-h-10">Servicios</TabsTrigger>
           <TabsTrigger value="adeudo" className="min-h-10">Adeudo</TabsTrigger>
+          <TabsTrigger value="contribuyentes" className="min-h-10">Contribuyentes</TabsTrigger>
           <TabsTrigger value="recaudacion" className="min-h-10">Recaudación</TabsTrigger>
           <TabsTrigger value="tramites" className="min-h-10">Trámites</TabsTrigger>
         </TabsList>
         <TabsContent value="servicios"><Servicios /></TabsContent>
         <TabsContent value="adeudo"><ReporteAdeudo /></TabsContent>
+        <TabsContent value="contribuyentes">
+          <ReporteContribuyentesPredial
+            grupo={grupo}
+            onCambiarGrupo={(g?: GrupoPredialClave) => void navegar({ search: (s) => ({ ...s, pestana: 'contribuyentes', grupo: g }) })}
+          />
+        </TabsContent>
         <TabsContent value="recaudacion"><ReporteRecaudacion /></TabsContent>
         <TabsContent value="tramites"><ReporteTramites /></TabsContent>
       </Tabs>
@@ -107,7 +119,15 @@ function Servicios() {
       </div>
       <CoberturaColonias
         servicios={e?.cobertura.slice(0, TABLERO).map((c) => c.nombre) ?? ['Agua potable', 'Drenaje', 'Alumbrado', 'Pavimento']}
-        colonias={e?.colonias.map((c) => ({ colonia: c.colonia, porcentajes: c.porcentajes.slice(0, TABLERO) }))}
+        colonias={e?.colonias.map((c) => ({
+          // #653: hay colonias con el mismo nombre (La Esperanza, Francisco Villa…): la clave es su id y, si el nombre
+          // se repite, se distinguen por cuántos predios tienen.
+          id: String(c.colonia_id ?? 'sin-colonia'),
+          colonia: e.colonias.filter((o) => o.colonia === c.colonia).length > 1
+            ? `${c.colonia} (${c.predios.toLocaleString('es-MX')} predios)`
+            : c.colonia,
+          porcentajes: c.porcentajes.slice(0, TABLERO),
+        }))}
         error={consulta.isError && <ErrorConsulta consulta={consulta} />}
       />
       <MapaCobertura servicios={e?.cobertura.map((c) => c.nombre) ?? ['Agua potable']} colonias={e?.colonias} />
@@ -116,7 +136,8 @@ function Servicios() {
           Calles con menos servicios
         </h2>
         <MarcoTabla>
-          <Table aria-label="Predios por filtro">
+          {/* En teléfono cada calle es una tarjeta: la columna de servicios ya no se corta. */}
+          <Table aria-label="Predios por filtro" movil="filas">
             <TableHeader>
               <TableRow>
                 <TableHead className="w-12">#</TableHead>
@@ -135,10 +156,10 @@ function Servicios() {
               ) : (
                 e.calles.map((c, i) => (
                   <TableRow key={`${c.calle}·${c.colonia}`}>
-                    <TableCell className="tabular-nums">{i + 1}</TableCell>
-                    <TableCell>{c.calle}</TableCell>
-                    <TableCell>{c.colonia}</TableCell>
-                    <TableCell className="text-right tabular-nums">
+                    <TableCell etiquetaMovil="#" className="tabular-nums">{i + 1}</TableCell>
+                    <TableCell etiquetaMovil="Calle">{c.calle}</TableCell>
+                    <TableCell etiquetaMovil="Colonia">{c.colonia}</TableCell>
+                    <TableCell etiquetaMovil="Servicios disponibles" className="tabular-nums sm:text-right">
                       {c.servicios} de {e.total_servicios}
                     </TableCell>
                   </TableRow>

@@ -33,7 +33,8 @@ public sealed record SolicitudAlta(string TipoPredio, string SuperficieM2, long?
 public sealed record SolicitudMovimiento(string Tipo, Guid[] Predios, string? Causa);
 
 /// <summary>Lotes del trazo: cada uno, vértices <c>[longitud, latitud]</c> en WGS84; el anillo se cierra solo.</summary>
-public sealed record Trazo(double[][][] Poligonos);
+/// <param name="Version"><c>version_borrador</c> del detalle que se editó. Si el borrador guardado ya es otro, 409.</param>
+public sealed record Trazo(double[][][] Poligonos, string? Version = null);
 
 /// <summary>Manzana propuesta para un lote que aún no tiene cobertura, con ambos trazos en WGS84.</summary>
 public sealed record SolicitudManzanaOt(long Objetivo, int Numero, double[][] Lote, double[][] Poligono, string Motivo);
@@ -55,7 +56,8 @@ public sealed record SolicitudCambioPropietario(string Clave, string? Motivo, de
 public sealed record CuerpoOposicion(string Motivo);
 
 /// <param name="AFavor"><c>comprador</c> o <c>propietario</c>.</param>
-public sealed record CuerpoControversia(string AFavor, string Motivo);
+/// <param name="OposicionId">Cuál oposición; hace falta si hay varias sin resolver.</param>
+public sealed record CuerpoControversia(string AFavor, string Motivo, long? OposicionId = null);
 
 internal static class TextoOrden
 {
@@ -138,26 +140,28 @@ public sealed record PredioOrden(Guid Uuid, string Rol, string? Clave, string Es
 
 public sealed record ZonaOrden(string? Actual, string Propuesta, string Motivo);
 
-/// <param name="Plazo">Último día para que el propietario se oponga.</param>
-/// <param name="OpuestaPor">Propietario que se opuso, su motivo y cuándo.</param>
+/// <param name="OpuestaPor">Quien se opuso, su motivo y cuándo.</param>
 /// <param name="AFavor"><c>comprador</c> o <c>propietario</c>, cuando el Director ya resolvió.</param>
-public sealed record OposicionOrden(
-    DateOnly Plazo,
-    bool PlazoVencido,
-    string? OpuestaPor,
-    string? Motivo,
-    DateTimeOffset? OpuestaEn,
+public sealed record OposicionRecibida(
+    long Id,
+    string OpuestaPor,
+    string Motivo,
+    DateTimeOffset OpuestaEn,
     string? AFavor,
     string? MotivoResolucion,
     string? Espera,
     string? EsperaMotivo,
-    DateOnly? EsperaHasta)
+    DateOnly? EsperaHasta);
+
+/// <param name="Plazo">Último día para oponerse.</param>
+/// <param name="Oposiciones">Las que llegaron, una por persona.</param>
+public sealed record OposicionOrden(DateOnly Plazo, bool PlazoVencido, OposicionRecibida[] Oposiciones)
 {
     public static OposicionOrden De(Oposicion o)
     {
         ArgumentNullException.ThrowIfNull(o);
-        return new(o.Plazo, o.PlazoVencido, o.Opuesta?.Por, o.Opuesta?.Motivo, o.Opuesta?.En,
-            o.AFavor is { } a ? EnumBd.Texto(a) : null, o.MotivoResolucion, o.Espera?.Tipo, o.Espera?.Motivo, o.Espera?.Hasta);
+        return new(o.Plazo, o.PlazoVencido, [.. o.Presentadas.Select(x => new OposicionRecibida(
+            x.Id, x.Por, x.Motivo, x.En, x.AFavor is { } a ? EnumBd.Texto(a) : null, x.MotivoResolucion, x.Espera?.Tipo, x.Espera?.Motivo, x.Espera?.Hasta))]);
     }
 }
 
@@ -197,6 +201,12 @@ public sealed record DetalleOrden(
     PropuestaManzanaOt? PropuestaManzana,
     CalleDeclarada? CalleDeclarada)
 {
+    /// <summary>Con la orden en trazo, lo que falta en el trámite (visita, captura) para poder enviarla; <c>null</c> si nada.</summary>
+    public string? FaltaParaEnviar { get; init; }
+
+    /// <summary>Huella del borrador guardado; el editor la devuelve al guardar (<see cref="Trazo.Version"/>).</summary>
+    public string VersionBorrador { get; init; } = "";
+
     public static DetalleOrden De(DetalleOt d, ValidacionOt? v)
     {
         ArgumentNullException.ThrowIfNull(d);
@@ -217,7 +227,8 @@ public sealed record DetalleOrden(
             d.Terreno,
             d.Cercana,
             d.PropuestaManzana,
-            d.CalleDeclarada);
+            d.CalleDeclarada)
+        { VersionBorrador = d.VersionBorrador() };
     }
 }
 

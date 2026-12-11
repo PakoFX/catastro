@@ -2,6 +2,8 @@ import { z } from 'zod'
 
 import type { Vertice } from '@/lib/ordenes'
 
+/** #652: menos de 1 m² es un trazo degenerado (vértices en línea), no un predio. */
+const AREA_MINIMA_M2 = 1
 export const MAX_BYTES_ARCHIVO = 1024 * 1024 // 1 MB
 export const MAX_VERTICES_TOTALES = 500
 
@@ -382,24 +384,28 @@ function validarPoligonos(
 
   const varios = validados.length > 1
   for (const { poligono: pol, originales } of validados) {
-    const prefijo = varios ? `${pol.nombre}: ` : ''
+    // #654: con un solo trazo el mensaje empieza con mayúscula; con varios, después del nombre del lote.
+    const decir = (texto: string) => (varios ? `${pol.nombre}: ${texto}` : texto.charAt(0).toUpperCase() + texto.slice(1))
 
     const repetido = indiceVerticeRepetidoSeguido(originales)
     if (repetido >= 0) {
-      errores.push(`${prefijo}hay vértices repetidos seguidos (vértices ${repetido + 1} y ${repetido + 2}).`)
+      errores.push(decir(`hay vértices repetidos seguidos (vértices ${repetido + 1} y ${repetido + 2}).`))
     }
 
     const distintos = contarVerticesDistintos(pol.vertices)
     if (distintos < 3) {
-      errores.push(`${prefijo}tiene menos de 3 vértices distintos.`)
+      errores.push(decir('el trazo tiene menos de 3 vértices distintos.'))
     }
 
     if (pol.vertices.some((v) => !estaDentroMunicipio(v))) {
-      errores.push(`${prefijo}tiene vértices fuera del municipio de Coatzacoalcos.`)
+      errores.push(decir('el trazo tiene vértices fuera del municipio de Coatzacoalcos.'))
     }
 
+    // #652: tres vértices casi en línea no se cruzan, pero tampoco encierran nada (el servidor lo rechaza como cruce).
     if (repetido < 0 && distintos >= 3 && tieneAutointerseccion(pol.vertices)) {
-      errores.push(`${prefijo}el polígono se cruza consigo mismo.`)
+      errores.push(decir('el polígono se cruza consigo mismo.'))
+    } else if (repetido < 0 && distintos >= 3 && pol.superficieM2 < AREA_MINIMA_M2) {
+      errores.push(decir('los vértices están casi en línea: el trazo no encierra un área.'))
     }
   }
 
@@ -503,7 +509,12 @@ export function parsearCsv(contenido: string, opciones: OpcionesImportacion = {}
     return {
       formato: 'csv',
       poligonos: [],
-      errores: ['Encabezado inválido: usa columnas lon,lat (WGS84) o x,y (UTM 15N).'],
+      // «344,618.31»: la coma de miles parte el número en dos columnas y el renglón parecía un encabezado.
+      errores: [
+        /\d,\d{3}\.\d/.test(primera)
+          ? 'Los números traen coma de miles (344,618.31). Quítala (344618.31) o copia el cuadro desde Excel, que pega con tabuladores.'
+          : 'Encabezado inválido: usa columnas lon,lat (WGS84) o x,y (UTM 15N).',
+      ],
       avisos: [],
       totalVertices: 0,
     }

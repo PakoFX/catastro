@@ -12,6 +12,1192 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Versión 1.1.0 a producción, con las colonias del INE
+
+- **Qué cambió:**
+  - Se libera la 1.1.0 (`release/1.1.0` → `main`) con todo lo que entró a `develop` desde la 1.0.0: 116 commits y las migraciones `0097` a `0130`.
+  - Notas en [versiones/v1.1.0.md](versiones/v1.1.0.md).
+  - La versión sube en los `.csproj`, `package.json`, `openapi.json` y el cliente generado.
+  - Nuevo `db/scripts/reasignar_colonias.sql`: cambia, en una base con datos, las colonias por las de `db/colonias/colonias.geojson` en tres pasos (los predios por lotes de 2 000, para que la bitácora no se vuelva cuadrática). Cada predio toma la colonia de su manzana y cada tramo la más cercana, igual que `make datos`, y después se borran las anteriores.
+- **Por qué:** Pako pidió subir todo a producción, con las colonias nuevas. `make datos` no regenera una base que ya tiene datos.
+- **Pruebas:** las 30 migraciones y el script se ensayaron sobre una copia de la base de producción del 11 de diciembre.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** volver a desplegar el SHA de la 1.0.0. Las colonias anteriores, y el esquema si hiciera falta, vuelven con el respaldo `/root/respaldos/catastro-antes-1.1.0-20261211-0959.dump` de la VPS.
+
+---
+
+## 2026-12-11 · El Director ve todos sus cobros por autorizar, no solo los de 8 casos recientes (#826)
+
+- **Qué cambió:**
+  - **Inicio del Director:** «Cobros por autorizar» sale de una sola consulta, `GET /tramites?caso=cobros&abiertos=true`: lista los primeros 5 y enlaza a «Ver los N cobros por autorizar» con el `total`. Antes consultaba `GET /tramites/{folio}/cobros` de solo 8 casos recientes: un cobro más viejo no aparecía y la pantalla decía «Se verificaron hasta 8 casos recientes».
+  - **Bandeja:** pestaña «Cobros por autorizar» (`caso=cobros`) para quien tiene `cobro:autorizar:todos`; `caso` acepta `cobros` en la URL.
+- **Usa:** el filtro `caso=cobros` de `GET /tramites` que agregó Miguel en #705 (`8c91247`).
+- **Por qué:** RF-COB-01; viene de #705 (#826).
+- **Pruebas:** e2e `inicio-personal.spec.ts` (con 12 cobros simulados, el tablero dice 12, ya no consulta caso por caso y la pestaña los lista todos) y `administrador-bandeja.spec.ts` (la pestaña la ve el Director, no el Gestor).
+- **Commit:** `pendiente`.
+
+## 2026-12-11 · La Bandeja filtra todos los trámites con cobros por autorizar (#705)
+
+- **Qué cambió:** `GET /tramites` acepta `caso=cobros`: devuelve los trámites con una orden de pago «por autorizar», todos y paginados, con su `total`.
+- **Por qué:** el tablero del Director solo revisaba los cobros de los 8 casos más recientes; un cobro propuesto más viejo nunca le aparecía (RF-COB-01).
+- **Falta (Kat, #826):** que el tablero y las pestañas de la Bandeja usen el filtro.
+- **Pruebas:** `RepartoCasosPruebas.Rf_Cob_01_LaBandejaFiltraTodosLosCobrosPorAutorizar`: 12 cobros propuestos → aparecen los 12, y el que ya se autorizó no.
+- **Commit:** `c6de1ff`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-11 · El Gestor rechaza con motivo un trámite en «observaciones» o «por pagar» (#764)
+
+- **Qué cambió:**
+  - **Máquina de estados:** el rechazo con motivo del Gestor (RF-CAS-04) también vale desde «observaciones» y «por pagar». Ya pagado, sigue siendo cosa del Director.
+  - **API:** al rechazar desde «por pagar», la orden de pago pendiente expira en la misma transacción (`ExpirarOrdenes`): la CLABE SPEI o la referencia de tienda deja de cobrarse.
+  - **Cancelación del solicitante (DIO-12):** sigue sin poder cancelar en esos estados, pero `cancelacion.motivo` ahora dice por qué y que acuda a la ventanilla. Ya pagado, dice que está en proceso.
+  - **Web:** el botón «Rechazar trámite» del caso aparece en esos estados; desde «por pagar» avisa que la referencia se cancela.
+- **Por qué:** la ERS §8.1 dice que, pasado el plazo de cancelación, «lo resuelve el Gestor con un rechazo con motivo». En esos dos estados nadie podía cerrar el trámite, y bloqueaba pedir otro del mismo tipo para el predio hasta que venciera.
+- **Pruebas:** `TramitesPruebas.SoloLasTransicionesDeLaErs`, `CancelacionPruebas.Dio_12_EnLosDemasEstadosNuncaYDiceQueHacer` (Core), `RepartoCasosPruebas.Rf_Cas_04_ElGestorRechazaDesdeObservacionesYPorPagar` (integración) y e2e `caso-rechazo-764.spec.ts`.
+- **Commit:** `2488c86` (4 commits).
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. Los trámites ya rechazados y las órdenes ya expiradas se quedan así.
+
+## 2026-12-11 · El Administrador encuentra «Órdenes de trabajo» en el menú (#816)
+
+- **Qué cambió:** el menú del personal tiene la entrada «Órdenes de trabajo» (`/personal/ordenes`, icono de portapapeles) para quien tenga cualquiera de `PERMISOS_LISTA_ORDENES`, los mismos con que la ruta deja entrar. Se omite si otra entrada ya lleva ahí: el Gestor sigue viendo solo «Editor cartográfico» y el Director solo «Autorización de trazos». En `MenuPersonal`, `permiso` acepta una lista (cualquiera de ellos) y la entrada `respaldo` cede ante otra de la misma ruta.
+- **Por qué:** el Administrador podía leer las órdenes (la API le da 200), pero el menú no se lo ofrecía. Punto 2 de la auditoría de Pako (#769 → #816).
+- **Pruebas:** e2e `permisos-ui.spec.ts`: el menú del ADM incluye «Órdenes de trabajo» y los de GES y DIR quedan igual; el ADM entra desde el menú, la entrada queda marcada y la lista no le ofrece «Cambiar clasificación» ni el alta de bien municipal.
+- **Commit:** `f8481931`.
+- **Cómo revertirlo:** `git revert <hash>`. Solo web.
+
+## 2026-12-11 · Avisos del trámite: «ya puedes descargar» sale con el archivo, textos exactos y sin cuentas de baja (#770)
+
+- **Qué cambió:**
+  - El aviso de «emitido» de la cédula y la constancia ya no se encola al firmar: lo encola el worker en cuanto guarda el documento, en la misma transacción. El del predial pagado, igual: sale con su recibo.
+  - Al guardarse el recibo oficial de cualquier otro trámite se avisa «Recibimos tu pago» (antes, pagar una cédula no mandaba ningún correo).
+  - «Tu trámite tiene observaciones» ya no dice que Ventanilla revisó la solicitud (también llega cuando vence un documento) y «Tu orden de pago está lista» ya no dice que Ventanilla aprobó el expediente (en el alta autoriza el Director).
+  - Los avisos del trámite, del recibo cancelado y los de casos (`CorreoSolicitante`) ya no van a cuentas dadas de baja o bloqueadas, como los de oposición y vínculo.
+- **Por qué:** el correo podía llegar antes que el PDF (y si el PDF fallaba y se reintentaba, el aviso ya había salido), y los textos culpaban a Ventanilla de cambios que no hizo.
+- **Pruebas:** `PagosPruebas.Pak_770_ElPagoSeAvisaCuandoElReciboYaExiste`, `Pak_770_ElPredialPagadoSeAvisaConSuRecibo` y `EmisionPruebas.Rf_Tra_05_CedulaYConstanciaFirmadasPorElDirector`.
+- **Commit:** `3c12f21`.
+- **Cómo revertirlo:** `git revert <hash>`. Los avisos que ya estén en la cola se mandan igual.
+
+## 2026-12-11 · La base cuida quién ve y quién cambia a los dueños de los predios (#813)
+
+- **Qué cambió:** la migración 0130 activa RLS en `padron.propietario_predio`.
+  - **Ver:** el ciudadano y la persona moral, sus predios y los que tienen autorizados, vinculados o de su instrumento; el personal (GES, DIR, ADM), todos; el worker, todos para emitir recibos. Sin sesión, nada.
+  - **Cambiar:** solo el Director, que es quien autoriza los movimientos. Nadie borra.
+- **Por qué:** solo la protegían los filtros de la API; si a una consulta le faltaba uno, la base no la detenía.
+- **Pruebas:** `PrediosPruebas.Rls_DuenosDePredios`.
+- **Commit:** `d8de76fe`
+- **Cómo revertirlo:** una migración nueva con `ALTER TABLE padron.propietario_predio DISABLE ROW LEVEL SECURITY`.
+
+## 2026-12-11 · Un trámite cancelado por perder el acceso al predio expira su orden de pago (#762)
+
+- **Qué cambió:**
+  - **API:** cuando un trámite «por pagar» se cancela porque quien lo pidió ya no ve el predio (`ExigirAccesoAlPredio`, #634), su orden de pago expira en la misma transacción (`ExpirarOrdenes`), como en las demás cancelaciones. `ExpirarOrdenes` pasa a la interfaz `IRepoTramites`.
+  - **Web:** la pantalla de pago de un trámite cancelado, rechazado o vencido dice «Este trámite está «cancelado»: ya no hay nada que pagar.» en lugar de «primero se revisan tus documentos».
+- **Por qué:** la CLABE SPEI o la referencia de tienda seguían vivas; si la persona pagaba, Openpay cobraba, la orden se quedaba «pendiente» y había que devolver el dinero a mano.
+- **Pruebas:** `TramitesPruebas.Tramite_762_SinAccesoAlPredioExpiraLaOrden` (integración) y `e2e/errores-y-envios.spec.ts` («#762 · un trámite cancelado no dice que falta revisar los documentos»).
+- **Commit:** `930ceb4a`.
+- **Cómo revertirlo:** `git revert <hash>`. Las órdenes que ya expiraron se quedan expiradas.
+
+## 2026-12-11 · Administración: catálogos piden permiso antes que datos, «Cerrar sesiones», «Actualizar» que se nota y la ERS al día con ADR-0011 (#769)
+
+- **Qué cambió:**
+  - Catálogos: `POST`/`PUT`/`DELETE` de días inhábiles, tipos de documento y requisitos revisan el permiso antes de validar el cuerpo. Quien no administra recibe 403, no 422.
+  - Ficha del usuario: ya no dice «Celular verificado», que siempre decía «No» (el celular no se verifica desde RF-CTA-11). El dato sigue en la API.
+  - «Cerrar sesiones» en la ficha del usuario (`DELETE /usuarios/{id}/sesiones`, con segundo factor reciente): saca a la persona de todos lados sin bloquearla y queda en la bitácora como `CERRAR_SESIONES`. Nadie cierra las suyas por aquí (409).
+  - Trabajos en cola: «Actualizar» se deshabilita mientras consulta, dice «Actualizando…» y luego «Actualizado a las hh:mm:ss».
+  - ERS §14.1: el Administrador ve el expediente completo, con la INE y sus consultas, solo para leer (ADR-0011 manda).
+  - La prueba de catálogos ya se puede correr dos veces sobre la misma base (el nombre del tipo de documento es único).
+- **Por qué:** auditoría de permisos de Pako (#769).
+- **Lo que no entra aquí:** la lista de permisos que la web no ofrece y los permisos de ciudadano en roles del personal son de César (roles y permisos): #815. El menú «Órdenes de trabajo» del Administrador es de Kat: #816. La RLS de la bitácora espera a que César ajuste una prueba suya: #817.
+- **Pruebas:** `AdministracionPruebas.Rf_Adm_01_CatalogosEditables` (403 antes que 422), `Rf_Adm_01_CerrarSesionesSinBloquear` y la lista de 403 del ciudadano; e2e `usuario-baja.spec.ts` y `trabajos-actualizar.spec.ts`.
+- **Commit:** `724abaa5` (6 commits; el registro llegó aparte en `da1ba5d8`)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. No escribe datos.
+
+## 2026-12-11 · El Administrador genera la llave de firma de un Director nuevo (#703)
+
+- **Qué cambió:**
+  - En la ficha de un Director en Usuarios, el Administrador ve si tiene llave de firma y la genera con un botón (`POST /usuarios/{id}/llave-firma`, con segundo factor reciente). Queda en la bitácora y vale 2 años.
+  - `GET /sesiones/actual` trae `tiene_llave_firma`: sin llave, «Firmar y emitir» sale deshabilitado y explica qué hacer. Devolver el trámite sigue disponible.
+- **Por qué:** un Director dado de alta desde la app no podía firmar (409) y la llave solo se creaba con `make llave` en el servidor.
+- **Ojo en producción:** la llave privada va en un archivo del servidor, nunca en la base. Ahí la carpeta de secretos se monta de **solo lectura**, así que el botón responde «El servidor no puede guardar llaves de firma» hasta que Pako le dé una carpeta con escritura (`FIRMA_LLAVES_DIR`).
+- **Pruebas:** `EmisionPruebas.Rf_43_ElAdministradorGeneraLaLlaveDelDirector` y `Rf_43_SinCarpetaDeLlavesNoSeGenera`; e2e en `emision.spec.ts` y `usuario-baja.spec.ts`.
+- **Commit:** `b0596f46`
+- **Cómo revertirlo:** `git revert <hash>`. Las llaves ya generadas siguen sirviendo.
+
+## 2026-12-11 · Identidades por validar: la tarjeta dice qué Gestor decidió la última vez y cuándo (#721)
+
+- **Qué cambió:** `GET /identidades` y `GET /identidades/{id}` traen `decidio` (nombre del Gestor) y `decidida_en`. La tarjeta de `/personal/identidades` lo muestra: «Pidió corrección Demo GES · 10 dic 2026».
+- **Por qué:** faltaba para el #685; la API no lo mandaba.
+- **Detalle:** si la identidad se probó por otro camino (un trámite o el folio de un recibo), no se muestra la última decisión del Gestor, porque ya no es la que cuenta.
+- **Pruebas:** `CuentasPruebas.Rf_Cta_13_DosGestoresNoDecidenEncimaUnoDelOtro` y e2e `identidad-reabrir.spec.ts`.
+- **Commit:** `5883f80d`
+
+## 2026-12-11 · Registro e inicio de sesión: límites de avisos e intentos y salidas para quien no podía entrar (#621, #622, #623, #680, #767, #779)
+
+- **Qué cambió:**
+  - **CURP repetida (#621):** las cuentas dadas de baja ya no estorban al entrar o recuperar con CURP o RFC. Si dos cuentas en uso declaran la misma, cada quien entra con su correo, y `/ingreso` lo sugiere siempre, exista o no la cuenta.
+  - **Correo sin confirmar (#622):** restablecer la contraseña también confirma el correo, y `/ingreso` ofrece reenviar el enlace.
+  - **Datos del registro (#623):** nombres de hasta 100 caracteres y razón social de hasta 200, sin caracteres ocultos ni renglones; el celular no empieza con 0 y la contraseña no es un solo carácter repetido. Igual en la API y en la web.
+  - **Cuenta de baja (#680):** recuperar manda el enlace para pedir que la reactiven.
+  - **Límites (#767):** un aviso cada 15 minutos por cuenta cuando alguien se registra con su correo o su CURP; 30 registros cada 10 minutos y 60 inicios de sesión por minuto por IP (429). La API ya lee la IP real detrás de Caddy (`X-Forwarded-For`), también para la bitácora y los accesos.
+  - **Ráfagas (#779):** la contraseña se revisa sin transacción abierta y con un tope de cálculos a la vez; si se acaban las conexiones, la API responde 503 y no 500.
+- **Por qué:** auditorías de Pako del 10 y 11 dic y una prueba que fallaba a veces en el CI.
+- **Qué no entra:** cuando la CURP es ambigua no se prueba la contraseña contra cada cuenta: habría que decidir a cuál se le cuenta el fallo. El límite por IP vive en memoria: se reinicia con la API.
+- **Pruebas:** `CuentasPruebas` (nuevas para cada ticket), `ValoresPruebas` y e2e en `acceso.spec.ts`.
+- **Commit:** `67c13578`
+- **Cómo revertirlo:** `git revert <hash>`. La columna de la migración 0129 se queda, sin uso.
+
+## 2026-12-11 · Acuse de recibo también en alta, cambio de propietario, fusión, subdivisión y baja (#677)
+
+- **Qué cambió:**
+  - **API:** al pedir un alta, cambio de propietario, fusión, subdivisión o baja se encola `emitir_acuse` en la misma transacción, como en la cédula y la constancia (`Acuses.LlevaAcuse`). El acuse dice el nombre del trámite («Alta de predio», «Subdivisión de predio»…) y «Sin clave asignada» si el predio aún no la tiene. El cambio de zona y el predial no llevan acuse: los abre el propio Catastro.
+  - **Migración `0128`:** encola el acuse de los trámites de esos tipos que ya se habían pedido sin acuse. No cambia tablas.
+  - **Web:** «Descargar acuse de recibo» sale en la ficha de todos esos trámites (`FichaTramite.tsx`).
+  - **Archivos de otros:** no se tocaron los de movimientos; la regla vive en `Catastro.Core/Tramites/Acuse.cs`, que usa la solicitud de todos los trámites.
+- **Por qué:** `GET /tramites/{folio}/acuse/pdf` daba 404 en esos trámites y la ficha no ofrecía el acuse (RF-TRA-03).
+- **Pruebas:** `AcusePruebas.Rf_Tra_03_AltaYSubdivisionTambienLlevanAcuse` (integración: el alta y la subdivisión encolan su acuse, se emite, se descarga y el verificador lo reconoce), `AcuseFormatoPruebas` y `Catastro.Core.Tests/Tramites/AcusePruebas` (unitarias) y `e2e/acuse-recibo.spec.ts`.
+- **Commit:** `0b60c5b3`.
+- **Cómo revertirlo:** `git revert <hash>`. Los acuses que ya se emitieron se quedan.
+
+## 2026-12-11 · Pago: al generar una referencia se oculta el selector, se muestra en pantalla y se permite cambiar de método (#690)
+
+- **Qué cambió:**
+  - `PaginaPago.tsx`: cuando existe un cargo vivo (`in_progress` o `charge_pending`) y la orden no está pagada, se ocultan el selector *«¿Cómo quieres pagar?»* y el botón «Pagar», y se muestra «Pago en curso» en el bloque principal (arriba en escritorio y móvil) con las instrucciones del cargo activo (`cargoActivoId`, respetando el orden `pago_id DESC` del backend), «Ya pagué: verificar», enlace PDF «Orden de pago» y el botón **«Usar otra forma de pago»**.
+  - Al pulsar «Usar otra forma de pago» se preselecciona un método distinto al actual, se muestra un aviso breve indicando que la referencia anterior se cancelará localmente al completarse el nuevo pago (apoyado en #642) y se ofrece «Volver al pago en curso» sin llamar al backend ni duplicar notificaciones. Si se vuelve a elegir un método que ya tiene cargo abierto, se reutiliza sin enviar otro `POST /pagos`.
+  - Al crear una referencia SPEI o de tienda se muestra un aviso (`toast.success`) una sola vez y se desplaza la vista suavemente hacia «Pago en curso».
+  - `FormularioTarjeta.tsx` y `PaginaPago.tsx`: `onPagado()` solo se dispara cuando el backend confirma `orden.estado === 'pagada'`; si la tarjeta queda en `charge_pending`, se muestra «Pago en curso» sin recargar prematuramente el trámite ni mostrar «Pago confirmado».
+- **Por qué:** lo encontró Pako en QA (#690, RF-PAG-02, RF-PAG-03): la referencia SPEI aparecía al final fuera de la vista y el botón «Pagar» seguía activo, permitiendo abrir hasta tres formas de pago vivas a la vez.
+- **Pruebas:** `e2e/pago.spec.ts` y `e2e/recuadro-pago.spec.ts` en escritorio y teléfono (42/42): generación de SPEI y tienda en pantalla (incluyendo móvil), cambio/regreso y reutilización de referencias sin POST extra, selección determinista con varios cargos abiertos, cambio a tarjeta con confirmación y tarjeta en `charge_pending`. `tsc --noEmit` en 0 (`tsc -b` local no completó por dependencias `tesseract.js` y `zxing-wasm` ausentes en `node_modules` local; se valida completo en CI).
+- **Commit:** `251f80cb`.
+- **Cómo revertirlo:** `git revert <hash>`. Solo web.
+
+## 2026-12-11 · Código de la constancia: no se da por enviado y un doble clic no gasta dos envíos (#676)
+
+- **Qué cambió:**
+  - **Texto:** al abrir una constancia recién pedida, el panel dice «Pide tu código de 6 dígitos con «Enviar código»; te llega al correo». «Te mandamos un código…» aparece solo después de enviarlo.
+  - **Web:** «Enviar código» se desactiva en el mismo clic y queda así 60 s, con la cuenta regresiva, como en el registro (`AceptarConstancia.tsx`).
+  - **API:** `POST /tramites/{folio}/aceptacion/codigo` responde 409 si el código vigente se mandó hace menos de 60 s; no manda otro correo, no cambia el código ni gasta un envío. El trámite ya se bloquea (`FOR UPDATE`), así que dos envíos simultáneos se forman y el segundo ve el primero. Sin migración: la hora del envío sale de `vence` (envío + 30 min).
+- **Por qué:** antes el panel decía que ya se había mandado el código sin mandarlo, y un doble clic mandaba dos correos: el primer código dejaba de servir y con 3 envíos gastados había que cancelar el trámite (RF-TRA-12).
+- **Pruebas:** `OrdenesPruebas.Rf_Tra_12_DobleEnvioDelCodigoNoGastaDosEnvios` (integración: dos envíos a la vez dan 202 y 409 con un solo correo; pasado el minuto sí manda otro y el código acepta) y la e2e «#676 · …» en `e2e/expediente-tramite.spec.ts`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-11 · Códigos y enlaces: «Enviar código» espera 60 s, un enlace nuevo anula el anterior y la pantalla dice la verdad (#772)
+
+- **Qué cambió:**
+  - **Código de recuperación (RF-CTA-11):**
+    - Entre dos envíos con el mismo enlace se esperan 60 s (`ReglasCuentas.SegundosEntreCodigos`). Un doble clic o cinco clics a la vez mandan un solo código.
+    - `POST /cuentas/restablecer/codigo` ahora responde `202 { enviado, espera_segundos }`. Da 409 si el enlace ya gastó sus 3 envíos y 422 si ya no sirve (venció, se usó o se pidió otro). Antes respondía siempre 202. Solo quien tiene el enlace, que es un secreto, puede preguntar, así que no revela nada de la cuenta.
+  - **Enlaces (RF-CTA-04 y 07):**
+    - Al crear un enlace de verificación, recuperación o reactivación, se anulan los anteriores sin usar del mismo propósito y cuenta.
+    - Ya verificada la cuenta, un enlace viejo de verificación responde «Tu correo ya está confirmado» (#681).
+    - En la ficha del usuario (#598), el enlace anulado sale como vencido desde que se anuló.
+    - Migración 0127: `anulado_en` y `codigo_enviado_en` en `seguridad.token_un_uso`.
+  - **Web:**
+    - `/restablecer`: «Enviar código» se apaga con un contador («Otro en 00:59»). Dice si se mandó o si ya había uno reciente, y con 409 o 422 lleva a pedir un enlace nuevo.
+    - `/recuperar`: después del éxito hay un botón «Pedir otro enlace», con espera de 1 minuto.
+    - La espera de los reenvíos se guarda en la pestaña (`useEspera`): recargar ya no la reinicia.
+    - `/registro`: «Revisa tu correo» sigue ahí al recargar, con «Crear otra cuenta» para salir.
+    - Los avisos dicen que el enlace nuevo anula el anterior.
+- **Por qué:** lo encontró Pako en la auditoría del 11 dic (#772):
+  - tres clics en 3 s gastaban los 3 códigos del enlace;
+  - el enlace de verificación viejo seguía sirviendo después de reenviarlo;
+  - la web decía «te llegará» aunque la API no mandara nada.
+- **Pruebas:**
+  - `CuentasPruebas.Rf_Cta_11_TresEnviosYCodigoLigadoASuEnlace`: ajustada a la espera. Ahora el enlace viejo y su código dejan de servir al pedir otro.
+  - `Rf_Cta_11_ClicsSeguidosMandanUnSoloCodigo` y `Rf_Cta_04_ReenviarAnulaElEnlaceAnterior` (nuevas).
+  - `RepoAltaBusquedaBloqueoYTokens`: crea el token vencido antes que el bueno.
+  - e2e `codigos-y-enlaces.spec.ts` (nueva) y `acceso.spec.ts`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. Las columnas de la 0127 se quedan; los enlaces que ya se anularon siguen anulados.
+
+## 2026-12-11 · Pagar una orden cancela en local las referencias abiertas y registra cualquier cobro tardío como discrepancia (#642)
+
+- **Qué cambió:**
+  - `CancelarOtrosCargosAbiertos` (`Infra/Postgres/Pagos.cs`) marca como `cancelled` los demás cargos en `in_progress` o `charge_pending` de la misma orden cuando se paga por otro método.
+  - `PagarOrden` (`Dominio/Pagos/Servicio.cs`) invoca `CancelarOtrosCargosAbiertos` dentro de la misma transacción en ambos puntos donde guarda la orden pagada (flujo normal/predial y retorno temprano de la diferencia del alta).
+  - `EstadoCargo.PuedePasarA` (`Catastro.Core/Pagos/Pagos.cs`) permite `cancelled → completed` para que, si Openpay confirma después un pago tardío sobre una referencia cerrada localmente (Openpay no expone cancelación de referencias SPEI/tienda), el cobro no se ignore y aparezca en `pagos.v_discrepancia` como cobro duplicado.
+- **Por qué:** segunda parte pendiente del #642 (RF-PAG-03, RF-PAG-05): tras el candado de `bcdf497`, al pagar con tarjeta una orden con referencias SPEI o tienda abiertas, esas referencias seguían apareciendo como cargos abiertos en conciliación.
+- **Pruebas:** unitarias en `Catastro.Core.Tests/Pagos/PagosPruebas.cs` (`CargoSoloAvanzaYMontoExacto`, 12/12) e integración en `PagosPruebas` (3 nuevas contra PostGIS, 29/29): cancelación de referencias SPEI/tienda al pagar con tarjeta + pago tardío como discrepancia sin duplicar abono ni recibo, concurrencia entre tarjeta y SPEI, y retorno temprano de la diferencia del alta.
+- **Commit:** `920ec40`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-11 · El visor cabe con el teléfono acostado, sus controles toman el tema oscuro y nada tapa los créditos (#719, #773)
+
+- **Qué cambió:**
+  - **Menú del personal:** pasa a la izquierda desde 1024 px (`lg`) y no desde 768 px. Con el teléfono acostado (844×390) el menú va arriba y la página ya no se desplaza: antes medía 622 px y el panel del visor empezaba en y=336.
+  - **Visor en horizontal:** el panel ya iba a la izquierda (`max-lg:landscape:`, de un cambio anterior); con el menú arriba ahora cabe completo y «Ocultar» queda libre del botón de Ayuda.
+  - **Créditos del mapa (#773, punto 4):** suben 40 px para que el botón flotante de Ayuda no tape la ⓘ, y el aviso «Inclina el mapa…» va arriba de ellos sin encimarse.
+  - **Controles de MapLibre en oscuro:** los +/−, la brújula y los créditos toman `--card`, `--border` y `--foreground` (reglas `.dark .maplibregl-…` en `theme.css`, fuera de `@layer` para ganarle a `maplibre-gl.css`).
+  - **Plano/Satelital:** el botón no elegido va en `--muted-foreground` y se resalta al pasar el ratón; el elegido sigue en `--primary`.
+  - **Líneas sobre satelital:** límites, bordes de lote y nombres van en blanco fijo (`--snd-neutro-100`) con halo oscuro (`--snd-neutro-800`) en los dos temas. Antes usaban `--background`, que en oscuro es verde casi negro (`components/mapa/estilo.ts`, `MapaPredios`, `MapaMunicipalDirector` y `MapaEditor`).
+- **Por qué:** lo encontró Pako en la segunda revisión de QA (#719) y en su auditoría en vivo (#773; los puntos 1 a 3 ya entraron en `df4cd94`).
+- **Pruebas:** e2e `visor-horizontal.spec.ts` (a 844×390 no hay desplazamiento, el panel cabe a la izquierda y la Ayuda no tapa «Ocultar»; en oscuro los controles no son blancos y Plano/Satelital se distinguen; a 1280 y 390 px ni el aviso ni la Ayuda tapan los créditos, que a 1280 fallaba sin el cambio). Las e2e de las pantallas del personal y del mapa pasan (559).
+- **Commit:** `7b05292`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-11 · Devolver un cobro duplicado del predial ya no revierte el abono y emitir recibo sustituto si se devuelve el primero (#761)
+
+- **Qué cambió:**
+  - `AnularPorReembolso` (`Infra/Postgres/Pagos.cs`) ahora limpia `folio_recibo` cuando se cancela su recibo, pero solo revierte `padron.historial_predial` si el pago devuelto cubría la orden (`p.monto = o.monto`) y ya no queda otro pago `completed` por el monto de la orden ni un recibo vigente. Si otro pago completado sigue cubriendo la orden sin recibo vigente, devuelve ese `PagoId` para emitir su recibo sustituto.
+  - `ActualizarCargo` (`Dominio/Pagos/Servicio.cs`) bloquea `pagos.orden_pago` (`OrdenParaActualizar`) antes de anular por reembolso para serializar devoluciones simultáneas sobre la misma orden, encola `RefrescarAdeudos` cuando el predial sí se revierte y encola `EmitirRecibo` cuando queda un pago sustituto sin recibo.
+- **Por qué:** regresión detectada tras #643 (#761, RF-PAG-11): al devolver en Openpay un cobro duplicado del predial, los bimestres volvían a aparecer con adeudo aunque el primer pago y su recibo seguían vigentes.
+- **Pruebas:** `PagosPruebas` (3 nuevas contra PostGIS): devolución de cobro duplicado sin revertir predial ni cancelar recibo vigente; secuencia completa devolviendo el primer pago, emitiendo el recibo sustituto del segundo y devolviendo después el segundo; y conciliaciones simultáneas de ambos reembolsos sobre la misma orden.
+- **Commit:** `a6e98cb`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-11 · Una identidad rechazada por error ya tiene salida: el Gestor la reabre con motivo (#763)
+
+- **Qué cambió:**
+  - **API:** `POST /identidades/{id}/decision` acepta `observa` y `valida` sobre una identidad rechazada; `rechaza` otra vez sigue dando 409. Reabrir pide siempre un motivo de al menos 5 caracteres, también al validar en ventanilla.
+  - **Rastro:** el cambio de «rechazada» a «observada» o «validada» queda en la bitácora (trigger de `seguridad.validacion_identidad`) con el motivo nuevo. A la persona le llega el correo de siempre («Corrige tus documentos» o «Validamos tu identidad»).
+  - **Web:**
+    - El Gestor ve en `personal/identidades` que la solicitud fue rechazada y cómo reabrirla. Tiene «Pedir corrección» y «Validar», sin «Rechazar».
+    - El aviso a la persona dice qué hacer: acudir al Catastro con su identificación, donde la pueden validar o pedirle otros documentos.
+- **Por qué:** lo encontró Pako en la auditoría del 11 dic (#763, RF-MOR-02, RF-CTA-13). Un rechazo por error dejaba la cuenta sin validar para siempre: la persona no podía subir nada y el Gestor recibía «La solicitud ya fue rechazada». Se reabre con la misma decisión de siempre, sin endpoint nuevo, para que la revisión de #678 y el motivo funcionen igual.
+- **Pruebas:**
+  - `CuentasPruebas.Rf_Cta_13_UnRechazoPorErrorSeReabreConMotivo`: rechazada no sube y no se rechaza dos veces; reabrir sin motivo da 422; con motivo queda «observada», sale el correo, la persona vuelve a subir y la bitácora guarda el cambio con el motivo; otra rechazada se valida en ventanilla.
+  - e2e `identidad-reabrir.spec.ts` con axe, más las otras de identidad.
+- **Commit:** `07ad1bb`.
+- **Cómo revertirlo:** `git revert <hash>`. Las identidades que ya se reabrieron se quedan como estén.
+
+## 2026-12-11 · El cambio de propietario de un predio exento también avisa a quien se puede oponer (#760)
+
+- **Qué cambió:** al aprobar un cambio de propietario exento, el dueño vigente y los vecinos colindantes con cuenta reciben el correo de que pueden oponerse, igual que cuando el cambio se paga. Los dos caminos usan ahora el mismo método (`ServicioTramites.AbrirOposicion`).
+- **Por qué:** el plazo de oposición se abría sin avisar a nadie y podía vencer sin que se enteraran (RF-MOV-02).
+- **Qué no entra:** los cambios exentos aprobados antes no reciben el aviso.
+- **Pruebas:** `Eve_12_AvisoDeOposicionPorCorreo` corre ahora con el predio pagado y con el exento. Backend completo: 330 + 425 en verde.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Sin migración; los correos ya enviados no se deshacen.
+
+## 2026-12-11 · El Administrador ve los intentos de inicio de sesión y las ráfagas, y el dueño sabe cuando se bloquea su cuenta (#768)
+
+- **Qué cambió:**
+  - **Historial de accesos:** cada intento de iniciar sesión queda en `seguridad.intento_acceso` (migración 0126, solo inserción), con la cuenta, la IP, el navegador, la hora y el resultado. Un fallo puede ser `contrasena` (incorrecta), `bloqueada` (llegó durante el bloqueo de 15 min y no se revisó), `inexistente` (el correo, CURP o RFC no tiene cuenta) o `inactiva` (la contraseña es correcta, pero la cuenta está pendiente, bloqueada o de baja). Antes, el contador volvía a 0 al bloquear y no quedaba rastro.
+  - **Sesiones:** `seguridad.sesion` ya guarda `ip` y `user_agent`.
+  - **API:** `GET /accesos?usuario&ip&exito&desde&hasta` y `GET /accesos/sospechosos`, que lista las cuentas e IP con 10 o más fallos en la última hora. Las dos piden `bitacora:leer:todos`.
+  - **Web:**
+    - Bitácora: pestaña nueva «Accesos», con filtros por resultado, IP, fechas y usuario. Arriba aparecen las ráfagas de la última hora, con enlaces a sus intentos y a la ficha de la cuenta para bloquearla.
+    - Ficha del usuario: panel «Últimos accesos» con los 10 intentos más recientes; avisa si 5 o más fallaron.
+    - Las pestañas de la Bitácora ya tienen su panel: el `aria-controls` apuntaba a nada.
+  - **Correo al dueño:** cuando la cuenta se bloquea por 5 fallos, le llega «Bloqueamos tu cuenta por 15 minutos» con la hora en que puede volver a entrar y un botón para elegir contraseña nueva. Es un solo correo por bloqueo. El ingreso responde lo mismo a todos (RF-CTA-10): solo agrega que llega un aviso al correo.
+- **Por qué:** lo pidió el profe (#768, RF-CTA-10, RF-ADM-01). El Administrador debe ver los intentos fallidos por cuenta, IP y fecha, detectar cuando una cuenta recibe muchos y bloquearla. El bloqueo manual ya existía en la ficha del usuario.
+- **Qué no entra:** bloquear IP (opcional en el issue) y que el bloqueo crezca con cada reincidencia. El correo sale solo al bloquear por el inicio de sesión, no por el segundo factor.
+- **Pruebas:**
+  - `AccesosPruebas` (4, contra PostGIS): el motivo de cada intento, el navegador en el intento y en la sesión, un solo correo por bloqueo, los correos sin cuenta y las cuentas de baja, las ráfagas de la última hora por cuenta y por IP (sin contar las viejas), el filtro por IP, 403 a otros roles y 422 con una IP inválida.
+  - `CadaOperacionCoincideConElContrato` y las de RF-CTA-03, 06 y 10.
+  - e2e `accesos.spec.ts` con axe, más `bitacora-usuario`, `correos-cuenta` y las de acceso.
+- **Commit:** `85d374c`.
+- **Cómo revertirlo:** `git revert <hash>`. La tabla de la 0126 y sus filas se quedan, sin uso.
+
+## 2026-12-11 · Interfaz en teléfono: el menú «Agregar predios» cabe, el encabezado ocupa dos renglones y «Verificar» habla español (#773)
+
+- **Qué cambió:**
+  - **Menú «Agregar predios» (Mis predios):** mide hasta 20 rem sin pasar del ancho de la pantalla, y sus botones bajan de renglón en vez de cortarse por la derecha (escritorio y 360 px).
+  - **Encabezado del ciudadano en teléfono:** sigue el patrón de la barra del personal. Logotipo (más bajo) y cuenta en un renglón; los enlaces, en una tira de abajo que se desliza de lado. Antes ocupaba tres renglones. En teléfono la cuenta va sin el círculo del avatar y con el nombre más corto (se corta con «…»); también en la barra del personal. Desde 768 px se ve igual que antes.
+  - **«Verificar» en la portada:** el formulario lleva `noValidate` y el campo ya no es `required` nativo, así que vacío muestra el mensaje propio («Pega el enlace o el código del QR.») en vez del globo del navegador en inglés.
+  - El punto 4 del issue (aviso «Inclina el mapa» y botón de Ayuda en el visor) queda para otra rama.
+- **Por qué:** lo encontró la auditoría en vivo de Pako (#773).
+- **Pruebas:** e2e nueva `interfaz-telefono.spec.ts` (8 de 8; las 8 fallan sin el cambio): botones del menú dentro de la pantalla y sin texto cortado a 360 y 1280 px, encabezado de máximo 160 px a 360 px con logotipo y cuenta en un renglón y los enlaces en otro, sin desbordamiento horizontal, y «Verificar» vacío con el mensaje propio y `validationMessage` vacío. Specs existentes del encabezado, Mis predios, verificador, portada, segundo factor, marco del personal y accesibilidad: 291 de 292 en la primera corrida (`iniciar-tramite` esperaba ver el nombre de la cuenta en teléfono; se corrigió el encabezado para mostrarlo) y 190 de 190 al repetir las afectadas.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Solo web.
+
+## 2026-12-11 · Cuentas: abrir otra vez el enlace de verificación dice que el correo ya está confirmado (#681)
+
+- **Qué cambió:**
+  - **API:** `POST /api/v1/cuentas/verificar-correo` responde `200` con `{ "ya_verificado": bool }` en lugar de `204`. Si el token ya se usó y el correo de su cuenta está verificado, responde `ya_verificado: true` sin cambiar nada ni repetir la bienvenida. Un token inventado o vencido sin usarse sigue dando `422`, así que no revela si un correo tiene cuenta.
+  - **Web:** `/verificar-correo` muestra «Tu correo ya está confirmado» y el botón «Iniciar sesión» cuando el enlace ya se usó, en lugar de «No pudimos verificar tu correo».
+  - Contrato (`CorreoVerificado`) y cliente regenerado con orval.
+- **Por qué:** recargar la página o abrir otra vez el enlace del correo mostraba un error aunque la cuenta ya estaba activa (QA de Pako).
+- **Pruebas:** integración nueva `Rf_Cta_04_ElEnlaceYaUsadoDiceQueElCorreoYaEstaConfirmado` (falla sin el cambio: `204` en lugar de `200`); `CuentasPruebas` y `CadaOperacionCoincideConElContrato`: 51 de 51. e2e nuevas en `acceso.spec.ts` para el enlace nuevo y el ya usado.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Sin migración; API, contrato y web van juntos.
+
+## 2026-12-11 · El recibo del predial dice «Impuesto predial» y /verificar ya no promete verificar órdenes (#645)
+
+- **Qué cambió:**
+  - **Tipo de recibo:** el recibo oficial del predial dice «Tipo de recibo: Impuesto predial», en el PDF y en `pagos.recibo_oficial.tipo_recibo` (lo que lista «Recibos del trámite»). Los demás cobros siguen diciendo «Derechos catastrales». Los recibos ya emitidos no cambian.
+  - **/verificar:** el texto dice «cédula, constancia o recibo de pago». Antes prometía también órdenes, pero una orden de pago no se registra como documento y su QR lleva a pagar.
+  - Quedan pendientes del issue la marca de CANCELADO en el PDF y la prescripción al abonar el predial.
+- **Por qué:** issue #645, revisión de QA de pagos y recibos.
+- **Pruebas:** `Rf_Pag_07_DevolucionEnOpenpayCancelaElReciboYRegresaElAdeudo` revisa que el recibo del predial diga «Impuesto predial»; `Rf_Pag_06_ListaYDescargaCadaReciboDelTramite` (cédula) sigue en «Derechos catastrales»; `Rf_Pag_06_ReciboPdfIncluyeDesgloseDeDerechos` revisa el dato del PDF. `PagosPruebas`, `PdfPruebas` y el contrato: 28 de 28. e2e nueva en `verificador.spec.ts`: 14 de 14.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Sin migración.
+
+## 2026-12-11 · Alta: el detalle del trámite muestra lo que se declaró (#774)
+
+- **Qué cambió:**
+  - **API:** `GET /tramites/{folio}` trae `alta` en las altas, con lo que se declaró al pedirla: colonia, calle y número, calle del mapa, entre calles, tipo de predio, superficie según escritura, lo que hay en el terreno y si marcó la ubicación. En los demás trámites es `null`.
+  - **Web:** la ficha del trámite agrega el panel «Lo que declaraste» para el ciudadano y «Lo que declaró el solicitante» para el personal.
+- **Por qué:** después de enviar el alta, nadie podía revisar lo que había escrito (#774).
+- **Pruebas:**
+  - `Rf_Mov_01_LaColoniaDelAltaSaleDelPuntoYNoSeContradice` revisa el campo `alta`.
+  - e2e del panel para el ciudadano y el Gestor, en escritorio y teléfono.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca la base.
+
+## 2026-12-11 · Estadísticas en teléfono: la cobertura enseña los cuatro servicios y no hace una página de 9,000 px
+
+- **Qué cambió:**
+  - **Cobertura por colonia:**
+    - En teléfono, cada colonia va en su renglón con sus cuatro servicios abajo, cada uno con su nombre. Antes había que desplazar a lo ancho y solo se veían dos.
+    - Se muestran las primeras 20 colonias y «Ver las N colonias restantes» trae las demás. Antes salían las ~200, una página de unos 9,000 px.
+  - **«Calles con menos servicios»:** en teléfono, cada calle es una tarjeta y la columna de servicios ya no se corta.
+- **Por qué:** lo encontró la auditoría en vivo del módulo de Pako.
+- **Pruebas:** e2e nueva a 360 px. Revisa que los cuatro servicios quepan sin desplazar, que no haya desbordamiento horizontal, que «Ver las 10 colonias restantes» funcione y que la tarjeta de la calle quepa. `estadisticas.spec.ts`, `estados-personal.spec.ts`, `accesibilidad-mapa.spec.ts` y `tablas-personal.spec.ts`: 59 de 59.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Solo web.
+
+## 2026-12-11 · Editor de trazo: dos pestañas sobre la misma orden ya no se pisan el borrador
+
+- **Qué cambió:**
+  - **API:**
+    - El detalle de la orden trae `version_borrador`, una huella del trazo guardado.
+    - `PUT /ordenes-trabajo/{id}/trazo` acepta `version`. Si el borrador guardado ya es otro, responde 409 en vez de reemplazarlo.
+    - La comparación se hace con la OT bloqueada (`FOR UPDATE`), así que dos guardados no se cruzan.
+    - Sin `version`, guarda como antes.
+  - **Web:** el editor manda la versión que cargó. Ante el 409 avisa «cambió en otra pestaña o por otra persona» y ofrece «Recargar la orden».
+- **Por qué:** con dos pestañas (o dos personas) sobre la misma orden, el segundo guardado borraba el trazo del primero sin aviso. Lo encontró la auditoría del módulo de Pako.
+- **Pruebas:**
+  - `Rf_Edi_AltaDePuntaAPunta`: guardar con la versión vieja da 409 y con la nueva guarda. Sin el cambio de la API, falla.
+  - e2e del aviso y de «Recargar la orden».
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos ni migraciones.
+
+## 2026-12-11 · Editor de trazo: Supr y deshacer coinciden con la tabla, un doble clic no envía dos veces y lo que falta se avisa al abrir
+
+- **Qué cambió:**
+  - **Supr:** borrar el polígono elegido actualiza la tabla, el área y el botón «Enviar». Antes, el mapa quedaba vacío y la tabla conservaba el trazo, que era lo que se habría enviado.
+  - **Deshacer:**
+    - Mientras se traza, Retroceso o Ctrl+Z quitan el último punto; Esc sigue cancelando.
+    - Fuera del trazo, Ctrl+Z y el botón «Deshacer» regresan el último cambio: borrar, mover, editar en la tabla, importar o descartar.
+    - Un texto sobre el mapa explica los atajos.
+  - **Revisiones:**
+    - Un contorno cruzado (en moño) marca «El contorno no se cruza consigo mismo» y deja pendientes las demás revisiones, en vez de marcar en rojo el municipio y la manzana.
+    - Una diferencia de más de 10 % contra la referencia se avisa; no bloquea el envío.
+  - **Lo que falta para enviar:** la API devuelve `falta_para_enviar` en el detalle de la orden a quien traza (la visita o la captura que falten), y el editor lo avisa desde que se abre. Es la misma regla que usa «Enviar», que se movió a un solo lugar.
+  - **«Enviar a autorización»:** un doble clic ya no manda dos PUT y dos envíos.
+  - **Textos:**
+    - El Gestor que consulta una orden por autorizar ya no ve «antes de autorizar».
+    - La cabecera dice «Manzana 003» fuera del trazo, y «El trazo no cae dentro de una manzana» en vez de la manzana cercana al punto.
+    - El diálogo del Director dice el folio OT-AAAA-NNNN.
+  - **Tabla de vértices:** acepta solo coordenadas de la región de Coatzacoalcos (la misma caja que la API) escritas como decimales; «1e1» ya no se acepta.
+  - **Mapa y teléfono:**
+    - El primer trazo dibujado ya no hace brincar el zoom.
+    - En teléfono, el folio no se parte y el texto de la tabla vacía no se corta.
+- **Por qué:** lo encontró la auditoría en vivo del módulo de Pako, que pidió dejar el editor «mega pulido».
+- **Pruebas:**
+  - e2e nueva que traza en el mapa con Retroceso, Supr, Ctrl+Z y «Deshacer». Sin el arreglo de Supr falla: la tabla sigue con los vértices.
+  - e2e nueva del contorno cruzado y del aviso de lo que falta.
+  - `Rf_Edi_AltaDePuntaAPunta` compara `falta_para_enviar` con cada 409 de «Enviar».
+  - `editor.spec.ts`: 40 de 40.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos ni migraciones.
+
+## 2026-12-11 · Visor, Zonas y valores y Estadísticas: búsqueda tolerante, el Director compara contra lo vigente y los conteos cuadran
+
+- **Qué cambió:**
+  - **Visor:**
+    - «Hidalgo #152», «Hidalgo, 152» y «Hidalgo No. 152» se buscan como calle y número.
+    - «Col. Centro», «Colonia …» y «Fracc. …» encuentran la colonia.
+    - El mínimo de 3 cuenta solo letras y números: dos emojis ya no buscan.
+    - Con el teléfono acostado, el panel va a la izquierda y el predio elegido queda a la vista.
+    - «Dominio público municipal» se llama «Bien municipal», como en el resto del sistema.
+  - **Zonas y valores:**
+    - Junto a cada propuesta por autorizar, el Director ve lo que rige hoy («Hoy: $100.00 por m²», «zona urbana», «44 de 53 tramos con el servicio») y quién la propuso y cuándo.
+    - La misma propuesta dos veces da 409.
+    - La vigencia llega a lo más al 31 de diciembre del año siguiente: 31/12/9999 era un error de dedo.
+    - El servicio se describe «Servicio en la colonia X: con …».
+    - La migración `0125` cambia «Predios que cambian» de un servicio: cuenta solo los predios cuyo tramo hoy no lo tiene como se propone. Antes contaba toda la colonia. Las propuestas por autorizar se recalculan.
+  - **Estadísticas:**
+    - El adeudo por colonia cuenta solo predios activos, como «Predios activos». Antes sumaba los que están en trámite y los dados de baja.
+    - Los CSV de recaudación y de trámites dicen «Transferencia SPEI», «Alta de predio» o «Por autorizar», como el PDF, en vez de los códigos.
+  - **Importar trazo:** un cuadro con coma de miles (344,618.31) explica que hay que quitarla, en vez de «Encabezado inválido».
+- **Por qué:** lo encontró la auditoría en vivo del módulo de Pako (mapa, visor, valores y estadísticas).
+- **Pruebas:**
+  - Unitarias de la búsqueda: calle y número con «#», «,» o «No.», y la colonia sin su prefijo.
+  - `Rf_Val_01`: valor vigente, quién propuso, duplicado, vigencia lejana y descripción del servicio.
+  - `Rf_Est_04_AdeudoPorColonia`: un predio en trámite en la colonia no cuenta.
+  - Recaudación: el CSV con «Transferencia SPEI».
+  - Unitaria del cuadro con coma de miles.
+  - e2e del visor, valores, estadísticas y accesibilidad: 69 de 69.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:**
+  - `git revert <hash>`.
+  - Para la función de la migración `0125`: una migración nueva que vuelva a crear `catalogo.impacto_propuesta` como en `0043` y borre `catalogo.valor_actual_propuesta`.
+
+## 2026-12-11 · «Mi identidad»: subir otra vez reemplaza el archivo y no te manda al final de la fila (#679)
+
+- **Qué cambió:**
+  - **Reemplazo:** subir de nuevo un documento de identidad reemplaza el anterior. Queda una sola fila por documento y el archivo viejo se encola para borrarse (`limpiar_archivo`). Migración 0124: la persona puede borrar sus propias filas de `seguridad.documento_identidad`.
+  - **Lugar en la fila:** en «En revisión», cambiar un archivo ya no mueve `enviada_en`. La persona conserva su lugar. Si un Gestor estaba viendo la versión anterior, su decisión recibe 409 «Los documentos cambiaron» (#678).
+  - **Pantalla:** la INE se sube por los dos lados con el mismo diálogo de los trámites (`DialogoIne`). Un archivo rechazado dice el motivo real, por ejemplo «Solo se aceptan PDF, JPG o PNG», en vez de «Hay datos por corregir». En revisión, la pantalla avisa que cambiar un archivo conserva el lugar.
+- **Por qué:** lo encontró la segunda revisión de QA del 10 dic (#679, RF-CTA-13). 30 subidas seguidas dejaban 30 filas y 30 archivos, y cada una mandaba a la persona al final de la cola del Gestor. Se eligió reemplazar en vez de bloquear la subida en revisión: si se le pide corrección a una persona moral, que tiene 4 documentos, el primer archivo corregido ya la regresa a revisión, y con el bloqueo no podría corregir los demás.
+- **Pruebas:**
+  - `CuentasPruebas.Rf_Cta_13_SubirDeNuevoEnRevisionReemplazaSinPerderElLugar`: una sola fila, la misma `enviada_en`, la limpieza del archivo viejo encolada, 409 para el Gestor y 422 con el motivo para un archivo que no es PDF, JPG ni PNG. Sin el arreglo, quedan 2 filas.
+  - e2e `identidad-reemplazo.spec.ts`.
+- **Commit:** `20d4f80`.
+- **Cómo revertirlo:** `git revert <hash>`. El permiso de borrar de la migración 0124 se queda en la base, sin uso.
+## 2026-12-11 · El alta del ciudadano: el mapa va primero, la colonia sale del punto y el número va aparte (RF-MOV-01)
+
+- **Qué cambió:**
+  - **API:**
+    - `GET /colonias/en-punto?lng&lat` (público) devuelve la colonia que contiene el punto, o la que pasa a 50 m o menos.
+    - `POST /tramites/alta` sin `colonia_id` la saca del punto. Si se manda una colonia que no le queda a 50 m o menos al punto, responde 422 en `punto` con el nombre de la colonia correcta. En la orilla se respeta la elegida.
+  - **Web (`DialogoAlta`):**
+    - Tres secciones: «¿Dónde está tu terreno?», «Domicilio» y «El terreno».
+    - Marcar el punto llena la colonia y lo dice; si la persona había elegido otra, avisa que la cambió. «No puedo marcarlo en el mapa» quita el mapa y deja escribir la calle.
+    - La calle se elige de las cercanas (una vez cada nombre, con el tipo de vialidad) o se escribe. Ya no se escribe dos veces.
+    - Número exterior aparte, con al menos un dígito (12, 12-A, Mz 3 Lt 5) o «Sin número», e interior opcional. El `domicilio` se arma con la calle y el número.
+    - La superficie acepta la coma decimal y tiene el mismo tope que la API (10,000,000 m²).
+    - Sin el hueco vacío arriba del formulario.
+  - **ERS:** se actualizó RF-MOV-01.
+- **Por qué:** la auditoría del flujo encontró varios problemas:
+  - la calle se escribía en «Calle y número» y luego se volvía a elegir del mapa, sin aviso si no coincidían;
+  - «aaaaa» pasaba como domicilio;
+  - la colonia elegida y el punto podían contradecirse;
+  - las calles salían repetidas;
+  - «120,5» se rechazaba sin decir por qué.
+- **Pruebas:**
+  - `Rf_Mov_01_LaColoniaDelAltaSaleDelPuntoYNoSeContradice`, que falla sin el cambio de la API.
+  - e2e `mis-predios-mapa.spec.ts` (el alta completo, más uno nuevo de número, colonia corregida y punto sin colonia) y `cambio-propietario.spec.ts` (sin mapa).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos ni migraciones.
+
+## 2026-12-11 · El worker de correos ya no apaga la API si Resend tarda, ni manda correos dobles
+
+- **Qué cambió:**
+  - `Trabajos/Worker.cs`: un tiempo de espera de HttpClient (`TaskCanceledException`) cuenta como falla del trabajo, que se registra en `ultimo_error` y se reintenta. Solo se deja pasar la cancelación cuando la API se está apagando. El bucle principal ya no deja escapar ninguna excepción.
+  - `Correos.cs`: cada envío a Resend lleva un `Idempotency-Key` sacado del destinatario, el asunto y el cuerpo.
+- **Por qué:** auditoría de correos.
+  - Si Resend tardaba más de 5 s, la excepción salía del `BackgroundService` y .NET apagaba la API entera (`StopHost`). El trabajo se quedaba sin `ultimo_error` y el correo podía salir dos veces al reiniciar.
+  - Si Resend aceptaba pero la respuesta se perdía, el reintento mandaba el correo otra vez. Resend recuerda la llave 24 h.
+- **Pruebas:** `SiResendTardaElTrabajoSeReintentaYElWorkerNoSeCae` falla sin el arreglo con el mismo `TaskCanceledException`. `LaLlaveDeIdempotenciaEsLaMismaSoloParaElMismoCorreo`, y `ResendMandaLoQueEspera` ahora exige el encabezado.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
+## 2026-12-11 · Administración: catálogos, cuentas y validaciones (#629, #631, #632)
+
+- **Qué cambió:**
+  - **Catálogos (#629):** cada trámite guarda los requisitos que había al crearse; un cambio del catálogo solo alcanza a los nuevos. Un día inhábil nuevo dentro del plazo recorre la fecha límite de los trámites abiertos; quitarlo no la acorta.
+  - **Cuentas (#631):** una cuenta bloqueada que se da de baja vuelve bloqueada al reactivarla, y el correo lo dice. Bloquear, desbloquear, reiniciar el TOTP o la e.firma y borrar un rol piden un segundo factor de los últimos 30 minutos. La bitácora ya no guarda el hash de la contraseña ni el secreto TOTP.
+  - **Validaciones (#632):** `/trabajos` rechaza páginas fuera de rango; no se repite el nombre de un tipo de documento; un sábado o domingo no se agrega como inhábil; al editar una cuenta, el nombre solo lleva letras y va en mayúsculas, y guardar lo mismo no deja evento; un filtro con otro tipo de dato (`gestor=abc`) se señala en su campo.
+- **Por qué:** cambiar un catálogo alteraba trámites en curso, un bloqueo se perdía con la baja y quedaban secretos en una tabla que no se borra.
+- **Notas:** lo que la bitácora ya guardaba no se toca (no se reescribe). «Tomar caso» en el trámite propio ya no se ofrecía: no hizo falta cambiarlo.
+- **Migraciones:** `0122_requisitos_y_plazos_del_tramite.sql` y `0123_bloqueo_y_secretos.sql`.
+- **Pruebas:** `AdministracionPruebas`, `ReactivacionPruebas`, `RepartoCasosPruebas` y `CatalogosPruebas`.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` y una migración que quite los disparadores `guardar_requisitos` y `recorrer_plazos`.
+
+## 2026-12-11 · Casos: avisos al reasignar, el reparto no se detiene y reglas de las visitas (#683, #630, #628)
+
+- **Qué cambió:**
+  - **Avisos (#683):** al repartir o reasignar un caso se manda un correo al Gestor que lo recibe y otro al que lo pierde, y el inicio del Gestor tiene «Asignaciones recientes» (`GET /casos/avisos`, los últimos 3 días). Al trabajar un caso ajeno se dice quién lo lleva.
+  - **Reparto (#630):** se confirmó que una corrida que falla deja el reparto sin agenda. El worker comprueba cada 10 minutos que haya una corrida viva y, si no, la agenda.
+  - **Visitas (#628):** solo en días hábiles de 8:00 a 15:00 (el horario que publica el portal); antes de su fecha se pueden mover, pero no registrar el resultado. Si una visita no procede, se avisa al solicitante y el trámite conserva su estado, pero no va al Director hasta que otra proceda.
+- **Por qué:** los Gestores no se enteraban de sus casos, una sola falla apagaba el reparto para siempre y se registraban visitas antes de hacerlas.
+- **Decisión:** una visita que no procede no manda a observaciones: un trámite ya pagado quedaría con un plazo de 15 días que lo vence sin devolución, por algo que el ciudadano no corrige subiendo un documento.
+- **Migraciones:** `0120_avisos_de_casos.sql` y `0121_reparto_no_se_detiene.sql`.
+- **Pruebas:** `RepartoCasosPruebas`, `OrdenesPruebas` y `casos-conflictos.spec.ts` (e2e).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` y una migración que quite el disparador `avisar_caso`.
+
+## 2026-12-11 · Dos personas sobre el mismo trámite: se dice qué pasó y la pantalla se actualiza (#682, #684, #706)
+
+- **Qué cambió:**
+  - al tomar, soltar o trabajar un caso y al revisar un documento, un 409 muestra el detalle del servidor (antes, «La operación no es posible en el estado actual»), cierra el diálogo y vuelve a cargar el trámite;
+  - si dos Directores deciden a la vez, el segundo lee «Otro Director ya firmó este trámite» y el botón desaparece;
+  - al revisar un documento de un caso libre, sale «El caso estaba libre: ahora lo llevas tú»;
+  - los conflictos de documentos se dicen sin nombres internos («Ese documento ya está aprobado»).
+- **Por qué:** el aviso no decía qué había pasado y la pantalla seguía con datos viejos y botones que ya no servían.
+- **Pruebas:** `casos-conflictos.spec.ts` (e2e).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
+## 2026-12-10 · Dos Gestores ya no deciden uno encima del otro sobre la misma identidad (#678)
+
+- **Qué cambió:**
+  - **Revisión de la identidad:** la que manda «Validar», «Pedir corrección» o «Rechazar» ahora también cambia con cada envío y cada decisión, no solo al subir un documento. Columna nueva `seguridad.validacion_identidad.version` (migración 0116). La revisión es el último documento más esa versión.
+  - **Decisión vieja:** quien decide sobre algo que ya cambió recibe 409. El mensaje es «Otro Gestor ya decidió sobre esta identidad; vuelve a revisarla», o «Los documentos cambiaron», si lo que cambió fueron los documentos.
+  - **Pantalla:** `/personal/identidades` se recarga con el 409 para mostrar lo que se decidió.
+- **Por qué:** lo encontró la segunda revisión de QA del 10 dic (#678, RF-CTA-13). Si un Gestor pedía corrección y otro, sin recargar, validaba, la cuenta quedaba validada y se mandaban dos correos contradictorios.
+- **Pruebas:**
+  - `CuentasPruebas.Rf_Cta_13_DosGestoresNoDecidenEncimaUnoDelOtro`: la segunda decisión da 409, la identidad sigue observada y sale un solo correo. Con la revisión nueva ya se puede decidir.
+  - e2e `identidad-decision-doble.spec.ts`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. La columna `version` se queda en la base, sin efecto.
+## 2026-12-11 · El editor valida el trazo aunque el mapa dibuje por software (#746)
+
+- **Qué cambió:** la validación en vivo del trazo (`routes/personal/ordenes/$id.tsx`) espera 250 ms sin cambios con un temporizador, en vez de `useDeferredValue`. La e2e del sector rural previsto espera la respuesta de `/validar` antes de revisar la pantalla.
+- **Por qué:** en el CI (teléfono, WebGL por software) la traza mostró que `/validar` nunca se pedía. El render diferido se reiniciaba sin fin mientras el mapa dibujaba, y las revisiones se quedaban en «pendiente». Le podía pasar también a una persona con un equipo lento.
+- **Pruebas:** la e2e pasó 16 de 16 con `--repeat-each=8`, y el resto de `editor.spec.ts` pasa. «Proponer su perímetro» (línea 249) ya fallaba a veces con tres workers, con y sin este cambio.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
+## 2026-12-11 · La prueba del detalle 3D de edificios ya no falla a veces por un uuid nulo (#743)
+
+- **Qué cambió:** `Rf_Map_07_DetalleMedioEnSatelitalDesdeZ16` busca el `uuid_publico` de la torre entre 4 096 candidatos (antes 256), espaciados ×10 000 por predio para que no choquen entre predios.
+- **Por qué:** con `torre` solo sirve más o menos 1 de cada 48. Medido sobre 3 000 predios, 13 se quedaban sin candidato (0.43 %): la subconsulta daba `NULL` y la prueba fallaba en el CI según el predio que le tocara. Con 4 096, ninguno se queda sin candidato (el que menos tiene, 49).
+- **Pruebas:** la misma prueba, sus 4 variantes, tres veces seguidas.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Solo toca la prueba.
+
+## 2026-12-11 · Para ligar el predio de otra persona, el dueño tiene que aceptar (#638)
+
+- **Qué cambió:**
+  - en «Vincular predio», si la CURP o el RFC no son de quien lo pide, la API responde 202, le manda un correo al dueño y no muestra nada; el dueño acepta, rechaza o retira desde «Quién puede ver tus predios»;
+  - quien fue rechazado espera 30 días para volver a pedirlo;
+  - con los datos propios funciona igual que antes.
+- **Por qué:** con una CURP ajena y el folio de un recibo (un papel que se presta o se pierde) se veía el predio de otra persona sin que se enterara. Se usa la misma regla que al seguir un predio ajeno (RF-MOR-03).
+- **Límite:** si el dueño no tiene cuenta con identidad probada, nadie puede aceptar y el predio no se liga por esta vía.
+- **Migración:** `0112_vincular_con_permiso.sql`. Los vínculos que ya existían se quedan.
+- **Pruebas:** `Rf_Vin_01_ConDatosAjenosElDuenoDebeAceptar` y `mis-predios-mapa.spec.ts` (e2e).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Las solicitudes pendientes se quedan en `padron.seguimiento` y no estorban.
+
+## 2026-12-11 · El trámite dice «Pagado» hasta que se envía el trazo, y el Director ve qué espera oposición (#702)
+
+- **Qué cambió:**
+  - el alta, la fusión y la subdivisión se quedan en `pagado` al pagarse y pasan a `por_autorizar` cuando el Gestor envía el trazo; si el Director lo regresa, vuelven a `pagado`;
+  - en el tablero del Director, «Trazos por autorizar» se llama «Órdenes por autorizar» y dice hasta cuándo se espera la oposición de un cambio de propietario (campo `orden.oposicion_hasta`);
+  - al autorizar una fusión, la superficie del predio (`superficie_m2`) pasa a ser la del trazo.
+- **Por qué:** el ciudadano leía «Por autorizar» antes de la visita y del trazo; el Director intentaba autorizar cambios que aún no se podían; y «Mis predios» mostraba la superficie del lote original.
+- **Migración:** `0115_movimientos_por_trazar.sql` regresa a `pagado` lo que ya estaba pagado y sin trazo enviado, y deja que envíe su trazo el Gestor que lo hizo aunque otro lleve el caso (en la fusión y la subdivisión ya podía trazarlo).
+- **Pruebas:** `OrdenesPruebas` (alta, fusión y cambio de propietario) e `inicio-personal.spec.ts` (e2e).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Los trámites que la migración regresó a `pagado` se quedan así; con el código anterior habría que pasarlos a `por_autorizar` a mano.
+
+## 2026-12-11 · El alta muestra el domicilio que se declaró y le pone límites (#689)
+
+- **Qué cambió:**
+  - mientras el predio no tenga calle oficial, `direccion` del trámite (detalle, «Mis trámites» y bandeja) es el domicilio que declaró quien pidió el alta;
+  - `domicilio` lleva al menos 5 caracteres visibles y a lo más 200 (422);
+  - en la fusión, la lista se llama «Tus otros predios»: son todos los del ciudadano, y si colindan lo comprueba el servidor al solicitar.
+- **Por qué:** las altas salían como «— —» y no se distinguían; la API aceptaba 20 000 caracteres o puros espacios de ancho cero; y la lista llamaba colindantes a predios de otras colonias.
+- **Pruebas:** la prueba del alta en `OrdenesPruebas` y `movimiento.spec.ts` (e2e).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
+## 2026-12-11 · Movimientos: nadie se transmite a sí mismo, el folio acepta minúsculas y no se ofrecen acciones que se rechazan (#641)
+
+- **Qué cambió:**
+  - `POST /tramites/cambio-propietario` responde 422 en `transmite` si la CURP o el RFC son de quien lo pide;
+  - el folio del recibo se busca en mayúsculas al ligar un predio (por CURP/RFC o por nombre);
+  - `GET /predios/mios` trae `movimiento_folio`, y con una fusión, subdivisión o baja abierta la web muestra su folio en lugar de los botones.
+- **Decisión:** en copropiedad, la baja la puede pedir cualquiera de los dueños, como hasta ahora. Solo procede por una causa administrativa (duplicado, error, vía pública o sentencia) y la autoriza el Director. Queda en la ERS (RF-MOV-05).
+- **Pruebas:** `Rf_Mov_11_TransmiteSoloUnaParteYQuitaAccesos`, `Rf_Vin_02_VincularConCurpYFolio`, `Rf_Mov_03_LaFusionCierraElHuecoEntreVecinos` y e2e en `movimiento.spec.ts`.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
+## 2026-12-11 · El cambio de propietario con predial pendiente ya no se atora (#701)
+
+- **Qué cambió:** al aprobar el último documento de un predio con adeudo, el Gestor recibe qué hacer: rechazarlo con ese motivo, que manda el trámite a observaciones y le avisa al solicitante (migración `0114_aviso_de_predial_en_cambio.sql`). La ventana «Cambio de propietario» avisa desde el inicio que el predial debe estar pagado. La regla queda en la ERS (RF-MOV-11).
+- **Por qué:** el 409 decía solo «Hay predial pendiente» y el trámite se quedaba en revisión sin que nadie le dijera nada al comprador. Al pedirlo no se dice si *ese* predio debe, porque RF-MOV-11 no deja mostrarle datos de un predio ajeno.
+- **Pruebas:** `OrdenesPruebas.Rf_Mov_11_ConPredialPendienteVaAObservaciones`.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` y una migración que regrese `motivo_no_cambio` a la versión de 0048. No toca datos.
+
+## 2026-12-11 · La fusión acepta vecinos separados por unos centímetros (#700)
+
+- **Qué cambió:** la migración `0113_fusion_tolera_huecos.sql` agrega `cartografia.union_predios`, que une los predios y cierra los huecos de hasta 0.1 m sin encimarse con otros vecinos. La usan la regla de colindancia (`motivo_no_movimiento`), la unión que se le propone al Gestor y la validación del trazo (`DiferenciaConUnion`).
+- **Por qué:** en la cartografía casi todos los predios quedan a 2–5 cm del vecino y solo se toleraba 1 cm: ninguna fusión pasaba de «Los predios no colindan».
+- **Pruebas:** `OrdenesPruebas.Rf_Mov_03_LaFusionCierraElHuecoEntreVecinos` (3 cm: se fusiona y queda un polígono sin huecos; 15 cm: no colindan). Con la cartografía local, 600 pares de vecinos al azar: todos dan un solo polígono válido y sin traslapes.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` y una migración que regrese `motivo_no_movimiento` a la versión de 0048. Lo ya fusionado no cambia.
+
+## 2026-12-11 · Zonas y valores: la región de la manzana se deduce del polígono y el Director anula un valor futuro aprobado (#696)
+
+- **Qué cambió:**
+  - **Región de la manzana:** en `POST /valores/propuestas`, `objetivo` ya es opcional en una manzana; sin él, la API toma la región que cubre un punto del polígono (`PgTx.RegionDePoligono`). El diálogo «Nueva manzana» ya no pide la región.
+  - **Anular un valor futuro:** `POST /valores/propuestas/{id}/anulacion` (`anular_valor`, Director con segundo factor reciente). Anula un valor de suelo o de construcción aprobado que aún no entra en vigor. La migración `0111` agrega el estado `anulada` (con quién, cuándo y por qué) y `catalogo.anular_propuesta`. Esta borra el valor futuro y alarga el anterior hasta donde llegaba el anulado, sin huecos.
+  - **En la web:** el Director ve «Anular» en esas filas (`anulable` en `PropuestaValor`). El aviso de fecha al proponer sugiere pedir la anulación.
+- **Por qué:** lo que quedó pendiente del #696. Había que elegir la región entre unas 150 sin mapa, y no había forma de corregir un valor futuro ya aprobado. Se anula de forma explícita, y no reemplazándolo al aprobar otro, para que aprobar en desorden dos propuestas no borre en silencio un valor aprobado.
+- **Pruebas:**
+  - `Rf_Val_01_ProponeElGestorYApruebaElDirector`: anulación de suelo y de construcción, permisos, lo que no se puede anular (vigente, ya anulada, sin aprobar), proponer de nuevo la misma fecha y la región deducida.
+  - e2e en `valores-propuestas.spec.ts`.
+- **Commit:** `3c336d92`
+- **Cómo revertirlo:** `git revert <hash>` y una migración que quite `anular_propuesta`, las columnas `anulada_*` y `motivo_anulacion`, y el estado `anulada` (antes, pasar las anuladas a `rechazada`).
+
+## 2026-12-11 · Capas del visor: cada casilla apaga lo suyo y dice si se ve a este zoom; leyenda y número de lote sin repetir (#718)
+
+- **Qué cambió:**
+  - «Lotes / Casas» apaga también los números y el contorno del lote seleccionado.
+  - «Calles» se llama «Nombres de calles», como en Mis predios: el trazo de calles es del fondo.
+  - Una casilla fuera de su rango de zoom se atenúa y dice «se ve al acercar» o «se ve al alejar».
+  - Leyenda plegable con los colores por categoría.
+  - La pista «Inclina el mapa…» sube sobre los créditos.
+  - Migración `0110`: las teselas de predios traen la capa `numeros` desde z18, con un punto por lote (`ST_PointOnSurface`) solo en la tesela que lo contiene. El número de lote se rotula desde ahí.
+- **Por qué:** QA de Pako del 10 dic. El número se repetía en los lotes partidos entre teselas, y las casillas no hacían nada fuera de su zoom.
+- **Migración:** `0110`, porque la `0109` la usa el PR #736. Solo reemplaza `cartografia.mvt_predios`; no toca datos. Las teselas en caché se regeneran al reiniciar la API.
+- **Pruebas:**
+  - `Rf_Map_02_ElNumeroDeLoteSaleUnaVezEntreDosTeselas`: falla con la función de la 0072.
+  - e2e de las casillas y la leyenda en `visor-mapa.spec.ts`.
+- **Commit:** `9392c63f`
+- **Cómo revertirlo:** `git revert <hash>` y una migración nueva con el cuerpo de `mvt_predios` de la 0072.
+
+## 2026-12-11 · Editor y valores: el Director rechaza una OT abierta, la manzana se importa con vista previa y la fecha se valida al proponer (#696)
+
+- **Qué cambió:**
+  - **OT abierta o en trazo:** el Director ve «Rechazar» (`RechazarOrden`, sacado de `AccionesDirector`). El servidor ya lo permitía.
+  - **Nueva manzana:** el `<input type="file">` se cambió por «Importar manzana (KML o CSV)», que abre `DialogoImportarTrazo` (ahora sin `ordenId` obligatorio), con vista previa y la opción de pegar el cuadro de construcción.
+  - **Colonia y región:** en los diálogos de Zonas y valores se eligen con `ListaBuscable` (campo `buscable` de `DialogoFormulario`).
+  - **Fecha:** `POST /valores/propuestas` responde 422 en `desde` si ya hay un valor aprobado que empieza ese día o después (`PgTx.UltimoInicioValor`). Antes, eso daba 409 hasta aprobar.
+  - **Cambiar clasificación:** con la clave completa, el diálogo muestra la clasificación de hoy y el titular.
+  - **Ficha:** dice de qué tipo es el exento («Exento · Bien municipal»).
+- **Por qué:** QA de Pako del 10 dic. Un alta exenta abierta por error se quedaba atorada; el selector de archivo no parecía botón; 150 opciones sin buscador; la fecha fallaba hasta el final.
+- **Queda fuera:** deducir la región de la manzana desde el polígono y corregir un valor futuro ya aprobado. Las dos necesitan cambiar el contrato de la API.
+- **Pruebas:**
+  - `Rf_Val_01_ProponeElGestorYApruebaElDirector` revisa el 422 al proponer y conserva el 409 de dos propuestas pendientes. Falla sin la corrección.
+  - e2e en `editor.spec.ts`, `clasificacion.spec.ts` y el nuevo `valores-propuestas.spec.ts`.
+- **Commit:** `36a6baf9`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
+## 2026-12-11 · Visor: el predio elegido queda en la parte libre del mapa, la ficha a la vista y el clic lejos acerca (#716)
+
+- **Qué cambió:**
+  - `MapaMunicipalDirector` recibe `margen` (lo que tapa el panel), como `MapaPredios`. Encuadra el predio en lo libre y solo da por «ya se ve» el lote que cabe ahí.
+  - Antes de z16.5, un clic acerca el mapa a ese punto y el panel dice «Ya se ven los lotes…»; se quitó «z≥16.5» del texto.
+  - Al elegir un resultado, el panel baja hasta la ficha.
+  - «Buscar» sin texto ni filtros dice «Escribe una clave, calle, colonia o titular».
+- **Por qué:** en el teléfono el panel tapaba el lote elegido; la ficha aparecía debajo de la lista sin moverse; un clic lejos y «Buscar» en vacío no hacían nada.
+- **Pruebas:** cuatro e2e en `visor-mapa.spec.ts`, a 390 y 1280 px.
+- **Commit:** `524b3988`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
+## 2026-12-11 · La búsqueda de predios encuentra la clave con espacios o guiones y «calle + número» (#717)
+
+- **Qué cambió:** `FiltroPredios` (Core) da `PrefijoClave`, la clave sin separadores si el texto solo trae dígitos, espacios y guiones, y `CalleYNumero`, si el texto termina en un número (como «Magnolia 114» o «27B»). La búsqueda (`Infra/Postgres/Predios.cs`) usa el prefijo limpio y agrega la rama de calle con ese número de casa (`numero_postal`).
+- **Por qué:** la clave como la muestra la ficha (`01 040 0001 65 …`) o con guiones daba «No se encontraron predios», y «Magnolia 114» comparaba el texto entero contra calle, colonia y persona.
+- **Pruebas:** unitarias del filtro (12 casos) y `Rf_Map_04_BusquedaPaginadaDelPersonal` con la clave con espacios, con guiones y «calle + número». La de integración falla sin la corrección.
+- **Commit:** `c32107f1`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
+## 2026-12-11 · Un carácter NUL en el texto da 422 «Hay caracteres no válidos» en toda la API, no 500 (#691)
+
+- **Qué cambió:** el convertidor `TextoSinNul` (en las opciones JSON de toda la API) rechaza cualquier texto del cuerpo con `\u0000`: 422 con el campo donde viene y el mensaje «Hay caracteres no válidos». Un middleware hace lo mismo con la consulta (`?q=%00`).
+- **Por qué:** PostgreSQL no acepta ese carácter en `text`; el inicio de sesión, el registro, la recuperación, la vinculación y el alta respondían 500. #651 solo lo había arreglado en el buscador de predios.
+- **Pruebas:** `CaracterNulPruebas` (6): los cinco endpoints del issue y una consulta. Fallan sin la corrección.
+- **Commit:** `d80104d6`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
+## 2026-12-10 · CI más rápido: e2e en 8 partes con 3 workers y la base de pruebas arranca mientras se compila
+
+- **Qué cambió:**
+  - Las e2e corren en 8 partes (antes 6), con 3 workers cada una (antes 2, la mitad de las 4 CPU del runner).
+  - En el backend, la base de pruebas arranca en segundo plano al inicio, y el formato va después de compilar, con `--no-restore`.
+- **Por qué:** las pruebas e2e suman unos 1 200 s y se reparten disparejas: la parte más lenta tardaba 163 s en pruebas contra 66 s la más rápida. El tiempo fijo de cada parte (dependencias, navegador y build) es de unos 30 s.
+- **Pruebas:** el CI de este PR.
+- **Commit:** `bd5ace65`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
+## 2026-12-10 · Pantallas del Gestor más ordenadas: bandeja por plazo, caso arriba y un solo historial (#685)
+
+- **Qué cambió:**
+  - **Bandeja:** cuatro columnas (Plazo, Folio y trámite, Estado, Lo lleva) que caben a 1280 px y en filas de tarjeta en el teléfono; el plazo se pinta en rojo a 3 días hábiles o menos. El filtro «Caso» pasa a pestañas arriba de la tabla (Míos, Libres, Devueltos, Todos; `PestanasCaso`).
+  - **Detalle del trámite:** la barra del caso (estado, plazo y acciones: tomar, soltar, pedir documento, visita, rechazar) va arriba, fija al bajar en tableta y escritorio; en el teléfono, justo debajo del estado y no al final. Un solo «Historial» junta los pasos del trámite y los movimientos del caso. El Gestor ya no se repite en «Datos de la solicitud» mientras el caso está abierto.
+  - **Cédula:** la captura va en su pestaña junto al expediente y abre primero cuando todo lo obligatorio ya está aprobado.
+  - **Inicio del Gestor:** «Vencen pronto o ya vencieron» va primero; «Pendientes del equipo» cuenta casos libres e identidades por validar; «Mis casos abiertos» se ordena por plazo.
+  - **Identidades:** cada tarjeta dice su estado y cuándo la mandó.
+  - **Detalles:** el diálogo de motivo deja el espacio del error general bajo el campo (en el cotejo de la escritura quedaba un hueco arriba); «Consulta INE» no deja un panel vacío cuando no hay nada que mostrar.
+  - «Revisión de documentos» del menú sigue siendo la bandeja filtrada por `en_revision`, con las mismas columnas.
+- **Por qué:** lo encontró Pako en la segunda revisión de QA (#685). Quién decidió una identidad necesita la API: #721 (César).
+- **Pruebas:** e2e `pantallas-gestor.spec.ts` (bandeja a 390 y 1280 px sin desplazamiento lateral, pestañas, barra del caso antes del historial y un solo historial, pestaña de captura, inicio del Gestor, identidades y el menú «Agregar predios» a 1280 px); se ajustaron `accesibilidad-personal`, `fases-bpmn`, `seguimiento-tramite`, `administrador-bandeja`, `caso-devuelto` e `inicio-personal`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-10 · Estadísticas → Contribuyentes carga en 1.4 s en vez de cortarse a los 30 (#698)
+
+- **Qué cambió:** `ContribuyentesPredialEstadisticas` (`Infra/Postgres/Estadisticas.cs`) arma una sola vez por petición los predios activos con su titular y su adeudo, en una tabla temporal que se borra al terminar la transacción. Las tres consultas del reporte (resumen, colonias y lista) leen de ahí. El titular de cada predio sale con un `DISTINCT ON (predio_id)` en vez de un `JOIN LATERAL … LIMIT 1` por predio.
+- **Por qué:** con los 184 mil predios de Datagen, el LATERAL tomaba el índice de exclusión de `propietario_predio` (que empieza por `persona_id`) y cada consulta pasaba de 120 s: la API cortaba a los 30 con 408 y la pestaña nunca cargaba.
+- **Pruebas:** `EstadisticasPruebas` (15). Con los datos de Datagen en local, `EXPLAIN ANALYZE` de la lista: antes se cancela a los 120 s, ahora 0.98 s. El endpoint completo (tabla + tres consultas): 1.4 s.
+- **Commit:** `pendiente`
+## 2026-12-10 · La API encuentra la llave de firma del `.env` aunque arranque desde la carpeta del proyecto (#699)
+
+- **Qué cambió:** `FIRMA_LLAVE_PRIVADA_PATH` relativa (`./secrets/firma_dev.key`, la del `.env.example`) se busca primero desde el directorio de trabajo, como antes, y si ahí no está, desde la raíz del repo (la carpeta con `db/migrations`). Lo usan la API, el llavero, `catastro-api llave` (que ahora crea la llave nueva en la raíz) y el aviso de arranque, que además dice que `make llave` la crea.
+- **Por qué:** `dotnet run --project` arranca en `backend/src/Catastro.Api`, así que la ruta del `.env` no encontraba la llave de la raíz: sin aviso claro no se emitían recibos, acuses ni cédulas, y firmar decía «No tienes una llave de firma vigente en el servidor».
+- **Pruebas:** `RutaLlavePruebas` (5): desde el proyecto encuentra la de la raíz, la del directorio de trabajo sigue mandando, la absoluta no cambia y fuera de un repo se queda como viene. En local, la API con la ruta relativa dice «firma: llave lista».
+- **Si ya tenías llave:** quien corrió `make llave` antes la tiene en `backend/src/Catastro.Api/secrets/`; se sigue usando esa.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
+## 2026-12-10 · La captura de la cédula rechaza construcciones vacías y estados fuera de la lista (#627)
+
+- **Qué cambió:** `PUT /tramites/{folio}/captura` responde 422 si una construcción viene vacía (`null`) o si su estado de conservación o su terminación no están entre las opciones que ve el Gestor. Esas opciones son la lista de `EtiquetasCaptura` más los valores que ya tenían el predio o la captura guardada (datos viejos, como «Completa»).
+- **Por qué:** una construcción `null` daba 500, y cualquier texto (incluso `<script>`) se guardaba y aparecía después como opción nueva en la captura.
+- **Pruebas:** `OrdenesPruebas.Rf_Tra_11_CapturaDeLaCedula` manda los tres cuerpos malos, comprueba que den 422 y que no cambie lo guardado. Falla sin la corrección.
+- **Commit:** `4620ec1b`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
+## 2026-12-10 · Un cargo devuelto en Openpay cancela su recibo y regresa el adeudo (#643)
+
+- **Qué cambió:** cuando la conciliación (webhook, «Ya pagué» o la corrida periódica) ve que un cargo completado pasó a `refunded` en Openpay:
+  - se cancelan el recibo y su documento, con el motivo «Cargo devuelto en Openpay»;
+  - si la orden ya había abonado predial, esos bimestres vuelven a deber;
+  - el folio del recibo deja de servir para vincular el predio.
+
+  La migración 0106 permite que esa cancelación no tenga a una persona en `cancelado_por`; el motivo sigue siendo obligatorio.
+- **Por qué:** lo encontró la revisión de QA del 10 dic (#643). Un reembolso hecho en el sandbox dejaba el recibo `vigente` en el verificador y el predial en $0.00, aunque la conciliación lo mostraba como discrepancia. La devolución hecha desde el sistema sí cancelaba el recibo.
+- **Pruebas:**
+  - `PagosPruebas.Rf_Pag_07_DevolucionEnOpenpayCancelaElReciboYRegresaElAdeudo`. Sin el arreglo, falla.
+  - `Rf_Pag_07_RecuperaLaRespuestaPerdidaYDetectaLaDevolucionDeUnCargoAntiguo` ahora espera el recibo cancelado; antes fijaba el comportamiento viejo.
+- **Commit:** `6e72e639`.
+- **Cómo revertirlo:** `git revert <hash>` y volver a poner la restricción `cancelacion_justificada` de la 0001, después de revisar que ningún recibo quedó cancelado sin `cancelado_por`.
+## 2026-12-10 · Colonias reales del INE: 205 con su contorno verdadero, en todo el municipio
+
+- **Qué cambió:** `make datos` carga las colonias de `db/colonias/colonias.geojson`.
+  - 195 son polígonos de la Base Geográfica Digital del INE (capa `COLONIA` de Veracruz, corte de febrero de 2021). Las otras 10 son orillas que el INE no dibuja, armadas con las localidades y el DENUE del INEGI.
+  - Cubren las 5 463 manzanas sin traslaparse. `ColoniasReales.cs` ya no agrupa manzanas por k-means: valida el archivo, recorta cada colonia al municipio y asigna cada manzana a la que la contiene (o a la más cercana, si el ajuste a las calles la sacó).
+  - Se quitan `osm_poligonos.geojson`, `osm_puntos.geojson` y `sepomex.csv`; el crédito del mapa pasa a «Colonias: INE e INEGI». Cómo se armó: `db/colonias/LEEME.md`.
+- **Por qué:** OSM solo tenía el contorno de 36 colonias y el resto eran grupos de manzanas con nombres de SEPOMEX puestos por cercanía: el mapa mostraba colonias en lugares equivocados. Además, la licencia del catálogo de SEPOMEX no permite redistribuirlo.
+- **Pruebas:** `ColoniasRealesPruebas` (lectura y validación del archivo, y que el del repo sea válido); `make datos` en una base limpia; `make test` completo.
+- **Producción:** no cambia sola. `make datos` no regenera si ya hay datos; reasignar las colonias de una base con datos pide un paso aparte (y un respaldo antes).
+- **Commit:** `48724124`
+- **Cómo revertirlo:** `git revert` del commit; en local, `make borrar` y `make all` para volver a las colonias anteriores.
+## 2026-12-11 · El personal tiene su propia Ayuda y la del ciudadano dice los requisitos reales (#686)
+
+- **Qué cambió:**
+  - **`/personal/ayuda`:** diez dudas del personal, sacadas de los flujos que existen: tomar, soltar y el reparto tras un día hábil; revisar documentos de un caso ajeno; «Cotejar escritura»; «Pedir documento»; rechazar un documento o el trámite; estados y los 15 días hábiles; validar una identidad (RENAPO y «cuenta previa»); un caso devuelto por el Director; y la «Verificación de seguridad».
+  - **Botón de Ayuda:** en el backoffice lleva a `/personal/ayuda` sin salir de él y es el círculo de 48 px en todos los anchos; a 1280 px la palabra tapaba texto de los paneles. Fuera del backoffice queda como en #649.
+  - **Ayuda del ciudadano:** los requisitos de la cédula salen de `FICHAS_SERVICIOS` (INE, acta y poder para morales, escritura y representación notariada); ya no pide predial, croquis ni fotos. «¿Tienen validez oficial?» ahora dice que no: es un prototipo académico con datos ficticios.
+  - **Fichas de cédula y constancia:** quitan «Último recibo de predial pagado», que el catálogo dejó de pedir en las migraciones 0061 y 0074 (RF-DOC-04).
+  - `PreguntaFrecuente` (`components/ayuda/`) es la pregunta que se abre, compartida por las dos Ayudas.
+- **Por qué:** lo encontró Pako en la segunda revisión de QA (#686): la Ayuda del personal era la del ciudadano, sacaba al Gestor del backoffice y contradecía el sistema.
+- **Pruebas:** e2e `ayuda-personal.spec.ts` (el botón del Gestor abre `/personal/ayuda` con el menú del backoffice; la Ayuda del ciudadano lista los requisitos del catálogo y no promete validez oficial). `marco-personal.spec.ts` y `flotantes-responsive.spec.ts` siguen el botón nuevo, con el círculo de 48 px a 1280 px en el backoffice.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-10 · En un cambio de propietario se puede oponer más de una persona, y el plazo se respeta completo (#639)
+
+- **Qué cambió:**
+  - Cada dueño o vecino se opone una vez; antes, la primera oposición les cerraba el paso a los demás.
+  - El Director no autoriza hasta que venza el plazo y todas las oposiciones estén resueltas a favor del comprador. Antes, resolver una bastaba para autorizar el mismo día.
+  - El Director resuelve cada oposición por separado. El predio sigue en controversia mientras quede una; si una se resuelve a favor del propietario, el trámite se rechaza.
+  - **API:** en `GET /ordenes-trabajo/{id}`, `oposicion` trae la lista `oposiciones`; `controversia` y `controversia/espera` aceptan `oposicion_id`, obligatorio si hay varias sin resolver.
+- **Datos:** la migración 0108 pasa las oposiciones a `tramites.oposicion_presentada`; `tramites.oposicion` se queda con el plazo.
+- **Por qué:** RF-MOV-02 y RF-MOV-09; lo encontró Pako en la revisión de QA.
+- **Pruebas:** unitarias e integración `Rf_Mov_02_*`; e2e `oposiciones.spec.ts`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>` no basta: la migración quita columnas. Hay que regresarlas con otra migración, y solo cabría una oposición por trámite.
+
+## 2026-12-10 · Los plazos de oposición terminan a medianoche de México, no a las 18:00 (#640)
+
+- **Qué cambió:**
+  - La base calculaba «hoy» en UTC. Ahora usa `catalogo.hoy()`, la fecha en México (migración 0107): plazos de oposición, historial de propietarios, altas, bajas, valores vigentes y días restantes.
+  - El historial de recibos del predial decide qué prescribió con la fecha de México.
+- **Por qué:** el último día, después de las 18:00, se rechazaba la oposición y el Director ya podía autorizar; un cambio autorizado a esa hora quedaba con la fecha de mañana.
+- **Datos:** las fechas de mañana que ya se guardaron no se corrigen.
+- **Pruebas:** integración `Rf_Mov_02_ElPlazoTerminaAMedianocheDeMexico`, que además falla si algo en la base vuelve a usar `current_date`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`; la función `catalogo.hoy()` puede quedarse.
+
+## 2026-12-10 · El alta de un bien municipal, ejido o institución espera su trazo y se puede cancelar (#692)
+
+- **Qué cambió:**
+  - **Estados (ERS §14.3):** con el documento, el alta exenta pasa a `pagado` mientras el Gestor la traza, y a `por_autorizar` cuando envía el trazo. Si el Director lo regresa, vuelve a `pagado`. Antes saltaba a `por_autorizar` sin nada que autorizar.
+  - **Documento:** el Director lo aprueba al autorizar el trazo y queda en el historial de revisiones (migración 0105).
+  - **Cancelar:** el Gestor que la abrió la cancela desde el detalle mientras el trazo no esté con el Director; se cierran la orden y el borrador del predio. `cancelacion.puede` dice lo mismo que el servidor.
+  - **Reparto:** las altas exentas no se reparten a otro Gestor.
+  - **Pantalla:** sin «Cobros», sin «El ciudadano declaró» y sin los botones del caso que daban 403 a quien la abrió; el diálogo ya pide la colonia (opcional).
+- **Datos:** la migración 0105 regresa a `pagado` las altas exentas atoradas en `por_autorizar` sin trazo enviado (CAT-2026-000031).
+- **Por qué:** lo encontró Pako en la segunda revisión de QA.
+- **Pruebas:** integración `Rf_Mov_10_*`; e2e `alta-exenta.spec.ts`.
+- **Commit:** `86bec3b`.
+- **Cómo revertirlo:** `git revert <hash>`; las altas que la migración regresó a `pagado` hay que pasarlas a mano.
+
+## 2026-12-10 · CI más rápido: las e2e prueban el build y se reparten en 6
+
+- **Qué cambió:**
+  - En el CI, Playwright levanta `vite build` + `vite preview` en vez del servidor de desarrollo. En local sigue el de desarrollo.
+  - Las e2e se reparten en 6 máquinas en vez de 4.
+  - Se instala solo el Chromium sin interfaz.
+  - Dos pruebas dependían del servidor de desarrollo y se corrigieron:
+    - `consulta-ine` importaba `/src/lib/…` desde el navegador. Ahora toma la imagen unida del envío y se la da al diálogo del Gestor.
+    - `recuadro-pago #490` pasaba por una carrera: leía el recuadro del expediente antes de navegar, y su fixture no tenía el evento `pagado` que pide la página de pago.
+- **Por qué:** las partes de e2e tardaban de 4.5 a 6.5 minutos y eran lo más lento del CI. El servidor de desarrollo sirve cientos de módulos sueltos a cada contexto nuevo; el build, unos cuantos archivos. En local, la misma parte con 2 workers bajó de 8.3 a 5.9 minutos.
+- **Pruebas:** la suite completa pasó contra el build (714 pruebas). `consulta-ine` y `recuadro-pago` pasan con los dos servidores.
+- **Commit:** `729928b`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-11 · «Mi identidad» en el menú, con «Regresar», y su aviso en «Mis trámites» y en el inicio (#687)
+
+- **Qué cambió:**
+  - **Menú:** «Mi identidad» aparece en el menú principal de ciudadanos y personas morales.
+  - **`/identidad`:** tiene «Regresar» (o «Mis predios» si se abrió directo). Ya enviada, la página dice qué sigue según el estado («Los revisa un Gestor y te avisamos por correo…», validada o rechazada) en vez de repetir «vincula uno… o valida tu identidad aquí».
+  - **`AvisoIdentidad`:** también sale arriba de «Mis trámites» y en el inicio. En revisión dice «los revisa un Gestor y te avisamos por correo». Solo consulta la identidad con una sesión de ciudadano o persona moral; antes del cambio, ponerlo en el inicio habría pedido `/cuentas/identidad` también al personal (403).
+  - **Mis trámites:** una página fuera de rango (`?pagina=99999`) lleva a la última válida en vez de decir «Aún no has solicitado trámites» y «Página 99999 de 1».
+- **Por qué:** lo notó Pako en la segunda revisión de QA (#687): después de subir los documentos no había forma de regresar y el estado no se veía fuera de `/identidad`. La validación de identidad es un estado de la cuenta y no un trámite (sin folio, plazo ni cobro, RF-CTA-13), así que no va en la lista de trámites: va como aviso.
+- **Pruebas:** e2e `identidad-navegacion.spec.ts`: el aviso de «Mis trámites» lleva a «Mi identidad» y «Regresar» vuelve; el menú tiene «Mi identidad»; el inicio muestra el aviso; el personal no lo ve ni consulta la identidad; `?pagina=99999` lleva a la página 1. `permisos-ui.spec.ts` ya cuenta «Mi identidad» en el menú del ciudadano.
+- **Commit:** `0b08e64`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-11 · Conciliación y Zonas y valores muestran el estado y los botones sin desplazar la tabla (#695)
+
+- **Qué cambió:**
+  - **Conciliación** (`/personal/conciliacion`): de ocho columnas a cinco. «Trámite y cargo» junta el folio, el cargo de Openpay y el método; «Cobrado» lleva debajo el monto de la orden. «Motivo» tiene ancho mínimo y parte sus renglones, así que «Proponer solución» ya no se le encima. En teléfono cada cobro es una tarjeta con sus etiquetas.
+  - **Zonas y valores** (`/personal/valores`): «Cambio» parte sus renglones y en teléfono cada propuesta es una tarjeta con Desde, Predios que cambian, Estado y los botones del Director.
+- **Por qué:** lo encontró Pako en la segunda revisión de QA (#695). A 390 px solo se veía «Cambio» y quedaban fuera el estado y Aprobar, Devolver y Rechazar; a 1280 px la conciliación cortaba «Motivo» y escondía Aceptar y Devolver.
+- **Pruebas:** e2e `tablas-personal.spec.ts`: a 390 y 1280 px los botones del Director de las dos pantallas caben en la ventana sin desplazar la tabla, «Proponer solución» no se encima sobre el motivo y el «Todo cuadra…» se lee completo en teléfono. Sin el arreglo fallan todas.
+- **Commit:** `dc55999`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-10 · «Mis predios» carga en milisegundos (#688)
+
+- **Qué cambió:**
+  - **Consulta:** «Mis predios» y su mapa buscan por llave primaria los predios de la cuenta (`cartografia.mis_predios_ids()`, migración 0104). Antes las políticas RLS obligaban a recorrer los 184 mil. RLS sigue decidiendo qué se ve: la función solo da candidatos. En local, `EXPLAIN ANALYZE` como ciudadano con 3 predios bajó de 4,454 ms a 8 ms.
+  - **Sugerencias de vinculación:** la CURP se compara en su tipo y usa su índice (1,303 ms → 20 ms).
+  - **Aviso «valida tu identidad»:** al vincular un predio se vuelve a consultar; antes se quedaba hasta recargar.
+- **Ojo:** si cambia o se agrega una política de lectura de `cartografia.predio` para CIU o MOR, se cambia también `mis_predios_ids()`. Una prueba compara las dos.
+- **Por qué:** lo encontró Pako en la segunda revisión de QA.
+- **Pruebas:** integración `Rf_Vin_01_MisPrediosSonLosQueDejaVerRls`; e2e en `mis-predios-mapa.spec.ts`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`; la migración 0104 se queda aplicada y no estorba.
+
+## 2026-12-11 · Sin «Reintentar» en 404 y 403, el pago de un folio que no existe avisa y un doble clic pide un solo trámite (#650)
+
+- **Qué cambió:**
+  - **`ErrorConsulta`:** un 404 (no existe) o un 403 (no es tuyo) ya no ofrece «Reintentar», que no servía: repetir la consulta da lo mismo. Los demás errores (500, sin conexión) lo conservan.
+  - **Pago** (`/mis-tramites/{folio}/pago`): si el trámite no carga, el aviso va en lugar de los pasos y del pago. Antes los 4 recuadros de pasos se quedaban en esqueleto para siempre.
+  - **Doble clic:** `useEnvioUnico` (`lib/envio.ts`) es un candado que se cierra en el mismo clic; «Solicitar cédula catastral» y «Constancia de no adeudo» lo usan. `disabled={isPending}` no bastaba: TanStack Query avisa el cambio después del evento y el segundo clic llegaba con el botón activo, así que se pedían dos trámites. El backend ya rechaza el segundo desde #633; ahora la web ni lo manda.
+  - **Campo de archivo en inglés:** los envíos de archivos del ciudadano (documentos, INE, verificador) ya usan su propio botón en español. Solo quedan nativos el «Importar archivo» del editor y la carga de manzanas en valores, en el backoffice. Su texto lo pone el navegador en el idioma de su interfaz: el Chromium sin interfaz de las pruebas siempre lo muestra en inglés, aun con `--lang=es-MX`.
+- **Por qué:** lo encontró Pako en la revisión de QA.
+- **Pruebas:** e2e `errores-y-envios.spec.ts`: expediente y pago con 404 y 403 sin «Reintentar» y sin esqueletos; un 500 en el pago deja reintentar; un doble clic en «Solicitar cédula catastral» manda una sola petición y el botón espera la respuesta. KAT-6 (`errores-consulta.spec.ts`) ahora va de 500 con reintento a 404 sin él.
+- **Commit:** `f0d4b69`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-10 · Subidas con aviso claro, fichas de servicio desde el catálogo y «y copropietario» en el trámite (#636)
+
+- **Qué cambió:**
+  - Subidas: un envío de más de 16 MB (Kestrel lo corta con 413) responde «El archivo debe pesar hasta 15 MB» en lugar de «No se pudo leer el envío», y uno vacío dice «El archivo está vacío; elige otro» en lugar de «Solo se aceptan PDF, JPG o PNG». El expediente del trámite usa la misma lectura del envío que «Mi identidad» (`Subida.Leer`), y la web avisa del archivo vacío antes de subirlo.
+  - `GET /tramites/requisitos?tipo=…` (público): los documentos que el catálogo pide hoy para un tipo de trámite, sin los que dependen del motivo ni los que el sistema consulta solo. Las fichas de `/servicios/{tipo}` y la pregunta de requisitos de la Ayuda los listan de ahí (`DocumentosDelCatalogo`); en `lib/fichas-servicios.ts` solo queda lo que no es un documento.
+  - RF-VIN-04: en la cédula y la constancia de un predio en copropiedad, el titular del trámite (detalle, listas y acuse) lleva «y copropietario(s)», como la ficha.
+- **Por qué:** issue #636 (RF-DOC-01, RF-DOC-04, RF-VIN-04).
+- **Fuera de este cambio:** «Reintentar» en un 404 ya lo quitó Kat en #650; la alta exenta atorada es de Pako; aceptar un `%PDF-` seguido de basura queda igual (revisar el final de cada formato rompería los archivos de prueba de todo el backend).
+- **Toca archivos de otros:** `Dominio/Cuentas/Identidad.cs` (César: el aviso de 15 MB en `Subida.Leer`), `lib/fichas-servicios.ts`, `routes/_publico/servicios.$tipo.tsx`, `routes/_publico/ayuda.tsx`, su prueba unitaria, `e2e/portada.spec.ts` y `e2e/ayuda-personal.spec.ts` (Kat: la lista de documentos sale del catálogo; el diseño no cambia).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Sin migración.
+
+## 2026-12-11 · En celular y tableta, Ayuda, los créditos del mapa y el aviso del editor ya no tapan contenido (#649)
+
+- **Qué cambió:**
+  - **Botón de Ayuda:** sigue flotando abajo a la derecha (#323), pero en teléfono es solo el ícono, un círculo de 48 px; desde 640 px conserva la palabra «Ayuda». En el backoffice la pantalla deja espacio abajo para que lo último suba por encima del botón, y en teléfono el pie «PROTOTIPO…» se aparta a su izquierda.
+  - **Créditos del mapa:** `plegarCreditos` (`components/mapa/creditos.ts`) pliega los créditos en su «i» la primera vez que aparecen si el mapa mide 640 px o menos. MapLibre los dejaba abiertos hasta arrastrar el mapa y en teléfono tapaban cerca del 40 %. Aplica a todos los mapas; el selector de punto (#523) los pliega siempre, como antes.
+  - **Editor:** las herramientas, «Ver el trazado» y Plano/Satelital van en un renglón que deja libre la columna de acercar; si no caben, el fondo baja. El aviso de la orden («Abierta · Sin manzana todavía») va en su propio renglón y ya no queda debajo de Plano/Satelital. Lo vacío de ese renglón deja pasar los clics al mapa.
+  - **Tabla de vértices:** un solo contenedor con scroll en los dos sentidos y el encabezado fijo. Antes la barra horizontal quedaba al fondo del scroll vertical y en teléfono la Longitud se veía cortada.
+- **Por qué:** lo encontró Pako en la revisión de QA a 360, 768 y 1280 px.
+- **Pruebas:** e2e `flotantes-responsive.spec.ts`: a 360, 768 y 1280 px el aviso y las herramientas del editor no se enciman con Plano/Satelital ni con los botones de acercar; los créditos empiezan plegados en un mapa angosto y la «i» los abre; la tabla de vértices se desliza de lado hasta la columna de quitar; en teléfono Ayuda mide 48 × 48 y no tapa lo último de la pantalla ni el pie.
+- **Commit:** `942cc76`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-10 · El cotejo de la escritura ya no se traba en «El motivo es obligatorio» (#675)
+
+- **Qué cambió:**
+  - `Situacion.Observaciones` (Core) incluye lo obligatorio que falta («Carta poder: falta entregarlo») y usa el nombre del documento en lugar de su clave, también en lo rechazado. Si todo se revisó sin rechazos pero falta un obligatorio (se agregó un requisito con el trámite abierto, la carta poder se volvió obligatoria), el trámite pasa a «con observaciones» con ese motivo en lugar de responder 422.
+  - Web: `DialogoMotivo` acepta `campo`, el nombre con que la API llama al texto (`titular_documento` en el cotejo). Solo ese error va debajo del campo; cualquier otro, como un `motivo` que el diálogo no pide, va arriba del formulario.
+- **Por qué:** issue #675 (RF-DOC-05, RF-DOC-06). Con el nombre correcto, el diálogo del cotejo mostraba «El motivo es obligatorio» debajo del titular y no dejaba avanzar.
+- **Pendiente de decidir con el equipo:** guardar el nombre cotejado en la revisión del documento y si el diálogo debe mostrar el nombre esperado.
+- **Toca archivos de otros:** `components/datos/DialogoMotivo.tsx` (prop opcional `campo`, compatible; los demás diálogos se comportan igual).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Sin migración.
+
+## 2026-12-10 · Siempre queda un Administrador activo (#626)
+
+- **Qué cambió:** antes de quitarle el rol de Administrador a una cuenta, bloquearla o darla de baja, se revisa con un candado (`pg_advisory_xact_lock`) que no sea el único Administrador activo. Si lo es, la respuesta es 409: «Es el único Administrador activo; antes de …, asigna el rol a otra cuenta».
+- **Por qué:** lo encontró la revisión de QA del 10 dic (#626). Dos administradores que se quitaban el rol el uno al otro al mismo tiempo recibían 204 los dos, y no quedaba ningún Administrador.
+- **Pruebas:** `UltimoAdministradorPruebas.DosAdministradoresNoSeQuitanElRolAlMismoTiempo`: uno da 204 y el otro 409. Sin el arreglo, falla. Corre sin otras clases a la vez, porque aparta a los demás administradores mientras dura.
+- **Commit:** `106fdb7`.
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración.
+
+## 2026-12-10 · Tarifas: cancelar una versión programada, ponerle fin a un concepto y montos que caben (#625)
+
+- **Qué cambió:**
+  - `DELETE /tarifas/{id}` cancela una versión que todavía no entra en vigor. La versión anterior del concepto vuelve a quedar como estaba antes de publicarla. Con la migración 0102, el trigger deja borrar solo las versiones futuras, y la bitácora registra también los borrados.
+  - `POST /tarifas/{id}/fin` con `ultimo_dia` le pone fin a una versión que no lo tiene: después de ese día el concepto deja de sumarse a los cobros nuevos.
+  - Al publicar, el mismo concepto con otras mayúsculas o espacios toma la forma ya registrada: es una versión más, no un renglón nuevo en el cobro.
+  - Un monto que no cabe en `numeric(12,2)` es 422 en `monto` (antes, 500).
+  - En `/personal/tarifas`, cada fila programada tiene «Cancelar versión» y cada una sin fin tiene «Ponerle fin».
+- **Por qué:** lo encontró la revisión de QA del 10 dic (#625). Una tarifa con la fecha o el monto equivocados no tenía arreglo: la versión correcta chocaba con la equivocada (409) y no había forma de borrarla ni cerrarla. Un concepto con otra mayúscula agregaba para siempre un renglón al cobro de cada trámite de ese tipo.
+- **Pruebas:**
+  - `AdministracionPruebas.Rf_Adm_01_TarifaFuturaSeCancelaYUnConceptoSeCierra`.
+  - e2e `tarifas.spec.ts`.
+  - Contrato: `cancelar_tarifa` y `cerrar_tarifa` en `docs/api/openapi.json`, con el cliente regenerado.
+- **Commit:** `c8d64c6`.
+- **Cómo revertirlo:** `git revert <hash>` y volver a correr la definición de `catalogo.fn_tarifa_historial` de la 0008. Quitar el `GRANT DELETE` y el `DELETE` del trigger `aud_tarifa`.
+
+## 2026-12-10 · Los casos solo van a Gestores que ya entraron y pueden revisar (#624)
+
+- **Qué cambió:** con la migración 0101, el reparto automático, la reasignación y la lista de `/casos/gestores` solo consideran a quien cumple las tres condiciones (`tramites.atiende_casos`):
+  - su cuenta está verificada;
+  - ya inició sesión alguna vez;
+  - su rol tiene `documento:revisar:todos`.
+- **Por qué:** lo encontró la revisión de QA del 10 dic (#624).
+  - Un Gestor recién dado de alta, con la invitación pendiente, recibía el siguiente caso del reparto, porque nunca había recibido uno. Si su invitación vencía, el caso se quedaba ahí.
+  - Un rol personalizado con base GES sin el permiso de revisar recibía casos por reasignación y luego no podía ni soltarlos (403).
+- **Pruebas:** `RepartoCasosPruebas.SoloRecibeCasosQuienYaEntroYPuedeRevisar`: ninguno de los dos sale en la lista, la reasignación da 422 en `gestor` y el reparto no les da nada. Sin la 0101, falla. En `RepartoCasosPruebas`, el ayudante `Activos` ahora también abre una sesión.
+- **Commit:** `34a8481`.
+- **Cómo revertirlo:** `git revert <hash>` y volver a correr las definiciones de la 0052 (`repartir_casos`) y la 0086 (`reasignar_caso`, `gestores_activos`).
+
+## 2026-12-10 · Volver a registrarse con la CURP de una cuenta dada de baja lleva a reactivarla (#619)
+
+- **Qué cambió:**
+  - **Registro:** con la CURP de una cuenta dada de baja, el campo dice «Esta CURP es de una cuenta dada de baja. Enviamos al correo de esa cuenta un enlace para pedir que la reactiven.» Al correo de esa cuenta le llega el enlace de reactivación (#592), en lugar de «ya tienes cuenta, recupera tu contraseña».
+  - **Validación de identidad:** si la identidad ya es de una cuenta dada de baja, la validación responde «Esa identidad es de una cuenta dada de baja; la persona debe pedir que la reactiven con el correo de esa cuenta», en vez de «hay que entrar con ella o recuperarla». Migración 0100.
+- **Decisión:** no se libera la identidad para una cuenta nueva: los predios, trámites y recibos son de esa persona y siguen en la cuenta vieja. El camino es reactivarla. Así no quedan dos cuentas sobre la misma persona.
+- **Por qué:** es el caso que preguntó el profe (#619): darse de baja y volver a registrarse. Desde el #606 el registro se detenía con «ya está registrada, recupera tu contraseña», que no sirve en una cuenta dada de baja.
+- **Pruebas:** `ReactivacionPruebas.RegistrarseOtraVezConLaCurpDeUnaCuentaDadaDeBajaLlevaAReactivarla`.
+- **Commit:** `a0fc68e`.
+- **Cómo revertirlo:** `git revert <hash>`. La 0100 solo redefine `seguridad.probar_identidad`; revertirla es volver a correr la definición de la 0083.
+
+## 2026-12-10 · Pagos: dos SPEI a la vez ya no dejan dos CLABE vivas (#642)
+
+- **Qué cambió:** los cargos de un trámite se crean de uno en uno, con un candado de sesión de PostgreSQL por folio (`pg_advisory_lock`) en una conexión aparte. El candado se toma antes de revisar si hay una referencia viva y se suelta después de registrar el cargo. No deja ninguna transacción abierta mientras se llama a Openpay.
+- **Por qué:** lo encontró la revisión de QA del 10 dic (#642). Cinco pagos en paralelo daban dos SPEI con el mismo `order_id` en Openpay; el sandbox no rechaza el repetido. Si el ciudadano pagaba las dos CLABE, se cobraba doble.
+- **Pendiente:** cancelar en Openpay las referencias que sigan vivas cuando la orden se paga por otro método. La pasarela no tiene esa operación; queda en el issue.
+- **Pruebas:** `PagosPruebas.Rf_Pag_03_SpeiEnParaleloDejaUnaSolaReferencia`: 5 SPEI a la vez dan la misma referencia. Sin el candado, falla.
+- **Commit:** `bcdf497`.
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración.
+## 2026-12-10 · La búsqueda por calle de `Rf_Map_04` ya no recibe predios de otras pruebas
+
+- **Qué cambió:** la calle de prueba de `PrediosPruebas.Rf_Map_04` pasa al mismo cuadro de 10 m, lejos de la ciudad, donde ya estaba su colonia (#572, #651).
+- **Por qué:** con la calle en el centro, los predios que otras pruebas activan cerca la tomaban como frente, y la búsqueda por calle daba 4 en vez de 3. Falló así el CI de `develop` al fusionar el #660.
+- **Pruebas:** `PrediosPruebas`, 28 de 28.
+- **Commit:** `dad4765`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-10 · Una ráfaga de contraseñas ya no brinca el bloqueo de cuenta (#620)
+
+- **Qué cambió:** al iniciar sesión, el usuario se vuelve a leer con su fila bloqueada (`FOR UPDATE`) antes de revisar el bloqueo y la contraseña. Los intentos simultáneos de una cuenta se forman, y cada uno ve los fallos y el bloqueo que dejó el anterior.
+- **Por qué:** lo encontró la revisión de QA del 10 dic (#620). Con 60 contraseñas en paralelo se evaluaban 23, y en una ráfaga de 12 malas y la buena, la buena entraba (RF-CTA-06). #206 había arreglado que se perdieran fallos, pero el bloqueo se seguía revisando sobre una lectura vieja.
+- **Pruebas:** `CuentasPruebas.Rf_Cta_06_RafagaEnParaleloEvaluaSoloCinco`: 30 malas a la vez evalúan exactamente 5 y luego la buena da 401. Sin el arreglo, falla.
+- **Commit:** `7a34ebd`.
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración.
+## 2026-12-10 · Un doble clic ya no crea dos trámites del mismo predio (#633, #637)
+
+- **Qué cambió:**
+  - Pedir cédula, no adeudo, fusión, subdivisión, baja o cambio de propietario toma un candado por predio (`pg_advisory_xact_lock`) dentro de la transacción, antes de revisar si ya hay uno abierto.
+  - En fusión y subdivisión los predios se bloquean en orden de id, para que dos solicitudes con los mismos predios no se esperen entre sí.
+  - El cambio de propietario se bloquea por clave catastral.
+- **Por qué:** lo encontró la revisión de QA del 10 dic.
+  - Dos solicitudes iguales a la vez (doble clic, dos pestañas) pasaban las dos la revisión de «ya hay uno abierto» antes de que existiera alguno, y se creaban dos trámites con dos cobros (#633, #637).
+  - De paso: las colonias de prueba de `EstadisticasPruebas` se mueven lejos de la ciudad (como en #572). Con un cuadro de 5 km junto al centro, los predios que otras pruebas activan en paralelo caían ahí y `Rf_Est_01_02_03` fallaba a veces.
+- **Pruebas:**
+  - `OrdenesPruebas.SolicitudesSimultaneasCreanUnSoloTramite`: 6 cédulas, 5 bajas y 4 cambios de propietario a la vez dan un 201 y lo demás 409. Sin el candado, falla.
+- **Commit:** `77d1c64`.
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración.
+
+## 2026-12-11 · Un id inválido en la URL muestra 404 dentro del backoffice (#648)
+
+- **Qué cambió:**
+  - **Rutas con `$id`:** `/personal/ordenes/$id` y `/personal/usuarios/$id` validan el id con `idDeRuta` (`lib/parametros.ts`). Si no es entero positivo (`abc`, `-1`, `0`, `1.5`) lanzan `notFound()` y se ve «No encontramos esta página». Antes, el `params.parse` lanzaba un error, salía `PathParamError` en la consola y la pantalla «Algo salió mal» (500) en el marco público.
+  - **Dentro del backoffice:** cada ruta con `$id` tiene su propio 404, que va en el lugar de la pantalla, y `/personal` tiene el suyo para las rutas que no existen (como `/personal/no-existe`). Así el aviso se ve con la barra y el menú del personal, una sola vez. Sin el 404 de la ruta hija, el `notFound()` subía a `/personal` y su aviso reemplazaba el marco completo.
+  - **Las demás rutas con parámetro ya estaban bien:** `servicios.$tipo` ya lanzaba `notFound()`, `error.$codigo` cae en 404, `v.$uuid` limpia el código y los `$folio` no validan: un folio que no existe lo contesta la API y la pantalla lo dice.
+- **Por qué:** lo encontró Pako en la revisión de QA.
+- **Pruebas:** e2e `parametro-invalido.spec.ts`: las URL del issue y otras con id inválido muestran 404 con el menú del personal y sin `PathParamError`; un id válido sigue abriendo la ficha.
+- **Commit:** `7198b60`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-11 · Las pantallas del personal sin permiso mandan a «Sin permiso» (#647)
+
+- **Qué cambió:**
+  - **Pantallas del personal:** abiertas por URL sin su permiso, ahora mandan a `/error/403` en vez de armarse con «No tienes permiso para esta operación» adentro, botones CSV y PDF y un «Reintentar» que no servía. Con eso el Gestor ya no ve «Nueva cuenta de personal».
+  - **Cada una pide el mismo permiso que su API:** estadísticas (`estadistica:ver:todos`), bitácora (`bitacora:leer:todos`), catálogos y tarifas (`catalogo:administrar:todos`), usuarios, ficha de usuario y roles (`usuario:administrar:todos`), trabajos (`trabajo:administrar:todos`), webhooks (`webhook:leer:todos`), zonas y valores (proponer o autorizar), identidades (`identidad:validar:todos`), bandeja y expediente (`tramite:ver:todos`) y orden de trabajo (los cinco permisos de `OrdenesModulo.Ver`, en `PERMISOS_ORDENES`). La lista de órdenes acepta además abrir o autorizar altas exentas y validar identidades, porque ahí también se hacen esas tareas (`PERMISOS_LISTA_ORDENES`).
+  - La bandeja, las órdenes y la ficha de usuario no estaban en el issue, pero tenían el mismo problema.
+  - **Pruebas que simulaban sesiones irreales:** `estados-personal` usaba permisos que no existen (`usuario:ver:todos`, `catalogo:ver:todos`…) y `reasignar-caso` abría el expediente sin `tramite:ver:todos`, que la API exige. Ahora usan permisos reales.
+- **Por qué:** lo encontró Pako en la revisión de QA. Así ya lo hacían conciliación y el visor catastral.
+- **Pruebas:** e2e `permisos-pantallas-personal.spec.ts`: cada ruta con un rol sin permiso termina en `/error/403` (Gestor, Director, Administrador y un rol creado sin trámites), y con permiso se abre, incluida la lista de órdenes solo con permisos de altas exentas o de identidades. Suite e2e completa en local.
+- **Commit:** `11b3a35`.
+- **Cómo revertirlo:** `git revert <hash>`.
+## 2026-12-10 · Antes de enviar el expediente, el ciudadano cambia o quita lo que subió (#635)
+
+- **Qué cambió:**
+  - En «recibido», lo que sube el solicitante queda en «pendiente» (la web dice «Sin enviar») y ya no en «en revisión manual». Pasa a revisión hasta que lo envía con «Enviar a revisión».
+  - Mientras tanto lo puede **reemplazar** (subir otro del mismo tipo borra el anterior y queda solo el último) o **quitar**: `DELETE /tramites/{folio}/documentos/{id}`, con botón «Quitar» en el renglón. El archivo que sobra lo borra `limpiar_archivo`.
+  - Ya enviado, o en lo que abre el Gestor de oficio, todo sigue como antes: se sube directo a revisión y no se quita.
+  - Migración **0103**: políticas `documento_envio` (el solicitante pasa sus documentos a revisión al enviar) y `documento_quitar` (borrar solo lo propio en «pendiente» de un trámite en «recibido»), la bitácora registra también los borrados, y los documentos de trámites que siguen en «recibido» vuelven a «pendiente».
+- **Por qué:** issue #635 (RF-DOC-01, RF-DOC-02). Si el ciudadano subía el archivo equivocado, el documento quedaba «en revisión» sin que nadie lo hubiera mandado y la única salida era cancelar y empezar de nuevo.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. La 0103 se queda: antes de revertir, pasar a `en_revision_manual` los documentos en «pendiente» de trámites en «recibido», porque con el código anterior el envío no los mueve.
+
+## 2026-12-10 · Datos sintéticos: el bimestre en curso ya no trae recargos (#646)
+
+- **Qué cambió:** Datagen contaba el bimestre en curso (2026-6, que vence el 31 dic) como un bimestre de atraso y le ponía 2 % de recargo. Ahora el atraso del último bimestre es 0, y cada bimestre anterior lleva un bimestre menos de recargo que antes.
+- **Por qué:** lo encontró la revisión de QA del 10 dic (#646). En la base había 36,885 bimestres 2026-6 con recargo antes de vencer (RF-PAG-09).
+- **Pruebas:** `DatagenPruebas.ReservadosYAdeudo`: el último bimestre sin recargo y el anterior adeudado con recargo.
+- **Commit:** `2c4a6dc`.
+- **Cómo revertirlo:** `git revert <hash>`. Solo cambia las bases que se generen después; las que ya tienen datos se quedan igual.
+
+## 2026-12-10 · Sin acceso al predio, la cédula o la constancia se cancela (#634)
+
+- **Qué cambió:** al subir un documento, enviar a revisión o pagar una cédula o una constancia, se revisa que quien la pidió siga viendo el predio. Si le retiraron el seguimiento o el predio cambió de dueño, el trámite pasa a «cancelado» con el motivo «Quien lo pidió ya no tiene acceso al predio» (evento nuevo `PerderAcceso`, del sistema) y la respuesta es 404. Aplica antes de pagar; lo ya pagado no se cancela solo. Se documenta en la ERS (§8.1).
+- **Toca archivos de otros:** una llamada en `Dominio/Pagos/Servicio.cs` (Jessica), antes de crear el cargo. Movimientos y cambio de propietario (Eve) no cambian.
+- **Por qué:** issue #634. Antes seguían abiertos y aceptaban documentos.
+- **Pruebas:** `Tramite_634_SinAccesoAlPredioSeCancela` y `Tramite_634_PagadoNoSeCancelaSolo`.
+- **Commit:** `8165c73`
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración.
+
+## 2026-12-10 · Editor: vértices inválidos, salir sin guardar y vértices en línea (#652)
+
+- **Qué cambió:**
+  - **Tabla de vértices:** si se escribe algo que no es una coordenada (`abc`, `NaN`, `99999`, `-1e400`), la celda vuelve al valor anterior y avisa debajo de la tabla. Antes se quedaba con el texto mientras el mapa y el área usaban el valor viejo. Acepta coma decimal.
+  - **Salir sin guardar:** con cambios al trazo que no se han guardado, salir del editor (enlace, Atrás o cerrar la pestaña) pide confirmación: «Seguir editando» o «Salir sin guardar». El servidor solo guarda trazos válidos, así que antes el trazo a medias se perdía sin avisar.
+  - **Importar:** tres o más vértices casi en línea (menos de 1 m²) dicen «Los vértices están casi en línea: el trazo no encierra un área.», en vez de pasar en el cliente y que el servidor dijera «se cruza consigo mismo».
+- **Por qué:** lo encontró la revisión de QA del 10 dic (#652).
+- **Pruebas:**
+  - e2e `editor.spec.ts`: vértice inválido, «Seguir editando» y «Salir sin guardar».
+  - Unitaria en `importar-trazo.test.ts`.
+- **Commit:** `02a16f2`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-10 · Estadísticas de trámites con rango de fechas y sin cancelados en los tiempos (#653)
+
+- **Qué cambió:**
+  - **Rango de fechas:** la pestaña Trámites tiene «Solicitados desde» y «Hasta» (RF-EST-06). La API ya los aceptaba; ahora también las descargas CSV y PDF llevan el rango.
+  - **Tiempos de atención:** la mediana y el promedio solo cuentan los trámites emitidos, rechazados o vencidos. Los cancelados se cerraban sin atención y dejaban la mediana en 0 días.
+  - **Servicios por colonia:** la clave de cada renglón es `colonia_id`. Las colonias con el mismo nombre (La Esperanza, Francisco Villa…) se distinguen por su número de predios, y la consola ya no avisa de claves repetidas.
+  - **Contrato:** se corrigieron acentos rotos («Tr?mites», «padr?n», «omisi?n»…) en las descripciones de `docs/api/openapi.json`, y se regeneró el cliente.
+- **Por qué:** lo encontró la revisión de QA del 10 dic (#653).
+- **Pruebas:**
+  - `EstadisticasPruebas.Rf_Est_06`: el cancelado no cuenta; mediana y promedio de 1.5.
+  - e2e `estadisticas.spec.ts`: rango inválido, aplicar, quitar y enlaces de descarga.
+- **Commit:** `08a2556`.
+- **Cómo revertirlo:** `git revert <hash>` y `make openapi`.
+## 2026-12-10 · Textos del editor y de valores, y 404 con problem+json (#654)
+
+- **Qué cambió:**
+  - **Importar trazo:** el traslape ya no se dice dos veces, y con un solo trazo los avisos empiezan con mayúscula («El polígono se cruza consigo mismo.», «El trazo tiene menos de 3 vértices distintos.»).
+  - **Editor:** el Director ya no ve «No puedes autorizar tus propios trazos»; ve «Revisa el área y las revisiones antes de autorizar el trazo».
+  - **Valores:** las propuestas de servicios dicen «con energía eléctrica» o «sin alumbrado», con los nombres de Estadísticas.
+  - **API:** una ruta que no existe, o un id que no cumple la restricción (`/ordenes-trabajo/abc`), responde 404 con `application/problem+json` en vez de un cuerpo vacío (`UseStatusCodePages`).
+- **Por qué:** lo encontró la revisión de QA del 10 dic (#654).
+- **Pruebas:**
+  - `OrdenesPruebas.RutaInexistenteDaProblemJson`.
+  - Unitaria en `importar-trazo.test.ts`.
+- **Commit:** `59c8d43`.
+- **Cómo revertirlo:** `git revert <hash>`.
+## 2026-12-10 · El buscador de predios no distingue acentos y el visor avisa y pagina (#651)
+
+- **Qué cambió:**
+  - **Sin acentos:** «Garcia», «Hernandez» o «Malecon» encuentran «García», «Hernández» y «Malecón», en titular, calle y colonia. La migración `0099` agrega `cartografia.sin_acentos(text)` con `translate()`, sin la extensión `unaccent`, para no pedir superusuario al migrar.
+  - **Validación de `q`:** hasta 100 caracteres y sin caracteres de control. Antes, `q=%00` daba 500 y 3,000 caracteres tardaban unos 2 s; ahora dan 422 en `campos.q`.
+  - **Visor:**
+    - con menos de 3 letras avisa en vez de no hacer nada;
+    - «Ver más resultados» de 10 en 10, hasta 100;
+    - la búsqueda queda en la URL (`?q=`), así que sobrevive a recargar.
+- **Por qué:** lo encontró la revisión de QA del 10 dic (#651).
+- **Pruebas:**
+  - `PrediosPruebas.Rf_Map_04` busca sin acentos y con acentos de más, y `q=a%00b` da 422.
+  - Unitarias de `FiltroPredios` en `Catastro.Core.Tests`.
+  - e2e `visor-mapa.spec.ts` (búsqueda corta, URL y «Ver más»).
+- **Commit:** `68323af`.
+- **Cómo revertirlo:** `git revert <hash>` y `make openapi`. La función de la `0099` se queda; no estorba.
+
+## 2026-12-10 · El registro avisa si el correo, la CURP o el celular ya tienen cuenta (#606)
+
+- **Qué cambió:**
+  - **Correo con cuenta:** la pantalla de registro lo dice en el campo («Este correo ya está registrado en otra cuenta…»), no se crea otra y a la dueña le llega «Ya tienes una cuenta». Si esa cuenta está dada de baja, le llega el enlace para pedir la reactivación (#592).
+  - **CURP ya probada por otra cuenta:** igual, en el campo de la CURP, y a la dueña le llega «Intentaron crear otra cuenta con tu CURP».
+  - **CURP solo declarada (sin probar):** el registro sigue (RF-CTA-13: nadie aparta una CURP ajena), pero la pantalla lo señala y a la otra cuenta le llega el aviso.
+  - **Persona moral:** la CURP del representante no cuenta.
+  - **Celular o RFC con cuenta:** tampoco dejan seguir; la pantalla lo dice en su campo para que se escriba otro. No se manda correo. El RFC cuenta igual el de la persona física que el de la empresa.
+  - **API:** `POST /cuentas` responde 422 con `campos.correo`, `campos.curp`, `campos.celular` o `campos.rfc`. `CuentaCreada` trae `curp_en_otra_cuenta`.
+  - **ERS:** RF-CTA-01 y RF-CTA-13 lo dicen.
+  - **Formularios:** `aplicarErrorApi` pone el foco solo en el primer campo con error de la API. Antes lo ponía en cada uno, y al pasar al siguiente el anterior se revalidaba y perdía su error.
+- **Por qué:** lo pidió el profe. Antes el registro respondía igual exista o no el correo, para no revelar qué cuentas existen. Lo de la CURP solo declarada se decidió con Eve para que un impostor no pueda bloquearle la cuenta a la dueña. Lo toma Eve con el acuerdo de César.
+- **Pruebas:**
+  - `CuentasPruebas` (nueva `Registro_CurpCelularYRfcRepetidos`; ajustadas RF-CTA-01, 02, 13 y la del RFC repetido, que antes esperaba 201), `ReactivacionPruebas` y `CorreosCuentaPruebas`: 107 de 107 con identidad, administración y contrato. Las pruebas que registran usan `Escenario.CelularUnico()`.
+  - e2e `registro-duplicados.spec.ts` (con axe), `acceso` y `accesibilidad-publico`.
+- **Commit:** `94132a0` (2 commits).
+- **Cómo revertirlo:** `git revert <hash>`; el registro vuelve a responder igual exista o no la cuenta.
+
+## 2026-12-10 · Contribuyentes por estado de pago del predial en Estadísticas (#597)
+
+- **Qué cambió:** agrega `GET /api/v1/estadisticas/contribuyentes-predial` (JSON, `/csv` y `/pdf`) y la pestaña **Contribuyentes** en `/personal/estadisticas` con tarjetas por grupo (*Al corriente*, *Vencidos (< 1 año)*, *1 año*, *2 a 4 años* y *5 años*), mapa temático por colonia y tabla paginada filtrable. El cálculo agrupa por contribuyente titular y aplica la regla de prescripción de 30 bimestres (RF-PAG-09).
+- **Por qué:** petición del profe (RF-EST-04 y RF-PAG-09) para ver cuántos contribuyentes, predios y monto hay en cada nivel de atraso del predial con exportación CSV/PDF y vista en mapa.
+- **Pruebas:** unitarias en `Catastro.Core.Tests` (`Rf_Est_04_ClasificaGrupoPorAntiguedadEnBimestres`), integración en `EstadisticasPruebas` (agrupación, prescripción, CSV, PDF y 422) y e2e en `estadisticas.spec.ts`.
+- **Commit:** `e6132a4` (2 commits, desde `ddc0377`).
+- **Cómo revertirlo:** `git revert <hash>` y `make openapi`. No requiere migración.
+
+## 2026-12-10 · El Administrador ve los correos de cada cuenta y los intentos de registro con su correo (#598)
+
+- **Qué cambió:**
+  - **Ficha de cada usuario:** nueva sección «Correos de la cuenta» con los últimos 50 correos que le mandó el sistema (fecha, asunto, tipo y si se envió) y sus enlaces de un solo uso (verificar el correo, restablecer la contraseña, pedir la reactivación), con si se usaron o vencieron.
+  - **Intentos de registro:** se marcan los correos de «Ya tienes una cuenta» y un aviso dice cuántas veces alguien intentó crear otra cuenta con ese correo.
+  - **Qué no se muestra:** el cuerpo de los correos ni los enlaces y códigos, solo el asunto. El registro público sigue respondiendo igual exista o no el correo; eso lo cambia #606.
+  - **API:** `GET /usuarios/{id}/correos` (permiso `usuario:administrar:todos`).
+  - **Migración `0098`:** índice para buscar en la cola los correos por destinatario.
+- **Por qué:** lo pidió el profe: que el Administrador vea lo que pasa con las cuentas, desde los correos de verificación hasta quien intenta registrarse con un correo que ya tiene cuenta. Lo toma Eve con el acuerdo de Miguel y de César.
+- **Pruebas:**
+  - `CorreosCuentaPruebas` (2, contra PostGIS): tipos, estados de enlaces, que no salga el token ni el html, 403 a otros roles y 404.
+  - e2e `correos-cuenta.spec.ts` con axe, más `usuario-baja`, `reactivar-cuenta` y `bitacora-usuario`.
+- **Commit:** `2473bf2`.
+- **Cómo revertirlo:** `git revert <hash>`. El índice de la `0098` se queda; no estorba.
+
+## 2026-12-10 · El Administrador ve los trámites cancelados en la bandeja (#607)
+
+- **Qué cambió:** en la bandeja, al filtrar por un estado (por ejemplo «Cancelado») ya no se ocultan los trámites cerrados; antes la API seguía aplicando «solo abiertos» y el filtro salía vacío. Sin filtro de estado, la bandeja sigue mostrando solo los abiertos.
+- **Por qué:** lo pidió el profe: si el ciudadano cancela, el Administrador lo debe ver, con quién y cuándo lo canceló (RF-TRA-07, RF-ADM-01, ADR-0011). El permiso `tramite:ver:todos` y la lectura (RLS) del ADM ya existían desde la 0086 y la 0087; no hace falta migración.
+- **Pruebas:** `AdministradorVeTramitesPruebas`: un ciudadano pide y cancela, y el Administrador ve los dos estados en la bandeja y en el detalle el evento de cancelación con nombre y fecha.
+- **Commit:** `428d88f`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-10 · Accesos y acciones según los permisos de la sesión (#604)
+
+- **Qué cambió:** los menús, las fichas de servicio y las acciones en predios, expedientes y conciliación muestran los controles permitidos. Al editar un rol solo se ofrecen los permisos que se pueden cambiar. Las acciones que esperan un requisito o un paso del trámite conservan su explicación.
+- **Por qué:** el menú del Administrador mostraba secciones con candado y algunas pantallas ofrecían acciones que la API rechazaría por falta de permiso.
+- **Pruebas:** `e2e/permisos-ui.spec.ts` cubre los cinco roles y distingue las restricciones de permisos de las del estado del trámite. `e2e/fases-bpmn.spec.ts` verifica envío a firma, devolución, reasignación y trabajo sobre casos.
+- **Commit:** `45c6210`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-10 · Regreso a la misma posición del listado (#605)
+
+- **Qué cambió:** el enlace compartido de regreso usa el historial interno y el enrutador restaura el desplazamiento. Los filtros y la página se recuperan de la URL. Una entrada por enlace directo conserva un destino de regreso dentro de la aplicación.
+- **Por qué:** al volver de un detalle, la ruta fija perdía los filtros, la página y la posición del listado.
+- **Pruebas:** `e2e/regresar.spec.ts` verifica un regreso a la bandeja filtrada y el destino alterno al entrar desde un enlace externo.
+- **Commit:** `eaba4cd`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-10 · «Agregar solicitud de predio» en lugar de «Agregar predio» (#594)
+
+- **Qué cambió:** en Mis predios, la opción que abre la solicitud de alta ahora dice «Agregar solicitud de predio». El menú «Agregar predios» no cambia, porque también tiene «Vincular» y «Compré un predio».
+- **Por qué:** lo pidió el profe. El ciudadano no da de alta el predio: lo solicita, y el Director lo autoriza después de la visita y el trazo. Es solo el nombre; el flujo no cambia.
+- **Pruebas:** `mis-predios-mapa`, `cambio-propietario` y `accesibilidad-movimientos` (44) y `tsc -b`.
+- **Commit:** `e0a01af`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-10 · Los trámites de la portada, en tarjetas de tres columnas
+
+- **Qué cambió:**
+  - Las seis fichas de «Trámites en línea» ya no son bloques de pantalla completa con foto y fondo de color. Ahora son tarjetas blancas con su icono en un círculo guinda, título, descripción y «ver más...».
+  - **Acomodo:** una columna en el teléfono, dos en tableta y tres en escritorio.
+  - **Título visible:** la sección muestra «Trámites en línea», que antes solo leían los lectores de pantalla.
+  - **Lo que no cambia:** los textos, los iconos y los enlaces de cada ficha.
+  - **Imágenes:** se quitan las nueve que solo usaban las fichas, y la guía visual dice ahora tres columnas desde `lg` para estos servicios.
+- **Por qué:** el profe pidió que la portada se viera más ordenada y clara, sin tanto espacio por trámite. Lo toma Eve con el acuerdo de Kat (portal).
+- **Pruebas:** `portada.spec.ts` (la de los colores dorado y guinda ahora comprueba las tres columnas y el contraste en claro y oscuro), `iniciar-tramite.spec.ts` y `accesibilidad-publico.spec.ts`, en escritorio y teléfono; `tsc -b`.
+- **Commit:** `94e17bb`.
+- **Cómo revertirlo:** `git revert <hash>`; regresan las fotos y los fondos.
+
+## 2026-12-10 · Una cuenta dada de baja se puede reactivar: la persona la pide y el Administrador decide (#592)
+
+- **Qué cambió:**
+  - **La persona:**
+    - en `/reactivar-cuenta` escribe su correo, CURP o RFC y le llega un enlace de 24 h;
+    - con el enlace cuenta por qué quiere su cuenta de vuelta y queda una solicitud pendiente (una por cuenta);
+    - el enlace también llega si se registra otra vez con ese correo (en vez de «Ya tienes una cuenta»), y el inicio de sesión ofrece pedirlo cuando la cuenta está dada de baja.
+  - **El Administrador:**
+    - en Usuarios ve las solicitudes y las aprueba o rechaza con motivo;
+    - en la ficha de una cuenta dada de baja tiene «Reactivar cuenta» con motivo.
+    - Las dos acciones piden segundo factor reciente, como la baja, y a la persona le llega la decisión por correo.
+  - **Al reactivarla,** la cuenta vuelve a `verificada`, o a `pendiente` si nunca confirmó su correo. Si era Gestor, sus casos no regresan.
+  - **Migración `0097`:** tabla `seguridad.solicitud_reactivacion` y el propósito `reactivar_cuenta` en `token_un_uso`.
+  - **API:**
+    - `POST /cuentas/reactivacion/enlace` y `POST /cuentas/reactivacion`;
+    - `GET /usuarios/reactivaciones`, `POST /usuarios/reactivaciones/{id}/decision` y `POST /usuarios/{id}/reactivar`.
+- **Por qué:** una cuenta real quedó dada de baja en producción y no había forma de recuperarla: el correo es único, el inicio de sesión la rechazaba y el Administrador no podía desbloquearla ni editarla. Lo toma Eve con el acuerdo de Miguel (usuarios) y de César (cuentas).
+- **Pruebas:**
+  - `ReactivacionPruebas` (3, de punta a punta contra PostGIS), `Reactivacion` en Core, el contrato y las de baja y registro.
+  - e2e `reactivar-cuenta.spec.ts` (5, con axe), más `usuario-baja` y `acceso`.
+- **Commit:** `6880d92`.
+- **Cómo revertirlo:** `git revert <hash>`. La migración `0097` se queda (no se editan las aplicadas); sin el código, la tabla no se usa.
+
 ## 2026-12-10 · La imagen de la API vuelve a compilar: copia las colonias que embebe el Datagen
 
 - **Qué cambió:** `backend/Dockerfile` copia `db/colonias/` (`osm_poligonos.geojson`, `osm_puntos.geojson` y `sepomex.csv`) antes de compilar.
@@ -20,7 +1206,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Por eso el despliegue de la 1.0.0 falló en «Imágenes a GHCR» (`CS1566 … /src/db/colonias/osm_poligonos.geojson`) y no llegó a la VPS: producción siguió en la 0.11.1.
   - El CI no lo detectó porque compila sin Docker.
 - **Pruebas:** `docker build` de `backend/Dockerfile` y de `infra/web/Dockerfile` en local, los dos sin errores.
-- **Commit:** `pendiente`.
+- **Commit:** `9dcab6c` (merge del #590). Desplegado en producción el 10 dic 2026, etiqueta `v1.0.0`.
 - **Cómo revertirlo:** `git revert <hash>`, aunque sin este cambio la imagen no compila.
 
 ## 2026-12-10 · Versión 1.0.0 a producción
@@ -30,7 +1216,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Notas en [versiones/v1.0.0.md](versiones/v1.0.0.md).
   - La versión sube en los `.csproj`, `package.json`, `openapi.json` y el cliente generado.
 - **Por qué:** Pako pidió sacar la 1.0.0 a producción. Antes del release se cerraron todos los issues abiertos.
-- **Commit:** `pendiente`.
+- **Commit:** `fb864a2` (merge del #588).
 - **Cómo revertirlo:** volver a desplegar el SHA de la 0.11.1. Si no arranca sobre el esquema nuevo, restaurar el respaldo que `make desplegar` saca antes de migrar.
 
 ---
@@ -40,7 +1226,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Qué cambió:** en el tema oscuro, `--chart-1` y `--chart-2` se intercambian. La serie 1 queda guinda y la 2 verde, igual que en claro, en su versión clara.
 - **Por qué:** el #197 (KAT-15) lo pedía (`--chart-2` era guinda en oscuro y verde en claro). El #585 cerró el resto del issue.
 - **Pruebas:** `tsc` y unitarias de la web. Contraste: pguinda-300 y pverde-300 ya se usaban en oscuro.
-- **Commit:** `pendiente`.
+- **Commit:** `33f4f94`.
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-10 · Encabezado, pie y márgenes del portal con tokens y un contenedor compartido (KAT-15, #197)
@@ -52,7 +1238,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - El pie usa `<Link>` y lleva a `/servicios/cedula` y `/servicios/no_adeudo`.
   - Tamaños reales del logo y del banner; `Panel` y `MarcoTabla` con `rounded-2xl` (radio de 16 px, como pide la guía). El padding de `Panel` se queda en `p-5`: con `p-6` el texto de «Tu cédula» pasaba a dos renglones y los botones brincaban al terminar (`emision.spec.ts`).
 - **Por qué:** issue #197. `--chart-2` en oscuro se deja: es la paleta invertida y separa las series. Lo tomó Eve con el acuerdo de Kat.
-- **Commit:** `pendiente`.
+- **Commit:** `b58b077` (2 commits, desde `688da2f`).
 - **Cómo revertirlo:** `git revert <hash>`. Solo web.
 
 ## 2026-12-10 · «¿Qué hay en el terreno?» del alta con tarjetas, íconos y descripción (KAT-26, #306)
@@ -148,6 +1334,27 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Pruebas:** `e2e/estados-personal.spec.ts`: anchos a 1920 y 360 px, errores 500 con reintento, vacío y axe en los dos temas.
 - **Commit:** `aa37cbf`.
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración.
+
+## 2026-12-10 · Enter en un campo deja abierto el formulario (#595)
+
+- **Qué cambió:** el campo compartido evita el envío implícito con Enter. Los botones se activan con el teclado, las áreas de texto mantienen el salto de línea y los filtros de búsqueda conservan su atajo. Las e2e verifican el alta de predio, la captura del Gestor y el diálogo para soltar un caso.
+- **Por qué:** una pulsación sobre un campo podía mandar una captura o cerrar un diálogo antes de terminar.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-10 · Señal de coincidencia de contraseñas al crear la cuenta (RF-CTA-01, RF-CTA-02)
+
+- **Qué cambió:** la confirmación de contraseña muestra una marca cuando coinciden y una X cuando son distintas, con un mensaje accesible que se actualiza al editar cualquiera de los campos.
+- **Por qué:** antes la coincidencia solo se podía deducir cuando aparecía o se quitaba el error del formulario.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-10 · Cuenta regresiva para reenviar el correo de verificación (RF-CTA-04)
+
+- **Qué cambió:** después del registro y de cada solicitud de reenvío aceptada, la pantalla muestra cuánto falta de los dos minutos de espera. El botón vuelve a estar disponible al terminar el tiempo de ese correo.
+- **Por qué:** la pantalla hacía esperar dos minutos sin indicar cuánto faltaba ni impedir otra solicitud desde el formulario durante ese plazo.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-10 · Bienvenida por correo al activar la cuenta (RF-CTA-04, #547)
 
@@ -267,7 +1474,6 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** Miguel pidió que el Administrador vea todo igual que el Director (solo ver).
 - **Commit:** `985e772` (4 commits, desde `b48344f`; uno de Pako)
 - **Cómo revertirlo:** `git revert <primero>^..<último>` y una migración nueva con `DELETE FROM seguridad.rol_permiso` de `predio:ver:todos` para el ADM. La 0094 aplicada no se edita.
-
 
 ## 2026-12-10 · Colonias reales de Coatzacoalcos en el mapa: OSM y SEPOMEX (#495)
 
@@ -1115,7 +2321,6 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `39a412e` (fusionado con merge commit `d58eab9`)
 - **Cómo revertirlo:** `git revert <hash>`.
 
-
 ## 2026-12-09 · Filtro y textos de Ayuda (KAT-2, #184)
 
 - **Qué cambió:** el buscador revisa las preguntas y el contenido de las respuestas. Se actualizaron los controles, encabezados, enlaces y textos de vigencia, recuperación, clave catastral y cuentas de notarías.
@@ -1154,7 +2359,6 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - toda la integración: 265/265.
 - **Commit:** `e71b669`
 - **Cómo revertirlo:** `git revert <hash>`. No toca datos, contrato ni migraciones.
-
 
 ## 2026-12-09 · La subdivisión ya no repite claves cuando la manzana llega al lote 999 (EVE-2, #214)
 
@@ -1207,7 +2411,6 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `513105e`
 - **Cómo revertirlo:** `git revert <hash>`. No toca datos ni migraciones.
 
-
 ## 2026-12-09 · La constancia devuelta dice qué documento corrige el solicitante (MIG-1)
 
 - **Qué cambió:**
@@ -1221,7 +2424,6 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** issue #234 (MIG-1, RF-CAS-04). La constancia regresada quedaba en observaciones con todo el expediente aprobado y el solicitante no tenía nada que corregir.
 - **Commit:** `e7be5d1` (4 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. La función queda en la base (para quitarla, una migración con `DROP FUNCTION tramites.reabrir_documento(bigint, text)`). Los documentos que se reabrieron siguen «rechazados» hasta que el solicitante suba otro.
-
 
 ## 2026-12-09 · El plazo de 15 días hábiles respeta los periodos inhábiles largos (DIO-7)
 
@@ -1255,7 +2457,6 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `e32e0f4` (4 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. No hay migración. Las llaves creadas con `make llave CORREO=… KID=…` quedan en `seguridad.llave_firma` y en la carpeta de llaves.
 
-
 ## 2026-12-09 · Una carga fallida en «Mi identidad» no deja el archivo huérfano (CES-11)
 
 - **Qué cambió:**
@@ -1267,7 +2468,6 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** issue #210 (CES-11, RF-MOR-01).
 - **Commit:** `60e549d`
 - **Cómo revertirlo:** `git revert <hash>`. La función queda en la base (para quitarla, una migración con `DROP FUNCTION seguridad.archivo_en_uso(text)`); los trabajos `limpiar_archivo` pendientes se quedan en la cola sin manejador.
-
 
 ## 2026-12-09 · La recuperación manda un enlace por minuto (CES-8)
 
@@ -1346,7 +2546,6 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** evitar cobrar la constancia a predios con adeudo y alinear la verificación con la regla de prescripción de 30 bimestres (RF-TRA-02, #225).
 - **Commit:** `cb2b192`
 - **Cómo revertirlo:** `git revert <hash>`.
-
 
 ## 2026-12-09 · Acuse de recibo firmado de la solicitud (migración 0062, DIO-2)
 
@@ -1776,7 +2975,6 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `7c0cc53`
 - **Cómo revertirlo:** revertir los cambios de API y cliente generado. No requiere revertir datos ni migraciones.
 
-
 ## 2026-12-07 · La consulta conserva los importes de la orden (RF-PAG-01)
 
 - **Qué cambió:** el resumen y el PDF leen los conceptos guardados en la orden. El PDF muestra el importe de cada renglón y el total.
@@ -1957,7 +3155,6 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `2ac7264` (7 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. No hay migración. Las cédulas que se queden en `pagado` o `en_revision` esperando al Gestor se pasan a firma con `UPDATE tramites.tramite SET estado = 'por_autorizar'` y su renglón en `tramite_evento`.
 
-
 ## 2026-12-06 · Quién hizo cada paso del trámite, y su Gestor y Director (puntos 2 y 4 del profe)
 
 - **Qué cambió:**
@@ -1997,7 +3194,6 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** presentar los trámites con el diseño solicitado sin perder el flujo de selección incorporado en `develop`.
 - **Commit:** `4c9ba2c`
 - **Cómo revertirlo:** `git revert <hash>`; no modifica datos.
-
 
 ## 2026-12-06 · Cada «Iniciar trámite» de la portada lleva su trámite (punto 3 del profe)
 

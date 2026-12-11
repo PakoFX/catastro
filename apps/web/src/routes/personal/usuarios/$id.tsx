@@ -2,39 +2,50 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { z } from 'zod'
 
 import { AnchoPagina } from '@/components/datos/AnchoPagina'
 import { Chip } from '@/components/datos/Chip'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
 import { Panel } from '@/components/datos/Panel'
+import { PaginaError } from '@/components/errores/PaginaError'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { UltimosAccesos } from '@/components/accesos/UltimosAccesos'
+import { CorreosDeLaCuenta } from '@/components/usuarios/CorreosDeLaCuenta'
 import { DialogoEditarUsuario } from '@/components/usuarios/DialogoEditarUsuario'
 import {
   getDetalleUsuarioQueryOptions,
   getListarUsuariosQueryKey,
   useBloquear,
+  useCerrarSesionesUsuario,
   useCambiarRol,
   useDarDeBaja,
   useDesbloquear,
   useEditarUsuario,
+  useGenerarLlaveFirma,
   useReiniciarEfirma,
+  useReactivarUsuario,
   useReiniciarTotp,
 } from '@/lib/api/endpoints/administracion/administracion'
 import { formatoFecha } from '@/lib/formato'
+import { idDeRuta } from '@/lib/parametros'
+import { exigirPermiso } from '@/lib/sesion-guardia'
 import { estadoUsuario, useOpcionesRol } from '@/lib/usuarios'
 
 export const Route = createFileRoute('/personal/usuarios/$id')({
-  params: { parse: (p) => ({ id: z.coerce.number().int().positive().parse(p.id) }), stringify: (p) => ({ id: String(p.id) }) },
+  params: { parse: (p) => ({ id: idDeRuta(p.id) }), stringify: (p) => ({ id: String(p.id) }) },
+  // #648: el 404 de un id inválido va en el lugar de la pantalla, dentro del marco del personal.
+  notFoundComponent: () => <PaginaError codigo="404" />,
+  beforeLoad: ({ context }) => exigirPermiso(context.sesion, ['usuario:administrar:todos']),
   head: () => ({ meta: [{ title: 'Usuario · Backoffice Catastro' }] }),
   component: DetalleUsuario,
 })
 
 function DetalleUsuario() {
   const { id } = Route.useParams()
+  const { sesion } = Route.useRouteContext()
   const queryClient = useQueryClient()
   const detalle = useQuery(getDetalleUsuarioQueryOptions(id))
   const refrescar = () =>
@@ -48,8 +59,11 @@ function DetalleUsuario() {
   const desbloquear = useDesbloquear()
   const editar = useEditarUsuario()
   const darDeBaja = useDarDeBaja()
+  const reactivar = useReactivarUsuario()
   const reiniciarTotp = useReiniciarTotp()
   const reiniciarEfirma = useReiniciarEfirma()
+  const generarLlave = useGenerarLlaveFirma()
+  const cerrarSesiones = useCerrarSesionesUsuario()
   const [rol, setRol] = useState<string>()
   const opcionesRol = useOpcionesRol()
 
@@ -87,8 +101,8 @@ function DetalleUsuario() {
           <Dato t="Rol">{u.rol.nombre}</Dato>
           <Dato t="Segundo factor (TOTP)">{u.tiene_totp ? 'Activo' : 'Sin activar'}</Dato>
           <Dato t="e.firma">{u.tiene_efirma ? 'Registrada' : 'Sin registrar'}</Dato>
+          {d.tiene_llave_firma != null && <Dato t="Llave de firma">{d.tiene_llave_firma ? 'Vigente' : 'Sin generar'}</Dato>}
           <Dato t="Correo verificado">{d.correo_verificado ? 'Sí' : 'No'}</Dato>
-          <Dato t="Celular verificado">{d.celular_verificado ? 'Sí' : 'No'}</Dato>
           <Dato t="Último acceso">{formatoFecha(u.ultimo_acceso)}</Dato>
           <Dato t="Alta">{formatoFecha(u.creado_en)}</Dato>
           <Dato t="Sesiones activas">{d.sesiones_activas}</Dato>
@@ -101,7 +115,22 @@ function DetalleUsuario() {
 
       {u.estado === 'baja' ? (
         <Panel titulo="Acciones">
-          <p className="text-muted-foreground">La cuenta está dada de baja: conserva su historial y ya no puede entrar ni cambiarse.</p>
+          <p className="text-muted-foreground">
+            La cuenta está dada de baja: conserva su historial y no puede entrar ni cambiarse. Si la persona lo pide, puedes
+            reactivarla con un motivo.
+          </p>
+          {/* #592 */}
+          <div className="flex flex-wrap gap-3">
+            <DialogoMotivo
+              disparador={<Button>Reactivar cuenta</Button>}
+              titulo="Reactivar la cuenta"
+              descripcion="Podrá entrar de nuevo con su contraseña y le avisaremos por correo. Si era Gestor, sus casos no regresan: ya se repartieron. El motivo queda en la bitácora."
+              confirmar="Reactivar"
+              variante="default"
+              minimo={5}
+              accion={(motivo) => reactivar.mutateAsync({ id, data: { motivo } }).then(refrescarDetalle('Cuenta reactivada'))}
+            />
+          </div>
         </Panel>
       ) : (
         <Panel titulo="Acciones">
@@ -166,6 +195,27 @@ function DetalleUsuario() {
                 accion={() => reiniciarEfirma.mutateAsync({ id }).then(conAviso('e.firma reiniciada'))}
               />
             )}
+            {/* #703: sin llave, el Director no puede firmar. */}
+            {d.tiene_llave_firma === false && (
+              <DialogoMotivo
+                disparador={<Button variant="outline">Generar llave de firma</Button>}
+                titulo="Generar la llave de firma"
+                descripcion="Con ella el Director firma cédulas y constancias. Queda guardada en el servidor y vale 2 años."
+                confirmar="Generar"
+                variante="default"
+                accion={() => generarLlave.mutateAsync({ id }).then(refrescarDetalle('Llave de firma generada'))}
+              />
+            )}
+            {/* #769: sacarla de todos lados sin bloquearla */}
+            {d.sesiones_activas > 0 && (
+              <DialogoMotivo
+                disparador={<Button variant="outline">Cerrar sesiones</Button>}
+                titulo="Cerrar sus sesiones"
+                descripcion="Sale de todos los dispositivos donde tenga la sesión abierta. La cuenta no se bloquea: puede volver a entrar. Queda en la bitácora."
+                confirmar="Cerrar sesiones"
+                accion={() => cerrarSesiones.mutateAsync({ id }).then(refrescarDetalle('Sesiones cerradas'))}
+              />
+            )}
           </div>
           {/* MIG-5 (#237) */}
           <div className="flex flex-wrap gap-3 border-t pt-4">
@@ -176,7 +226,7 @@ function DetalleUsuario() {
             <DialogoMotivo
               disparador={<Button variant="destructive">Dar de baja</Button>}
               titulo="Dar de baja la cuenta"
-              descripcion="No se deshace. Se cierran sus sesiones y ya no podrá entrar; su historial se conserva y, si es Gestor, sus casos vuelven al reparto. El motivo queda en la bitácora."
+              descripcion="Se cierran sus sesiones y ya no podrá entrar; su historial se conserva y, si es Gestor, sus casos vuelven al reparto. Para algo temporal, mejor bloquéala: reactivarla pide un motivo y sus casos no regresan. El motivo queda en la bitácora."
               confirmar="Dar de baja"
               minimo={5}
               accion={(motivo) => darDeBaja.mutateAsync({ id, data: { motivo } }).then(refrescarDetalle('Cuenta dada de baja'))}
@@ -184,6 +234,10 @@ function DetalleUsuario() {
           </div>
         </Panel>
       )}
+
+      {sesion.permisos.includes('bitacora:leer:todos') && <UltimosAccesos id={id} />}
+
+      <CorreosDeLaCuenta id={id} />
 
       <Panel titulo={`Permisos del rol (${d.permisos.length})`}>
         <ul className="flex flex-wrap gap-2">

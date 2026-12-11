@@ -59,6 +59,9 @@ public static class Escenario
     /// RFC de persona moral (12 caracteres) único por llamada: 3 letras + 6 dígitos de fecha + 3 alfanuméricos.
     /// Usa el prefijo "ZZZ" (reservado a pruebas) para no colisionar con RFCs reales.
     /// </summary>
+    /// <summary>#606: un celular que ninguna otra cuenta tiene (el registro rechaza los repetidos).</summary>
+    public static string CelularUnico() => $"22{Random.Shared.Next(100_000_000):D8}";
+
     public static string RfcMoralUnico()
     {
         var r = Random.Shared;
@@ -209,6 +212,18 @@ public static class Escenario
         var t = JsonElement.Parse(texto);
         Assert.Equal("en_revision", t.GetProperty("estado").GetString());
         return t;
+    }
+
+    /// <summary>Las 10:00 (hora de Coatzacoalcos) del primer día de lunes a viernes a partir de hoy más <paramref name="dias"/>.</summary>
+    public static DateTimeOffset HoraHabil(int dias)
+    {
+        var hoy = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(-6));
+        var f = new DateTimeOffset(hoy.Year, hoy.Month, hoy.Day, 10, 0, 0, hoy.Offset).AddDays(dias);
+        while (f.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday || (f.Month, f.Day) is (12, 25) or (1, 1))
+        {
+            f = f.AddDays(1);
+        }
+        return f;
     }
 
     /// <summary>Cliente HTTP con la cookie de sesión de un usuario nuevo del rol dado.</summary>

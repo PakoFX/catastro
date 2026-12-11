@@ -9,6 +9,10 @@ export const ESTADOS_IDENTIDAD: Record<string, { etiqueta: string; tono: Tono }>
   rechazada: { etiqueta: 'Rechazada', tono: 'error' },
 }
 
+/** #721: lo último que decidió el Gestor; si la cuenta volvió a enviar, es que antes le pidieron corrección. */
+export const ultimaDecision = (estado: string) =>
+  estado === 'validada' ? 'Validó' : estado === 'rechazada' ? 'Rechazó' : 'Pidió corrección'
+
 /**
  * RF-CTA-05: lo que dijo RENAPO de la CURP declarada. `bloquea`: con eso no se puede validar
  * (la API responde 409); un nombre distinto o sin respuesta lo decide el Gestor con los documentos.

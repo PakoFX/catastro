@@ -46,7 +46,7 @@ test('RF-CAS-06 · el Administrador encuentra y asigna un caso libre con motivo 
   await expect(page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Bandeja de trámites' })).toBeVisible()
   await page.getByRole('link', { name: 'Ver casos sin asignar' }).click()
   await expect(page).toHaveURL(/\/personal\/bandeja\?caso=libres/)
-  await expect(page.getByLabel('Caso')).toHaveText('Sin asignar')
+  await expect(page.getByRole('navigation', { name: 'Casos' }).getByRole('link', { name: 'Libres' })).toHaveAttribute('aria-current', 'page')
   await page.getByLabel('Gestor', { exact: true }).click()
   await expect(page.getByRole('option', { name: 'Rosa Relevo · 2 casos abiertos' })).toBeVisible()
   await page.keyboard.press('Escape')
@@ -83,4 +83,15 @@ test('RF-CAS-06 · el Administrador encuentra y asigna un caso libre con motivo 
   await expect(page.getByText('No hay trámites con estos filtros.')).toBeVisible()
   await page.getByLabel('Gestor', { exact: true }).click()
   await expect(page.getByRole('option', { name: 'Rosa Relevo · 3 casos abiertos' })).toBeVisible()
+})
+
+test('#826 · la pestaña «Cobros por autorizar» es solo de quien los autoriza', async ({ page }) => {
+  for (const [rol, permisos, ve] of [['DIR', ['tramite:ver:todos', 'cobro:autorizar:todos'], 1], ['GES', ['tramite:ver:todos', 'documento:revisar:todos'], 0]] as const) {
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: { rol, elevada: true, segundo_factor: true, tiene_efirma: false, permisos } }))
+    await page.route('**/api/v1/tramites?**', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+    await page.goto('/personal/bandeja')
+    await expect(page.getByRole('navigation', { name: 'Casos' }).getByRole('link', { name: 'Todos' })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'Casos' }).getByRole('link', { name: 'Cobros por autorizar' })).toHaveCount(ve)
+  }
 })

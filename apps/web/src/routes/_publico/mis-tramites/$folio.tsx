@@ -11,6 +11,7 @@ import { CancelarTramite } from '@/components/tramites/CancelarTramite'
 import { DatosCaso } from '@/components/tramites/CasoTramite'
 import { EnviarARevision } from '@/components/tramites/EnviarARevision'
 import { FichaTramite } from '@/components/tramites/FichaTramite'
+import { QuitarDocumento } from '@/components/tramites/QuitarDocumento'
 import { SubirDocumento } from '@/components/tramites/SubirDocumento'
 import { SubirIne } from '@/components/tramites/SubirIne'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -18,31 +19,36 @@ import { getTarifasVigentesQueryOptions } from '@/lib/api/endpoints/administraci
 import { getRecibosTramiteQueryOptions } from '@/lib/api/endpoints/pagos/pagos'
 import { getCasoTramiteQueryOptions, getDetalleQueryKey, getDetalleQueryOptions, getMisTramitesQueryKey } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
+import { PERMISOS_MIS_TRAMITES, tieneAlgunPermiso } from '@/lib/roles'
 import { exigirSesion } from '@/lib/sesion-guardia'
 import { expedienteCompleto } from '@/lib/tramites'
 
 export const Route = createFileRoute('/_publico/mis-tramites/$folio')({
   beforeLoad: ({ context, location }) =>
-    exigirSesion(context.queryClient, location.href, ['tramite:solicitar:propios', 'tramite:solicitar:instrumento']),
+    exigirSesion(context.queryClient, location.href, PERMISOS_MIS_TRAMITES),
   head: ({ params }) => ({ meta: [{ title: `${params.folio} · Catastro Coatzacoalcos` }] }),
   component: MiTramite,
 })
 
 function MiTramite() {
   const { folio } = Route.useParams()
+  const { sesion } = Route.useRouteContext()
   const queryClient = useQueryClient()
+  const puedeSubir = sesion.permisos.includes('documento:subir:propios')
+  const puedePagar = sesion.permisos.includes('pago:pagar:propios')
+  const vePagos = tieneAlgunPermiso(sesion, ['pago:pagar:propios', 'tramite:ver:todos', 'pago:conciliar:todos'])
   const detalle = useQuery({
     ...getDetalleQueryOptions(folio),
     // DIO-12: con hora límite para cancelar se vuelve a consultar, por si vence o un Gestor toma el caso.
     refetchInterval: (q) => (q.state.data?.data.cancelacion?.hasta ? 30_000 : false),
   })
   // Si el tipo de trámite tiene tarifa vigente se muestra el recuadro de pago (alta y otros no se cobran).
-  const tarifas = useQuery(getTarifasVigentesQueryOptions())
+  const tarifas = useQuery({ ...getTarifasVigentesQueryOptions(), enabled: vePagos })
   const caso = useQuery(getCasoTramiteQueryOptions(folio)).data?.data
   const t = detalle.data?.data
   const recibos = useQuery(getRecibosTramiteQueryOptions(folio, {
     query: {
-      enabled: !!t,
+      enabled: vePagos && !!t,
       select: ({ data }) => {
         if (!Array.isArray(data)) throw new Error('Respuesta de recibos inválida')
         return data
@@ -68,30 +74,37 @@ function MiTramite() {
       {/* Se espera también a las tarifas: el recuadro de pago no aparece después y empuja lo de abajo. */}
       {detalle.isError ? (
         <ErrorConsulta consulta={detalle} />
-      ) : !t || tarifas.isPending ? (
+      ) : !t || (vePagos && tarifas.isPending) ? (
         <Skeleton className="h-96 w-full" />
       ) : (
         <FichaTramite
           tramite={t}
-          ayuda={t.estado === 'recibido' && completo && !porAceptar ? 'Ya puedes enviarlo a revisión cuando quieras.' : undefined}
+          ayuda={puedeSubir && t.estado === 'recibido' && completo && !porAceptar ? 'Ya puedes enviarlo a revisión cuando quieras.' : t.estado === 'pagado' && ['alta', 'fusion', 'subdivision'].includes(t.tipo) ? 'Pago confirmado; sigue el trazo del predio y la autorización de Dirección.' : undefined}
           accionesDocumento={(r) => {
             const estado = r.documento?.estado
-            if (!recibeDocumentos || (estado && estado !== 'rechazado' && estado !== 'vencido')) return null
+            // #635: antes de enviarlo, lo que espera en «pendiente» se cambia o se quita.
+            const sinEnviar = t.estado === 'recibido' && estado === 'pendiente'
+            if (!puedeSubir || !recibeDocumentos || (estado && !sinEnviar && estado !== 'rechazado' && estado !== 'vencido')) return null
             const Subir = r.clave === 'INE' ? SubirIne : SubirDocumento
-            return <Subir folio={folio} clave={r.clave} nombre={r.nombre} reemplazo={!!estado} onSubido={actualizar} />
+            return (
+              <>
+                <Subir folio={folio} clave={r.clave} nombre={r.nombre} reemplazo={!!estado} onSubido={actualizar} />
+                {sinEnviar && r.documento && <QuitarDocumento folio={folio} id={r.documento.id} nombre={r.nombre} onQuitado={actualizar} />}
+              </>
+            )
           }}
         >
-          {cobrable(t.tipo) && ['por_pagar', 'pagado', 'por_autorizar', 'emitido'].includes(t.estado) && (
+          {vePagos && cobrable(t.tipo) && ['por_pagar', 'pagado', 'por_autorizar', 'emitido'].includes(t.estado) && (
             <PanelPago
               folio={folio}
               tipoTramite={t.tipo}
-              puedePagar={t.estado === 'por_pagar' || (t.tipo === 'alta' && t.estado === 'por_autorizar')}
+              puedePagar={puedePagar && (t.estado === 'por_pagar' || (t.tipo === 'alta' && t.estado === 'por_autorizar'))}
               foliosListados={recibos.isSuccess ? recibos.data.map((r) => r.folio) : undefined}
             />
           )}
-          <RecibosDelTramite folio={folio} consulta={recibos} />
+          {vePagos && <RecibosDelTramite folio={folio} consulta={recibos} />}
           <DatosCaso folio={folio} />
-          {t.estado === 'recibido' && <EnviarARevision folio={folio} completo={completo} porAceptar={porAceptar} onEnviado={actualizar} />}
+          {puedeSubir && t.estado === 'recibido' && <EnviarARevision folio={folio} completo={completo} porAceptar={porAceptar} onEnviado={actualizar} />}
           {t.tipo === 'no_adeudo' && t.estado === 'recibido' && <AceptarConstancia folio={folio} onAceptada={actualizar} />}
           <CancelarTramite tramite={t} onCancelado={actualizar} />
         </FichaTramite>

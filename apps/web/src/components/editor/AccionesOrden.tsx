@@ -1,11 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Ban, CheckCheck, Send, Trash2, Undo2 } from 'lucide-react'
+import { useRef } from 'react'
 import { toast } from 'sonner'
 
 import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
 import { Button } from '@/components/ui/button'
 import { interpretarError } from '@/lib/api/cliente'
 import {
+  getDetalleOrdenQueryKey,
   useAutorizarOrden,
   useDescartarTrazo,
   useDevolverOrden,
@@ -16,7 +18,7 @@ import {
 } from '@/lib/api/endpoints/ordenes/ordenes'
 import type { DetalleOrdenOutput } from '@/lib/api/modelos'
 import { motivoCaso } from '@/lib/motivo'
-import type { Vertice } from '@/lib/ordenes'
+import { folioOt, type Vertice } from '@/lib/ordenes'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
 
 type Cambio = (d: DetalleOrdenOutput) => Promise<void>
@@ -25,17 +27,32 @@ type Cambio = (d: DetalleOrdenOutput) => Promise<void>
 export function AccionesEditor({ orden, lotes, listo, onCambio, onDescartar }: { orden: DetalleOrdenOutput; lotes: Vertice[][]; listo: boolean; onCambio: Cambio; onDescartar: () => void }) {
   const trazar = useTrazar()
   const enviar = useEnviarOrden()
+  const queryClient = useQueryClient()
   const descartar = useDescartarTrazo()
   const ocupado = trazar.isPending || enviar.isPending || descartar.isPending
+  // El estado de la mutación llega un render tarde: un doble clic alcanzaba a mandar dos PUT y dos «enviar».
+  const enCurso = useRef(false)
 
   async function enviarAAutorizacion() {
+    if (enCurso.current) return
+    enCurso.current = true
     try {
-      await trazar.mutateAsync({ id: orden.id, data: { poligonos: lotes } })
+      // Con la huella de lo que se cargó: si otra pestaña u otra persona guardó entretanto, la API responde 409 y no lo pisa.
+      await trazar.mutateAsync({ id: orden.id, data: { poligonos: lotes, version: orden.version_borrador } })
       await onCambio((await enviar.mutateAsync({ id: orden.id })).data)
       toast.success('Trazo enviado a autorización')
     } catch (e) {
       const p = interpretarError(e)
+      if (p.status === 409 && p.detalle?.includes('otra pestaña')) {
+        toast.error(p.detalle, {
+          duration: Infinity,
+          action: { label: 'Recargar la orden', onClick: () => void queryClient.invalidateQueries({ queryKey: getDetalleOrdenQueryKey(orden.id) }) },
+        })
+        return
+      }
       toast.error(p.campos.poligonos ?? p.detalle ?? 'No se pudo enviar el trazo')
+    } finally {
+      enCurso.current = false
     }
   }
 
@@ -66,10 +83,9 @@ export function AccionesEditor({ orden, lotes, listo, onCambio, onDescartar }: {
 export function AccionesDirector({ orden, onCambio }: { orden: DetalleOrdenOutput; onCambio: Cambio }) {
   const autorizar = useAutorizarOrden()
   const regresar = useRegresarOrden()
-  const rechazar = useRechazarOrden()
   const devolver = useDevolverOrden()
   const queryClient = useQueryClient()
-  const ot = `la orden ${orden.id}`
+  const ot = `la orden ${folioOt(orden.id, orden.abierta_en)}`
   return (
     <div className="mt-auto flex flex-wrap gap-3">
       <DialogoMotivo
@@ -122,22 +138,34 @@ export function AccionesDirector({ orden, onCambio }: { orden: DetalleOrdenOutpu
           toast.success('Trazo regresado al editor')
         }}
       />}
-      <DialogoMotivo
-        disparador={
-          <Button variant="outline" className="text-destructive">
-            <Ban aria-hidden /> Rechazar
-          </Button>
-        }
-        titulo="Rechazar en definitiva"
-        descripcion="El trámite termina. Si se cobró y el plano no se hizo, el pago se devuelve."
-        confirmar="Rechazar"
-        regla={motivoCaso}
-        accion={async (motivo) => {
-          await rechazar.mutateAsync({ id: orden.id, data: { motivo } })
-          toast.success('Trámite rechazado')
-          await queryClient.invalidateQueries()
-        }}
-      />
+      <RechazarOrden orden={orden} />
     </div>
+  )
+}
+
+/**
+ * Director: rechaza en definitiva. #696: también en una OT abierta o en trazo; sin el botón, un alta abierta por error
+ * se quedaba atorada aunque el servidor sí la rechaza.
+ */
+export function RechazarOrden({ orden }: { orden: DetalleOrdenOutput }) {
+  const rechazar = useRechazarOrden()
+  const queryClient = useQueryClient()
+  return (
+    <DialogoMotivo
+      disparador={
+        <Button variant="outline" className="text-destructive">
+          <Ban aria-hidden /> Rechazar
+        </Button>
+      }
+      titulo="Rechazar en definitiva"
+      descripcion="El trámite termina. Si se cobró y el plano no se hizo, el pago se devuelve."
+      confirmar="Rechazar"
+      regla={motivoCaso}
+      accion={async (motivo) => {
+        await rechazar.mutateAsync({ id: orden.id, data: { motivo } })
+        toast.success('Trámite rechazado')
+        await queryClient.invalidateQueries()
+      }}
+    />
   )
 }

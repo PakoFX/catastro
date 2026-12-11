@@ -6,9 +6,171 @@
     "license": {
       "name": "Uso académico"
     },
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
   "paths": {
+    "/api/v1/accesos": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "#768: intentos de inicio de sesión, exitosos y fallidos, con su IP y navegador, del más reciente al más antiguo.\nPermiso `bitacora:leer:todos`.",
+        "operationId": "listar_accesos",
+        "parameters": [
+          {
+            "name": "usuario",
+            "in": "query",
+            "description": "Id de la cuenta.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "ip",
+            "in": "query",
+            "description": "IP exacta, IPv4 o IPv6.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "203.0.113.7"
+          },
+          {
+            "name": "exito",
+            "in": "query",
+            "description": "`true` = solo los que entraron; `false` = solo los fallidos.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "desde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaAccesos"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Filtro inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accesos/sospechosos": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "#768: cuentas e IP con 10 o más intentos fallidos en la última hora, las de más fallos primero (hasta 50).\nPermiso `bitacora:leer:todos`.",
+        "operationId": "accesos_sospechosos",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaAccesosSospechosos"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/bitacora": {
       "get": {
         "tags": [
@@ -781,6 +943,69 @@
         }
       }
     },
+    "/api/v1/colonias/en-punto": {
+      "get": {
+        "tags": [
+          "mapa"
+        ],
+        "summary": "RF-MOV-01: la colonia de un punto (la que lo contiene o la que pasa a 50 m o menos), para llenarla sola al marcar el terreno. Público.",
+        "operationId": "colonia_en_punto",
+        "parameters": [
+          {
+            "name": "lng",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            },
+            "example": -94.4358
+          },
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            },
+            "example": 18.1401
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ColoniaMapa"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cuentas": {
       "post": {
         "tags": [
@@ -828,6 +1053,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Demasiados intentos desde la misma IP (#767)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
           }
         }
       }
@@ -852,6 +1087,74 @@
         "responses": {
           "202": {
             "description": "Si el correo tiene cuenta, se envió un enlace de 30 minutos"
+          }
+        }
+      }
+    },
+    "/api/v1/cuentas/reactivacion/enlace": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "#592: manda a una cuenta dada de baja el enlace para pedir que la reactiven (24 h, un solo uso). Siempre 202: no revela si la cuenta existe ni si está dada de baja.",
+        "operationId": "pedir_enlace_reactivacion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudRecuperacion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Si la cuenta está dada de baja, se envió el enlace a su correo"
+          }
+        }
+      }
+    },
+    "/api/v1/cuentas/reactivacion": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "#592: con el token del enlace, deja la solicitud de reactivación con su motivo; la decide el Administrador.",
+        "operationId": "pedir_reactivacion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudReactivacionCuenta"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Solicitud recibida; se avisa por correo"
+          },
+          "409": {
+            "description": "La cuenta ya está activa o ya tiene una solicitud en revisión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Enlace inválido, usado o vencido, o motivo muy corto",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
           }
         }
       }
@@ -895,7 +1198,7 @@
         "tags": [
           "cuentas"
         ],
-        "summary": "Manda al correo el código de 6 dígitos del enlace (3 envíos, 5 intentos). Siempre 202: no revela si el enlace sirve.",
+        "summary": "Manda al correo el código de 6 dígitos del enlace (3 envíos, 60 s entre envíos, 5 intentos).\n#772: 202 dice si se mandó y cuánto esperar para pedir otro; 409 si el enlace ya gastó sus envíos; 422 si el enlace ya no sirve (venció, se usó o se pidió otro más nuevo).",
         "operationId": "enviar_codigo",
         "requestBody": {
           "content": {
@@ -909,7 +1212,34 @@
         },
         "responses": {
           "202": {
-            "description": "Si el enlace sirve, se envió el código"
+            "description": "Si se mandó el código y cuánto esperar para pedir otro",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvioDeCodigo"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El enlace ya gastó sus 3 envíos de código",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "El enlace ya no sirve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
           }
         }
       }
@@ -932,11 +1262,18 @@
           "required": true
         },
         "responses": {
-          "204": {
-            "description": "Correo verificado; ya puede iniciar sesión"
+          "200": {
+            "description": "Correo verificado; ya puede iniciar sesión. `ya_verificado` dice si el enlace ya se había usado antes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorreoVerificado"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Enlace inválido, usado o vencido",
+            "description": "Enlace inválido o vencido",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -954,7 +1291,7 @@
           "estadisticas"
         ],
         "summary": "Adeudo predial por colonia y total (RF-EST-04).",
-        "description": "Cuenta los predios del padr?n que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.",
+        "description": "Cuenta los predios del padrón que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.",
         "operationId": "estadisticas_adeudo",
         "parameters": [
           {
@@ -1026,7 +1363,7 @@
           "estadisticas"
         ],
         "summary": "Adeudo predial por colonia en CSV (RF-EST-04).",
-        "description": "Cuenta los predios del padr?n que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.",
+        "description": "Cuenta los predios del padrón que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.",
         "operationId": "estadisticas_adeudo_csv",
         "parameters": [
           {
@@ -1168,19 +1505,232 @@
         }
       }
     },
+    "/api/v1/estadisticas/contribuyentes-predial": {
+      "get": {
+        "tags": [
+          "estadisticas"
+        ],
+        "summary": "Contribuyentes por estado de pago del predial: al corriente, vencidos, 1, 2 a 4 y 5 años (RF-EST-04, RF-PAG-09).",
+        "description": "Agrupa a los contribuyentes titulares de predios activos según la antigüedad del bimestre más viejo no prescrito (últimos 30 bimestres). Incluye resumen por grupo, colonias para mapa temático y lista paginada. Permiso estadistica:ver:todos.",
+        "operationId": "estadisticas_contribuyentes_predial",
+        "parameters": [
+          {
+            "name": "grupo",
+            "in": "query",
+            "description": "`al_corriente`, `vencidos`, `un_anio`, `dos_anios` o `cinco_anios`; sin valor, todos.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadisticasContribuyentesPredial"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/estadisticas/contribuyentes-predial/csv": {
+      "get": {
+        "tags": [
+          "estadisticas"
+        ],
+        "summary": "Lista de contribuyentes por estado de pago del predial en CSV (RF-EST-03/04).",
+        "operationId": "estadisticas_contribuyentes_predial_csv",
+        "parameters": [
+          {
+            "name": "grupo",
+            "in": "query",
+            "description": "`al_corriente`, `vencidos`, `un_anio`, `dos_anios` o `cinco_anios`; sin valor, todos.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/estadisticas/contribuyentes-predial/pdf": {
+      "get": {
+        "tags": [
+          "estadisticas"
+        ],
+        "summary": "Reporte de contribuyentes por estado de pago del predial en PDF (RF-EST-03/04).",
+        "operationId": "estadisticas_contribuyentes_predial_pdf",
+        "parameters": [
+          {
+            "name": "grupo",
+            "in": "query",
+            "description": "`al_corriente`, `vencidos`, `un_anio`, `dos_anios` o `cinco_anios`; sin valor, todos.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/estadisticas/recaudacion": {
       "get": {
         "tags": [
           "estadisticas"
         ],
-        "summary": "Pagos confirmados por mes y m?todo (RF-EST-05).",
-        "description": "Agrupa los pagos con estado completed por mes local de confirmaci?n en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.",
+        "summary": "Pagos confirmados por mes y método (RF-EST-05).",
+        "description": "Agrupa los pagos con estado completed por mes local de confirmación en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.",
         "operationId": "estadisticas_recaudacion",
         "parameters": [
           {
             "name": "desde",
             "in": "query",
-            "description": "Primer mes inclusive (YYYY-MM). Por omisi?n, 11 meses antes de hasta.",
+            "description": "Primer mes inclusive (YYYY-MM). Por omisión, 11 meses antes de hasta.",
             "required": false,
             "schema": {
               "type": "string",
@@ -1191,7 +1741,7 @@
           {
             "name": "hasta",
             "in": "query",
-            "description": "?ltimo mes inclusive (YYYY-MM). Por omisi?n, el mes actual en America/Mexico_City.",
+            "description": "Último mes inclusive (YYYY-MM). Por omisión, el mes actual en America/Mexico_City.",
             "required": false,
             "schema": {
               "type": "string",
@@ -1249,14 +1799,14 @@
         "tags": [
           "estadisticas"
         ],
-        "summary": "Recaudaci?n por mes y m?todo en CSV (RF-EST-05).",
-        "description": "Agrupa los pagos con estado completed por mes local de confirmaci?n en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.",
+        "summary": "Recaudación por mes y método en CSV (RF-EST-05).",
+        "description": "Agrupa los pagos con estado completed por mes local de confirmación en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.",
         "operationId": "estadisticas_recaudacion_csv",
         "parameters": [
           {
             "name": "desde",
             "in": "query",
-            "description": "Primer mes inclusive (YYYY-MM). Por omisi?n, 11 meses antes de hasta.",
+            "description": "Primer mes inclusive (YYYY-MM). Por omisión, 11 meses antes de hasta.",
             "required": false,
             "schema": {
               "type": "string",
@@ -1267,7 +1817,7 @@
           {
             "name": "hasta",
             "in": "query",
-            "description": "?ltimo mes inclusive (YYYY-MM). Por omisi?n, el mes actual en America/Mexico_City.",
+            "description": "Último mes inclusive (YYYY-MM). Por omisión, el mes actual en America/Mexico_City.",
             "required": false,
             "schema": {
               "type": "string",
@@ -1331,7 +1881,7 @@
           {
             "name": "desde",
             "in": "query",
-            "description": "Primer mes inclusive (YYYY-MM). Por omisi?n, 11 meses antes de hasta.",
+            "description": "Primer mes inclusive (YYYY-MM). Por omisión, 11 meses antes de hasta.",
             "required": false,
             "schema": {
               "type": "string",
@@ -1342,7 +1892,7 @@
           {
             "name": "hasta",
             "in": "query",
-            "description": "?ltimo mes inclusive (YYYY-MM). Por omisi?n, el mes actual en America/Mexico_City.",
+            "description": "Último mes inclusive (YYYY-MM). Por omisión, el mes actual en America/Mexico_City.",
             "required": false,
             "schema": {
               "type": "string",
@@ -1405,14 +1955,14 @@
         "tags": [
           "estadisticas"
         ],
-        "summary": "Conteos de tr?mites por tipo y estado y tiempos de atenci?n (RF-EST-06).",
-        "description": "Filtra la fecha de solicitud en America/Mexico_City. Mide d?as de 24 horas desde la solicitud hasta el ?ltimo evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.",
+        "summary": "Conteos de trámites por tipo y estado y tiempos de atención (RF-EST-06).",
+        "description": "Filtra la fecha de solicitud en America/Mexico_City. Mide días de 24 horas desde la solicitud hasta el último evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.",
         "operationId": "estadisticas_tramites",
         "parameters": [
           {
             "name": "desde",
             "in": "query",
-            "description": "Fecha local de solicitud inicial inclusive (YYYY-MM-DD). Sin valor, sin l?mite inferior.",
+            "description": "Fecha local de solicitud inicial inclusive (YYYY-MM-DD). Sin valor, sin límite inferior.",
             "required": false,
             "schema": {
               "type": "string",
@@ -1422,7 +1972,7 @@
           {
             "name": "hasta",
             "in": "query",
-            "description": "Fecha local de solicitud final inclusive (YYYY-MM-DD). Sin valor, sin l?mite superior.",
+            "description": "Fecha local de solicitud final inclusive (YYYY-MM-DD). Sin valor, sin límite superior.",
             "required": false,
             "schema": {
               "type": "string",
@@ -1479,14 +2029,14 @@
         "tags": [
           "estadisticas"
         ],
-        "summary": "Conteos y tiempos de atenci?n de tr?mites en CSV (RF-EST-06).",
-        "description": "Filtra la fecha de solicitud en America/Mexico_City. Mide d?as de 24 horas desde la solicitud hasta el ?ltimo evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.",
+        "summary": "Conteos y tiempos de atención de trámites en CSV (RF-EST-06).",
+        "description": "Filtra la fecha de solicitud en America/Mexico_City. Mide días de 24 horas desde la solicitud hasta el último evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.",
         "operationId": "estadisticas_tramites_csv",
         "parameters": [
           {
             "name": "desde",
             "in": "query",
-            "description": "Fecha local de solicitud inicial inclusive (YYYY-MM-DD). Sin valor, sin l?mite inferior.",
+            "description": "Fecha local de solicitud inicial inclusive (YYYY-MM-DD). Sin valor, sin límite inferior.",
             "required": false,
             "schema": {
               "type": "string",
@@ -1496,7 +2046,7 @@
           {
             "name": "hasta",
             "in": "query",
-            "description": "Fecha local de solicitud final inclusive (YYYY-MM-DD). Sin valor, sin l?mite superior.",
+            "description": "Fecha local de solicitud final inclusive (YYYY-MM-DD). Sin valor, sin límite superior.",
             "required": false,
             "schema": {
               "type": "string",
@@ -1559,7 +2109,7 @@
           {
             "name": "desde",
             "in": "query",
-            "description": "Fecha local de solicitud inicial inclusive (YYYY-MM-DD). Sin valor, sin l?mite inferior.",
+            "description": "Fecha local de solicitud inicial inclusive (YYYY-MM-DD). Sin valor, sin límite inferior.",
             "required": false,
             "schema": {
               "type": "string",
@@ -1569,7 +2119,7 @@
           {
             "name": "hasta",
             "in": "query",
-            "description": "Fecha local de solicitud final inclusive (YYYY-MM-DD). Sin valor, sin l?mite superior.",
+            "description": "Fecha local de solicitud final inclusive (YYYY-MM-DD). Sin valor, sin límite superior.",
             "required": false,
             "schema": {
               "type": "string",
@@ -3049,10 +3599,11 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Clave (prefijo, solo dígitos), titular, calle o colonia.",
+            "description": "Clave (prefijo, solo dígitos), titular, calle o colonia, sin importar acentos. Hasta 100 caracteres.",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 100
             }
           },
           {
@@ -3319,6 +3870,9 @@
               }
             }
           },
+          "202": {
+            "description": "Los datos son de otra persona: se le pidió permiso al dueño"
+          },
           "401": {
             "description": "",
             "content": {
@@ -3331,6 +3885,16 @@
           },
           "403": {
             "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El dueño no aceptó, o tu nombre no coincide con el del padrón",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4648,6 +5212,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Demasiados intentos desde la misma IP (#767)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
           }
         }
       }
@@ -5085,6 +5659,158 @@
           },
           "409": {
             "description": "Ya hay una versión que inicia en esa fecha o después",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos por corregir",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tarifas/{id}": {
+      "delete": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Cancela una versión de tarifa que todavía no entra en vigor (#625). La versión\nanterior del concepto vuelve a quedar como estaba antes de publicarla.\nPermiso `catalogo:administrar:todos`.",
+        "operationId": "cancelar_tarifa",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 12
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Cancelada"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya entró en vigor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tarifas/{id}/fin": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Le pone fecha de fin a una versión que no la tiene (#625): desde ese día el\nconcepto deja de cobrarse. Permiso `catalogo:administrar:todos`.",
+        "operationId": "cerrar_tarifa",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 12
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudFinTarifa"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Cerrada"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya tiene fecha de fin",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5571,7 +6297,7 @@
           {
             "name": "caso",
             "in": "query",
-            "description": "`libres`, `mios` o `devueltos` (MIG-9: los que el Director devolvió y siguen sin reenviarse).",
+            "description": "`libres`, `mios`, `devueltos` (MIG-9: los que el Director devolvió y siguen sin reenviarse) o `cobros` (RF-COB-01, #705: los que tienen cobros por autorizar).",
             "schema": {
               "type": "string"
             },
@@ -6093,7 +6819,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "El solicitante cancela un trámite en «recibido», o en «en revisión» hasta una hora después de\nenviarlo, si ningún Gestor lo lleva y no hay cobros propuestos (DIO-12).\nPermiso: ser quien lo solicitó.",
+        "summary": "El solicitante cancela un trámite en «recibido», o en «en revisión» hasta una hora después de\nenviarlo, si ningún Gestor lo lleva y no hay cobros propuestos (DIO-12).\nEl Gestor, el alta exenta que abrió, hasta que envía el trazo (RF-MOV-10).\nPermiso: ser quien lo solicitó.",
         "operationId": "cancelar",
         "parameters": [
           {
@@ -6407,6 +7133,133 @@
           },
           "422": {
             "description": "Tipo que no se pide o archivo no válido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/requisitos": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "Documentos que el catálogo pide hoy para un tipo de trámite (`?tipo=cedula`). Público: las fichas de los servicios (#636).\nSolo los generales: lo que se pide por motivo (exento, herencia…) y lo que el sistema consulta solo no aparece.",
+        "operationId": "requisitos_servicio",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "cedula"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RequisitoServicio"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ese tipo de trámite no existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/documentos/{id}": {
+      "delete": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "El solicitante quita un documento que subió, antes de enviar el expediente a revisión (#635).\nSolo lo que espera en «pendiente» de un trámite en «recibido»; para cambiarlo basta con subir otro del mismo tipo.\nPermiso `documento:subir:propios`.",
+        "operationId": "quitar_documento",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del documento",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso, o no eres quien lo solicitó",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El trámite o el documento no existen para ti",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El expediente ya se envió a revisión o el documento ya se revisa",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7437,7 +8290,7 @@
             }
           },
           "422": {
-            "description": "M?todo o correo inv?lido, o clave reutilizada con otra solicitud",
+            "description": "Método o correo inválido, o clave reutilizada con otra solicitud",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7572,7 +8425,7 @@
         "tags": [
           "pagos"
         ],
-        "summary": "Lista los recibos oficiales del tr?mite, incluidos los cancelados.",
+        "summary": "Lista los recibos oficiales del trámite, incluidos los cancelados.",
         "operationId": "recibos_tramite",
         "parameters": [
           {
@@ -7587,7 +8440,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Recibos por fecha de emisi?n descendente. Lista vac?a si todav?a no hay recibos.",
+            "description": "Recibos por fecha de emisión descendente. Lista vacía si todavía no hay recibos.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7620,7 +8473,7 @@
             }
           },
           "404": {
-            "description": "El tr?mite no existe o no es visible.",
+            "description": "El trámite no existe o no es visible.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7637,7 +8490,7 @@
         "tags": [
           "pagos"
         ],
-        "summary": "Descarga el PDF original del recibo oficial identificado por su folio dentro del tr?mite.",
+        "summary": "Descarga el PDF original del recibo oficial identificado por su folio dentro del trámite.",
         "operationId": "recibo_tramite_por_folio",
         "parameters": [
           {
@@ -7695,7 +8548,7 @@
             }
           },
           "404": {
-            "description": "El tr?mite no es visible o el recibo o su PDF no est?n disponibles.",
+            "description": "El trámite no es visible o el recibo o su PDF no están disponibles.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8290,6 +9143,282 @@
         }
       }
     },
+    "/api/v1/usuarios/{id}/correos": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "#598: los correos que se le mandaron a la cuenta (solo el asunto) y sus enlaces de un solo uso, sin el token. Permiso `usuario:administrar:todos`.",
+        "operationId": "correos_de_usuario",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del usuario",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorreosCuenta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso o sin segundo factor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usuarios/{id}/reactivar": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "#592: reactiva una cuenta dada de baja, con motivo; le avisa por correo y cierra su solicitud pendiente. Vuelve a `verificada`, o a `pendiente` si nunca confirmó su correo.\nPermiso `usuario:administrar:todos` con segundo factor reciente.",
+        "operationId": "reactivar_usuario",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del usuario",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudBloqueo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Cuenta reactivada"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Es tu propia cuenta o no está dada de baja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta el motivo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usuarios/reactivaciones": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "#592: solicitudes de reactivación de cuentas dadas de baja, por decidir, de la más antigua a la más nueva. Permiso `usuario:administrar:todos`.",
+        "operationId": "listar_reactivaciones",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaReactivaciones"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso o sin segundo factor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usuarios/reactivaciones/{id}/decision": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "#592: aprueba (reactiva la cuenta) o rechaza la solicitud, con motivo; le avisa por correo.\nPermiso `usuario:administrar:todos` con segundo factor reciente.",
+        "operationId": "decidir_reactivacion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id de la solicitud",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionReactivacion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Solicitud decidida"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La solicitud no existe o ya se decidió",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La cuenta ya no está dada de baja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta el motivo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/usuarios/{id}/desbloquear": {
       "post": {
         "tags": [
@@ -8431,6 +9560,72 @@
           },
           "422": {
             "description": "Rol desconocido o notaría sin asignar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usuarios/{id}/sesiones": {
+      "delete": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "#769: cierra todas las sesiones de la cuenta sin bloquearla; puede volver a entrar. Queda en la bitácora.\nPermiso `usuario:administrar:todos` (con segundo factor reciente).",
+        "operationId": "cerrar_sesiones_usuario",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del usuario",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Sesiones cerradas"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Es tu propia cuenta o está dada de baja",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9366,7 +10561,7 @@
         "tags": [
           "cuentas"
         ],
-        "summary": "El Gestor valida, observa o rechaza la identidad de una cuenta.",
+        "summary": "El Gestor valida, observa o rechaza la identidad de una cuenta. #763: una rechazada se reabre (observa) o se valida en ventanilla, siempre con motivo; rechazarla otra vez es 409.",
         "operationId": "decidir_identidad",
         "parameters": [
           {
@@ -9839,6 +11034,50 @@
         }
       }
     },
+    "/api/v1/casos/avisos": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "RF-CAS-05 y RF-CAS-06: casos que le asignaron o le quitaron al Gestor en los últimos 3 días. Permiso `documento:revisar:todos`.",
+        "operationId": "avisos_casos",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AvisoCaso"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/casos/gestores": {
       "get": {
         "tags": [
@@ -10181,7 +11420,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "RF-CAS-04: rechazo definitivo. El Gestor, en revisión; el Director, una cédula o constancia por firmar.",
+        "summary": "RF-CAS-04: rechazo definitivo. El Gestor, en revisión, observaciones o por pagar (#764; su orden de pago expira); el Director, una cédula o constancia por firmar.",
         "operationId": "rechazar_tramite",
         "parameters": [
           {
@@ -11381,6 +12620,99 @@
         }
       }
     },
+    "/api/v1/valores/propuestas/{id}/anulacion": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "El Director anula un valor de suelo o de construcción aprobado que aún no entra en vigor; el anterior sigue. Permiso `valor:autorizar:todos`.",
+        "operationId": "anular_valor",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnulacionValor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropuestaValor"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tramites/{folio}/captura": {
       "get": {
         "tags": [
@@ -11781,6 +13113,72 @@
         }
       }
     },
+    "/api/v1/usuarios/{id}/llave-firma": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "#703: genera en el servidor la llave con la que el Director firma documentos.\nPermiso `usuario:administrar:todos` con segundo factor reciente.",
+        "operationId": "generar_llave_firma",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del usuario",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Llave generada"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No es Director, ya tiene una llave vigente o el servidor no puede guardarla",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/usuarios/{id}/efirma": {
       "delete": {
         "tags": [
@@ -11850,6 +13248,47 @@
   },
   "components": {
     "schemas": {
+      "AccesoSospechoso": {
+        "type": "object",
+        "description": "Una cuenta o una IP con muchos intentos fallidos en la última hora. Viene `usuario` o `ip`, no los dos.",
+        "required": [
+          "fallos",
+          "primero",
+          "ultimo"
+        ],
+        "properties": {
+          "fallos": {
+            "type": "integer",
+            "format": "int64",
+            "example": 12
+          },
+          "ip": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "203.0.113.7"
+          },
+          "primero": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ultimo": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "usuario": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UsuarioRef"
+              }
+            ]
+          }
+        }
+      },
       "AltaPersonal": {
         "type": "object",
         "description": "Alta de una cuenta del personal (RF-ADM-01). Sin contraseña: le llega un enlace para elegirla.",
@@ -12518,11 +13957,24 @@
           }
         }
       },
+      "CorreoVerificado": {
+        "type": "object",
+        "required": [
+          "ya_verificado"
+        ],
+        "properties": {
+          "ya_verificado": {
+            "type": "boolean",
+            "description": "#681: el enlace ya se había usado y el correo ya estaba confirmado; no se cambió nada."
+          }
+        }
+      },
       "CuentaCreada": {
         "type": "object",
         "required": [
           "estado",
-          "mensaje"
+          "mensaje",
+          "curp_en_otra_cuenta"
         ],
         "properties": {
           "estado": {
@@ -12532,6 +13984,10 @@
           "mensaje": {
             "type": "string",
             "example": "Te enviamos un enlace para verificar tu correo; vence en 24 horas."
+          },
+          "curp_en_otra_cuenta": {
+            "type": "boolean",
+            "description": "#606: otra cuenta declaró esa CURP sin probarla. No detiene el registro; la pantalla lo avisa."
           }
         }
       },
@@ -12549,6 +14005,14 @@
           },
           "motivo": {
             "type": "string"
+          },
+          "oposicion_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Cuál oposición; hace falta si hay varias sin resolver."
           }
         }
       },
@@ -12742,6 +14206,17 @@
                 "type": "integer",
                 "format": "int64"
               },
+              "version_borrador": {
+                "type": "string",
+                "description": "Huella del borrador guardado. El editor la manda en `version` al guardar el trazo; si ya cambió, 409."
+              },
+              "falta_para_enviar": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Con la orden en trazo y a quien traza: lo que falta en el trámite (visita, captura) para poder enviarla."
+              },
               "calle_declarada": {
                 "oneOf": [
                   {
@@ -12847,7 +14322,7 @@
                   "type": "number",
                   "format": "double"
                 },
-                "description": "`[longitud, latitud]` WGS84 donde el ciudadano marcó su terreno (opcional)."
+                "description": "`[longitud, latitud]` WGS84 donde el ciudadano marcó su terreno (opcional, pero es el camino normal). Con el punto, la colonia sale sola (`GET /colonias/en-punto`); si se manda una que no le queda a 50 m o menos, 422 en `punto`."
               },
               "terreno": {
                 "type": [
@@ -12910,6 +14385,67 @@
           }
         }
       },
+      "AltaDeclarada": {
+        "type": "object",
+        "description": "#774 (RF-MOV-01): lo que declaró quien pidió el alta. Lo oficial lo fijan el Gestor y el Director.",
+        "required": [
+          "entre_calles",
+          "con_punto"
+        ],
+        "properties": {
+          "colonia": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "domicilio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Calle y número como los escribió («Hidalgo 12 int. B», «Hidalgo S/N»)."
+          },
+          "calle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "La calle que eligió del mapa, si eligió una."
+          },
+          "entre_calles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tipo_predio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`urbano` o `rural`."
+          },
+          "superficie_m2": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Superficie según la escritura que declaró."
+          },
+          "terreno": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Qué dijo que hay en el terreno (`baldio`, `casa_1`…)."
+          },
+          "con_punto": {
+            "type": "boolean",
+            "description": "Marcó su terreno en el mapa."
+          }
+        }
+      },
       "DetalleTramite": {
         "allOf": [
           {
@@ -12922,6 +14458,17 @@
               "requisitos"
             ],
             "properties": {
+              "alta": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AltaDeclarada"
+                  }
+                ],
+                "description": "#774: en un alta, lo que declaró el solicitante; `null` en los demás trámites o si no se ve el predio."
+              },
               "sin_cuenta": {
                 "type": "boolean",
                 "description": "El expediente de ventanilla no tiene una cuenta solicitante asociada."
@@ -13158,6 +14705,26 @@
           }
         }
       },
+      "EnvioDeCodigo": {
+        "type": "object",
+        "description": "#772: qué pasó al pedir un código de recuperación.",
+        "required": [
+          "enviado",
+          "espera_segundos"
+        ],
+        "properties": {
+          "enviado": {
+            "type": "boolean",
+            "description": "`false` si el último código salió hace menos de 60 s: no se mandó otro."
+          },
+          "espera_segundos": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Cuánto falta para poder pedir otro código.",
+            "example": 60
+          }
+        }
+      },
       "EstadisticasAdeudo": {
         "type": "object",
         "required": [
@@ -13186,6 +14753,166 @@
             "items": {
               "$ref": "#/components/schemas/ColoniaAdeudo"
             }
+          }
+        }
+      },
+      "GrupoContribuyentesPredial": {
+        "type": "object",
+        "required": [
+          "grupo",
+          "etiqueta",
+          "contribuyentes",
+          "predios",
+          "monto_adeudado"
+        ],
+        "properties": {
+          "grupo": {
+            "type": "string",
+            "example": "al_corriente"
+          },
+          "etiqueta": {
+            "type": "string",
+            "example": "Al corriente"
+          },
+          "contribuyentes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "predios": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "monto_adeudado": {
+            "type": "string",
+            "example": "0.00"
+          }
+        }
+      },
+      "ColoniaContribuyentesPredial": {
+        "type": "object",
+        "required": [
+          "colonia",
+          "contribuyentes",
+          "predios",
+          "monto_adeudado"
+        ],
+        "properties": {
+          "colonia_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "colonia": {
+            "type": "string",
+            "example": "Centro"
+          },
+          "contribuyentes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "predios": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "monto_adeudado": {
+            "type": "string",
+            "example": "1245.50"
+          }
+        }
+      },
+      "ContribuyentePredial": {
+        "type": "object",
+        "required": [
+          "nombre",
+          "colonia",
+          "predios",
+          "bimestres_adeudo",
+          "antiguedad_bimestres",
+          "grupo",
+          "etiqueta_grupo",
+          "monto_adeudado"
+        ],
+        "properties": {
+          "nombre": {
+            "type": "string",
+            "example": "Ana Pérez García"
+          },
+          "colonia": {
+            "type": "string",
+            "example": "Centro"
+          },
+          "predios": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "bimestres_adeudo": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "antiguedad_bimestres": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "grupo": {
+            "type": "string",
+            "example": "un_anio"
+          },
+          "etiqueta_grupo": {
+            "type": "string",
+            "example": "1 año"
+          },
+          "monto_adeudado": {
+            "type": "string",
+            "example": "1245.50"
+          }
+        }
+      },
+      "EstadisticasContribuyentesPredial": {
+        "type": "object",
+        "required": [
+          "grupos",
+          "colonias",
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "grupo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grupos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GrupoContribuyentesPredial"
+            }
+          },
+          "colonias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ColoniaContribuyentesPredial"
+            }
+          },
+          "elementos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContribuyentePredial"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },
@@ -13245,7 +14972,7 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0,
-            "description": "Tr?mites en estado final con evento de cierre utilizable para los tiempos de atenci?n."
+            "description": "Trámites emitidos, rechazados o vencidos con evento de cierre utilizable para los tiempos de atención. Los cancelados no cuentan."
           },
           "mediana_dias": {
             "type": [
@@ -13253,7 +14980,7 @@
               "null"
             ],
             "minimum": 0,
-            "description": "D?as de 24 horas con dos decimales. Null si no hay cierres con fecha registrada."
+            "description": "Días de 24 horas con dos decimales. Null si no hay cierres con fecha registrada."
           },
           "promedio_dias": {
             "type": [
@@ -13261,7 +14988,7 @@
               "null"
             ],
             "minimum": 0,
-            "description": "D?as de 24 horas con dos decimales. Null si no hay cierres con fecha registrada."
+            "description": "Días de 24 horas con dos decimales. Null si no hay cierres con fecha registrada."
           },
           "desglose": {
             "type": "array",
@@ -13693,6 +15420,68 @@
           }
         }
       },
+      "IntentoAcceso": {
+        "type": "object",
+        "description": "Un intento de inicio de sesión.",
+        "required": [
+          "id",
+          "fecha",
+          "exito"
+        ],
+        "properties": {
+          "agente": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Navegador (User-Agent), hasta 256 caracteres."
+          },
+          "exito": {
+            "type": "boolean"
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1
+          },
+          "ip": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "203.0.113.7"
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "contrasena",
+              "bloqueada",
+              "inexistente",
+              "inactiva",
+              null
+            ],
+            "description": "Por qué falló; `null` si entró. `contrasena`: incorrecta; `bloqueada`: la cuenta estaba en su bloqueo temporal y no se revisó; `inexistente`: no hay cuenta con ese dato; `inactiva`: la contraseña es correcta, pero la cuenta está pendiente, bloqueada o de baja."
+          },
+          "usuario": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UsuarioRef"
+              }
+            ],
+            "description": "La cuenta que se intentó; `null` si el correo, CURP o RFC no tiene cuenta."
+          }
+        }
+      },
       "Lista": {
         "type": "object",
         "required": [
@@ -13707,6 +15496,47 @@
           "postgis": {
             "type": "string",
             "example": "3.5.2"
+          }
+        }
+      },
+      "ListaAccesos": {
+        "type": "object",
+        "required": [
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "elementos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntentoAcceso"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total que cumple el filtro (no solo esta página).",
+            "example": 1
+          }
+        }
+      },
+      "ListaAccesosSospechosos": {
+        "type": "object",
+        "required": [
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "elementos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccesoSospechoso"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1
           }
         }
       },
@@ -13951,6 +15781,13 @@
             "type": "string",
             "example": "activo"
           },
+          "movimiento_folio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Folio de la fusión, subdivisión o baja en curso; mientras siga abierta no se pide otra."
+          },
           "numero_postal": {
             "type": [
               "string",
@@ -14037,36 +15874,50 @@
       "OposicionOrden": {
         "required": [
           "plazo",
-          "plazo_vencido"
+          "plazo_vencido",
+          "oposiciones"
         ],
         "type": "object",
         "properties": {
           "plazo": {
             "type": "string",
-            "description": "Último día para que el propietario se oponga.",
+            "description": "Último día para oponerse.",
             "format": "date"
           },
           "plazo_vencido": {
             "type": "boolean"
           },
+          "oposiciones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OposicionRecibida"
+            },
+            "description": "Las que llegaron, una por persona."
+          }
+        }
+      },
+      "OposicionRecibida": {
+        "required": [
+          "id",
+          "opuesta_por",
+          "motivo",
+          "opuesta_en"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
           "opuesta_por": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Propietario que se opuso, su motivo y cuándo."
+            "type": "string",
+            "description": "Quien se opuso, su motivo y cuándo."
           },
           "motivo": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "opuesta_en": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
             "format": "date-time"
           },
           "a_favor": {
@@ -14118,6 +15969,14 @@
           "estado": {
             "type": "string",
             "description": "`abierta`, `en_trazo`, `por_autorizar`, `devuelta`, `cerrada` o `cancelada`."
+          },
+          "oposicion_hasta": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Cambio de propietario: último día para oponerse, mientras no venza; antes no se autoriza."
           }
         }
       },
@@ -15343,6 +17202,13 @@
           "tiene_efirma": {
             "type": "boolean",
             "description": "La cuenta tiene una e.firma (certificado de prueba) registrada."
+          },
+          "tiene_llave_firma": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Si el Director puede firmar documentos con su llave; `null` en los demás roles (#703)."
           }
         }
       },
@@ -15393,7 +17259,7 @@
               "type": "number",
               "format": "double"
             },
-            "description": "`[longitud, latitud]` WGS84 donde el ciudadano marcó su terreno (opcional)."
+            "description": "`[longitud, latitud]` WGS84 donde el ciudadano marcó su terreno (opcional, pero es el camino normal). Con el punto, la colonia sale sola (`GET /colonias/en-punto`); si se manda una que no le queda a 50 m o menos, 422 en `punto`."
           },
           "superficie_m2": {
             "type": "string",
@@ -15445,6 +17311,223 @@
               "null"
             ],
             "description": "10 dígitos; vuelve a quedar sin verificar."
+          }
+        }
+      },
+      "SolicitudReactivacionCuenta": {
+        "type": "object",
+        "required": [
+          "token",
+          "motivo"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "El del enlace que llegó al correo."
+          },
+          "motivo": {
+            "type": "string",
+            "description": "Por qué quiere su cuenta de vuelta (10 a 1000 caracteres).",
+            "example": "Me dieron de baja por error; sigo siendo dueña de mi predio"
+          }
+        }
+      },
+      "CorreosCuenta": {
+        "type": "object",
+        "description": "#598: lo que se le mandó a una cuenta por correo y sus enlaces de un solo uso.",
+        "required": [
+          "correos",
+          "enlaces"
+        ],
+        "properties": {
+          "correos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CorreoCuentaFila"
+            }
+          },
+          "enlaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnlaceCuentaFila"
+            }
+          }
+        }
+      },
+      "CorreoCuentaFila": {
+        "type": "object",
+        "required": [
+          "id",
+          "asunto",
+          "tipo",
+          "enviado_en",
+          "estado"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "asunto": {
+            "type": "string",
+            "description": "Asunto del correo; el cuerpo no se muestra porque lleva enlaces y códigos."
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "verificacion",
+              "intento_registro",
+              "acceso",
+              "reactivacion",
+              "invitacion",
+              "tramite"
+            ],
+            "description": "intento_registro: alguien quiso registrarse con su correo."
+          },
+          "enviado_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "pendiente",
+              "en_curso",
+              "terminado",
+              "fallido",
+              "descartado"
+            ],
+            "description": "Envío en la cola."
+          },
+          "terminado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "EnlaceCuentaFila": {
+        "type": "object",
+        "required": [
+          "proposito",
+          "expira",
+          "estado"
+        ],
+        "properties": {
+          "proposito": {
+            "type": "string",
+            "enum": [
+              "verificar_correo",
+              "recuperar_password",
+              "reactivar_cuenta"
+            ]
+          },
+          "expira": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "usado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "usado",
+              "vencido",
+              "vigente"
+            ]
+          }
+        }
+      },
+      "SolicitudReactivacionFila": {
+        "type": "object",
+        "required": [
+          "id",
+          "usuario",
+          "nombre",
+          "correo",
+          "rol",
+          "motivo",
+          "pedida_en"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "usuario": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cuenta dada de baja."
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "correo": {
+            "type": "string"
+          },
+          "rol": {
+            "type": "string",
+            "description": "Clave del rol que tenía.",
+            "example": "CIU"
+          },
+          "motivo": {
+            "type": "string",
+            "description": "Por qué la quiere de vuelta, con sus palabras."
+          },
+          "pedida_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ListaReactivaciones": {
+        "type": "object",
+        "required": [
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "elementos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SolicitudReactivacionFila"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1
+          }
+        }
+      },
+      "DecisionReactivacion": {
+        "type": "object",
+        "required": [
+          "aprobar",
+          "motivo"
+        ],
+        "properties": {
+          "aprobar": {
+            "type": "boolean",
+            "description": "`true` reactiva la cuenta; `false` rechaza la solicitud."
+          },
+          "motivo": {
+            "type": "string",
+            "description": "Justificación (5 a 500 caracteres); le llega a la persona y queda en la bitácora.",
+            "example": "La persona acreditó que la baja fue un error"
           }
         }
       },
@@ -15806,6 +17889,20 @@
           }
         }
       },
+      "SolicitudFinTarifa": {
+        "type": "object",
+        "required": [
+          "ultimo_dia"
+        ],
+        "properties": {
+          "ultimo_dia": {
+            "type": "string",
+            "format": "date",
+            "description": "Último día que se cobra (de hoy en adelante); se muestra como `vigencia_hasta`.",
+            "example": "2026-12-31"
+          }
+        }
+      },
       "SolicitudTarifa": {
         "type": "object",
         "description": "Versión nueva de una tarifa. Si ya hay una vigente del mismo concepto, se\ncierra el día anterior a `vigente_desde`; nunca se edita su monto.",
@@ -16053,6 +18150,40 @@
           }
         }
       },
+      "RequisitoServicio": {
+        "type": "object",
+        "description": "Un documento que pide el catálogo para un tipo de trámite (#636).",
+        "required": [
+          "nombre",
+          "obligatorio",
+          "condicion",
+          "para"
+        ],
+        "properties": {
+          "condicion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cuándo se pide, si no siempre."
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Identificación oficial (INE)"
+          },
+          "obligatorio": {
+            "type": "boolean"
+          },
+          "para": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`fisica`, `moral` o null si lo piden las dos.",
+            "example": "moral"
+          }
+        }
+      },
       "TarifaVigente": {
         "type": "object",
         "description": "Tarifa vigente para la página pública.",
@@ -16200,6 +18331,13 @@
           "poligonos"
         ],
         "properties": {
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`version_borrador` del detalle que se editó. Si el borrador guardado ya es otro, 409 (otra pestaña u otra persona lo cambió)."
+          },
           "poligonos": {
             "type": "array",
             "items": {
@@ -16275,6 +18413,13 @@
             "type": "integer",
             "format": "int64",
             "description": "Sesiones vigentes (no revocadas, no expiradas, con uso en los últimos 30 min)."
+          },
+          "tiene_llave_firma": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Si el Director puede firmar documentos con su llave; `null` en los demás roles (#703)."
           },
           "usuario": {
             "$ref": "#/components/schemas/UsuarioFila"
@@ -16968,7 +19113,7 @@
           },
           "revision": {
             "type": "integer",
-            "description": "Qué versión de los documentos se está viendo; va en la decisión.",
+            "description": "Qué versión se está viendo: cambia con cada documento, envío y decisión; va en la decisión.",
             "format": "int64"
           },
           "documentos": {
@@ -17042,6 +19187,21 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "decidio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre del Gestor de la última decisión (validar, pedir corrección o rechazar); `null` si nadie ha decidido (#721)."
+          },
+          "decidida_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Cuándo decidió (#721)."
           }
         }
       },
@@ -17210,6 +19370,14 @@
               "null"
             ],
             "format": "date"
+          },
+          "oposicion_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Cuál oposición; hace falta si hay varias sin resolver."
           }
         }
       },
@@ -17277,6 +19445,51 @@
           },
           "motivo": {
             "type": "string"
+          }
+        }
+      },
+      "AvisoCaso": {
+        "required": [
+          "folio",
+          "tipo",
+          "recibido",
+          "creado_en"
+        ],
+        "type": "object",
+        "properties": {
+          "folio": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string"
+          },
+          "recibido": {
+            "type": "boolean",
+            "description": "`true`: se lo asignaron; `false`: pasó a otro Gestor."
+          },
+          "por": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quién lo decidió; `null` si fue el reparto."
+          },
+          "lleva": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quién lo lleva ahora; `null` si está libre."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "creado_en": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -17889,13 +20102,25 @@
           },
           "estado": {
             "type": "string",
-            "description": "`por_autorizar`, `aprobada`, `devuelta` o `rechazada`."
+            "description": "`por_autorizar`, `aprobada`, `devuelta`, `rechazada` o `anulada`."
           },
           "motivo_decision": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Por qué se devolvió, rechazó o anuló."
+          },
+          "actual": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Por autorizar: lo que rige hoy para lo mismo («$1,200.00 por m²», «zona urbana», «44 de 53 tramos con el servicio»)."
+          },
+          "anulable": {
+            "type": "boolean",
+            "description": "Valor de suelo o de construcción aprobado que aún no entra en vigor: el Director lo puede anular."
           },
           "mia": {
             "type": "boolean",
@@ -17907,6 +20132,13 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "propuesta_por": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quién la propuso."
           },
           "poligono": {
             "type": [
@@ -17992,7 +20224,6 @@
       "SolicitudValor": {
         "required": [
           "tipo",
-          "objetivo",
           "desde",
           "motivo"
         ],
@@ -18003,8 +20234,11 @@
             "description": "`suelo`, `construccion`, `zona`, `servicio` o `manzana`."
           },
           "objetivo": {
-            "type": "integer",
-            "description": "Id de la colonia (suelo y servicio), de la tipología (construcción) o de la región (zona y manzana).",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Id de la colonia (suelo y servicio), de la tipología (construcción) o de la región (zona y manzana). En una manzana es opcional: sin él, la región se deduce del polígono.",
             "format": "int64"
           },
           "valor_m2": {
@@ -18082,6 +20316,18 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "AnulacionValor": {
+        "required": [
+          "motivo"
+        ],
+        "type": "object",
+        "properties": {
+          "motivo": {
+            "type": "string",
+            "description": "Por qué se anula, en 5 a 2000 caracteres."
           }
         }
       },

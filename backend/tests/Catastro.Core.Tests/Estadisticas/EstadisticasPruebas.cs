@@ -28,4 +28,21 @@ public class EstadisticasPruebas
         Assert.Equal(1, r.CallesBajoUmbral());
         Assert.Equal(0.0, new Cobertura().Porcentaje(Servicio.Pavimento));
     }
+
+    [Theory]
+    [InlineData(0, GrupoAdeudoPredial.AlCorriente, "Al corriente")]
+    [InlineData(1, GrupoAdeudoPredial.Vencidos, "Vencidos (< 1 año)")]
+    [InlineData(5, GrupoAdeudoPredial.Vencidos, "Vencidos (< 1 año)")]
+    [InlineData(6, GrupoAdeudoPredial.UnAnio, "1 año")]
+    [InlineData(11, GrupoAdeudoPredial.UnAnio, "1 año")]
+    [InlineData(12, GrupoAdeudoPredial.DosAnios, "2 a 4 años")]
+    [InlineData(29, GrupoAdeudoPredial.DosAnios, "2 a 4 años")]
+    [InlineData(30, GrupoAdeudoPredial.CincoAnios, "5 años")]
+    [InlineData(35, GrupoAdeudoPredial.CincoAnios, "5 años")]
+    public void Rf_Est_04_ClasificaGrupoPorAntiguedadEnBimestres(int antiguedad, GrupoAdeudoPredial esperado, string etiqueta)
+    {
+        var grupo = GruposAdeudoPredial.Clasificar(antiguedad);
+        Assert.Equal(esperado, grupo);
+        Assert.Equal(etiqueta, grupo.Etiqueta());
+    }
 }

@@ -43,7 +43,7 @@ if (args is ["llave", ..])
     string Exigir(string n) => Environment.GetEnvironmentVariable(n) is { Length: > 0 } v ? v : throw new InvalidOperationException($"falta {n}");
     await LlaveLocal.Registrar(
         Entorno.CadenaNpgsql(Exigir("DATABASE_URL_MIGRACIONES")),
-        Exigir("FIRMA_LLAVE_PRIVADA_PATH"),
+        LlaveLocal.Resolver(Exigir("FIRMA_LLAVE_PRIVADA_PATH")),
         Exigir("FIRMA_KID"),
         Environment.GetEnvironmentVariable("FIRMA_TITULAR") ?? "dir@demo.catastro.example",
         Console.Out);
@@ -107,6 +107,8 @@ s.AddCors(o => o.AddDefaultPolicy(p => p
 s.Configure<Microsoft.AspNetCore.Server.Kestrel.Core.KestrelServerOptions>(o => o.Limits.MaxRequestBodySize = 16 * 1024 * 1024);
 s.AddRequestTimeouts(o => o.DefaultPolicy = new() { Timeout = TimeSpan.FromSeconds(30), TimeoutStatusCode = 408 });
 
+s.AgregarLimitePorIp();
+
 // Base de datos: catastro_app (RLS aplica) y catastro_publico (solo el verificador).
 s.AddSingleton(_ => NpgsqlDataSource.Create(Entorno.CadenaNpgsql(config.DatabaseUrl)));
 s.AddKeyedSingleton("publico", (_, _) => NpgsqlDataSource.Create(Entorno.CadenaNpgsql(config.DatabaseUrlPublico)));
@@ -165,12 +167,26 @@ app.Services.GetService<Catastro.Core.Pagos.IPasarelaPago>();
 // Y avisa de lo que haría que un pago «no termine» en silencio: llave de firma, webhook y worker.
 AvisosArranque.Revisar(Environment.GetEnvironmentVariable, File.Exists, config,
     app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(AvisosArranque)));
+app.UseForwardedHeaders();
 app.UseExceptionHandler();
+// #654: las respuestas de error sin cuerpo (una ruta que no existe o un id que no cumple `{id:long}`) salen como problem+json.
+app.UseStatusCodePages();
 app.UsarSolicitudId();
+// #691: un NUL en la consulta (?q=%00) es 422 antes de llegar a la base; en el cuerpo lo rechaza TextoSinNul.
+app.Use(async (http, siguiente) =>
+{
+    if (http.Request.Query.FirstOrDefault(q => q.Value.Any(v => v?.Contains('\0', StringComparison.Ordinal) == true)) is { Key: { } campo })
+    {
+        await Problemas.Escribir(http, Problemas.De(new Catastro.Core.Validacion(campo, Problemas.CaracteresNoValidos)));
+        return;
+    }
+    await siguiente(http);
+});
 app.UseCors();
 app.UseRouting();
 app.UseRequestTimeouts();
 app.UsarAuditoria();
+app.UseRateLimiter();
 
 app.MapOpenApi("/api/v1/openapi.json");
 app.UseSwaggerUI(o =>

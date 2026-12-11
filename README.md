@@ -15,7 +15,7 @@
 | | |
 | --- | --- |
 | **En producción** | https://pakofx.online |
-| **Versión** | `1.0.0` ([notas](docs/versiones/v1.0.0.md) · [todas las versiones](https://github.com/PakoFX/catastro/releases)) |
+| **Versión** | `1.1.0` ([notas](docs/versiones/v1.1.0.md) · [todas las versiones](https://github.com/PakoFX/catastro/releases)) |
 | **Fuente de verdad** | [`docs/requerimientos/ERS.md`](docs/requerimientos/ERS.md) |
 | **Plan por fases** | [`PLAN.md`](PLAN.md) |
 
@@ -319,7 +319,7 @@ Cada módulo tiene un dueño; las tareas viven en los [issues](https://github.co
 
 **Todos los derechos reservados.** El repositorio es público solo para consulta: no tiene licencia de uso, así que nadie puede copiar, modificar ni reutilizar su código, documentación o datos sin permiso escrito del equipo. Detalle en [`LICENSE`](LICENSE).
 
-El nombre, el escudo, el logotipo y la identidad gráfica del **H. Ayuntamiento de Coatzacoalcos** son de sus titulares, no del equipo. Se usan solo con fines académicos; este prototipo no tiene relación, aval ni validez oficial con el Ayuntamiento. Los mapas y datos de INEGI, OpenStreetMap y Esri conservan sus propias licencias. Todos los datos de personas, predios y pagos son ficticios.
+El nombre, el escudo, el logotipo y la identidad gráfica del **H. Ayuntamiento de Coatzacoalcos** son de sus titulares, no del equipo. Se usan solo con fines académicos; este prototipo no tiene relación, aval ni validez oficial con el Ayuntamiento. Los mapas y datos de INEGI, el INE, OpenStreetMap y Esri conservan sus propias licencias. Todos los datos de personas, predios y pagos son ficticios.
 
 ---
 

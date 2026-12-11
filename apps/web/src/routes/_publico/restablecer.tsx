@@ -11,8 +11,10 @@ import { LayoutAcceso } from '@/components/acceso/LayoutAcceso'
 import { useRevalidarConfirmacion } from '@/components/acceso/useRevalidarConfirmacion'
 import { Button } from '@/components/ui/button'
 import { Form } from '@/components/ui/form'
+import { interpretarError } from '@/lib/api/cliente'
 import { useEnviarCodigo, useRestablecer } from '@/lib/api/endpoints/cuentas/cuentas'
-import { codigoTotp } from '@/lib/esquemas/comunes'
+import { codigoTotp, contrasenaNueva } from '@/lib/esquemas/comunes'
+import { useEspera } from '@/lib/espera'
 import { aplicarErrorApi } from '@/lib/formulario'
 
 export const Route = createFileRoute('/_publico/restablecer')({
@@ -24,7 +26,7 @@ export const Route = createFileRoute('/_publico/restablecer')({
 const esquema = z
   .object({
     codigo: codigoTotp,
-    contrasena: z.string().min(12, 'Usa al menos 12 caracteres').max(128, 'Máximo 128 caracteres'),
+    contrasena: contrasenaNueva,
     confirmacion: z.string(),
   })
   .refine((d) => d.contrasena === d.confirmacion, { path: ['confirmacion'], message: 'Las contraseñas no coinciden' })
@@ -32,7 +34,17 @@ const esquema = z
 function Restablecer() {
   const { token } = Route.useSearch()
   const restablecer = useRestablecer()
-  const enviarCodigo = useEnviarCodigo()
+  // #772: la API espacia los códigos 60 s y dice cuánto falta; el botón se apaga mientras tanto, también al recargar.
+  const espera = useEspera(`codigo:${token.slice(0, 16)}`)
+  const enviarCodigo = useEnviarCodigo({ mutation: { onSuccess: (r) => espera.esperar(r.data.espera_segundos) } })
+  const errorCodigo = enviarCodigo.isError ? interpretarError(enviarCodigo.error) : null
+  const avisoCodigo = errorCodigo
+    ? (errorCodigo.campos.token ?? errorCodigo.detalle ?? errorCodigo.message)
+    : enviarCodigo.data
+      ? enviarCodigo.data.data.enviado
+        ? 'Te mandamos un código al correo de tu cuenta. Si pides otro, solo sirve el último.'
+        : 'Ya te mandamos un código hace poco: revisa tu correo antes de pedir otro.'
+      : 'Pide el código; llega al correo de tu cuenta.'
   const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { codigo: '', contrasena: '', confirmacion: '' } })
   useRevalidarConfirmacion(form, 'contrasena', 'confirmacion')
 
@@ -73,14 +85,22 @@ function Restablecer() {
               type="button"
               variant="outline"
               className="mb-6"
-              disabled={enviarCodigo.isPending}
+              disabled={enviarCodigo.isPending || espera.segundos > 0}
               onClick={() => enviarCodigo.mutate({ data: { token } })}
             >
-              Enviar código
+              {enviarCodigo.isPending ? 'Enviando…' : espera.segundos > 0 ? `Otro en ${espera.texto}` : 'Enviar código'}
             </Button>
           </div>
-          <p role="status" className="min-h-5 text-sd text-muted-foreground">
-            {enviarCodigo.isSuccess ? 'Si el enlace sigue vigente, el código llegará a tu correo.' : 'Pide el código; llega al correo de tu cuenta.'}
+          <p role={errorCodigo ? 'alert' : 'status'} className="min-h-5 text-sd text-muted-foreground">
+            {avisoCodigo}
+            {errorCodigo && (errorCodigo.status === 409 || errorCodigo.status === 422) && (
+              <>
+                {' '}
+                <Link to="/recuperar" className="font-semibold text-primary underline underline-offset-4">
+                  Pedir un enlace nuevo
+                </Link>
+              </>
+            )}
           </p>
           <Campo control={form.control} name="contrasena" etiqueta="Contraseña nueva" autoComplete="new-password">
             {(p) => <CampoContrasena {...p} />}

@@ -1,12 +1,11 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, createFileRoute } from '@tanstack/react-router'
-import { Fragment, useDeferredValue, useEffect, useRef, useState } from 'react'
-import { z } from 'zod'
+import { Link, createFileRoute, useBlocker } from '@tanstack/react-router'
+import { Fragment, useEffect, useRef, useState } from 'react'
 
 import { Chip } from '@/components/datos/Chip'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
-import { AccionesDirector, AccionesEditor } from '@/components/editor/AccionesOrden'
+import { AccionesDirector, AccionesEditor, RechazarOrden } from '@/components/editor/AccionesOrden'
 import { DialogoImportarTrazo } from '@/components/editor/DialogoImportarTrazo'
 import { ExpedienteOrden } from '@/components/editor/ExpedienteOrden'
 import { MapaEditor } from '@/components/editor/MapaEditor'
@@ -14,18 +13,27 @@ import { PanelOposicion } from '@/components/editor/PanelOposicion'
 import { PropuestaManzana } from '@/components/editor/PropuestaManzana'
 import { ResumenTrazo, TrazoAutorizado } from '@/components/editor/ResumenTrazo'
 import { TablaVertices } from '@/components/editor/TablaVertices'
+import { PaginaError } from '@/components/errores/PaginaError'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Undo2 } from 'lucide-react'
 import { getDetalleOrdenQueryKey, getDetalleOrdenQueryOptions, getListarOrdenesQueryKey, validarTrazo } from '@/lib/api/endpoints/ordenes/ordenes'
 import type { CalleDeclaradaOutput, DetalleOrdenOutput } from '@/lib/api/modelos'
 import { formatoClave } from '@/lib/formato'
 import { consultaSesion } from '@/lib/sesion'
+import { idDeRuta } from '@/lib/parametros'
 import { ROTULO_REFERENCIA, estadoOt, faltaManzanaParaProponer, folioOt, zona, type Vertice } from '@/lib/ordenes'
+import { PERMISOS_ORDENES } from '@/lib/roles'
+import { exigirPermiso } from '@/lib/sesion-guardia'
 import { etiquetaTerreno } from '@/lib/terreno'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
 
 export const Route = createFileRoute('/personal/ordenes/$id')({
-  params: { parse: (p) => ({ id: z.coerce.number().int().positive().parse(p.id) }), stringify: (p) => ({ id: String(p.id) }) },
+  params: { parse: (p) => ({ id: idDeRuta(p.id) }), stringify: (p) => ({ id: String(p.id) }) },
+  // #648: el 404 de un id inválido va en el lugar de la pantalla, dentro del marco del personal.
+  notFoundComponent: () => <PaginaError codigo="404" />,
+  beforeLoad: ({ context }) => exigirPermiso(context.sesion, PERMISOS_ORDENES),
   head: ({ params }) => ({ meta: [{ title: `Orden ${params.id} · Editor cartográfico` }] }),
   component: Orden,
 })
@@ -36,20 +44,53 @@ function Orden() {
   const detalle = useQuery(getDetalleOrdenQueryOptions(id))
   const permisos = useQuery(consultaSesion()).data?.data.permisos ?? []
   const o = detalle.data?.data
-  const [lotes, setLotes] = useState<Vertice[][]>([])
+  const [lotes, ponerLotes] = useState<Vertice[][]>([])
+  // Deshacer: cada cambio del trazo (mapa, tabla, importar, descartar) guarda cómo estaba. Se vacía al cambiar de orden o
+  // cuando el servidor manda otro trazo (guardado, regresado).
+  const historial = useRef<Vertice[][][]>([])
+  const [puedeDeshacer, setPuedeDeshacer] = useState(false)
+  const vigentes = useRef(lotes)
+  vigentes.current = lotes
+  const setLotes = (nuevo: Vertice[][] | ((l: Vertice[][]) => Vertice[][])) => {
+    const actual = vigentes.current
+    const siguiente = typeof nuevo === 'function' ? nuevo(actual) : nuevo
+    if (JSON.stringify(siguiente) === JSON.stringify(actual)) return
+    historial.current = [...historial.current.slice(-49), actual]
+    vigentes.current = siguiente
+    setPuedeDeshacer(true)
+    ponerLotes(siguiente)
+  }
+  const deshacer = () => {
+    const anterior = historial.current.pop()
+    setPuedeDeshacer(historial.current.length > 0)
+    if (anterior) ponerLotes(anterior)
+  }
   const [manzanaPropuesta, setManzanaPropuesta] = useState<Vertice[] | null>(null)
   const dibujandoManzana = manzanaPropuesta !== null
   // #490: región elegida para la manzana propuesta; su contorno se dibuja en el mapa.
   const [regionManzana, setRegionManzana] = useState<number>()
-  useEffect(() => setLotes((o?.lotes ?? []) as Vertice[][]), [o?.lotes])
+  useEffect(() => {
+    historial.current = []
+    setPuedeDeshacer(false)
+    ponerLotes((o?.lotes ?? []) as Vertice[][])
+  }, [o?.lotes])
   useEffect(() => setManzanaPropuesta(null), [id])
   // #490: centro de lo que se ve en el mapa, para el primer vértice si el ciudadano no marcó punto.
   const centroVista = useRef<Vertice | undefined>(undefined)
 
   const editable = !!o && permisos.includes('predio:trazar:ot') && ['abierta', 'en_trazo'].includes(o.estado)
-  const autoriza = !!o && permisos.includes(o.tipo === 'alta' ? 'movimiento:autorizar:alta' : 'movimiento:autorizar:todos') && o.estado === 'por_autorizar'
+  const decide = !!o && permisos.includes(o.tipo === 'alta' ? 'movimiento:autorizar:alta' : 'movimiento:autorizar:todos')
+  const autoriza = decide && o.estado === 'por_autorizar'
+  // #696: el Director también rechaza una OT que sigue abierta o en trazo.
+  const rechazaAbierta = decide && ['abierta', 'en_trazo'].includes(o.estado)
   // Validación en vivo (RF-EDI-03): una consulta por cada trazo distinto; la última respuesta se queda mientras llega la nueva.
-  const pendientes = useDeferredValue(lotes)
+  // #746: se valida el trazo 250 ms después del último cambio. Con useDeferredValue, mientras el mapa dibujaba por
+  // software (teléfono, equipos lentos) el render diferido se reiniciaba sin fin y la validación nunca se pedía.
+  const [pendientes, setPendientes] = useState(lotes)
+  useEffect(() => {
+    const t = setTimeout(() => setPendientes(lotes), 250)
+    return () => clearTimeout(t)
+  }, [lotes])
   const enVivo = useQuery({
     queryKey: ['validar-trazo', id, pendientes],
     queryFn: ({ signal }) => validarTrazo(id, { poligonos: pendientes }, { signal }),
@@ -62,6 +103,9 @@ function Orden() {
   const lote = lotes.length === 1 ? lotes[0] : undefined
   const proponeManzana = editable && o?.tipo === 'alta' && permisos.includes('valor:proponer:todos')
   const faltaManzana = !!lote && validacionActual && faltaManzanaParaProponer(validacion)
+  // #652: el servidor solo guarda trazos válidos; salir con cambios sin guardar los perdía sin avisar.
+  const sinGuardar = editable && JSON.stringify(lotes) !== JSON.stringify(o?.lotes ?? [])
+  const salida = useBlocker({ shouldBlockFn: () => sinGuardar, enableBeforeUnload: () => sinGuardar, withResolver: true })
 
   async function actualizar(nuevo: DetalleOrdenOutput) {
     queryClient.setQueryData(getDetalleOrdenQueryKey(id), { ...detalle.data!, data: nuevo })
@@ -89,6 +133,20 @@ function Orden() {
   const cambiarLote = (i: number) => (v: Vertice[]) => setLotes((ls) => ls.map((l, j) => (j === i ? v : l)))
   return (
     <div className="flex flex-col gap-4">
+      <Dialog open={salida.status === 'blocked'} onOpenChange={(abierto) => !abierto && salida.reset?.()}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>¿Salir sin guardar el trazo?</DialogTitle>
+            <DialogDescription>
+              Los cambios al trazo no se han guardado. Si sales, se pierden.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => salida.reset?.()}>Seguir editando</Button>
+            <Button variant="destructive" onClick={() => salida.proceed?.()}>Salir sin guardar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <EnlaceRegreso to="/personal/ordenes">Órdenes de trabajo</EnlaceRegreso>
       <div className="grid grid-cols-1 gap-4 lg:h-[calc(100dvh-10rem)] lg:grid-cols-[minmax(0,1fr)_minmax(360px,440px)]">
         <MapaEditor
@@ -103,6 +161,7 @@ function Orden() {
           cercana={dibujandoManzana || validacion?.manzana || validacion?.sector_rural ? null : o.manzana_cercana?.id}
           onCentro={(c) => (centroVista.current = c)}
           region={dibujandoManzana ? regionManzana : null}
+          onDeshacer={dibujandoManzana ? undefined : deshacer}
         >
           <div className="flex items-center gap-3 rounded-lg border bg-card px-4 py-2.5 shadow-md">
             <Chip tono={e.tono} tamano="chico">{e.etiqueta}</Chip>
@@ -112,8 +171,10 @@ function Orden() {
                 : o.estado === 'cerrada' && claves.length
                 ? `Clave ${claves.join(', ')}`
                 : validacion?.manzana
-                  ? `Trazando en la manzana ${validacion.manzana}`
+                  ? editable ? `Trazando en la manzana ${validacion.manzana}` : `Manzana ${validacion.manzana}`
                   : validacion?.sector_rural ? `Sector rural previsto ${validacion.sector_rural}`
+                  // Con un trazo fuera de manzana, la «más cercana al punto» ya no dice nada del trazo.
+                  : validacion && lotes.length ? 'El trazo no cae dentro de una manzana'
                   : o.manzana_cercana ? `Manzana más cercana al punto: ${o.manzana_cercana.numero} (a ${o.manzana_cercana.distancia_m} m)`
                   : 'Sin manzana todavía'}
             </span>
@@ -122,8 +183,8 @@ function Orden() {
         <aside className="flex flex-col gap-5 rounded-md border bg-card p-6 *:shrink-0 lg:overflow-y-auto">
           <div>
             <p className="text-sd text-muted-foreground">Orden de trabajo</p>
-            <div className="flex items-center gap-3">
-              <h1 className="font-mono text-h2">{folioOt(o.id, o.abierta_en)}</h1>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h1 className="font-mono text-h2 whitespace-nowrap">{folioOt(o.id, o.abierta_en)}</h1>
               <Chip tono={e.tono} tamano="chico">{e.etiqueta}</Chip>
             </div>
             <p className="text-sd text-muted-foreground">
@@ -172,7 +233,22 @@ function Orden() {
               {o.estado === 'cerrada' ? (
                 <TrazoAutorizado predios={o.predios.filter((p) => p.rol === 'resultado')} />
               ) : (
-                <ResumenTrazo validacion={validacion} referencia={String(referencia_m2)} rotulo={ROTULO_REFERENCIA[o.tipo] ?? 'Referencia'} subdivision={subdivision} />
+                <ResumenTrazo
+                  validacion={validacion}
+                  referencia={String(referencia_m2)}
+                  rotulo={ROTULO_REFERENCIA[o.tipo] ?? 'Referencia'}
+                  subdivision={subdivision}
+                  // #654: quien traza ve que no puede autorizar lo suyo; el Director, qué revisar; los demás, en qué va.
+                  aviso={
+                    editable
+                      ? 'El trazo queda en borrador hasta que el Director lo autorice. No puedes autorizar tus propios trazos.'
+                      : autoriza
+                        ? 'Revisa el área y las revisiones antes de autorizar el trazo.'
+                        : o.estado === 'por_autorizar'
+                          ? 'El trazo espera la autorización del Director.'
+                          : 'El trazo sigue en manos de quien lo dibuja.'
+                  }
+                />
               )}
               {proponeManzana && !dibujandoManzana && (
                 <div className="flex flex-wrap gap-2">
@@ -222,8 +298,16 @@ function Orden() {
             </p>
           )}
           {o.oposicion && <PanelOposicion orden={o} oposicion={o.oposicion} resuelve={autoriza} onCambio={actualizar} />}
+          {editable && o.falta_para_enviar && (
+            <p role="status" className="rounded-md border border-warning-fg/30 bg-warning-bg p-3 text-sd text-warning-fg">
+              Antes de enviar: {o.falta_para_enviar}. Puedes trazar mientras tanto; el borrador se guarda al enviar.
+            </p>
+          )}
           {editable && !dibujandoManzana && (
-            <div>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" disabled={!puedeDeshacer} onClick={deshacer} title="Ctrl+Z">
+                <Undo2 aria-hidden /> Deshacer
+              </Button>
               <DialogoImportarTrazo ordenId={o.id} {...(subdivision ? { minLotes: 2, maxLotes: 50 } : { lotesEsperados: 1 })} onAplicar={setLotes} />
             </div>
           )}
@@ -237,6 +321,11 @@ function Orden() {
             />
           )}
           {autoriza && <AccionesDirector orden={o} onCambio={actualizar} />}
+          {rechazaAbierta && (
+            <div className="mt-auto flex flex-wrap gap-3">
+              <RechazarOrden orden={o} />
+            </div>
+          )}
           {/* Al final: llega después que la orden y así no empuja el panel al cargar. */}
           {!baja && (editable || autoriza) && <ExpedienteOrden folio={o.tramite_folio} />}
         </aside>

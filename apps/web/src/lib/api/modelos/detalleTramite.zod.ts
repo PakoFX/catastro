@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.0.0
+ * OpenAPI spec version: 1.1.0
  */
 import * as zod from 'zod';
 
@@ -15,7 +15,8 @@ export const DetalleTramite = zod.object({
   "mio": zod.boolean().nullish().describe('MIG-11 (#310): el caso lo lleva quien consulta; `null` para quien no es del personal.'),
   "orden": zod.union([zod.null(),zod.object({
   "id": zod.int(),
-  "estado": zod.string().describe('`abierta`, `en_trazo`, `por_autorizar`, `devuelta`, `cerrada` o `cancelada`.')
+  "estado": zod.string().describe('`abierta`, `en_trazo`, `por_autorizar`, `devuelta`, `cerrada` o `cancelada`.'),
+  "oposicion_hasta": zod.iso.date().nullish().describe('Cambio de propietario: último día para oponerse, mientras no venza; antes no se autoriza.')
 }).describe('MIG-11 (#310): la orden de trabajo más reciente del trámite; solo para el personal.')]).optional(),
   "dias_habiles": zod.int().nullish().describe('Días hábiles que faltan para la fecha límite: 0 si vence hoy, negativo si ya pasó; `null` si el trámite terminó.'),
   "estado": zod.string(),
@@ -26,6 +27,16 @@ export const DetalleTramite = zod.object({
   "tipo": zod.string(),
   "titular": zod.string()
 }).and(zod.object({
+  "alta": zod.union([zod.null(),zod.object({
+  "colonia": zod.string().nullish(),
+  "domicilio": zod.string().nullish().describe('Calle y número como los escribió («Hidalgo 12 int. B», «Hidalgo S/N»).'),
+  "calle": zod.string().nullish().describe('La calle que eligió del mapa, si eligió una.'),
+  "entre_calles": zod.array(zod.string()),
+  "tipo_predio": zod.string().nullish().describe('`urbano` o `rural`.'),
+  "superficie_m2": zod.string().nullish().describe('Superficie según la escritura que declaró.'),
+  "terreno": zod.string().nullish().describe('Qué dijo que hay en el terreno (`baldio`, `casa_1`…).'),
+  "con_punto": zod.boolean().describe('Marcó su terreno en el mapa.')
+}).describe('#774 (RF-MOV-01): lo que declaró quien pidió el alta. Lo oficial lo fijan el Gestor y el Director.')]).optional().describe('#774: en un alta, lo que declaró el solicitante; `null` en los demás trámites o si no se ve el predio.'),
   "sin_cuenta": zod.boolean().optional().describe('El expediente de ventanilla no tiene una cuenta solicitante asociada.'),
   "eventos": zod.array(zod.object({
   "a": zod.string(),

@@ -21,7 +21,7 @@ public enum Validador
     Predial,
 }
 
-/// <summary>Un día inhábil nuevo. Solo a futuro: los plazos ya calculados no se mueven.</summary>
+/// <summary>Un día inhábil nuevo, a futuro y de lunes a viernes. Recorre el plazo de los trámites abiertos que lo incluyan (RF-TRA-04).</summary>
 public sealed record DiaInhabil
 {
     public DateOnly Fecha { get; }
@@ -32,6 +32,8 @@ public sealed record DiaInhabil
     public static DiaInhabil Nuevo(DateOnly fecha, string motivo, DateOnly hoy) =>
         fecha <= hoy
             ? throw new Validacion("fecha", "Solo se agregan días a partir de mañana")
+            : fecha.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday
+            ? throw new Validacion("fecha", "Los sábados y domingos ya son inhábiles")
             : new DiaInhabil(fecha, ReglasCatalogos.Texto("motivo", motivo, 120));
 }
 
@@ -98,6 +100,9 @@ public interface IRepoCatalogos
 
     /// <summary><c>false</c> si no existía.</summary>
     Task<bool> QuitarDiaInhabil(DateOnly fecha, CancellationToken ct = default);
+
+    /// <summary>¿Otro tipo de documento ya se llama así? (sin distinguir mayúsculas)</summary>
+    Task<bool> NombreDeDocumentoUsado(TipoDocumento t, CancellationToken ct = default);
 
     /// <summary><c>false</c> si la clave ya existe.</summary>
     Task<bool> CrearTipoDocumento(TipoDocumento t, CancellationToken ct = default);

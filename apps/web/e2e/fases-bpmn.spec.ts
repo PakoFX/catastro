@@ -337,8 +337,16 @@ test('RF-TRA-11 · la captura se lee con nombres y sin encimarse', async ({ page
 
   await page.locator('#ter-0').click()
   await page.getByRole('option', { name: 'Terminada' }).click()
-  await sinBrincos(page, { tipologia: page.locator('#tip-0'), terminacion: page.locator('#ter-0'), guardar: page.getByRole('button', { name: 'Guardar captura' }) }, async () => {
-    await page.getByRole('button', { name: 'Guardar captura' }).click()
+  const guardar = page.getByRole('button', { name: 'Guardar captura' })
+  const formulario = page.locator('form').filter({ has: guardar })
+  await formulario.evaluate((elemento) => elemento.addEventListener('submit', () => elemento.setAttribute('data-envio', 'si')))
+  const area = page.locator('#area-0')
+  await area.fill('302')
+  await area.press('Enter')
+  await expect(formulario).not.toHaveAttribute('data-envio', 'si')
+
+  await sinBrincos(page, { tipologia: page.locator('#tip-0'), terminacion: page.locator('#ter-0'), guardar }, async () => {
+    await guardar.press('Space')
     await expect(page.getByText('Captura guardada')).toBeVisible()
   })
 })
@@ -508,11 +516,12 @@ test('RF-CAS-01 · el Gestor suelta su caso con motivo y queda en el historial d
   await sesion(page, 'GES', ['tramite:ver:todos', 'documento:revisar:todos'])
   await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite('en_revision') }))
   const tomo = { tipo: 'tomar', de: null, a: 'Gema Gestora', por: 'Gema Gestora', motivo: null, creado_en: '2026-12-07T15:00:00Z' }
+  const motivo = 'Me toca ventanilla\nRegreso por la tarde'
   let cuerpo: unknown
   await page.route(`**/api/v1/tramites/${FOLIO}/caso**`, (r) => {
     if (!r.request().url().endsWith('/soltar')) return r.fulfill({ json: { ...caso, asignado: 'Gema Gestora', mio: true, movimientos: [tomo] } })
     cuerpo = r.request().postDataJSON()
-    const solto = { tipo: 'soltar', de: 'Gema Gestora', a: null, por: 'Gema Gestora', motivo: 'Me toca ventanilla', creado_en: '2026-12-07T16:00:00Z' }
+    const solto = { tipo: 'soltar', de: 'Gema Gestora', a: null, por: 'Gema Gestora', motivo, creado_en: '2026-12-07T16:00:00Z' }
     return r.fulfill({ json: { ...caso, movimientos: [tomo, solto] } })
   })
   await page.goto(`/personal/bandeja/${FOLIO}`)
@@ -523,12 +532,18 @@ test('RF-CAS-01 · el Gestor suelta su caso con motivo y queda en el historial d
   await confirmar.click()
   await expect(dialogo.getByText('Explícalo con al menos 2 palabras y 10 caracteres')).toBeVisible()
   expect(cuerpo).toBeUndefined()
-  await dialogo.getByLabel('Motivo').fill('Me toca ventanilla')
-  await confirmar.click()
+  const campo = dialogo.getByLabel('Motivo')
+  await campo.fill('Me toca ventanilla')
+  await campo.press('Enter')
+  await expect(campo).toHaveValue('Me toca ventanilla\n')
+  await expect(dialogo).toBeVisible()
+  expect(cuerpo).toBeUndefined()
+  await campo.pressSequentially('Regreso por la tarde')
+  await confirmar.press('Enter')
   await expect(page.getByText('Está libre.')).toBeVisible()
   await expect(page.getByText('Gema Gestora soltó el caso.')).toBeVisible()
-  await expect(page.getByText('Motivo: Me toca ventanilla')).toBeVisible()
-  expect(cuerpo).toEqual({ motivo: 'Me toca ventanilla' })
+  await expect(page.getByText('Motivo: Me toca ventanilla Regreso por la tarde')).toBeVisible()
+  expect(cuerpo).toEqual({ motivo })
 })
 
 test('RF-CAS-01 · la bandeja dice quién lleva cada caso y los días hábiles que le quedan', async ({ page }) => {
@@ -595,10 +610,40 @@ test('KAT-11: el expediente del personal se recupera de un error de carga', asyn
   await expect(page.getByRole('alert').filter({ hasText: 'Error al consultar el expediente' })).toBeVisible()
   recuperado = true
   await page.getByRole('button', { name: 'Reintentar', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Expediente', exact: true })).toBeVisible()
+  // #685: con el expediente aprobado, la ficha abre en la pestaña de la captura; el expediente queda a un clic.
+  await expect(page.getByRole('tab', { name: 'Expediente', exact: true })).toBeVisible()
   await expect(page.getByText('Expediente pendiente de revisión.', { exact: false })).toBeVisible()
   if (info.project.name === 'escritorio') {
+    await page.getByRole('tab', { name: 'Captura de la cédula' }).click()
     const anchoPanel = async (titulo: string) => (await page.getByRole('heading', { name: titulo, exact: true }).locator('..').boundingBox())!.width
     expect(await anchoPanel('Cédula')).toBeGreaterThan(await anchoPanel('Historial'))
   }
+})
+
+test('#774 · en el alta, quien la pidió y el Gestor ven lo que se declaró', async ({ page }) => {
+  const alta = {
+    colonia: 'Centro',
+    domicilio: 'Hidalgo 12 int. B',
+    calle: 'Hidalgo',
+    entre_calles: ['Juárez', 'Morelos'],
+    tipo_predio: 'urbano',
+    superficie_m2: '1250.50',
+    terreno: 'casa_1',
+    con_punto: true,
+  }
+  await page.route('**/api/v1/sesiones/actual', (r) =>
+    r.fulfill({ json: { rol: 'CIU', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['tramite:solicitar:propios'] } }),
+  )
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: { ...tramite('pagado', 'alta'), alta } }))
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  const panel = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Lo que declaraste' }) })
+  for (const texto of ['Centro', 'Hidalgo 12 int. B', 'Juárez y Morelos', 'Urbano', '1,250.50 m²', 'Casa de 1 piso', 'Marcada']) {
+    await expect(panel.getByText(texto, { exact: true })).toBeVisible()
+  }
+  await page.unroute('**/api/v1/sesiones/actual')
+  await sesion(page, 'GES', ['tramite:ver:todos', 'documento:revisar:todos'])
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso**`, (r) => r.fulfill({ json: caso }))
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  const delPersonal = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Lo que declaró el solicitante' }) })
+  await expect(delPersonal.getByText('Hidalgo 12 int. B')).toBeVisible()
 })

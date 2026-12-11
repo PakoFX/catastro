@@ -184,6 +184,27 @@ public sealed class BaseIntegracionPruebas(ApiDePrueba api, Xunit.Abstractions.I
     }
 
     [Fact]
+    public async Task SiResendTardaElTrabajoSeReintentaYElWorkerNoSeCae()
+    {
+        // HttpClient avisa su tiempo de espera con TaskCanceledException; antes escapaba del worker y apagaba la API.
+        var asunto = $"lento {Guid.CreateVersion7()}";
+        var worker = new Worker(api.Fuente, [new ManejadorCorreo(new CorreoLento(asunto))], NullLogger<Worker>.Instance);
+        await using (var tx = await api.Services.GetRequiredService<PgSistema>().Iniciar(Contexto.Sistema()))
+        {
+            await tx.Encolar(new EnviarCorreo(Correo.Nuevo("ana@correo.mx"), asunto, "<p>hola</p>", "hola"));
+            await tx.Confirmar();
+        }
+
+        await using var c = await api.Fuente.OpenConnectionAsync();
+        const string Error = "SELECT ultimo_error FROM auditoria.cola_trabajo WHERE payload->>'asunto' = @asunto AND terminado_en IS NULL";
+        for (var i = 0; i < 200 && await c.ExecuteScalarAsync<string?>(Error, new { asunto }) is null; i++)
+        {
+            Assert.True(await worker.UnaVez(CancellationToken.None), "la cola se vació sin tomar el trabajo");
+        }
+        Assert.NotNull(await c.ExecuteScalarAsync<string?>(Error, new { asunto }));
+    }
+
+    [Fact]
     public async Task ElRegistroDeSolicitudesLlegaALaBd()
     {
         var auditor = api.Services.GetRequiredService<Auditor>();
@@ -405,6 +426,15 @@ public sealed class BaseIntegracionPruebas(ApiDePrueba api, Xunit.Abstractions.I
         await using var c = await api.Fuente.OpenConnectionAsync();
         return await c.ExecuteScalarAsync<long>(
             "SELECT count(*) FROM auditoria.cola_trabajo WHERE payload->>'openpay_id' = @openpayId", new { openpayId });
+    }
+
+    /// <summary>Como Resend cuando no responde a tiempo: solo para el asunto indicado.</summary>
+    private sealed class CorreoLento(string asunto) : ICorreos
+    {
+        public Task Enviar(EnviarCorreo mensaje, CancellationToken ct = default) =>
+            mensaje.Asunto == asunto
+                ? throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout of 5 seconds elapsing.")
+                : Task.CompletedTask;
     }
 
     private sealed class CorreosEnMemoria : ICorreos

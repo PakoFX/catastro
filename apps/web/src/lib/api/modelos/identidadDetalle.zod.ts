@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.0.0
+ * OpenAPI spec version: 1.1.0
  */
 import * as zod from 'zod';
 
@@ -15,14 +15,16 @@ export const IdentidadDetalle = zod.object({
   "identificador": zod.string().nullish(),
   "correo": zod.string(),
   "estado": zod.string(),
-  "enviada_en": zod.iso.datetime({"offset":true}).nullish()
+  "enviada_en": zod.iso.datetime({"offset":true}).nullish(),
+  "decidio": zod.string().nullish().describe('Nombre del Gestor de la última decisión (validar, pedir corrección o rechazar); `null` si nadie ha decidido (#721).'),
+  "decidida_en": zod.iso.datetime({"offset":true}).nullish().describe('Cuándo decidió (#721).')
 }),
   "representante": zod.string().nullish().describe('Quien representa a la persona moral.'),
   "en_padron": zod.string().nullish().describe('Nombre de la persona del padrón con esa CURP o RFC; `null` si no está.'),
   "renapo": zod.string().nullish().describe('RF-CTA-05: qué dijo RENAPO de la CURP (la de la persona o la del representante): `coincide`, `nombre_distinto`, `no_encontrada`, `dada_de_baja` o `sin_respuesta`; `null` si aún no se consulta. Con `no_encontrada` o `dada_de_baja` no se puede validar.'),
   "cuenta_previa": zod.boolean().describe('Esa persona ya tiene una cuenta: esta no se puede validar.'),
   "motivo": zod.string().nullish(),
-  "revision": zod.int().describe('Qué versión de los documentos se está viendo; va en la decisión.'),
+  "revision": zod.int().describe('Qué versión se está viendo: cambia con cada documento, envío y decisión; va en la decisión.'),
   "documentos": zod.array(zod.object({
   "clave": zod.string().describe('`INE`, `ACTA_CONSTITUTIVA`, `PODER` o `CONSTANCIA_RFC`.'),
   "nombre": zod.string(),

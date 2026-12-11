@@ -73,13 +73,56 @@ public sealed class LlaveLocal : IFirmador
     {
         var ruta = Environment.GetEnvironmentVariable("FIRMA_LLAVE_PRIVADA_PATH");
         var kid = Environment.GetEnvironmentVariable("FIRMA_KID");
-        return string.IsNullOrEmpty(ruta) || string.IsNullOrEmpty(kid) || !File.Exists(ruta) ? null : DesdeArchivo(ruta, kid);
+        if (string.IsNullOrEmpty(ruta) || string.IsNullOrEmpty(kid))
+        {
+            return null;
+        }
+        ruta = Resolver(ruta);
+        return File.Exists(ruta) ? DesdeArchivo(ruta, kid) : null;
+    }
+
+    /// <summary>
+    /// #699: dónde está la llave de <c>FIRMA_LLAVE_PRIVADA_PATH</c>. <c>dotnet run --project</c> arranca en la carpeta
+    /// del proyecto, así que <c>./secrets/firma_dev.key</c> del <c>.env</c> no se encontraba en la raíz del repo.
+    /// Una ruta absoluta se usa tal cual; una relativa, desde el directorio de trabajo si ahí existe (como antes) y si
+    /// no, desde la raíz del repo (la carpeta con <c>db/migrations</c>, como <see cref="Postgres.Migrador.Carpeta"/>).
+    /// Sin repo (la imagen de Docker), se queda como viene.
+    /// </summary>
+    public static string Resolver(string ruta, string? desde = null)
+    {
+        ArgumentNullException.ThrowIfNull(ruta);
+        desde ??= Directory.GetCurrentDirectory();
+        if (Path.IsPathRooted(ruta) || File.Exists(Path.Combine(desde, ruta)))
+        {
+            return ruta;
+        }
+        for (var dir = new DirectoryInfo(desde); dir is not null; dir = dir.Parent)
+        {
+            if (Directory.Exists(Path.Combine(dir.FullName, "db", "migrations")))
+            {
+                return Path.GetFullPath(Path.Combine(dir.FullName, ruta));
+            }
+        }
+        return ruta;
     }
 
     public byte[] ClavePublica => Ed25519.ClavePublica(_privada);
 
     public Task<byte[]> Firmar(byte[] cargaCanonica, CancellationToken ct = default) =>
         Task.FromResult(Ed25519.Firmar(_privada, cargaCanonica));
+
+    /// <summary>Escribe una llave nueva en ese archivo, que no debe existir; solo lo lee el dueño del proceso.</summary>
+    public static async Task Crear(string ruta, CancellationToken ct = default)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(ruta))!);
+        var opciones = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+        if (!OperatingSystem.IsWindows())
+        {
+            opciones.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+        await using var archivo = new StreamWriter(ruta, opciones);
+        await archivo.WriteAsync(Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32)).AsMemory(), ct);
+    }
 
     /// <summary>
     /// <c>catastro-api llave</c>: crea la llave si no existe y registra su clave pública en
@@ -91,12 +134,7 @@ public sealed class LlaveLocal : IFirmador
         ArgumentNullException.ThrowIfNull(salida);
         if (!File.Exists(ruta))
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(ruta))!);
-            await File.WriteAllTextAsync(ruta, Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32)));
-            if (!OperatingSystem.IsWindows())
-            {
-                File.SetUnixFileMode(ruta, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            }
+            await Crear(ruta);
             await salida.WriteLineAsync($"llave nueva en {ruta}");
         }
         var publica = DesdeArchivo(ruta, kid).ClavePublica;

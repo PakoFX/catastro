@@ -19,6 +19,7 @@ import { Route as PublicoAyudaRouteImport } from './routes/_publico/ayuda'
 import { Route as PublicoIdentidadRouteImport } from './routes/_publico/identidad'
 import { Route as PublicoIngresoRouteImport } from './routes/_publico/ingreso'
 import { Route as PublicoPrivacidadRouteImport } from './routes/_publico/privacidad'
+import { Route as PublicoReactivarCuentaRouteImport } from './routes/_publico/reactivar-cuenta'
 import { Route as PublicoRecibosRouteImport } from './routes/_publico/recibos'
 import { Route as PublicoRecuperarRouteImport } from './routes/_publico/recuperar'
 import { Route as PublicoRegistroRouteImport } from './routes/_publico/registro'
@@ -28,6 +29,7 @@ import { Route as PublicoTerminosRouteImport } from './routes/_publico/terminos'
 import { Route as PublicoVerificarRouteImport } from './routes/_publico/verificar'
 import { Route as PublicoVerificarCorreoRouteImport } from './routes/_publico/verificar-correo'
 import { Route as PersonalIndexRouteImport } from './routes/personal/index'
+import { Route as PersonalAyudaRouteImport } from './routes/personal/ayuda'
 import { Route as PersonalBitacoraRouteImport } from './routes/personal/bitacora'
 import { Route as PersonalCatalogosRouteImport } from './routes/personal/catalogos'
 import { Route as PersonalConciliacionRouteImport } from './routes/personal/conciliacion'
@@ -100,6 +102,11 @@ const PublicoPrivacidadRoute = PublicoPrivacidadRouteImport.update({
   path: '/privacidad',
   getParentRoute: () => PublicoRouteRoute,
 } as any)
+const PublicoReactivarCuentaRoute = PublicoReactivarCuentaRouteImport.update({
+  id: '/reactivar-cuenta',
+  path: '/reactivar-cuenta',
+  getParentRoute: () => PublicoRouteRoute,
+} as any)
 const PublicoRecibosRoute = PublicoRecibosRouteImport.update({
   id: '/recibos',
   path: '/recibos',
@@ -143,6 +150,11 @@ const PublicoVerificarCorreoRoute = PublicoVerificarCorreoRouteImport.update({
 const PersonalIndexRoute = PersonalIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => PersonalRouteRoute,
+} as any)
+const PersonalAyudaRoute = PersonalAyudaRouteImport.update({
+  id: '/ayuda',
+  path: '/ayuda',
   getParentRoute: () => PersonalRouteRoute,
 } as any)
 const PersonalBitacoraRoute = PersonalBitacoraRouteImport.update({
@@ -271,6 +283,7 @@ export interface FileRoutesByFullPath {
   '/identidad': typeof PublicoIdentidadRoute
   '/ingreso': typeof PublicoIngresoRoute
   '/privacidad': typeof PublicoPrivacidadRoute
+  '/reactivar-cuenta': typeof PublicoReactivarCuentaRoute
   '/recibos': typeof PublicoRecibosRoute
   '/recuperar': typeof PublicoRecuperarRoute
   '/registro': typeof PublicoRegistroRoute
@@ -279,6 +292,7 @@ export interface FileRoutesByFullPath {
   '/terminos': typeof PublicoTerminosRoute
   '/verificar': typeof PublicoVerificarRoute
   '/verificar-correo': typeof PublicoVerificarCorreoRoute
+  '/personal/ayuda': typeof PersonalAyudaRoute
   '/personal/bitacora': typeof PersonalBitacoraRoute
   '/personal/catalogos': typeof PersonalCatalogosRoute
   '/personal/conciliacion': typeof PersonalConciliacionRoute
@@ -312,6 +326,7 @@ export interface FileRoutesByTo {
   '/identidad': typeof PublicoIdentidadRoute
   '/ingreso': typeof PublicoIngresoRoute
   '/privacidad': typeof PublicoPrivacidadRoute
+  '/reactivar-cuenta': typeof PublicoReactivarCuentaRoute
   '/recibos': typeof PublicoRecibosRoute
   '/recuperar': typeof PublicoRecuperarRoute
   '/registro': typeof PublicoRegistroRoute
@@ -320,6 +335,7 @@ export interface FileRoutesByTo {
   '/terminos': typeof PublicoTerminosRoute
   '/verificar': typeof PublicoVerificarRoute
   '/verificar-correo': typeof PublicoVerificarCorreoRoute
+  '/personal/ayuda': typeof PersonalAyudaRoute
   '/personal/bitacora': typeof PersonalBitacoraRoute
   '/personal/catalogos': typeof PersonalCatalogosRoute
   '/personal/conciliacion': typeof PersonalConciliacionRoute
@@ -356,6 +372,7 @@ export interface FileRoutesById {
   '/_publico/identidad': typeof PublicoIdentidadRoute
   '/_publico/ingreso': typeof PublicoIngresoRoute
   '/_publico/privacidad': typeof PublicoPrivacidadRoute
+  '/_publico/reactivar-cuenta': typeof PublicoReactivarCuentaRoute
   '/_publico/recibos': typeof PublicoRecibosRoute
   '/_publico/recuperar': typeof PublicoRecuperarRoute
   '/_publico/registro': typeof PublicoRegistroRoute
@@ -364,6 +381,7 @@ export interface FileRoutesById {
   '/_publico/terminos': typeof PublicoTerminosRoute
   '/_publico/verificar': typeof PublicoVerificarRoute
   '/_publico/verificar-correo': typeof PublicoVerificarCorreoRoute
+  '/personal/ayuda': typeof PersonalAyudaRoute
   '/personal/bitacora': typeof PersonalBitacoraRoute
   '/personal/catalogos': typeof PersonalCatalogosRoute
   '/personal/conciliacion': typeof PersonalConciliacionRoute
@@ -401,6 +419,7 @@ export interface FileRouteTypes {
     | '/identidad'
     | '/ingreso'
     | '/privacidad'
+    | '/reactivar-cuenta'
     | '/recibos'
     | '/recuperar'
     | '/registro'
@@ -409,6 +428,7 @@ export interface FileRouteTypes {
     | '/terminos'
     | '/verificar'
     | '/verificar-correo'
+    | '/personal/ayuda'
     | '/personal/bitacora'
     | '/personal/catalogos'
     | '/personal/conciliacion'
@@ -442,6 +462,7 @@ export interface FileRouteTypes {
     | '/identidad'
     | '/ingreso'
     | '/privacidad'
+    | '/reactivar-cuenta'
     | '/recibos'
     | '/recuperar'
     | '/registro'
@@ -450,6 +471,7 @@ export interface FileRouteTypes {
     | '/terminos'
     | '/verificar'
     | '/verificar-correo'
+    | '/personal/ayuda'
     | '/personal/bitacora'
     | '/personal/catalogos'
     | '/personal/conciliacion'
@@ -485,6 +507,7 @@ export interface FileRouteTypes {
     | '/_publico/identidad'
     | '/_publico/ingreso'
     | '/_publico/privacidad'
+    | '/_publico/reactivar-cuenta'
     | '/_publico/recibos'
     | '/_publico/recuperar'
     | '/_publico/registro'
@@ -493,6 +516,7 @@ export interface FileRouteTypes {
     | '/_publico/terminos'
     | '/_publico/verificar'
     | '/_publico/verificar-correo'
+    | '/personal/ayuda'
     | '/personal/bitacora'
     | '/personal/catalogos'
     | '/personal/conciliacion'
@@ -598,6 +622,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PublicoPrivacidadRouteImport
       parentRoute: typeof PublicoRouteRoute
     }
+    '/_publico/reactivar-cuenta': {
+      id: '/_publico/reactivar-cuenta'
+      path: '/reactivar-cuenta'
+      fullPath: '/reactivar-cuenta'
+      preLoaderRoute: typeof PublicoReactivarCuentaRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
     '/_publico/recibos': {
       id: '/_publico/recibos'
       path: '/recibos'
@@ -659,6 +690,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/personal/'
       preLoaderRoute: typeof PersonalIndexRouteImport
+      parentRoute: typeof PersonalRouteRoute
+    }
+    '/personal/ayuda': {
+      id: '/personal/ayuda'
+      path: '/ayuda'
+      fullPath: '/personal/ayuda'
+      preLoaderRoute: typeof PersonalAyudaRouteImport
       parentRoute: typeof PersonalRouteRoute
     }
     '/personal/bitacora': {
@@ -843,6 +881,7 @@ interface PublicoRouteRouteChildren {
   PublicoIdentidadRoute: typeof PublicoIdentidadRoute
   PublicoIngresoRoute: typeof PublicoIngresoRoute
   PublicoPrivacidadRoute: typeof PublicoPrivacidadRoute
+  PublicoReactivarCuentaRoute: typeof PublicoReactivarCuentaRoute
   PublicoRecibosRoute: typeof PublicoRecibosRoute
   PublicoRecuperarRoute: typeof PublicoRecuperarRoute
   PublicoRegistroRoute: typeof PublicoRegistroRoute
@@ -866,6 +905,7 @@ const PublicoRouteRouteChildren: PublicoRouteRouteChildren = {
   PublicoIdentidadRoute: PublicoIdentidadRoute,
   PublicoIngresoRoute: PublicoIngresoRoute,
   PublicoPrivacidadRoute: PublicoPrivacidadRoute,
+  PublicoReactivarCuentaRoute: PublicoReactivarCuentaRoute,
   PublicoRecibosRoute: PublicoRecibosRoute,
   PublicoRecuperarRoute: PublicoRecuperarRoute,
   PublicoRegistroRoute: PublicoRegistroRoute,
@@ -888,6 +928,7 @@ const PublicoRouteRouteWithChildren = PublicoRouteRoute._addFileChildren(
 )
 
 interface PersonalRouteRouteChildren {
+  PersonalAyudaRoute: typeof PersonalAyudaRoute
   PersonalBitacoraRoute: typeof PersonalBitacoraRoute
   PersonalCatalogosRoute: typeof PersonalCatalogosRoute
   PersonalConciliacionRoute: typeof PersonalConciliacionRoute
@@ -909,6 +950,7 @@ interface PersonalRouteRouteChildren {
 }
 
 const PersonalRouteRouteChildren: PersonalRouteRouteChildren = {
+  PersonalAyudaRoute: PersonalAyudaRoute,
   PersonalBitacoraRoute: PersonalBitacoraRoute,
   PersonalCatalogosRoute: PersonalCatalogosRoute,
   PersonalConciliacionRoute: PersonalConciliacionRoute,

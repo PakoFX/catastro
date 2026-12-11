@@ -18,6 +18,8 @@ export function ConsultaIne({ folio, documento, consulta }: { folio: string; doc
   const datos = consultas.data?.data
   const ultima = datos?.consultas.find((c) => c.documento_id === documento.id)
   const resultado = ultima && (RESULTADOS_INE[ultima.resultado] ?? { etiqueta: ultima.resultado, tono: 'neutro' as const })
+  // #685: ya revisada (nadie puede consultar) y sin consulta previa, «Sin consultar…» no dice nada útil.
+  if (!consulta && datos && !ultima) return null
 
   return (
     <div className="flex basis-full flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-muted p-3" role="group" aria-label="Comprobación de la INE">

@@ -65,6 +65,15 @@ describe('CSV', () => {
   ])('avisa el problema: %#', (texto, esperado) => {
     expect(parsearCsv(texto).errores.join(' ')).toContain(esperado)
   })
+  test('#654: con un solo trazo el aviso empieza con mayúscula', () => {
+    expect(parsearCsv('lon,lat\n-94.45,18.13\n-94.449,18.131\n-94.449,18.13\n-94.45,18.131').errores).toContain('El polígono se cruza consigo mismo.')
+    expect(parsearCsv('lon,lat\n-94.45,18.13\n-94.449,18.13').errores).toContain('El trazo tiene menos de 3 vértices distintos.')
+  })
+  test('#652: tres vértices en línea no encierran un área', () => {
+    const r = parsearCsv('lon,lat\n-94.45,18.13\n-94.4495,18.13\n-94.449,18.13')
+    expect(r.errores).toContain('Los vértices están casi en línea: el trazo no encierra un área.')
+    expect(r.errores.join(' ')).not.toContain('se cruza')
+  })
   test('la cantidad de lotes depende de la orden', () => {
     expect(parsearCsv(`lon,lat\n${CUADRO}`, { minLotes: 2 }).errores.join(' ')).toContain('al menos 2')
   })
@@ -162,5 +171,13 @@ describe('ejemplos descargables', () => {
   })
   test('el KML se importa sin errores', () => {
     expect(parsearKml(leer('trazo.kml'), { parsearXml: xml }).errores).toEqual([])
+  })
+})
+
+describe('cuadro con coma de miles', () => {
+  test('dice que quite la coma en vez de «encabezado inválido»', () => {
+    const r = parsearCsv('344,618.31 2,005,123.45\n344,630.10 2,005,123.45\n344,630.10 2,005,140.00')
+    expect(r.poligonos).toEqual([])
+    expect(r.errores[0]).toContain('coma de miles')
   })
 })

@@ -94,7 +94,9 @@ public sealed partial class Worker(NpgsqlDataSource fuente, IEnumerable<IManejad
             await _manejadores[t.Tipo].Ejecutar(trabajo, ct);
         }
 #pragma warning disable CA1031 // Cualquier falla del trabajo se registra y se reintenta; el worker no se cae.
-        catch (Exception e) when (e is not OperationCanceledException)
+        // Un tiempo de espera de HttpClient (p. ej. Resend tarda) también es OperationCanceledException: solo se deja
+        // pasar la cancelación cuando de verdad se está apagando la API.
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
 #pragma warning restore CA1031
         {
             error = e;
@@ -129,13 +131,32 @@ public sealed partial class Worker(NpgsqlDataSource fuente, IEnumerable<IManejad
         return true;
     }
 
+    private static readonly TimeSpan CadaCuanto = TimeSpan.FromMinutes(10);
+
+    /// <summary>#630: si el reparto de casos se quedó sin corrida viva (falló hasta agotarse o se descartó), la agenda.</summary>
+    public async Task AsegurarPeriodicos(CancellationToken ct)
+    {
+        if (!_manejadores.ContainsKey("repartir_casos"))
+        {
+            return;
+        }
+        await using var c = await fuente.OpenConnectionAsync(ct);
+        await c.ExecuteAsync(new CommandDefinition("SELECT tramites.asegurar_reparto()", cancellationToken: ct));
+    }
+
     /// <summary>Bucle del worker: vacía la cola y duerme 2 s cuando no hay nada.</summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        var revision = DateTimeOffset.MinValue;
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
+                if (DateTimeOffset.UtcNow - revision >= CadaCuanto)
+                {
+                    revision = DateTimeOffset.UtcNow;
+                    await AsegurarPeriodicos(stoppingToken);
+                }
                 if (await UnaVez(stoppingToken))
                 {
                     continue;
@@ -144,6 +165,12 @@ public sealed partial class Worker(NpgsqlDataSource fuente, IEnumerable<IManejad
             catch (NpgsqlException e)
             {
                 ErrorBd(log, e);
+            }
+#pragma warning disable CA1031 // Una excepción que escape de un BackgroundService apaga toda la API: se registra y se sigue.
+            catch (Exception e) when (!stoppingToken.IsCancellationRequested)
+#pragma warning restore CA1031
+            {
+                ErrorInesperado(log, e);
             }
             await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken).ContinueWith(_ => { }, TaskScheduler.Default);
         }
@@ -154,6 +181,9 @@ public sealed partial class Worker(NpgsqlDataSource fuente, IEnumerable<IManejad
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "trabajo {TrabajoId} ({Tipo}) falló en el intento {Intentos}")]
     private static partial void Fallo(ILogger log, Exception e, long trabajoId, string tipo, short intentos);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "worker: error inesperado; sigue con el siguiente trabajo")]
+    private static partial void ErrorInesperado(ILogger log, Exception e);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "worker: error de base de datos")]
     private static partial void ErrorBd(ILogger log, Exception e);

@@ -51,13 +51,19 @@ public sealed record SolicitudRegistro(
 
         var correo = Campo("correo", () => Core.Valores.Correo.Nuevo(Correo ?? ""));
         var celular = Campo("celular", () => Core.Valores.Celular.Nuevo(Celular ?? ""));
-        var contrasena = Campo("contrasena", () => Core.Valores.Contrasena.Nueva(Contrasena ?? ""));
+        var contrasena = Campo("contrasena", () => Core.Valores.Contrasena.Elegida(Contrasena ?? ""));
+
+        // #623: sin caracteres ocultos y con un tope de largo.
+        Campo("nombre", () => Core.Valores.Nombre.Limpio(Nombre, Core.Valores.Nombre.MaximoPersona));
+        Campo("primer_apellido", () => Core.Valores.Nombre.Limpio(PrimerApellido, Core.Valores.Nombre.MaximoPersona));
+        Campo("segundo_apellido", () => Core.Valores.Nombre.Limpio(SegundoApellido, Core.Valores.Nombre.MaximoPersona));
 
         var esMoral = string.Equals(TipoPersona?.Trim(), "moral", StringComparison.OrdinalIgnoreCase);
 
         if (esMoral)
         {
             var razon = (RazonSocial ?? "").Trim();
+            Campo("razon_social", () => Core.Valores.Nombre.Limpio(razon, Core.Valores.Nombre.MaximoRazonSocial));
             if (razon.Length == 0)
             {
                 errores["razon_social"] = "La razón social es obligatoria";
@@ -140,10 +146,22 @@ public sealed record Registro(
     public NuevaPersonaFisica? Persona => PersonaFisica ?? PersonaMoral?.Representante;
 }
 
-public sealed record CuentaCreada(string Estado, string Mensaje);
+/// <param name="CurpEnOtraCuenta">#606: otra cuenta declaró esa CURP sin probarla. No detiene el registro; la pantalla lo avisa.</param>
+public sealed record CuentaCreada(string Estado, string Mensaje, bool CurpEnOtraCuenta);
+
+/// <summary>#606: lo que la pantalla de registro avisa aunque la cuenta sí se cree.</summary>
+public sealed record ResultadoRegistro(bool CurpEnOtraCuenta);
 
 /// <param name="Token">El que llegó en el enlace del correo.</param>
 public sealed record SolicitudVerificacion(string Token);
+
+/// <summary>#772: qué pasó al pedir un código de recuperación.</summary>
+/// <param name="Enviado"><c>false</c> si el último código salió hace menos de 60 s: no se mandó otro.</param>
+/// <param name="EsperaSegundos">Cuánto falta para poder pedir otro código.</param>
+public sealed record EnvioDeCodigo(bool Enviado, int EsperaSegundos);
+
+/// <param name="YaVerificado">#681: el enlace ya se había usado y el correo ya estaba confirmado; no se cambió nada.</param>
+public sealed record CorreoVerificado(bool YaVerificado);
 
 /// <param name="Correo">Correo, CURP o RFC de la cuenta (RF-CTA-10).</param>
 public sealed record SolicitudSesion(string Correo, string Contrasena);
@@ -153,10 +171,15 @@ public sealed record SolicitudSesion(string Correo, string Contrasena);
 /// <param name="SegundoFactor">TOTP confirmado en esta sesión; sin él el personal no puede operar.</param>
 /// <param name="Permisos">Permisos del rol, <c>recurso:accion:alcance</c>.</param>
 /// <param name="TieneEfirma">La cuenta tiene una e.firma (certificado de prueba) registrada.</param>
-public sealed record SesionActual(string Rol, bool Elevada, bool SegundoFactor, bool TieneEfirma, IReadOnlyList<string> Permisos, string? Nombre);
+/// <param name="TieneLlaveFirma">#703: si el Director puede firmar con su llave; <c>null</c> en los demás roles.</param>
+public sealed record SesionActual(string Rol, bool Elevada, bool SegundoFactor, bool TieneEfirma, IReadOnlyList<string> Permisos, string? Nombre, bool? TieneLlaveFirma);
 
 /// <param name="Correo">Correo, CURP o RFC de la cuenta (RF-CTA-10).</param>
 public sealed record SolicitudRecuperacion(string Correo);
+
+/// <param name="Token">El del enlace que llegó al correo.</param>
+/// <param name="Motivo">Por qué quiere su cuenta de vuelta (10 a 1000 caracteres).</param>
+public sealed record SolicitudReactivacionCuenta(string Token, string Motivo);
 
 /// <param name="Codigo">Los 6 dígitos que llegaron al correo (RF-CTA-11).</param>
 public sealed record SolicitudRestablecer(string Token, string Codigo, string Contrasena);

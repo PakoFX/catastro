@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 
 import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
 import { Button } from '@/components/ui/button'
-import { interpretarError } from '@/lib/api/cliente'
+import { interpretarError, textoError } from '@/lib/api/cliente'
 import { useRevisarDocumento } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
 
@@ -18,19 +18,31 @@ export function RevisarDocumento({
   clave,
   tramite,
   onRevisado,
+  onConflicto,
 }: {
   folio: string
   id: number
   nombre: string
   clave: string
-  /** Tipo y titular del trámite, para el cotejo de la escritura. */
-  tramite: { tipo: string; titular: string }
+  /** Tipo y titular, para el cotejo de la escritura; y quién lleva el caso (#684). */
+  tramite: Pick<DetalleTramiteOutput, 'tipo' | 'titular' | 'asignado' | 'mio'>
   onRevisado: (t: DetalleTramiteOutput) => void
+  /** #682: otro Gestor se adelantó (409); hay que volver a cargar el trámite. */
+  onConflicto: () => Promise<unknown>
 }) {
   const revisar = useRevisarDocumento()
   const enviar = async (aprobar: boolean, motivo?: string, titularDocumento?: string) => {
     const r = await revisar.mutateAsync({ folio, id, data: { aprobar, motivo, titular_documento: titularDocumento } })
     onRevisado(r.data)
+    if (aprobar) toast.success(`${nombre}: aprobado`)
+    // #684: revisar un documento de un caso libre te lo asigna; que se sepa.
+    if (!tramite.asignado && !tramite.mio && r.data.mio) toast.info('El caso estaba libre: ahora lo llevas tú')
+  }
+  /** Con un 409 otro ya lo decidió: se dice y se vuelve a cargar, en vez de dejar el diálogo abierto sobre algo viejo. */
+  const conflicto = async (e: unknown) => {
+    if (interpretarError(e).status !== 409) throw e
+    toast.error(textoError(e))
+    await onConflicto()
   }
 
   return (
@@ -45,20 +57,20 @@ export function RevisarDocumento({
           titulo={`Cotejar ${nombre}`}
           descripcion={`Escribe el nombre del titular tal como aparece en el documento. Debe coincidir con el titular del trámite: ${tramite.titular}.`}
           etiqueta="Titular en la escritura"
+          campo="titular_documento"
           confirmar="Cotejar y aprobar"
           variante="default"
           minimo={3}
-          accion={(titular) => enviar(true, undefined, titular).then(() => toast.success(`${nombre}: aprobado`))}
+          accion={(titular) => enviar(true, undefined, titular).catch(conflicto)}
         />
       ) : (
         <Button
           variant="outline"
           disabled={revisar.isPending}
           onClick={() =>
-            enviar(true).then(
-              () => toast.success(`${nombre}: aprobado`),
-              (e) => toast.error(interpretarError(e).message),
-            )
+            void enviar(true)
+              .catch(conflicto)
+              .catch((e) => toast.error(textoError(e)))
           }
         >
           <Check aria-hidden /> Aprobar<span className="sr-only"> {nombre}</span>
@@ -74,7 +86,7 @@ export function RevisarDocumento({
         descripcion="El solicitante verá este motivo y tendrá que subirlo de nuevo."
         confirmar="Rechazar"
         minimo={5}
-        accion={(motivo) => enviar(false, motivo)}
+        accion={(motivo) => enviar(false, motivo).catch(conflicto)}
       />
     </>
   )

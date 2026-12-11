@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { Upload } from 'lucide-react'
 import { z } from 'zod'
 
 import { AnchoPagina } from '@/components/datos/AnchoPagina'
@@ -13,35 +14,37 @@ import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
 import { BarraFiltros, FiltroOpciones } from '@/components/datos/Filtro'
 import { MarcoTabla } from '@/components/datos/MarcoTabla'
 import { Panel } from '@/components/datos/Panel'
+import { DialogoImportarTrazo } from '@/components/editor/DialogoImportarTrazo'
 import { MapaPropuestaManzana } from '@/components/mapa/MapaPropuestaManzana'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { interpretarError } from '@/lib/api/cliente'
 import {
   getCatalogoValoresQueryOptions,
   getPropuestasValorQueryKey,
   getPropuestasValorQueryOptions,
+  useAnularValor,
   useDecidirValor,
   useProponerValor,
 } from '@/lib/api/endpoints/administracion/administracion'
 import type { CatalogoValoresOutput, PropuestaValorOutput, SolicitudValor } from '@/lib/api/modelos'
-import { formatoDia, hoyLocal } from '@/lib/formato'
-import { importarArchivoTrazo, MAX_BYTES_ARCHIVO } from '@/lib/importar-trazo'
+import { formatoDia, formatoFecha, hoyLocal } from '@/lib/formato'
 import type { Vertice } from '@/lib/ordenes'
 import { consultaSesion } from '@/lib/sesion'
+import { exigirPermiso } from '@/lib/sesion-guardia'
 
 const ESTADOS = {
   por_autorizar: { etiqueta: 'Por autorizar', tono: 'info' },
   aprobada: { etiqueta: 'Aprobada', tono: 'exito' },
   devuelta: { etiqueta: 'Devuelta', tono: 'aviso' },
   rechazada: { etiqueta: 'Rechazada', tono: 'error' },
+  anulada: { etiqueta: 'Anulada', tono: 'neutro' },
 } as const
 
 export const Route = createFileRoute('/personal/valores')({
-  validateSearch: z.object({ estado: z.enum(['por_autorizar', 'aprobada', 'devuelta', 'rechazada']).optional().catch(undefined) }),
+  validateSearch: z.object({ estado: z.enum(['por_autorizar', 'aprobada', 'devuelta', 'rechazada', 'anulada']).optional().catch(undefined) }),
+  beforeLoad: ({ context }) => exigirPermiso(context.sesion, ['valor:proponer:todos', 'valor:autorizar:todos']),
   head: () => ({ meta: [{ title: 'Zonas y valores · Backoffice Catastro' }] }),
   component: Valores,
 })
@@ -69,7 +72,7 @@ function Valores() {
         />
       </BarraFiltros>
       <MarcoTabla>
-        <Table aria-label="Propuestas de valores">
+        <Table movil="filas" aria-label="Propuestas de valores">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead>Cambio</TableHead>
@@ -111,25 +114,50 @@ function Fila({ p, autoriza }: { p: PropuestaValorOutput; autoriza: boolean }) {
   const queryClient = useQueryClient()
   const decidir = useDecidirValor()
   const e = ESTADOS[p.estado as keyof typeof ESTADOS] ?? ESTADOS.por_autorizar
+  const anular = useAnularValor()
+  const decidible = autoriza && p.estado === 'por_autorizar'
+  // #696: un valor aprobado que aún no entra en vigor se anula; el que regía antes sigue.
+  const anulable = autoriza && p.anulable
   return (
     <TableRow>
-      <TableCell>
+      {/* #695: el cambio se parte en renglones para que Estado y los botones del Director quepan sin desplazar. */}
+      <TableCell etiquetaMovil="Cambio" className="min-w-64 whitespace-normal">
         <span className="block font-semibold">{p.descripcion}</span>
+        {/* El Director compara contra lo que rige hoy antes de decidir. */}
+        {p.actual && <span className="block text-sd">Hoy: {p.actual}</span>}
         <span className="block text-sd text-muted-foreground">{p.motivo}</span>
+        <span className="block text-sd text-muted-foreground">
+          Propuesta {p.propuesta_por ? `por ${p.propuesta_por} ` : ''}el {formatoFecha(p.propuesta_en)}
+        </span>
         {p.motivo_decision && <span className="block text-sd">Director: {p.motivo_decision}</span>}
         {p.poligono && p.poligono.length >= 3 && <VerEnMapa p={p} poligono={p.poligono} />}
       </TableCell>
-      <TableCell className="whitespace-nowrap">
+      <TableCell etiquetaMovil="Desde">
         {p.estado === 'por_autorizar' && SIN_VIGENCIA.has(p.tipo) ? 'Al aprobarse' : formatoDia(p.desde)}
       </TableCell>
-      <TableCell className="text-right tabular-nums">{p.afectados.toLocaleString('es-MX')}</TableCell>
-      <TableCell>
+      <TableCell etiquetaMovil="Predios que cambian" className="tabular-nums sm:text-right">{p.afectados.toLocaleString('es-MX')}</TableCell>
+      <TableCell etiquetaMovil="Estado">
         <Chip tono={e.tono} tamano="chico">
           {e.etiqueta}
         </Chip>
       </TableCell>
-      <TableCell>
-        {autoriza && p.estado === 'por_autorizar' && (
+      <TableCell etiquetaMovil={decidible || anulable ? 'Acciones' : undefined}>
+        {anulable && (
+          <DialogoMotivo
+            disparador={<Button variant="outline">Anular</Button>}
+            titulo={`Anular: ${p.descripcion}`}
+            descripcion={`Aún no entra en vigor (vale desde el ${formatoDia(p.desde)}). Se descarta y sigue el valor anterior; después el Gestor puede proponer el correcto.`}
+            confirmar="Anular"
+            variante="destructive"
+            minimo={5}
+            accion={async (motivo) => {
+              await anular.mutateAsync({ id: p.id, data: { motivo } })
+              await queryClient.invalidateQueries({ queryKey: [getPropuestasValorQueryKey()[0]] })
+              toast.success('Valor anulado')
+            }}
+          />
+        )}
+        {decidible && (
           <div className="flex flex-wrap gap-2">
             {DECISIONES.map((d) => (
               <DialogoMotivo
@@ -200,7 +228,7 @@ function Proponer() {
           titulo="Valor de suelo"
           descripcion="Se aplica a las calles de la colonia."
           confirmar="Proponer"
-          campos={[{ nombre: 'objetivo', etiqueta: 'Colonia', tipo: 'opciones', opciones: opciones(catalogo.colonias) }, valor, desde, motivo]}
+          campos={[{ nombre: 'objetivo', etiqueta: 'Colonia', tipo: 'buscable', opciones: opciones(catalogo.colonias) }, valor, desde, motivo]}
           accion={(v) => enviar({ ...base, tipo: 'suelo', objetivo: Number(v.objetivo), valor_m2: v.valor_m2!, desde: v.desde!, motivo: v.motivo! })}
         />
         <DialogoFormulario
@@ -217,7 +245,7 @@ function Proponer() {
           descripcion="Vale desde que se aprueba."
           confirmar="Proponer"
           campos={[
-            { nombre: 'objetivo', etiqueta: 'Región', tipo: 'opciones', opciones: opciones(catalogo.regiones) },
+            { nombre: 'objetivo', etiqueta: 'Región', tipo: 'buscable', opciones: opciones(catalogo.regiones) },
             {
               nombre: 'tipo_zona',
               etiqueta: 'Zona',
@@ -238,7 +266,7 @@ function Proponer() {
           descripcion="Vale desde que se aprueba."
           confirmar="Proponer"
           campos={[
-            { nombre: 'objetivo', etiqueta: 'Colonia', tipo: 'opciones', opciones: opciones(catalogo.colonias) },
+            { nombre: 'objetivo', etiqueta: 'Colonia', tipo: 'buscable', opciones: opciones(catalogo.colonias) },
             {
               nombre: 'servicio',
               etiqueta: 'Servicio',
@@ -261,51 +289,38 @@ function Proponer() {
           }
         />
       </div>
-      <Manzana catalogo={catalogo} enviar={(objetivo, numero, poligono, m) => enviar({ ...base, tipo: 'manzana', objetivo, numero, poligono, desde: hoy, motivo: m })} />
+      <Manzana enviar={(numero, poligono, m) => enviar({ ...base, tipo: 'manzana', objetivo: null, numero, poligono, desde: hoy, motivo: m })} />
     </Panel>
   )
 }
 
-/** La manzana se trae de un archivo KML o CSV; el servidor revisa que no se encime ni salga de su región. */
-function Manzana({ catalogo, enviar }: { catalogo: CatalogoValoresOutput; enviar: (region: number, numero: number, poligono: Vertice[], motivo: string) => Promise<void> }) {
+/**
+ * La manzana se trae de un archivo KML o CSV (o del cuadro de construcción pegado), con vista previa; el servidor
+ * revisa que no se encime ni salga de su región. #696: antes era un `<input type="file">` sin forma de botón.
+ */
+function Manzana({ enviar }: { enviar: (numero: number, poligono: Vertice[], motivo: string) => Promise<void> }) {
   const [poligono, setPoligono] = useState<Vertice[]>()
-  const [error, setError] = useState('')
-
-  async function leer(archivo?: File) {
-    setPoligono(undefined)
-    setError('')
-    if (!archivo) return
-    const r = importarArchivoTrazo(
-      { nombre: archivo.name, contenido: archivo.size > MAX_BYTES_ARCHIVO ? '' : await archivo.text(), bytes: archivo.size },
-      { lotesEsperados: 1 },
-    )
-    if (r.errores.length || !r.poligonos[0]) setError(r.errores[0] ?? 'El archivo no trae un polígono')
-    else setPoligono(r.poligonos[0].vertices as Vertice[])
-  }
 
   return (
     <div className="flex flex-wrap items-end gap-3">
-      <div className="grid gap-1.5">
-        <Label htmlFor="archivo-manzana">Nueva manzana (KML o CSV)</Label>
-        <Input id="archivo-manzana" type="file" accept=".kml,.csv" onChange={(e) => void leer(e.target.files?.[0])} />
-      </div>
+      <DialogoImportarTrazo lotesEsperados={1} titulo="Importar manzana" onAplicar={(lotes) => setPoligono(lotes[0])}>
+        <Button type="button" variant="outline">
+          <Upload aria-hidden /> Importar manzana (KML o CSV)
+        </Button>
+      </DialogoImportarTrazo>
       {poligono && (
         <DialogoFormulario
           disparador={<Button variant="outline">Proponer manzana</Button>}
           titulo="Nueva manzana"
-          descripcion={`Polígono de ${poligono.length} vértices.`}
+          descripcion={`Polígono de ${poligono.length} vértices. La región se deduce del polígono.`}
           confirmar="Proponer"
           campos={[
-            { nombre: 'objetivo', etiqueta: 'Región', tipo: 'opciones', opciones: opciones(catalogo.regiones) },
             { nombre: 'numero', etiqueta: 'Número', tipo: 'number' },
             { nombre: 'motivo', etiqueta: 'Motivo', tipo: 'area', minimo: 5 },
           ]}
-          accion={(v) => enviar(Number(v.objetivo), Math.trunc(Number(v.numero)), poligono, v.motivo!)}
+          accion={(v) => enviar(Math.trunc(Number(v.numero)), poligono, v.motivo!)}
         />
       )}
-      <p role="alert" className="min-h-5 w-full text-sd text-destructive">
-        {error}
-      </p>
     </div>
   )
 }

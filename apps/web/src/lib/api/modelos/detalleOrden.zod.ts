@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.0.0
+ * OpenAPI spec version: 1.1.0
  */
 import * as zod from 'zod';
 
@@ -18,6 +18,8 @@ export const DetalleOrden = zod.object({
   "tramite_folio": zod.string()
 }).and(zod.object({
   "abierta_por": zod.int(),
+  "version_borrador": zod.string().optional().describe('Huella del borrador guardado. El editor la manda en `version` al guardar el trazo; si ya cambió, 409.'),
+  "falta_para_enviar": zod.string().nullish().describe('Con la orden en trazo y a quien traza: lo que falta en el trámite (visita, captura) para poder enviarla.'),
   "calle_declarada": zod.union([zod.null(),zod.object({
   "calle": zod.string().nullish().describe('Calle del catálogo; null si la escribió como referencia (va en el domicilio).'),
   "calle_del_trazo": zod.string().nullish().describe('Calle del tramo más cercano al lote trazado: la que tendrá el predio al activarse.'),
@@ -40,16 +42,19 @@ export const DetalleOrden = zod.object({
 }).describe('Propuesta de manzana de la orden que espera la decisión del Director; mientras exista no se propone otra.')]).optional(),
   "observaciones": zod.string().nullish().describe('Motivo del último regreso del Director.'),
   "oposicion": zod.union([zod.null(),zod.object({
-  "plazo": zod.iso.date().describe('Último día para que el propietario se oponga.'),
+  "plazo": zod.iso.date().describe('Último día para oponerse.'),
   "plazo_vencido": zod.boolean(),
-  "opuesta_por": zod.string().nullish().describe('Propietario que se opuso, su motivo y cuándo.'),
-  "motivo": zod.string().nullish(),
-  "opuesta_en": zod.iso.datetime({"offset":true}).nullish(),
+  "oposiciones": zod.array(zod.object({
+  "id": zod.int(),
+  "opuesta_por": zod.string().describe('Quien se opuso, su motivo y cuándo.'),
+  "motivo": zod.string(),
+  "opuesta_en": zod.iso.datetime({"offset":true}),
   "a_favor": zod.string().nullish().describe('`comprador` o `propietario`, cuando el Director ya resolvió.'),
   "motivo_resolucion": zod.string().nullish(),
   "espera": zod.string().nullish(),
   "espera_motivo": zod.string().nullish(),
   "espera_hasta": zod.iso.date().nullish()
+})).describe('Las que llegaron, una por persona.')
 }).describe('Cambio de propietario: plazo de oposición, oposición y resolución.')]).optional(),
   "predios": zod.array(zod.object({
   "clave": zod.string().nullish(),
@@ -59,7 +64,7 @@ export const DetalleOrden = zod.object({
   "superficie_m2": zod.string(),
   "uuid": zod.uuid()
 }).describe('Predio de la orden con su papel.')).describe('Alta: el predio nuevo. Fusión: el que conserva la clave y los que se dan de baja.\nSubdivisión: la madre y, ya autorizada, los lotes nuevos.'),
-  "punto": zod.array(zod.number()).nullish().describe('`[longitud, latitud]` WGS84 donde el ciudadano marcó su terreno (opcional).'),
+  "punto": zod.array(zod.number()).nullish().describe('`[longitud, latitud]` WGS84 donde el ciudadano marcó su terreno (opcional, pero es el camino normal). Con el punto, la colonia sale sola (`GET /colonias/en-punto`); si se manda una que no le queda a 50 m o menos, 422 en `punto`.'),
   "terreno": zod.string().nullish().describe('Qué declara el ciudadano que hay en el terreno (opcional): `baldio`, `casa_1`, `casa_2`, `casa_3`, `local`, `casa_con_local`, `en_construccion`, `bodega_taller` u `otro`. Lo oficial lo captura el Gestor.'),
   "validacion": zod.union([zod.null(),zod.object({
   "area_m2": zod.string().describe('Suma de los lotes en m² (UTM 15N).'),

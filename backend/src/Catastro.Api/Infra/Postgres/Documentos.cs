@@ -27,9 +27,9 @@ public sealed partial class PgTx : IRepoDocumentos
                                        ELSE NOT EXISTS (SELECT 1 FROM padron.propietario_predio pp JOIN tramites.tramite_predio tp USING (predio_id)
                                                          WHERE tp.tramite_id = t.tramite_id AND pp.persona_id = su.persona_id AND upper_inf(pp.vigencia)) END) AS obligatorio,
                                   r.condicion, 1 AS orden
-                             FROM catalogo.requisito_tramite r
+                             FROM tramites.requisito_del_tramite r
                              JOIN catalogo.tipo_documento d0 USING (tipo_documento_id)
-                            WHERE r.tipo_tramite = t.tipo AND (r.tipo_persona IS NULL OR r.tipo_persona::text = pe.tipo_persona::text)
+                            WHERE r.tramite_id = t.tramite_id AND (r.tipo_persona IS NULL OR r.tipo_persona::text = pe.tipo_persona::text)
                               AND CASE WHEN t.de_oficio THEN 'exento' = ANY (r.motivos)
                                        ELSE r.motivos IS NULL OR coalesce(t.motivo_cambio, 'compra') = ANY (r.motivos) END
                            UNION ALL
@@ -96,6 +96,26 @@ public sealed partial class PgTx : IRepoDocumentos
         }
         return id;
     }
+
+    public async Task<IReadOnlyList<RequisitoServicio>> RequisitosServicio(TipoTramite tipo, CancellationToken ct = default) =>
+        [.. await Conexion.QueryAsync<RequisitoServicio>(Cmd(
+            // Solo lo general: lo que se pide por motivo (exento, herencia…) depende de cada trámite.
+            """
+            SELECT d.nombre, r.obligatorio, r.condicion, r.tipo_persona::text AS para
+              FROM catalogo.requisito_tramite r
+              JOIN catalogo.tipo_documento d USING (tipo_documento_id)
+             WHERE r.tipo_tramite = @tipo::text::catalogo.tipo_tramite AND r.motivos IS NULL AND NOT d.consulta_sistema
+             ORDER BY r.obligatorio DESC, r.tipo_persona NULLS FIRST, d.nombre
+            """,
+            new { tipo = tipo.Texto() },
+            ct))];
+
+    public Task<string?> QuitarDocumento(DocumentoId id, CancellationToken ct = default) =>
+        Conexion.QuerySingleOrDefaultAsync<string?>(Cmd(
+            // La política documento_quitar (RLS) deja borrar solo lo propio en «pendiente» de un trámite en «recibido».
+            "DELETE FROM tramites.documento WHERE documento_id = @id AND estado = 'pendiente' RETURNING storage_key",
+            new { id = id.Valor },
+            ct));
 
     private sealed record FilaParaVencer(long DocumentoId, long TramiteId, short TipoDocumentoId, string Estado, DateOnly? FechaVigencia, string Folio, string Nombre);
 

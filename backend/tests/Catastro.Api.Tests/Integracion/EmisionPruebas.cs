@@ -76,12 +76,17 @@ public sealed class EmisionPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True(await conexion.ExecuteScalarAsync<bool>(
             "SELECT EXISTS (SELECT 1 FROM auditoria.cola_trabajo WHERE tipo = 'emitir_documento' AND (payload->>'tramite_id')::bigint = @tramite)",
             new { tramite }), "la emisión va al outbox en la misma transacción");
+        // #770: «ya puedes descargar» sale hasta que el documento existe, una sola vez.
+        const string avisosEmitido =
+            "SELECT count(*) FROM auditoria.cola_trabajo WHERE tipo = 'avisar_tramite' AND (payload->>'tramite_id')::bigint = @tramite AND lower(payload->>'estado') = 'emitido'";
+        Assert.Equal(0, await conexion.ExecuteScalarAsync<long>(avisosEmitido, new { tramite }));
 
         var rutaDoc = $"/api/v1/tramites/{folio}/documento-emitido";
         Assert.Equal(HttpStatusCode.NotFound, (await Get(ca, rutaDoc)).Item1); // aún no lo emite el worker
         var cedula = await emisor.Emitir(new TramiteId(tramite));
         Assert.StartsWith("CED-", cedula.Folio, StringComparison.Ordinal);
         Assert.Equal(cedula, await emisor.Emitir(new TramiteId(tramite))); // idempotente
+        Assert.Equal(1, await conexion.ExecuteScalarAsync<long>(avisosEmitido, new { tramite }));
 
         var (e2, doc) = await Get(ca, rutaDoc);
         Assert.Equal((HttpStatusCode.OK, "vigente"), (e2, doc.GetProperty("estado").GetString()));
@@ -117,7 +122,7 @@ public sealed class EmisionPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             "INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base, pagado) VALUES (@predioId, extract(year FROM now())::smallint, 1, 300, 0)",
             new { predioId });
         Assert.Equal(HttpStatusCode.Conflict, (await Post(cDir, $"/api/v1/tramites/{folioNad}/firmar")).Item1);
-        await Escenario.Sql("UPDATE padron.historial_predial SET pagado = 300, fecha_pago = current_date WHERE predio_id = @predioId", new { predioId });
+        await Escenario.Sql("UPDATE padron.historial_predial SET pagado = 300, fecha_pago = catalogo.hoy() WHERE predio_id = @predioId", new { predioId });
         Assert.Equal(HttpStatusCode.OK, (await Post(cDir, $"/api/v1/tramites/{folioNad}/firmar")).Item1);
         var constancia = await emisor.Emitir(new TramiteId(tramiteNad));
         Assert.StartsWith("NAD-", constancia.Folio, StringComparison.Ordinal);
@@ -186,6 +191,55 @@ public sealed class EmisionPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var reintento = await emisor.Emitir(new TramiteId(tramite3));
         Assert.StartsWith("CED-", reintento.Folio, StringComparison.Ordinal);
         await FirmadoCon(reintento.Uuid, dir3, llave3);
+    }
+
+    /// <summary>#703 (RF-43): el Administrador le genera su llave a un Director nuevo, que entonces ya puede firmar.</summary>
+    [Fact]
+    public async Task Rf_43_ElAdministradorGeneraLaLlaveDelDirector()
+    {
+        var (adm, _) = await Escenario.ClienteCon(api, Rol.Administrador);
+        var (cDir, dir) = await Escenario.ClienteCon(api, Rol.Director);
+        var (ges, gestor) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
+        await Escenario.AsignarClave(predioId);
+        var (folio, tramite) = await PorAutorizar(ca, "cedula", predio);
+        async Task<JsonElement> Llave(HttpClient h, string ruta) => (await Get(h, ruta)).Item2.GetProperty("tiene_llave_firma");
+        var generar = $"/api/v1/usuarios/{dir.Valor}/llave-firma";
+
+        Assert.Equal(JsonValueKind.False, (await Llave(cDir, "/api/v1/sesiones/actual")).ValueKind);
+        Assert.Equal(JsonValueKind.False, (await Llave(adm, $"/api/v1/usuarios/{dir.Valor}")).ValueKind);
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(cDir, $"/api/v1/tramites/{folio}/firmar")).Item1);
+
+        // Solo el Administrador, y solo para un Director.
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(cDir, generar)).Item1);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(ges, generar)).Item1);
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(adm, $"/api/v1/usuarios/{gestor.Valor}/llave-firma")).Item1);
+        Assert.Equal(HttpStatusCode.NotFound, (await Post(adm, "/api/v1/usuarios/999999999/llave-firma")).Item1);
+        Assert.Equal(JsonValueKind.Null, (await Llave(ges, "/api/v1/sesiones/actual")).ValueKind);
+
+        // Dos clics a la vez generan una sola llave.
+        var clics = await Task.WhenAll(Post(adm, generar), Post(adm, generar));
+        Assert.Equal([HttpStatusCode.NoContent, HttpStatusCode.Conflict], clics.Select(c => c.Item1).Order());
+        Assert.Equal(1, await Escenario.Escalar<int>("SELECT count(*)::int FROM seguridad.llave_firma WHERE titular_id = @u", new { u = dir.Valor }));
+        Assert.Equal(1, await Escenario.Escalar<int>("SELECT count(*)::int FROM auditoria.bitacora WHERE accion = 'GENERAR_LLAVE_FIRMA' AND entidad_id = @u", new { u = $"{dir.Valor}" }));
+        Assert.Equal(JsonValueKind.True, (await Llave(cDir, "/api/v1/sesiones/actual")).ValueKind);
+        Assert.Equal(JsonValueKind.True, (await Llave(adm, $"/api/v1/usuarios/{dir.Valor}")).ValueKind);
+
+        Assert.Equal(HttpStatusCode.OK, (await Post(cDir, $"/api/v1/tramites/{folio}/firmar")).Item1);
+        var doc = await Emisor().Emitir(new TramiteId(tramite));
+        var kid = await Escenario.Escalar<string>("SELECT kid FROM seguridad.llave_firma WHERE titular_id = @u", new { u = dir.Valor });
+        await FirmadoCon(doc.Uuid, dir, LlaveLocal.DesdeArchivo(Llavero.Ruta(ApiDePrueba.CarpetaLlaves, kid!), kid!));
+    }
+
+    /// <summary>#703: si el servidor no puede escribir en su carpeta de llaves, lo dice (409) y no deja nada a medias.</summary>
+    [Fact]
+    public async Task Rf_43_SinCarpetaDeLlavesNoSeGenera()
+    {
+        await Assert.ThrowsAsync<Conflicto>(() => new Llavero(null, null).Nueva());
+        var archivo = Path.GetTempFileName(); // no es una carpeta: no se puede escribir dentro
+        await Assert.ThrowsAsync<Conflicto>(() => new Llavero(null, archivo).Nueva());
+        File.Delete(archivo);
     }
 
     /// <summary>

@@ -103,9 +103,36 @@ public sealed record Plantilla(
 /// <summary>Los correos del sistema. Un correo nuevo = una función aquí que arma la plantilla.</summary>
 public static class Correos
 {
+    private const string AsuntoVerificacion = "Verifica tu correo · Catastro de Coatzacoalcos";
+    private const string AsuntoBienvenida = "Bienvenido al Catastro de Coatzacoalcos";
+    private const string AsuntoYaTienesCuenta = "Ya tienes una cuenta · Catastro de Coatzacoalcos";
+    private const string AsuntoIntentoConTuCurp = "Intentaron registrarse con tu CURP · Catastro de Coatzacoalcos";
+    private const string AsuntoRecuperacion = "Restablece tu contraseña · Catastro de Coatzacoalcos";
+    private const string AsuntoCodigo = "Tu código de verificación · Catastro de Coatzacoalcos";
+    private const string AsuntoCuentaBloqueada = "Bloqueamos tu cuenta por 15 minutos · Catastro de Coatzacoalcos";
+    private const string AsuntoEnlaceReactivacion = "Tu cuenta está dada de baja · Catastro de Coatzacoalcos";
+    private const string AsuntoReactivacionEnRevision = "Recibimos tu solicitud · Catastro de Coatzacoalcos";
+    private const string AsuntoReactivada = "Tu cuenta está activa otra vez · Catastro de Coatzacoalcos";
+    private const string AsuntoReactivacionRechazada = "Sobre tu solicitud · Catastro de Coatzacoalcos";
+    private const string AsuntoInvitacion = "Tu cuenta del Catastro de Coatzacoalcos";
+
+    /// <summary>
+    /// #598: de qué se trata un correo de la cuenta, por su asunto, para que el Administrador vea de un vistazo los de
+    /// verificación, los intentos de registro con su correo, los de acceso y los de reactivación. Los demás son de trámites.
+    /// </summary>
+    public static string Tipo(string asunto) => asunto switch
+    {
+        AsuntoVerificacion or AsuntoBienvenida => "verificacion",
+        AsuntoYaTienesCuenta or AsuntoIntentoConTuCurp => "intento_registro",
+        AsuntoRecuperacion or AsuntoCodigo or AsuntoCuentaBloqueada => "acceso",
+        AsuntoEnlaceReactivacion or AsuntoReactivacionEnRevision or AsuntoReactivada or AsuntoReactivacionRechazada => "reactivacion",
+        AsuntoInvitacion => "invitacion",
+        _ => "tramite",
+    };
+
     /// <summary>RF-CTA-04: enlace de verificación (24 h).</summary>
     public static EnviarCorreo Verificacion(Correo para, string enlace) => new Plantilla(
-        "Verifica tu correo · Catastro de Coatzacoalcos",
+        AsuntoVerificacion,
         "Confirma tu correo",
         ["Recibimos tu registro en el Catastro Municipal de Coatzacoalcos.", "Para activar tu cuenta confirma que este correo es tuyo:"],
         ("Verificar mi correo", enlace),
@@ -117,7 +144,7 @@ public static class Correos
     /// </summary>
     public static EnviarCorreo Bienvenida(Correo para, bool moral, string enlace) => moral
         ? new Plantilla(
-            "Bienvenido al Catastro de Coatzacoalcos",
+            AsuntoBienvenida,
             "Tu cuenta está activa",
             [
                 "Ya confirmaste tu correo y la cuenta de tu empresa está activa en el Catastro Municipal de Coatzacoalcos.",
@@ -126,7 +153,7 @@ public static class Correos
             ("Validar la identidad de mi empresa", enlace),
             "Si no creaste esta cuenta, ignora este correo.").Mensaje(para)
         : new Plantilla(
-            "Bienvenido al Catastro de Coatzacoalcos",
+            AsuntoBienvenida,
             "Tu cuenta está activa",
             [
                 "Ya confirmaste tu correo y tu cuenta está activa en el Catastro Municipal de Coatzacoalcos.",
@@ -138,11 +165,19 @@ public static class Correos
 
     /// <summary>RF-CTA-13: alguien intentó registrarse con los datos de una cuenta que ya existe.</summary>
     public static EnviarCorreo YaTienesCuenta(Correo para, string enlace) => new Plantilla(
-        "Ya tienes una cuenta · Catastro de Coatzacoalcos",
+        AsuntoYaTienesCuenta,
         "Ya tienes una cuenta",
         ["Alguien intentó crear una cuenta con tus datos, pero ya tienes una en el Catastro Municipal.", "Si fuiste tú, inicia sesión con tu correo o elige una contraseña nueva:"],
         ("Recuperar mi contraseña", enlace),
         "Si no fuiste tú, ignora este correo: tu cuenta no cambió.").Mensaje(para);
+
+    /// <summary>#606: alguien intentó crear otra cuenta con la CURP de esta persona. No dice quién ni con qué correo.</summary>
+    public static EnviarCorreo IntentoConTuCurp(Correo para, string enlace) => new Plantilla(
+        AsuntoIntentoConTuCurp,
+        "Intentaron crear otra cuenta con tu CURP",
+        ["Alguien intentó crear una cuenta nueva en el Catastro Municipal con tu CURP, pero tú ya tienes una con este correo.", "Si fuiste tú, inicia sesión con tu correo o tu CURP, o elige una contraseña nueva:"],
+        ("Recuperar mi contraseña", enlace),
+        "Si no fuiste tú, tu cuenta no cambió y no se creó otra. Si crees que alguien usa tus datos, acude a las oficinas del Catastro Municipal.").Mensaje(para);
 
     /// <summary>RF-TRA-12: código para aceptar la constancia. El código no va en el asunto.</summary>
     public static EnviarCorreo Aceptacion(Correo para, string folio, string codigo) => new Plantilla(
@@ -150,10 +185,23 @@ public static class Correos
         [$"Escribe este código en tu trámite {folio} para aceptar la solicitud de la constancia:", codigo],
         null, "Vence en 30 minutos. Si no pediste la constancia, ignora este correo.").Mensaje(para);
 
+    /// <summary>#683: al Gestor, cuando le asignan o le quitan un caso. El motivo se lee dentro del sistema.</summary>
+    public static EnviarCorreo CasoMovido(Correo para, string folio, bool recibe, string enlace) => new Plantilla(
+        $"{(recibe ? "Te asignaron un caso" : "Un caso pasó a otro Gestor")} · {folio}", recibe ? "Te asignaron un caso" : "Un caso pasó a otro Gestor",
+        [recibe ? $"Ahora llevas el trámite {folio}." : $"Ya no llevas el trámite {folio}: lo tiene otro Gestor.",
+         "El motivo está en el historial del caso."],
+        ("Ver el caso", enlace), "Recibes este aviso porque atiendes trámites en el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
+
     /// <summary>RF-CAS-03: fecha de la visita. El domicilio no viaja por correo.</summary>
     public static EnviarCorreo Visita(Correo para, string folio, string cuando, string enlace) => new Plantilla(
         $"Programamos una visita · {folio}", "Programamos una visita",
         [$"Visitaremos el predio de tu trámite {folio} el {cuando} (hora de Coatzacoalcos)."],
+        ("Ver mi trámite", enlace), "Recibes este aviso porque iniciaste el trámite en el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
+
+    /// <summary>#628: la visita no procedió. Lo que se encontró se lee dentro del sistema.</summary>
+    public static EnviarCorreo VisitaNoProcede(Correo para, string folio, string enlace) => new Plantilla(
+        $"La visita no procedió · {folio}", "La visita no procedió",
+        [$"En la visita del trámite {folio} el predio no coincidió con lo que se pidió.", "Entra a ver qué se encontró; te avisaremos si hace falta otra visita."],
         ("Ver mi trámite", enlace), "Recibes este aviso porque iniciaste el trámite en el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
 
     /// <summary>
@@ -174,6 +222,14 @@ public static class Correos
             ("Ir a Mis predios", enlace),
             "Recibes este aviso porque tienes un predio a tu nombre en el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
     }
+
+    /// <summary>#638: alguien con los datos del dueño quiere vincular su predio; nada se muestra hasta que acepte.</summary>
+    public static EnviarCorreo PermisoDeVinculo(Correo para, string clave, string enlace) => new Plantilla(
+        "Piden permiso para ver tu predio", "Piden permiso para ver tu predio",
+        [$"Alguien que conoce tus datos y el folio de tu recibo pidió vincular tu predio {clave} a su cuenta.",
+         "No verá nada hasta que lo aceptes desde Mis predios. Si no sabes quién es, recházalo."],
+        ("Ir a Mis predios", enlace),
+        "Recibes este aviso porque tienes un predio a tu nombre en el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
 
     /// <summary>RF-MOV-09: la controversia sigue abierta.</summary>
     public static EnviarCorreo Controversia(Correo para, string folio, DateOnly? hasta, string enlace) => new Plantilla(
@@ -198,15 +254,76 @@ public static class Correos
 
     /// <summary>RF-CTA-07: enlace para restablecer la contraseña (30 min).</summary>
     public static EnviarCorreo Recuperacion(Correo para, string enlace) => new Plantilla(
-        "Restablece tu contraseña · Catastro de Coatzacoalcos",
+        AsuntoRecuperacion,
         "Restablece tu contraseña",
         ["Alguien pidió restablecer la contraseña de tu cuenta del Catastro Municipal.", "Si fuiste tú, elige una contraseña nueva:"],
         ("Elegir contraseña nueva", enlace),
         "El enlace vence en 30 minutos y sirve una sola vez. Si no lo pediste, ignora este correo: tu contraseña no cambia.").Mensaje(para);
 
+    /// <summary>
+    /// #768: la cuenta se bloqueó por intentos fallidos. Solo lo recibe el dueño: el ingreso responde igual a todos y no
+    /// dice cuánto falta (RF-CTA-10).
+    /// </summary>
+    public static EnviarCorreo CuentaBloqueada(Correo para, DateTimeOffset hasta, string enlace) => new Plantilla(
+        AsuntoCuentaBloqueada,
+        "Bloqueamos tu cuenta por un momento",
+        [
+            "Hubo 5 intentos seguidos de iniciar sesión en tu cuenta del Catastro Municipal con una contraseña incorrecta.",
+            "Por seguridad, la bloqueamos 15 minutos. Podrás volver a entrar a partir de las "
+                + hasta.ToOffset(Dominio.Tramites.EmisorDocumentos.HoraLocal).ToString("HH:mm 'del' dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture) + ".",
+            "Si no fuiste tú, alguien está probando contraseñas: elige una nueva.",
+        ],
+        ("Elegir contraseña nueva", enlace),
+        "Si fuiste tú y ya la recordaste, solo espera a que pase el bloqueo.").Mensaje(para);
+
+    /// <summary>#592: enlace para pedir que se reactive una cuenta dada de baja.</summary>
+    public static EnviarCorreo EnlaceReactivacion(Correo para, string enlace) => new Plantilla(
+        AsuntoEnlaceReactivacion,
+        "Tu cuenta está dada de baja",
+        [
+            "Alguien intentó usar tu cuenta del Catastro Municipal, pero la administración la dio de baja.",
+            "Si fuiste tú y la quieres de vuelta, cuéntanos por qué. La administración revisa tu solicitud y te avisa por correo:",
+        ],
+        ("Pedir que reactiven mi cuenta", enlace),
+        "El enlace vence en 24 horas y sirve una sola vez. Si no fuiste tú, ignora este correo: tu cuenta no cambia.").Mensaje(para);
+
+    /// <summary>#592: la solicitud de reactivación ya está con la administración.</summary>
+    public static EnviarCorreo ReactivacionEnRevision(Correo para) => new Plantilla(
+        AsuntoReactivacionEnRevision,
+        "Tu solicitud está en revisión",
+        [
+            "La administración del Catastro Municipal tiene tu solicitud para reactivar tu cuenta.",
+            "Te avisaremos por correo en cuanto la revise. Mientras tanto no necesitas hacer nada más.",
+        ],
+        null,
+        "Si no la pediste, ignora este correo: tu cuenta no cambia.").Mensaje(para);
+
+    /// <summary>#592: el Administrador reactivó la cuenta o rechazó la solicitud.</summary>
+    public static EnviarCorreo ReactivacionDecidida(Correo para, bool aprobada, string motivo, string enlace, bool bloqueada = false) => aprobada
+        ? new Plantilla(
+            AsuntoReactivada,
+            "Reactivamos tu cuenta",
+            [
+                bloqueada
+                    ? "La administración del Catastro Municipal reactivó tu cuenta, pero sigue bloqueada como antes de la baja. Para poder entrar, acude al Catastro."
+                    : "La administración del Catastro Municipal reactivó tu cuenta. Ya puedes iniciar sesión con tu correo y tu contraseña.",
+                $"Motivo: {motivo}",
+            ],
+            ("Iniciar sesión", enlace),
+            "Si no recuerdas tu contraseña, en la pantalla de inicio de sesión puedes elegir una nueva.").Mensaje(para)
+        : new Plantilla(
+            AsuntoReactivacionRechazada,
+            "No reactivamos tu cuenta",
+            [
+                "La administración del Catastro Municipal revisó tu solicitud y decidió no reactivar tu cuenta.",
+                $"Motivo: {motivo}",
+            ],
+            null,
+            "Si crees que es un error, acude a las oficinas del Catastro Municipal.").Mensaje(para);
+
     /// <summary>RF-CTA-11: código que acompaña al enlace de recuperación. El código no va en el asunto.</summary>
     public static EnviarCorreo Codigo(Correo para, string codigo) => new Plantilla(
-        "Tu código de verificación · Catastro de Coatzacoalcos",
+        AsuntoCodigo,
         "Tu código de verificación",
         ["Escribe este código en la página donde eliges tu contraseña:", codigo],
         null,
@@ -214,7 +331,7 @@ public static class Correos
 
     /// <summary>Invitación a una cuenta del personal: elige su contraseña con el mismo flujo de restablecer.</summary>
     public static EnviarCorreo Invitacion(Correo para, string rol, string enlace) => new Plantilla(
-        "Tu cuenta del Catastro de Coatzacoalcos",
+        AsuntoInvitacion,
         "Activa tu cuenta",
         [$"La Dirección de Catastro te dio de alta en el sistema con el rol de {rol}.", "Elige tu contraseña para entrar. Después activarás el segundo factor (TOTP)."],
         ("Elegir contraseña", enlace),
@@ -251,9 +368,16 @@ public static class Correos
             EstadoTramite.Recibido => ("Recibimos tu trámite", "Recibimos tu trámite",
                 "Te avisaremos por este medio cada vez que cambie de estado."),
             EstadoTramite.Observaciones => ("Tu trámite tiene observaciones", "Tu trámite tiene observaciones",
-                "Ventanilla revisó tu solicitud y hay algo que corregir. Entra para ver qué falta y corrígelo antes de que venza el plazo."),
+                // #770: no siempre lo causa una revisión (un documento también vence solo), así que no se nombra a nadie.
+                "Hay algo que corregir en tu solicitud, como un dato o un documento que falta o que venció. "
+                + "Entra para ver qué es y corrígelo antes de que venza el plazo."),
             EstadoTramite.PorPagar => ("Tu orden de pago está lista", "Ya puedes pagar",
-                "Ventanilla aprobó tu expediente. Paga en línea con tarjeta, transferencia SPEI o en tienda."),
+                // #770: según el trámite la autoriza Ventanilla o la Dirección (el alta); el correo habla del Catastro.
+                "El Catastro Municipal ya revisó tu solicitud y generó tu orden de pago. Paga en línea con tarjeta, transferencia SPEI o en tienda."),
+            // #770: lo encola el recibo oficial en cuanto existe; el predial lleva su propio texto (abajo, como emitido).
+            EstadoTramite.Pagado => ("Recibimos tu pago", "Recibimos tu pago",
+                "Ya puedes descargar tu recibo oficial. "
+                + (documento ? "Te avisaremos por este medio cuando tu documento esté listo." : "Te avisaremos por este medio cuando tu trámite avance.")),
             EstadoTramite.Emitido when tipo == TipoTramite.Predial => ("Recibimos tu pago del predial", "Tu predial quedó pagado",
                 "Ya puedes descargar tu recibo."),
             EstadoTramite.Emitido when documento => ("Tu documento está listo", "Tu documento está listo",
@@ -318,6 +442,8 @@ public sealed partial class Resend(HttpClient http, string llave, string remiten
             }),
         };
         req.Headers.Authorization = new("Bearer", llave);
+        // Si Resend aceptó pero la respuesta se perdió, el worker reintenta: con la misma llave, Resend no lo manda dos veces.
+        req.Headers.Add("Idempotency-Key", LlaveIdempotencia(mensaje));
         using var r = await http.SendAsync(req, ct);
         if (!r.IsSuccessStatusCode)
         {
@@ -334,6 +460,14 @@ public sealed partial class Resend(HttpClient http, string llave, string remiten
             throw new HttpRequestException($"resend rechazó el envío: {(int)r.StatusCode}: {detalle}", null, r.StatusCode);
         }
         Enviado(log, mensaje.Asunto);
+    }
+
+    /// <summary>Misma llave para el mismo correo (destinatario, asunto y cuerpo); Resend la recuerda 24 h.</summary>
+    public static string LlaveIdempotencia(EnviarCorreo m)
+    {
+        ArgumentNullException.ThrowIfNull(m);
+        var bytes = System.Text.Encoding.UTF8.GetBytes(string.Join('\0', m.Para.Valor, m.Asunto, m.Html, m.Texto));
+        return "correo-" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "correo enviado: «{Asunto}»")]

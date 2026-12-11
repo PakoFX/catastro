@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Catastro.Core.Estadisticas;
 using Catastro.Core.Valores;
 
@@ -154,7 +155,8 @@ public sealed record PredioMio(
     bool AlCorriente,
     string? CedulaFolio,
     DateOnly? CedulaVence,
-    bool Propio);
+    bool Propio,
+    string? MovimientoFolio);
 
 /// <summary>Tesela vectorial y la versión del mapa con la que se armó (llave de la caché de teselas).</summary>
 public sealed record TeselaMvt(long Version, byte[] Mvt);
@@ -211,9 +213,10 @@ public sealed record Volumen3D(string Categoria, short Niveles, short Variante);
 public sealed record Colonia(long Id, string Nombre, string CodigoPostal, IReadOnlyList<double> Bbox);
 
 /// <summary>Búsqueda del personal: <see cref="Texto"/> por clave (prefijo), titular, calle o colonia.</summary>
-public sealed record FiltroPredios
+public sealed partial record FiltroPredios
 {
     public const uint MaxPorPagina = 100;
+    public const int MaxTexto = 100;
 
     public string? Texto { get; }
     public long? ColoniaId { get; }
@@ -239,10 +242,64 @@ public sealed record FiltroPredios
             throw new Validacion("por_pagina", "Entre 1 y 100 resultados por página");
         }
         var t = texto?.Trim();
+        if (t is { Length: > MaxTexto })
+        {
+            throw new Validacion("q", $"Escribe a lo más {MaxTexto} caracteres");
+        }
+        if (t is not null && t.Any(char.IsControl))
+        {
+            throw new Validacion("q", "La búsqueda tiene caracteres no válidos");
+        }
         return new FiltroPredios(string.IsNullOrEmpty(t) ? null : t, coloniaId, pagina, porPagina, zona, uso, tipoRegistro);
     }
 
     public long Desplazamiento => (long)(Pagina - 1) * PorPagina;
+
+    /// <summary>
+    /// Lo que se compara con calles, colonias y titulares: sin «Col.», «Colonia» ni «Fracc.» al principio, porque así se
+    /// escribe la colonia pero no así se guarda. Si no queda nada, el texto tal cual.
+    /// </summary>
+    public string? TextoBuscado =>
+        Texto is { } t && Prefijo().Replace(t, "", 1).Trim() is { Length: > 0 } sin ? sin : Texto;
+
+    [GeneratedRegex(@"^(?:col(?:onia)?\.?|fracc?(?:ionamiento)?\.?)\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Prefijo();
+
+    [GeneratedRegex(@"\s*(?:,|#|\b(?:no|n[uú]m(?:ero)?)\.?)\s*(?=\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AntesDelNumero();
+
+    /// <summary>
+    /// #717: la clave a buscar como prefijo, sin separadores. La ficha la muestra con espacios
+    /// (<c>01 040 0001 65 …</c>) y hay quien la escribe con guiones; solo vale si el texto no trae más que dígitos,
+    /// espacios y guiones.
+    /// </summary>
+    public string? PrefijoClave =>
+        Texto is { } t && t.Any(char.IsAsciiDigit) && t.All(c => char.IsAsciiDigit(c) || c is ' ' or '-')
+            ? string.Concat(t.Where(char.IsAsciiDigit))
+            : null;
+
+    /// <summary>
+    /// #717: «Magnolia 114» es la calle «Magnolia» con el número 114. Solo si el texto termina en un número (con letra
+    /// opcional, como 114B) y antes trae alguna letra.
+    /// </summary>
+    public (string Calle, string Numero)? CalleYNumero
+    {
+        get
+        {
+            // «Hidalgo #152», «Hidalgo, 152» y «Hidalgo No. 152» son «Hidalgo 152».
+            var t = Texto is null ? null : AntesDelNumero().Replace(Texto, " ").Trim();
+            var i = t?.LastIndexOf(' ') ?? -1;
+            if (t is null || i < 1)
+            {
+                return null;
+            }
+            var (calle, numero) = (t[..i].Trim(), t[(i + 1)..]);
+            var digitos = numero.TakeWhile(char.IsAsciiDigit).Count();
+            return digitos > 0 && numero.Length - digitos <= 1 && (digitos == numero.Length || char.IsLetter(numero[^1])) && calle.Any(char.IsLetter)
+                ? (calle, numero)
+                : null;
+        }
+    }
 }
 
 /// <summary>Tesela XYZ (Web Mercator). Los predios se dibujan desde z15 (ERS §10.1).</summary>
@@ -301,6 +358,15 @@ public interface IRepoPredios
 
     /// <summary>Idempotente: vincular dos veces no duplica.</summary>
     Task VincularPredio(PersonaId personaId, Candidato c, CancellationToken ct = default);
+
+    /// <summary>La cuenta es de esa persona del padrón, con su identidad probada.</summary>
+    Task<bool> EsMiPersona(PersonaId persona, CancellationToken ct = default);
+
+    /// <summary>
+    /// #638: pide permiso al dueño para vincular su predio. Regresa los correos a los que hay que avisar (vacío si ya
+    /// estaba pedido o ningún dueño tiene cuenta) o el motivo por el que no se puede.
+    /// </summary>
+    Task<(string? Motivo, IReadOnlyList<(Correo Correo, string Clave)> Avisos)> PedirVinculo(IdPropietario propietario, string folioRecibo, CancellationToken ct = default);
 
     /// <summary>RF-CTA-13: nombres declarado y del padrón si la cuenta, aún sin probar, declaró ser ese propietario.</summary>
     Task<(string Declarado, string Padron)?> DeclaroSer(UsuarioId usuario, PersonaId propietario, CancellationToken ct = default);

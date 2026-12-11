@@ -16,6 +16,22 @@ export const rfc = z
 export const celular = z
   .string()
   .refine((t) => /^(52)?\d{10}$/.test(t.replace(/\D/g, '')), 'El celular debe tener 10 dígitos')
+  .refine((t) => t.replace(/\D/g, '').slice(-10)[0] !== '0', 'El celular no puede empezar con 0')
+
+/** #623: nombre o razón social, sin caracteres ocultos (los mismos que rechaza `Nombre` en catastro-core). */
+export const nombre = (maximo: number) => z
+  .string()
+  .trim()
+  .max(maximo, `Admite hasta ${maximo} caracteres`)
+  .refine((t) => !/[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Zl}\p{Zp}\u115F\u1160\u2800\u3164\uFFA0]/u.test(t), 'Hay caracteres no válidos: escríbelo sin símbolos ocultos')
+  .refine((t) => t === '' || /[\p{L}\p{N}]/u.test(t), 'Escribe al menos una letra')
+
+/** RF-CTA-03: la contraseña que alguien elige para su cuenta. */
+export const contrasenaNueva = z
+  .string()
+  .min(12, 'Usa al menos 12 caracteres')
+  .max(128, 'Máximo 128 caracteres')
+  .refine((t) => new Set(t).size !== 1, 'No uses un solo carácter repetido')
 
 // Primero se quitan los espacios: al pegar un correo suelen colarse al inicio o al final.
 export const correo = z.string().trim().pipe(z.email('Escribe un correo válido, por ejemplo ana@correo.mx'))

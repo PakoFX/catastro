@@ -56,8 +56,8 @@ public sealed class PrediosModulo : IModulo
             .ProducesProblem(401).ProducesProblem(403);
         predios.MapPost("/vincular", Vincular).WithName("vincular").WithTags("predios")
             .WithSummary("Vincula un predio con la CURP o RFC del propietario y el folio del último recibo predial (RF-VIN-01/02).")
-            .WithDescription("5 intentos fallidos en una hora bloquean. Permiso: `predio:vincular:propios`.")
-            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422).ProducesProblem(429);
+            .WithDescription("Con los datos de otra persona responde 202 y le pide permiso al dueño. 5 intentos fallidos en una hora bloquean. Permiso: `predio:vincular:propios`.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(409).ProducesProblem(422).ProducesProblem(429);
         mapa.MapGet("/tiles/predios/{z}/{x}/{y}", TeselaPredios).WithName("tesela")
             .WithSummary("Tesela vectorial (MVT) de predios, filtrada por RLS según el rol.")
             .WithDescription("Plano incluye la capa `cuerpos` desde z13. "
@@ -74,6 +74,9 @@ public sealed class PrediosModulo : IModulo
             .Produces<byte[]>(200, Mvt).Produces(304).ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
         mapa.MapGet("/colonias", Colonias).WithName("colonias")
             .WithSummary("Colonias con su caja envolvente, para el buscador y para acercar el mapa. Público.");
+        mapa.MapGet("/colonias/en-punto", ColoniaEnPunto).WithName("colonia_en_punto")
+            .WithSummary("RF-MOV-01: la colonia de un punto (la que lo contiene o la que pasa a 50 m o menos), para llenarla sola al marcar el terreno. Público.")
+            .ProducesProblem(404).ProducesProblem(422);
         mapa.MapGet("/calles/cercanas", CallesCercanas).WithName("calles_cercanas")
             .WithSummary("#506: calles del catálogo a 400 m o menos de un punto, de la más cercana a la más lejana. Público.")
             .ProducesProblem(422);
@@ -132,11 +135,13 @@ public sealed class PrediosModulo : IModulo
         return TypedResults.Ok(new SugerenciasVinculacion(identificador, [.. predios.Select(PredioSugeridoDto.De)]));
     }
 
-    private static async Task<Ok<MiPredio>> Vincular(SolicitudVinculacion solicitud, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
+    private static async Task<Results<Ok<MiPredio>, Accepted>> Vincular(SolicitudVinculacion solicitud, Sesion s, Pg pg, IReloj reloj, Configuracion config, CancellationToken ct)
     {
         s.Exigir("predio:vincular:propios");
         var (propietario, folio) = solicitud.Validar();
-        return TypedResults.Ok(MiPredio.De(await ServicioPredios.Vincular(pg, reloj, s.Ctx, propietario, folio, ct)));
+        return await ServicioPredios.Vincular(pg, reloj, config.UrlPublica, s.Ctx, propietario, folio, ct) is { } predio
+            ? TypedResults.Ok(MiPredio.De(predio))
+            : TypedResults.Accepted((string?)null);
     }
 
     /// <param name="ifNoneMatch">ETag de una respuesta anterior.</param>
@@ -205,6 +210,18 @@ public sealed class PrediosModulo : IModulo
         var calles = await tx.CallesCercanas(lng, lat, ct);
         await tx.Confirmar(ct);
         return TypedResults.Ok(calles.ToArray());
+    }
+
+    private static async Task<Ok<ColoniaMapa>> ColoniaEnPunto(double lng, double lat, Anonimo a, Pg pg, CancellationToken ct)
+    {
+        if (!double.IsFinite(lng) || !double.IsFinite(lat) || lng is < -95.5 or > -93.5 || lat is < 17 or > 19)
+        {
+            throw new Validacion("lng", "El punto está fuera del municipio");
+        }
+        await using var tx = await pg.Iniciar(a.Ctx, ct);
+        var c = await tx.ColoniaDelPunto(lng, lat, null, ct) ?? throw new NoEncontrado("colonia");
+        await tx.Confirmar(ct);
+        return TypedResults.Ok(ColoniaMapa.De(c));
     }
 
     private static async Task<Ok<ColoniaMapa[]>> Colonias(Anonimo a, Pg pg, HttpResponse res, CancellationToken ct)

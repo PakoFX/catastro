@@ -3,9 +3,11 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.0.0
+ * OpenAPI spec version: 1.1.0
  */
 import * as zod from 'zod';
+
+export const buscarParamsQMax = 100;
 
 export const buscarParamsPaginaMin = 0;
 
@@ -13,7 +15,7 @@ export const buscarParamsPorPaginaMin = 0;
 
 
 export const BuscarParams = zod.object({
-  "q": zod.string().optional(),
+  "q": zod.string().max(buscarParamsQMax).optional(),
   "colonia": zod.int().optional(),
   "zona": zod.enum(['urbana', 'suburbana', 'rural']).optional(),
   "uso": zod.enum(['habitacional', 'comercial', 'industrial', 'indefinido']).optional(),

@@ -4,9 +4,12 @@ import { ArrowRight, FileText, MapPin } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
+import { DocumentosDelCatalogo } from '@/components/servicios/DocumentosDelCatalogo'
 import { getTarifasVigentesQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
 import { FICHAS_SERVICIOS, tipoServicio } from '@/lib/fichas-servicios'
 import { formatoPesos } from '@/lib/formato'
+import { puedeAbrirServicio } from '@/lib/roles'
+import { consultaSesion } from '@/lib/sesion'
 
 export const Route = createFileRoute('/_publico/servicios/$tipo')({
   params: {
@@ -25,6 +28,9 @@ function DetalleServicio() {
   const { tipo } = Route.useParams()
   const ficha = FICHAS_SERVICIOS[tipo]
   const consulta = tipo === 'recibos'
+  const cuenta = useQuery(consultaSesion())
+  const sesion = cuenta.data?.data
+  const puedeIniciar = !cuenta.isPending && (!sesion || puedeAbrirServicio(sesion, tipo))
   const tarifas = useQuery({ ...getTarifasVigentesQueryOptions(), enabled: !consulta })
   const monto = tarifas.data?.data.elementos.find((tarifa) => tarifa.tipo_tramite === tipo)?.monto
 
@@ -41,9 +47,15 @@ function DetalleServicio() {
             <h2 id="requisitos" className="flex items-center gap-3 text-sh1 font-semibold text-primary">
               <FileText aria-hidden className="size-5 shrink-0" /> {consulta ? 'Qué necesitas' : 'Requisitos'}
             </h2>
-            <ul className="mt-4 list-disc space-y-2 pl-5 text-b1">
-              {ficha.requisitos.map((requisito) => <li key={requisito}>{requisito}</li>)}
-            </ul>
+            {consulta ? (
+              <ul className="mt-4 list-disc space-y-2 pl-5 text-b1">
+                {ficha.requisitos.map((requisito) => <li key={requisito}>{requisito}</li>)}
+              </ul>
+            ) : (
+              <div className="mt-4">
+                <DocumentosDelCatalogo tipo={tipo} extra={ficha.requisitos} className="list-disc space-y-2 pl-5 text-b1" />
+              </div>
+            )}
           </section>
           <section className="rounded-2xl border bg-card p-6 sm:p-8" aria-labelledby="como-hacerlo">
             <h2 id="como-hacerlo" className="flex items-center gap-3 text-sh1 font-semibold text-primary">
@@ -72,13 +84,16 @@ function DetalleServicio() {
               </div>
             )}
           </dl>
-          <Button asChild className="w-full">
-            <Link to="/mis-predios" search={{ tipo }}>
-              {consulta ? 'Consultar recibos' : 'Solicitar trámite'} <ArrowRight aria-hidden />
-            </Link>
-          </Button>
+          {puedeIniciar && (
+            <Button asChild className="w-full">
+              <Link to="/mis-predios" search={{ tipo }}>
+                {consulta ? 'Consultar recibos' : 'Solicitar trámite'} <ArrowRight aria-hidden />
+              </Link>
+            </Button>
+          )}
         </aside>
       </div>
     </div>
   )
 }
+

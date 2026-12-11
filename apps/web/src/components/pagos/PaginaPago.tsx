@@ -1,11 +1,12 @@
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
-import { Building2, CreditCard, FileText, Lock, RefreshCw, Store } from 'lucide-react'
+import { ArrowLeft, Building2, CreditCard, FileText, Lock, RefreshCw, Store } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { interpretarError } from '@/lib/api/cliente'
+import type { CargoCreadoOutput } from '@/lib/api/modelos'
 import { formatoPesos } from '@/lib/formato'
 import { tarjetaDisponible } from '@/lib/openpay'
 
@@ -20,6 +21,12 @@ import { usePagoTramite } from './usePagoTramite'
 
 type Metodo = 'card' | 'bank_account' | 'store'
 
+function otroMetodo(actual: string): Metodo {
+  if (actual === 'bank_account') return tarjetaDisponible ? 'card' : 'store'
+  if (actual === 'store') return tarjetaDisponible ? 'card' : 'bank_account'
+  return 'bank_account'
+}
+
 /**
  * RF-PAG-01..04 (prototipo Pago): elegir método a la izquierda, orden de pago y botón a la
  * derecha. El pago se confirma re-consultando a Openpay, nunca por lo que diga el navegador.
@@ -29,7 +36,11 @@ export function PaginaPago({ folio, tipoTramite, cargoRetorno, onPagado }: { fol
   const pagar = usePagar(folio)
   const [metodo, setMetodo] = useState<Metodo>(tarjetaDisponible ? 'card' : 'bank_account')
   const [tokenizando, setTokenizando] = useState(false)
+  const [cambiandoMetodo, setCambiandoMetodo] = useState(false)
+  const [cargoActivoId, setCargoActivoId] = useState<string | null>(null)
 
+  const pagoEnCursoRef = useRef<HTMLElement | null>(null)
+  const desplazarA = useRef<string | null>(null)
   const verificado = useRef(false)
   useEffect(() => {
     if (!cargoRetorno || verificado.current) return
@@ -38,18 +49,75 @@ export function PaginaPago({ folio, tipoTramite, cargoRetorno, onPagado }: { fol
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al regresar del 3DS
   }, [cargoRetorno])
 
+  const p = pago.data?.data
+  const pagada = p ? p.orden?.estado === 'pagada' : undefined
+  // El backend devuelve `cargos` ordenados por `pago_id DESC`; conservamos ese orden exacto.
+  const cargosVivos = (p?.cargos ?? []).filter((c) => c.estado === 'in_progress' || c.estado === 'charge_pending')
+  const vivo = (cargoActivoId ? cargosVivos.find((c) => c.openpay_id === cargoActivoId) : undefined) ?? cargosVivos[0]
+  const mostrandoEnCurso = !pagada && Boolean(vivo) && !cambiandoMetodo
+
+  const eraPagada = useRef<boolean | undefined>(undefined)
+  useEffect(() => {
+    if (pagada === undefined) return
+    if (eraPagada.current === false && pagada) onPagado()
+    eraPagada.current = pagada
+  }, [pagada, onPagado])
+
+  useEffect(() => {
+    if (!mostrandoEnCurso || !vivo || desplazarA.current !== vivo.openpay_id) return
+    desplazarA.current = null
+    pagoEnCursoRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [mostrandoEnCurso, vivo])
+
   async function iniciar(m: 'bank_account' | 'store') {
+    const existente = cargosVivos.find((c) => c.metodo === m)
+    if (existente) {
+      setCargoActivoId(existente.openpay_id)
+      desplazarA.current = existente.openpay_id
+      setCambiandoMetodo(false)
+      return
+    }
     try {
       const cargo = await pagar.mutateAsync({ metodo: m })
+      if (cargo.data.estado === 'completed') {
+        setCambiandoMetodo(false)
+        setCargoActivoId(null)
+        await refrescar()
+        return
+      }
+      setCargoActivoId(cargo.data.openpay_id)
+      desplazarA.current = cargo.data.openpay_id
+      setCambiandoMetodo(false)
       await refrescar()
-      if (cargo.data.estado === 'completed') onPagado()
+      toast.success(
+        m === 'bank_account'
+          ? 'Generamos tu CLABE para transferencia SPEI'
+          : 'Generamos tu referencia para pagar en tienda',
+      )
     } catch (e) {
       toast.error(interpretarError(e).message)
     }
   }
 
+  async function trasCargoTarjeta(cargo: CargoCreadoOutput) {
+    setCambiandoMetodo(false)
+    if (cargo.estado === 'completed') {
+      setCargoActivoId(null)
+    } else {
+      setCargoActivoId(cargo.openpay_id)
+      desplazarA.current = cargo.openpay_id
+    }
+    await refrescar()
+  }
+
+  function abrirCambioMetodo() {
+    if (!vivo) return
+    setCargoActivoId(vivo.openpay_id)
+    setMetodo(otroMetodo(vivo.metodo))
+    setCambiandoMetodo(true)
+  }
+
   if (pago.isError) return <ErrorConsulta consulta={pago} />
-  const p = pago.data?.data
   if (!p) return <EsqueletoPago />
   if (p.exento)
     return (
@@ -58,24 +126,59 @@ export function PaginaPago({ folio, tipoTramite, cargoRetorno, onPagado }: { fol
       </p>
     )
 
-  const pagada = p.orden?.estado === 'pagada'
-  const vivo = p.cargos.find((c) => c.estado === 'in_progress' || c.estado === 'charge_pending')
   const ocupado = pagar.isPending || tokenizando
   const elegir = (v: string) => setMetodo(v as Metodo)
 
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[1fr_20rem]">
-      <section className="flex flex-col gap-3" aria-labelledby={pagada ? 'pago-confirmado' : 'como-pagar'}>
+      <section
+        ref={mostrandoEnCurso ? pagoEnCursoRef : undefined}
+        className="flex flex-col gap-3"
+        aria-labelledby={pagada ? 'pago-confirmado' : mostrandoEnCurso ? 'pago-en-curso' : 'como-pagar'}
+      >
         {pagada ? (
           <>
             <h2 id="pago-confirmado" className="sr-only">Pago confirmado</h2>
             <PagoConfirmado folio={folio} tipoTramite={tipoTramite} recibo={p.recibo} esperaAgotada={esperaAgotada} onVolverAConsultar={volverAConsultar} />
+          </>
+        ) : mostrandoEnCurso && vivo ? (
+          <>
+            <h2 id="pago-en-curso" className="text-sh1">
+              Pago en curso
+            </h2>
+            <InstruccionesCargo cargo={vivo} fechaLimite={p.orden?.fecha_limite} />
+            <div className="flex flex-wrap gap-3">
+              <Button variant="outline" disabled={verificando} onClick={() => yaPague(vivo.openpay_id)}>
+                <RefreshCw aria-hidden /> {verificando ? 'Consultando…' : 'Ya pagué: verificar'}
+              </Button>
+              {p.orden?.estado === 'pendiente' && (
+                <Button variant="outline" asChild>
+                  <a href={`/api/v1/tramites/${encodeURIComponent(folio)}/orden-pago`} target="_blank" rel="noreferrer">
+                    <FileText aria-hidden /> Orden de pago
+                    <span className="sr-only"> (PDF, se abre en otra pestaña)</span>
+                  </a>
+                </Button>
+              )}
+              <Button variant="outline" onClick={abrirCambioMetodo}>
+                Usar otra forma de pago
+              </Button>
+            </div>
           </>
         ) : (
           <>
             <h2 id="como-pagar" className="text-sh1">
               ¿Cómo quieres pagar?
             </h2>
+            {vivo && (
+              <div role="note" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-muted/50 p-3 text-sd">
+                <p className="text-muted-foreground">
+                  Tienes un pago pendiente. La referencia anterior se cancelará localmente cuando se complete el nuevo pago.
+                </p>
+                <Button variant="outline" size="sm" onClick={() => setCambiandoMetodo(false)}>
+                  <ArrowLeft aria-hidden /> Volver al pago en curso
+                </Button>
+              </div>
+            )}
             <div role="radiogroup" aria-labelledby="como-pagar" className="flex flex-col gap-3">
               {tarjetaDisponible && (
                 <OpcionPago
@@ -86,7 +189,7 @@ export function PaginaPago({ folio, tipoTramite, cargoRetorno, onPagado }: { fol
                   titulo="Tarjeta de crédito o débito"
                   descripcion="Confirmación inmediata. Tu banco puede pedirte autenticación 3D Secure."
                 >
-                  <FormularioTarjeta folio={folio} onCargo={refrescar} onEnviando={setTokenizando} />
+                  <FormularioTarjeta folio={folio} onCargo={trasCargoTarjeta} onEnviando={setTokenizando} />
                 </OpcionPago>
               )}
               <OpcionPago
@@ -113,6 +216,7 @@ export function PaginaPago({ folio, tipoTramite, cargoRetorno, onPagado }: { fol
 
       <ResumenOrden folio={folio} pago={p}>
         {!pagada &&
+          !mostrandoEnCurso &&
           (metodo === 'card' ? (
             <Button type="submit" form={FORMULARIO_TARJETA} disabled={ocupado}>
               <Lock aria-hidden /> {ocupado ? 'Procesando…' : `Pagar ${formatoPesos(p.monto)}`}
@@ -123,26 +227,6 @@ export function PaginaPago({ folio, tipoTramite, cargoRetorno, onPagado }: { fol
             </Button>
           ))}
       </ResumenOrden>
-      {!pagada && vivo && (
-        // Celda propia del grid: en teléfono va DESPUÉS de la orden, así no la empuja.
-        <section className="flex flex-col gap-3 lg:col-start-1" aria-label="Pago en curso">
-          <h2 className="text-sh1">Pago en curso</h2>
-          <InstruccionesCargo cargo={vivo} fechaLimite={p.orden?.fecha_limite} />
-          <div className="flex flex-wrap gap-3">
-            <Button variant="outline" disabled={verificando} onClick={() => yaPague(vivo.openpay_id)}>
-              <RefreshCw aria-hidden /> {verificando ? 'Consultando…' : 'Ya pagué: verificar'}
-            </Button>
-            {p.orden?.estado === 'pendiente' && (
-              <Button variant="outline" asChild>
-                <a href={`/api/v1/tramites/${encodeURIComponent(folio)}/orden-pago`} target="_blank" rel="noreferrer">
-                  <FileText aria-hidden /> Orden de pago
-                  <span className="sr-only"> (PDF, se abre en otra pestaña)</span>
-                </a>
-              </Button>
-            )}
-          </div>
-        </section>
-      )}
     </div>
   )
 }

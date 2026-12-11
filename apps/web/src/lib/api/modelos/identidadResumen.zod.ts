@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.0.0
+ * OpenAPI spec version: 1.1.0
  */
 import * as zod from 'zod';
 
@@ -14,7 +14,9 @@ export const IdentidadResumen = zod.object({
   "identificador": zod.string().nullish(),
   "correo": zod.string(),
   "estado": zod.string(),
-  "enviada_en": zod.iso.datetime({"offset":true}).nullish()
+  "enviada_en": zod.iso.datetime({"offset":true}).nullish(),
+  "decidio": zod.string().nullish().describe('Nombre del Gestor de la última decisión (validar, pedir corrección o rechazar); `null` si nadie ha decidido (#721).'),
+  "decidida_en": zod.iso.datetime({"offset":true}).nullish().describe('Cuándo decidió (#721).')
 })
 
 export type IdentidadResumen = zod.input<typeof IdentidadResumen>;

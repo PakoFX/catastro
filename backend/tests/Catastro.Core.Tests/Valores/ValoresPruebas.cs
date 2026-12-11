@@ -185,6 +185,34 @@ public class ContactoPruebas
         Assert.Equal("ñandú-catastro-2026", c.Exponer());
     }
 
+    /// <summary>#623: al elegirla no puede ser un solo carácter; al entrar sí se acepta, por quien ya la tenga.</summary>
+    [Theory]
+    [InlineData("aaaaaaaaaaaa")]
+    [InlineData("            ")]
+    public void ContrasenaElegidaNoRepiteUnSoloCaracter(string texto)
+    {
+        Assert.Throws<ErrorValor>(() => Contrasena.Elegida(texto));
+        Assert.Equal(texto, Contrasena.Nueva(texto).Exponer());
+    }
+
+    /// <summary>#623: nombres que no se pueden guardar.</summary>
+    [Theory]
+    [InlineData("\u200B")]
+    [InlineData("\u3164")]
+    [InlineData("ana\nluisa")]
+    [InlineData("ana\u0007")]
+    [InlineData("---")]
+    public void NombreRechazaLoOculto(string texto) => Assert.Throws<ErrorValor>(() => Nombre.Limpio(texto, Nombre.MaximoPersona));
+
+    [Fact]
+    public void NombreSeLimpiaYTieneTope()
+    {
+        Assert.Equal("MARÍA DE LOS Á. O'BRIEN-PEÑA", Nombre.Limpio("  maría  de los á. o'brien-peña ", Nombre.MaximoPersona));
+        Assert.Equal("", Nombre.Limpio(null, Nombre.MaximoPersona));
+        Assert.Throws<ErrorValor>(() => Nombre.Limpio(new string('a', 101), Nombre.MaximoPersona));
+        Assert.Throws<ErrorValor>(() => Celular.Nuevo("0000000000"));
+    }
+
     [Fact]
     public void ValoresDesdeJsonValidan()
     {

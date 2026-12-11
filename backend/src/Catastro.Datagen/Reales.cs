@@ -18,7 +18,7 @@ namespace Catastro.Datagen;
 /// - Los terrenos INDEFINIDO se registran como baldíos de uso indefinido.
 /// - Donde el levantamiento cubre la mayor parte de una manzana, la manzana se arma con sus lotes (INEGI la dibuja
 ///   más grande, hasta media calle); en las demás, la de INEGI crece lo justo para cubrir los lotes.
-/// - INEGI no publica colonias de Coatzacoalcos: salen de OSM y SEPOMEX (<c>db/colonias/</c>, <see cref="ColoniasReales"/>).
+/// - Colonias: polígonos del INE y, donde no llega, del INEGI (<c>db/colonias/</c>, <see cref="ColoniasReales"/>).
 /// </summary>
 internal static class Reales
 {
@@ -180,7 +180,7 @@ internal static class Reales
             Recurso("ageb.geojson"),
             Planes.Municipio);
 
-        // Colonias reales (#495): los polígonos de OSM y, en lo demás, grupos de manzanas con nombre y CP de SEPOMEX.
+        // Colonias reales: los polígonos del INE y, donde no llega, los del INEGI.
         await ColoniasReales.Cargar(c);
 
         // Calles de INEGI: una calle por vialidad de cada localidad, un tramo por segmento dentro del

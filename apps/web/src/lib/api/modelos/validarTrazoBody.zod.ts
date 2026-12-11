@@ -3,11 +3,12 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.0.0
+ * OpenAPI spec version: 1.1.0
  */
 import * as zod from 'zod';
 
 export const ValidarTrazoBody = zod.object({
+  "version": zod.string().nullish().describe('`version_borrador` del detalle que se editó. Si el borrador guardado ya es otro, 409 (otra pestaña u otra persona lo cambió).'),
   "poligonos": zod.array(zod.array(zod.array(zod.number())))
 }).describe('Lotes del trazo: cada uno, vértices `[longitud, latitud]` en WGS84; el anillo se cierra solo.\nAlta y fusión llevan un polígono; subdivisión, uno por lote.')
 

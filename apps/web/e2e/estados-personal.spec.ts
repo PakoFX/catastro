@@ -5,10 +5,11 @@ import { sinBrincos } from './sinBrincos'
 
 // KAT-12 (#194): ancho por tipo de pantalla, errores con reintento, vacíos y contraste en las pantallas del personal.
 
+// Permisos reales (seguridad.permiso): desde #647 cada pantalla exige el de su API.
 const permisos = [
-  'usuario:ver:todos', 'usuario:crear:personal', 'rol:editar:todos', 'catalogo:ver:todos', 'catalogo:editar:todos', 'tarifa:ver:todos', 'tarifa:editar:todos',
-  'bitacora:ver:todos', 'sistema:ver:todos', 'estadistica:ver:todos', 'identidad:validar:todos', 'tramite:ver:todos', 'predio:ver:todos', 'predio:trazar:ot',
-  'valor:ver:todos', 'valor:proponer:todos', 'pago:conciliar:todos', 'webhook:ver:todos',
+  'usuario:administrar:todos', 'catalogo:administrar:todos', 'bitacora:leer:todos', 'trabajo:administrar:todos', 'webhook:leer:todos',
+  'estadistica:ver:todos', 'identidad:validar:todos', 'tramite:ver:todos', 'predio:ver:todos', 'predio:trazar:ot', 'valor:proponer:todos',
+  'pago:conciliar:todos',
 ]
 const DATOS = ['', '/bandeja', '/bitacora', '/catalogos', '/conciliacion', '/estadisticas', '/identidades', '/ordenes', '/roles', '/tarifas', '/trabajos', '/usuarios', '/valores', '/webhooks']
 

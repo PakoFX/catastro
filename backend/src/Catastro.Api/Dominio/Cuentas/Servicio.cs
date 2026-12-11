@@ -3,6 +3,7 @@ using Catastro.Api.Infra;
 using Catastro.Core;
 using Catastro.Core.Cuentas;
 using Catastro.Core.Puertos;
+using Catastro.Core.Tramites;
 using Catastro.Core.Valores;
 
 namespace Catastro.Api.Dominio.Cuentas;
@@ -16,8 +17,15 @@ public static class ServicioCuentas
     /// <summary>Duración máxima de una sesión; la inactividad la corta antes (30 min).</summary>
     public const int HorasSesion = 12;
 
-    /// <summary>RF-CTA-01/02/03/04: cuenta pendiente + token de verificación + correo en la cola.</summary>
-    public static async Task Registrar<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, Registro r, CancellationToken ct = default)
+    /// <summary>
+    /// RF-CTA-01/02/03/04: cuenta pendiente + token de verificación + correo en la cola.
+    /// #606 (petición del profe): si el correo ya tiene cuenta, o la CURP ya la probó otra cuenta, no se crea otra: la
+    /// pantalla lo dice en cada campo (422) y a la dueña le llega un aviso. Un celular o un RFC que ya están en otra cuenta
+    /// también detienen el registro, sin correo. Una CURP solo declarada por otra cuenta no lo detiene (RF-CTA-13: nadie
+    /// aparta una CURP ajena), pero se avisa en la respuesta y a esa cuenta. La CURP del representante de una persona
+    /// moral no cuenta.
+    /// </summary>
+    public static async Task<ResultadoRegistro> Registrar<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, Registro r, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoCuentas, IColaTrabajo
     {
         ArgumentNullException.ThrowIfNull(almacen);
@@ -27,12 +35,65 @@ public static class ServicioCuentas
         var hash = await p.Hash.Hashear(r.Contrasena);
 
         await using var tx = await almacen.Iniciar(ctx, ct);
-        // Responde lo mismo haya o no cuenta: quien ya tiene una con ese correo se entera ahí.
-        if (await tx.ExisteCorreo(r.Correo, ct))
+        var campos = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        // #767: a cada cuenta le llega un aviso cada 15 minutos, por muchos registros que alguien intente con sus datos.
+        async Task Avisar(Usuario u, Trabajo aviso)
         {
-            await tx.Encolar(Correos.YaTienesCuenta(r.Correo, $"{p.UrlPublica}/recuperar"), null, ct);
+            var ahora = p.Reloj.Ahora();
+            if (!await tx.ApartarAvisoRegistro(u.Id, ahora, ahora.AddMinutes(-ReglasCuentas.MinutosEntreAvisosRegistro), ct))
+            {
+                return;
+            }
+            // #592: si la cuenta está dada de baja, en vez de recuperar la contraseña se le ofrece pedir que la reactiven.
+            if (u.Estado == EstadoUsuario.Baja)
+            {
+                await AvisarReactivacion(tx, p, u, ct);
+            }
+            else
+            {
+                await tx.Encolar(aviso, null, ct);
+            }
+        }
+        var porCorreo = await tx.UsuarioPorCorreo(r.Correo, ct);
+        if (porCorreo is not null)
+        {
+            campos["correo"] = "Este correo ya está registrado en otra cuenta. Si es tuyo, inicia sesión o recupera tu contraseña.";
+            await Avisar(porCorreo, Correos.YaTienesCuenta(r.Correo, $"{p.UrlPublica}/recuperar"));
+        }
+        var curpRepetida = false;
+        if (!r.EsPersonaMoral)
+        {
+            var probada = await tx.UsuarioConCurpProbada(r.Persona!.Curp, ct);
+            var porCurp = probada ?? await tx.UsuarioConCurpDeclarada(r.Persona!.Curp, ct);
+            if (probada is { Estado: EstadoUsuario.Baja })
+            {
+                // #619: la identidad es de una cuenta dada de baja. No se abre otra (los predios y trámites son de esa
+                // persona): se le manda al correo de esa cuenta el enlace para pedir que la reactiven (#592).
+                campos["curp"] = "Esta CURP es de una cuenta dada de baja. Enviamos al correo de esa cuenta un enlace para pedir que la reactiven.";
+            }
+            else if (probada is not null)
+            {
+                campos["curp"] = "Esta CURP ya está registrada en otra cuenta. Si es tuya, inicia sesión o recupera tu contraseña.";
+            }
+            curpRepetida = porCurp is not null;
+            if (porCurp is not null && porCurp.Id != porCorreo?.Id)
+            {
+                await Avisar(porCurp, Correos.IntentoConTuCurp(porCurp.Correo, $"{p.UrlPublica}/recuperar"));
+            }
+        }
+        if (await tx.ExisteCelular(r.Celular, ct))
+        {
+            campos["celular"] = "Este celular ya está registrado en otra cuenta. Escribe otro número.";
+        }
+        if ((r.PersonaMoral?.Rfc ?? r.PersonaFisica?.Rfc) is { } rfc && await tx.RfcEnOtraCuenta(rfc, ct))
+        {
+            campos["rfc"] = "Este RFC ya está registrado en otra cuenta. Revisa que esté bien escrito.";
+        }
+        if (campos.Count > 0)
+        {
+            // Los avisos a la dueña salen aunque el registro no proceda.
             await tx.Confirmar(ct);
-            return;
+            throw new ValidacionCampos(campos);
         }
         // RF-CTA-13: no se consulta el padrón, así el registro no dice si una CURP o un RFC están ahí ni aparta su cuenta.
         var id = await tx.CrearCuentaProvisional(
@@ -44,6 +105,7 @@ public static class ServicioCuentas
         // RF-CTA-05: la CURP declarada (la de la persona o la del representante) se confirma con RENAPO desde la cola.
         await tx.Encolar(new ConsultarCurp(id.Valor), null, ct);
         await tx.Confirmar(ct);
+        return new ResultadoRegistro(curpRepetida);
     }
 
     /// <summary>
@@ -82,20 +144,33 @@ public static class ServicioCuentas
         return id;
     }
 
-    /// <summary>RF-CTA-04: el enlace del correo activa la cuenta. Un solo uso, 24 h. La primera vez llega la bienvenida.</summary>
-    public static async Task VerificarCorreo<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, string token, CancellationToken ct = default)
+    /// <summary>
+    /// RF-CTA-04: el enlace del correo activa la cuenta. Un solo uso, 24 h. La primera vez llega la bienvenida.
+    /// #681: el mismo enlace, ya usado y con el correo confirmado, responde <c>true</c> (ya estaba verificado) sin
+    /// cambiar nada; un token que no existe o venció sin usarse sigue siendo error.
+    /// </summary>
+    public static async Task<bool> VerificarCorreo<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, string token, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoCuentas, IColaTrabajo
     {
         ArgumentNullException.ThrowIfNull(almacen);
         ArgumentNullException.ThrowIfNull(p);
         await using var tx = await almacen.Iniciar(ctx, ct);
-        var id = await tx.ConsumirToken(PropositoToken.VerificarCorreo, Hash.Sha256((token ?? "").Trim()), p.Reloj.Ahora(), ct)
-            ?? throw new Validacion("token", "El enlace no es válido o ya venció");
+        var hash = Hash.Sha256((token ?? "").Trim());
+        if (await tx.ConsumirToken(PropositoToken.VerificarCorreo, hash, p.Reloj.Ahora(), ct) is not { } id)
+        {
+            if (!await tx.TokenUsadoConCorreoVerificado(PropositoToken.VerificarCorreo, hash, ct))
+            {
+                throw new Validacion("token", "El enlace no es válido o ya venció");
+            }
+            await tx.Confirmar(ct);
+            return true;
+        }
         if (await tx.MarcarCorreoVerificado(id, ct) is { } activada)
         {
             await tx.Encolar(Correos.Bienvenida(activada.Correo, activada.Moral, $"{p.UrlPublica}/identidad"), null, ct);
         }
         await tx.Confirmar(ct);
+        return false;
     }
 
     /// <summary>Espera entre dos enlaces de verificación de la misma cuenta.</summary>
@@ -125,45 +200,94 @@ public static class ServicioCuentas
 
     /// <summary>
     /// Login (RF-CTA-03/06/10). Con datos incorrectos responde lo mismo exista o no la cuenta, y esté o no bloqueada.
-    /// <paramref name="contrasena"/> es <c>null</c> si no tiene forma de contraseña: cuenta como un fallo más.
+    /// <paramref name="quien"/> es <c>null</c> si no tiene forma de correo, CURP o RFC, y <paramref name="contrasena"/>,
+    /// si no tiene forma de contraseña: los dos cuentan como un fallo más. #768: cada intento queda en
+    /// <c>seguridad.intento_acceso</c> con su IP, y el dueño recibe un correo cuando su cuenta se bloquea.
     /// </summary>
-    public static async Task<Guid> IniciarSesion<TTx>(IAlmacen<TTx> almacen, IHashContrasenas hash, IReloj reloj, Contexto ctx, IdentificadorAcceso quien, Contrasena? contrasena, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoCuentas, IRepoSesiones
+    public static async Task<Guid> IniciarSesion<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, IdentificadorAcceso? quien, Contrasena? contrasena, OrigenAcceso origen, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas, IRepoSesiones, IColaTrabajo
     {
         ArgumentNullException.ThrowIfNull(almacen);
-        ArgumentNullException.ThrowIfNull(hash);
-        ArgumentNullException.ThrowIfNull(reloj);
-        var ahora = reloj.Ahora();
-        await using var tx = await almacen.Iniciar(ctx, ct);
-        var usuario = await tx.UsuarioPorIdentificador(quien, ct);
-        // Durante el bloqueo temporal no se revisa la contraseña: si se revisara, el bloqueo no frenaría a quien adivina.
+        ArgumentNullException.ThrowIfNull(p);
+        ArgumentNullException.ThrowIfNull(origen);
+        var ahora = p.Reloj.Ahora();
+        Usuario? usuario = null;
+        if (quien is not null)
+        {
+            await using var lectura = await almacen.Iniciar(ctx, ct);
+            usuario = await lectura.UsuarioPorIdentificador(quien, ct);
+        }
+        // #779: Argon2 corre sin transacción abierta. Antes se calculaba con la fila de la cuenta bloqueada y una ráfaga
+        // contra una sola cuenta se quedaba con todas las conexiones de la API.
+        var evaluado = usuario?.PasswordHash;
+        var correcta = false;
         if (usuario is null || contrasena is null || usuario.BloqueadoTemporalmente(ahora))
         {
-            await hash.Hashear(contrasena ?? Relleno);
-            if (usuario is not null && !usuario.BloqueadoTemporalmente(ahora))
-            {
-                await tx.RegistrarFalloAcceso(usuario.Id, ahora, ct);
-                await tx.Confirmar(ct);
-            }
+            await p.Hash.Hashear(contrasena ?? Relleno);
+        }
+        else
+        {
+            correcta = await p.Hash.Verificar(contrasena, usuario.PasswordHash);
+        }
+
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        if (usuario is not null)
+        {
+            // #620: se vuelve a leer con la fila bloqueada y lo que cuenta es este estado: si otro intento de la ráfaga ya
+            // bloqueó la cuenta, este no entra ni suma, aunque su contraseña sea la buena.
+            usuario = await tx.UsuarioParaAcceso(usuario.Id, ct);
+        }
+        if (usuario is null || contrasena is null || usuario.BloqueadoTemporalmente(ahora))
+        {
+            var motivo = usuario is null ? MotivoFalloAcceso.Inexistente
+                : usuario.BloqueadoTemporalmente(ahora) ? MotivoFalloAcceso.Bloqueada
+                : MotivoFalloAcceso.Contrasena;
+            await Fallo(tx, p, usuario, motivo, origen, ahora, ct);
             throw new NoAutenticado();
         }
-        if (!await hash.Verificar(contrasena, usuario.PasswordHash))
+        // Si la contraseña se cambió mientras se revisaba, la que se comparó ya no vale.
+        if (!correcta || usuario.PasswordHash != evaluado)
         {
-            await tx.RegistrarFalloAcceso(usuario.Id, ahora, ct);
-            await tx.Confirmar(ct); // el fallo cuenta aunque se responda error
+            await Fallo(tx, p, usuario, MotivoFalloAcceso.Contrasena, origen, ahora, ct); // el fallo cuenta aunque se responda error
             throw new NoAutenticado();
         }
         // Baja o bloqueo del administrador: solo se dice a quien ya probó la contraseña.
-        usuario.PuedeIntentar(ahora);
-        if (usuario.Estado == EstadoUsuario.Pendiente)
+        try
         {
-            throw new Prohibido("verifica tu correo antes de iniciar sesión");
+            usuario.PuedeIntentar(ahora);
+            if (usuario.Estado == EstadoUsuario.Pendiente)
+            {
+                throw new Prohibido("verifica tu correo antes de iniciar sesión");
+            }
+        }
+        catch (Prohibido)
+        {
+            await Fallo(tx, p, usuario, MotivoFalloAcceso.Inactiva, origen, ahora, ct);
+            throw;
         }
         usuario.RegistrarExito();
         await tx.GuardarAcceso(usuario, ct);
-        var sesion = await tx.CrearSesion(usuario.Id, ahora.AddHours(HorasSesion), ct);
+        await tx.RegistrarIntentoAcceso(usuario.Id, origen, null, ahora, ct);
+        var sesion = await tx.CrearSesion(usuario.Id, ahora.AddHours(HorasSesion), origen, ct);
         await tx.Confirmar(ct);
         return sesion;
+    }
+
+    /// <summary>
+    /// Anota el intento fallido y lo confirma. Solo una contraseña incorrecta suma al contador (RF-CTA-06); si con ella
+    /// la cuenta se bloquea, se le avisa al dueño por correo con la hora en que podrá volver a entrar (#768).
+    /// </summary>
+    private static async Task Fallo<TTx>(TTx tx, PuertosCuentas p, Usuario? usuario, MotivoFalloAcceso motivo, OrigenAcceso origen, DateTimeOffset ahora, CancellationToken ct)
+        where TTx : ITransaccion, IRepoCuentas, IColaTrabajo
+    {
+        if (usuario is not null && motivo == MotivoFalloAcceso.Contrasena
+            && await tx.RegistrarFalloAcceso(usuario.Id, ahora, ct) is { } hasta
+            && usuario.Estado is EstadoUsuario.Verificada or EstadoUsuario.Pendiente)
+        {
+            await tx.Encolar(Correos.CuentaBloqueada(usuario.Correo, hasta, $"{p.UrlPublica}/recuperar"), null, ct);
+        }
+        await tx.RegistrarIntentoAcceso(usuario?.Id, origen, motivo, ahora, ct);
+        await tx.Confirmar(ct);
     }
 
     public static async Task CerrarSesion<TTx>(IAlmacen<TTx> almacen, Contexto ctx, Guid sesion, CancellationToken ct = default)
@@ -191,6 +315,13 @@ public static class ServicioCuentas
         {
             return;
         }
+        // #680: con la cuenta dada de baja, cambiar la contraseña no sirve: le llega el enlace para pedir que la reactiven.
+        if (usuario.Estado == EstadoUsuario.Baja)
+        {
+            await AvisarReactivacion(tx, p, usuario, ct);
+            await tx.Confirmar(ct);
+            return;
+        }
         var token = p.Azar.Token();
         var proposito = PropositoToken.RecuperarPassword;
         var ahora = p.Reloj.Ahora();
@@ -203,8 +334,73 @@ public static class ServicioCuentas
         await tx.Confirmar(ct);
     }
 
+    /// <summary>
+    /// #592: manda a una cuenta dada de baja el enlace para pedir que la reactiven (o, si ya lo pidió, que sigue en
+    /// revisión). No dice si la cuenta existe ni si está dada de baja: el aviso solo llega a su correo.
+    /// </summary>
+    public static async Task PedirEnlaceReactivacion<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, IdentificadorAcceso quien, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas, IColaTrabajo
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(p);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        if (await tx.UsuarioPorIdentificador(quien, ct) is not { Estado: EstadoUsuario.Baja } usuario)
+        {
+            return;
+        }
+        await AvisarReactivacion(tx, p, usuario, ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>Un enlace por minuto como máximo, igual que la recuperación: el enlace o el aviso de que ya está en revisión.</summary>
+    private static async Task AvisarReactivacion<TTx>(TTx tx, PuertosCuentas p, Usuario usuario, CancellationToken ct)
+        where TTx : IRepoCuentas, IColaTrabajo
+    {
+        var token = p.Azar.Token();
+        var proposito = PropositoToken.ReactivarCuenta;
+        var ahora = p.Reloj.Ahora();
+        if (!await tx.CrearTokenSiYaEspero(usuario.Id, proposito, Hash.Sha256(token), ahora + proposito.Vigencia(),
+                ahora.AddSeconds(-ReglasCuentas.SegundosEntreRecuperaciones), ct))
+        {
+            return;
+        }
+        await tx.Encolar(await tx.TieneReactivacionPendiente(usuario.Id, ct)
+            ? Correos.ReactivacionEnRevision(usuario.Correo)
+            : Correos.EnlaceReactivacion(usuario.Correo, $"{p.UrlPublica}/reactivar-cuenta?token={token}"), null, ct);
+    }
+
+    /// <summary>#592: con el enlace de su correo, la persona deja su solicitud con el motivo; la decide el Administrador.</summary>
+    public static async Task PedirReactivacion<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, string token, string? motivo, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas, IColaTrabajo
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(p);
+        // Antes de gastar el enlace: un motivo corto no lo invalida.
+        var texto = ReglasReactivacion.Motivo(motivo);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var id = await tx.ConsumirToken(PropositoToken.ReactivarCuenta, Hash.Sha256((token ?? "").Trim()), p.Reloj.Ahora(), ct)
+            ?? throw new Validacion("token", "El enlace no es válido o ya venció");
+        var usuario = await tx.UsuarioPorId(id, ct) ?? throw new Validacion("token", "El enlace no es válido o ya venció");
+        if (usuario.Estado != EstadoUsuario.Baja)
+        {
+            throw new Conflicto("Tu cuenta ya está activa: inicia sesión");
+        }
+        if (await tx.TieneReactivacionPendiente(id, ct) || !await tx.PedirReactivacion(id, texto, ct))
+        {
+            throw new Conflicto("Ya tienes una solicitud en revisión; te avisaremos por correo");
+        }
+        await tx.Encolar(Correos.ReactivacionEnRevision(usuario.Correo), null, ct);
+        await tx.Confirmar(ct);
+    }
+
     /// <summary>RF-CTA-11: manda al correo de la cuenta el código que pide el enlace. No dice si el enlace sirve.</summary>
-    public static async Task EnviarCodigo<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, string token, CancellationToken ct = default)
+    /// <summary>
+    /// RF-CTA-11: manda el código del enlace. #772: entre envíos se esperan <see cref="ReglasCuentas.SegundosEntreCodigos"/>
+    /// segundos y la respuesta dice la verdad: cuánto falta, si ya se gastaron los envíos o si el enlace ya no sirve. Solo
+    /// quien tiene el enlace (un secreto de 256 bits) lo puede preguntar, así que no revela nada de la cuenta.
+    /// Devuelve los segundos que hay que esperar para pedir otro y si esta vez sí se mandó.
+    /// </summary>
+    public static async Task<(bool Enviado, int EsperaSegundos)> EnviarCodigo<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, string token, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoCuentas, IColaTrabajo
     {
         ArgumentNullException.ThrowIfNull(almacen);
@@ -212,10 +408,19 @@ public static class ServicioCuentas
         token = (token ?? "").Trim();
         var codigo = p.Azar.Codigo6();
         await using var tx = await almacen.Iniciar(ctx, ct);
-        if (await tx.FijarCodigo(Hash.Sha256(token), HashCodigo(token, codigo), p.Reloj.Ahora(), ct) is { } correo)
+        var r = await tx.FijarCodigo(Hash.Sha256(token), HashCodigo(token, codigo), p.Reloj.Ahora(), ct);
+        switch (r.Resultado)
         {
-            await tx.Encolar(Correos.Codigo(correo, codigo), null, ct);
-            await tx.Confirmar(ct);
+            case ResultadoCodigo.NoSirve:
+                throw new Validacion("token", "El enlace ya no sirve: venció, se usó o pediste otro más nuevo. Pide uno nuevo.");
+            case ResultadoCodigo.Agotado:
+                throw new Conflicto($"Ya se mandaron los {ReglasCuentas.MaxEnviosCodigo} códigos de este enlace. Pide un enlace nuevo.");
+            case ResultadoCodigo.Espera:
+                return (false, r.EsperaSegundos);
+            default:
+                await tx.Encolar(Correos.Codigo(r.Correo!, codigo), null, ct);
+                await tx.Confirmar(ct);
+                return (true, r.EsperaSegundos);
         }
     }
 
@@ -224,7 +429,7 @@ public static class ServicioCuentas
 
     /// <summary>Cambia la contraseña con el token y su código, desbloquea y revoca todas las sesiones.</summary>
     public static async Task Restablecer<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, string token, string codigo, Contrasena contrasena, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoCuentas, IRepoSesiones
+        where TTx : ITransaccion, IRepoCuentas, IRepoSesiones, IColaTrabajo
     {
         ArgumentNullException.ThrowIfNull(almacen);
         ArgumentNullException.ThrowIfNull(p);
@@ -240,6 +445,11 @@ public static class ServicioCuentas
         var id = uso is UsoCodigo.Correcto c ? c.Usuario : throw new Validacion("token", "El enlace no es válido o ya venció; pide uno nuevo");
         await tx.CambiarPassword(id, hash, ct);
         await tx.RevocarSesionesDeUsuario(id, ct);
+        // #622: el enlace y el código solo llegan a su correo, así que también lo confirman.
+        if (await tx.MarcarCorreoVerificado(id, ct) is { } activada)
+        {
+            await tx.Encolar(Correos.Bienvenida(activada.Correo, activada.Moral, $"{p.UrlPublica}/identidad"), null, ct);
+        }
         await tx.Confirmar(ct);
     }
 
@@ -300,18 +510,21 @@ public static class ServicioCuentas
     }
 
     /// <summary>Datos de la cuenta autenticada para la bienvenida, el menú y los permisos.</summary>
-    public static async Task<(IReadOnlyList<Permiso> Permisos, bool TieneEfirma, string? Nombre)> SesionActual<TTx>(
-        IAlmacen<TTx> almacen, Contexto ctx, UsuarioId usuarioId, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoCuentas, IRepoSesiones
+    public static async Task<(IReadOnlyList<Permiso> Permisos, bool TieneEfirma, string? Nombre, bool? TieneLlaveFirma)> SesionActual<TTx>(
+        IAlmacen<TTx> almacen, Llavero llavero, Contexto ctx, UsuarioId usuarioId, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas, IRepoSesiones, IRepoEmision
     {
         ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(llavero);
         ArgumentNullException.ThrowIfNull(ctx);
         await using var tx = await almacen.Iniciar(ctx, ct);
         var permisos = await tx.Permisos(usuarioId, ct);
         var cert = await tx.CertificadoEfirma(usuarioId, ct);
         var nombre = await tx.NombreDeUsuario(usuarioId, ct);
+        // #703: solo el Director firma documentos; a los demás no se les dice nada.
+        bool? llave = ctx.ExigirActor().Rol == Rol.Director ? await llavero.De((global::Catastro.Core.Tramites.IRepoEmision)tx, usuarioId, ct) is not null : null;
         await tx.Confirmar(ct);
-        return (permisos, cert is not null, nombre);
+        return (permisos, cert is not null, nombre, llave);
     }
 
     /// <summary>

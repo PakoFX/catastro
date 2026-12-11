@@ -130,6 +130,36 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
             f.BloqueadoHasta is { } b ? Utc(b) : null, f.SesionesActivas, f.Permisos);
     }
 
+    public Task<bool> EsDirector(UsuarioId id, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT EXISTS (SELECT 1 FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id) WHERE u.usuario_id = @id AND r.base = 'DIR')",
+            new { id = id.Valor },
+            ct));
+
+    public Task RegistrarLlaveFirma(UsuarioId titular, string kid, byte[] clavePublica, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            INSERT INTO seguridad.llave_firma (kid, clave_publica, huella_sha256, titular_id, vigencia)
+            VALUES (@kid, @clavePublica, sha256(@clavePublica), @titular, tstzrange(now() - interval '1 minute', now() + interval '2 years'))
+            """,
+            new { kid, clavePublica, titular = titular.Valor },
+            ct));
+
+    public async Task<bool> EsUltimoAdministrador(UsuarioId id, CancellationToken ct = default)
+    {
+        await Conexion.ExecuteAsync(Cmd("SELECT pg_advisory_xact_lock(hashtext('seguridad.administradores'))", null, ct));
+        return await Conexion.ExecuteScalarAsync<bool>(Cmd(
+            """
+            WITH activos AS (
+                SELECT u.usuario_id FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id)
+                 WHERE r.base = 'ADM' AND u.estado = 'verificada')
+            SELECT EXISTS (SELECT 1 FROM activos WHERE usuario_id = @id)
+               AND NOT EXISTS (SELECT 1 FROM activos WHERE usuario_id <> @id)
+            """,
+            new { id = id.Valor },
+            ct));
+    }
+
     public async Task<Objetivo?> ObjetivoAdmin(UsuarioId id, CancellationToken ct = default)
     {
         var f = await Conexion.QuerySingleOrDefaultAsync<FilaAdmObjetivo>(Cmd(
@@ -161,27 +191,29 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
 
     public Task DarDeBajaUsuario(UsuarioId id, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
-            "UPDATE seguridad.usuario SET estado = 'baja', bloqueado_hasta = NULL WHERE usuario_id = @id",
+            "UPDATE seguridad.usuario SET estado = 'baja', bloqueado_hasta = NULL, bloqueada_antes_de_baja = (estado = 'bloqueada') WHERE usuario_id = @id",
             new { id = id.Valor },
             ct));
 
-    public async Task EditarDatosUsuario(UsuarioId id, NombreEditado? nombre, string? celular, CancellationToken ct = default)
+    public async Task<bool> EditarDatosUsuario(UsuarioId id, NombreEditado? nombre, string? celular, CancellationToken ct = default)
     {
+        var cambios = 0;
         if (nombre is not null)
         {
-            await Conexion.ExecuteAsync(Cmd(
+            cambios += await Conexion.ExecuteAsync(Cmd(
                 """
                 UPDATE padron.persona p
                    SET nombres = @n, apellido_paterno = @p, apellido_materno = @m
                   FROM seguridad.usuario u
                  WHERE u.usuario_id = @id AND p.persona_id = u.persona_id
+                   AND (p.nombres, p.apellido_paterno, p.apellido_materno) IS DISTINCT FROM (@n, @p, @m)
                 """,
                 new { id = id.Valor, n = nombre.Nombre, p = nombre.PrimerApellido, m = nombre.SegundoApellido },
                 ct));
         }
         if (celular is not null)
         {
-            await Conexion.ExecuteAsync(Cmd(
+            cambios += await Conexion.ExecuteAsync(Cmd(
                 """
                 UPDATE seguridad.usuario SET celular = @celular, celular_verificado_en = NULL
                  WHERE usuario_id = @id AND celular IS DISTINCT FROM @celular
@@ -189,6 +221,7 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
                 new { id = id.Valor, celular },
                 ct));
         }
+        return cambios > 0;
     }
 
     public Task FijarBloqueoUsuario(UsuarioId id, bool bloquear, CancellationToken ct = default) =>
@@ -204,6 +237,120 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
             """,
             new { id = id.Valor, bloquear },
             ct));
+
+    public Task<bool> ReactivarUsuario(UsuarioId id, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            """
+            UPDATE seguridad.usuario
+               SET estado = CASE WHEN bloqueada_antes_de_baja THEN 'bloqueada'
+                                 WHEN correo_verificado_en IS NOT NULL THEN 'verificada'
+                                 ELSE 'pendiente' END::catalogo.estado_usuario,
+                   intentos_fallidos = 0, bloqueado_hasta = NULL, bloqueada_antes_de_baja = false
+             WHERE usuario_id = @id AND estado = 'baja'
+            RETURNING estado = 'bloqueada'
+            """,
+            new { id = id.Valor },
+            ct));
+
+    private sealed class FilaReactivacion
+    {
+        public long SolicitudId { get; init; }
+        public long UsuarioId { get; init; }
+        public string Nombre { get; init; } = "";
+        public string Correo { get; init; } = "";
+        public string Rol { get; init; } = "";
+        public string Motivo { get; init; } = "";
+        public DateTime PedidaEn { get; init; }
+
+        public SolicitudReactivacion Dominio() => new(SolicitudId, new UsuarioId(UsuarioId), Nombre, Correo, Rol, Motivo, Utc(PedidaEn));
+    }
+
+    private const string SelectReactivacion =
+        """
+        SELECT s.solicitud_id, s.usuario_id, v.nombre, v.correo, v.rol, s.motivo, s.pedida_en
+          FROM seguridad.solicitud_reactivacion s
+          JOIN seguridad.v_usuario_admin v USING (usuario_id)
+        """;
+
+    public async Task<IReadOnlyList<SolicitudReactivacion>> ReactivacionesPendientes(CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaReactivacion>(Cmd(
+            SelectReactivacion + " WHERE s.estado = 'pendiente' ORDER BY s.pedida_en, s.solicitud_id", null, ct)))
+            .Select(f => f.Dominio())];
+
+    // #598: se lee de la cola solo el asunto (el cuerpo lleva enlaces y códigos). El correo se busca por la dirección
+    // actual de la cuenta; si la cambió, los correos a la anterior no salen aquí.
+    public async Task<IReadOnlyList<CorreoEnviado>> CorreosDeUsuario(UsuarioId id, int limite, CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaCorreo>(Cmd(
+            """
+            SELECT c.trabajo_id AS id, c.payload->>'asunto' AS asunto, c.ejecutar_en AS enviado_en, v.estado,
+                   c.terminado_en, c.ultimo_error AS error
+              FROM auditoria.cola_trabajo c
+              JOIN auditoria.v_trabajo v USING (trabajo_id)
+             WHERE c.tipo = 'enviar_correo'
+               AND lower(c.payload->>'para') = (SELECT lower(u.correo::text) FROM seguridad.usuario u WHERE u.usuario_id = @id)
+             ORDER BY c.trabajo_id DESC
+             LIMIT @limite
+            """,
+            new { id = id.Valor, limite },
+            ct))).Select(f => f.Dominio())];
+
+    public async Task<IReadOnlyList<EnlaceCuenta>> EnlacesDeUsuario(UsuarioId id, int limite, CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaEnlace>(Cmd(
+            // #772: un enlace anulado por otro más nuevo sale como vencido desde que se anuló.
+            "SELECT proposito, least(expira, anulado_en) AS expira, usado_en FROM seguridad.token_un_uso WHERE usuario_id = @id ORDER BY expira DESC LIMIT @limite",
+            new { id = id.Valor, limite },
+            ct))).Select(f => f.Dominio())];
+
+    private sealed class FilaCorreo
+    {
+        public long Id { get; init; }
+        public string Asunto { get; init; } = "";
+        public DateTime EnviadoEn { get; init; }
+        public string Estado { get; init; } = "";
+        public DateTime? TerminadoEn { get; init; }
+        public string? Error { get; init; }
+
+        public CorreoEnviado Dominio() => new(Id, Asunto, Utc(EnviadoEn), Estado, TerminadoEn is { } t ? Utc(t) : null, Error);
+    }
+
+    private sealed class FilaEnlace
+    {
+        public string Proposito { get; init; } = "";
+        public DateTime Expira { get; init; }
+        public DateTime? UsadoEn { get; init; }
+
+        public EnlaceCuenta Dominio() => new(Proposito, Utc(Expira), UsadoEn is { } u ? Utc(u) : null);
+    }
+
+    public async Task<SolicitudReactivacion?> ReactivacionPendiente(long id, CancellationToken ct = default)
+    {
+        // Primero se bloquea la solicitud (la vista no admite FOR UPDATE) y luego se lee con sus datos.
+        var hay = await Conexion.ExecuteScalarAsync<long?>(Cmd(
+            "SELECT solicitud_id FROM seguridad.solicitud_reactivacion WHERE solicitud_id = @id AND estado = 'pendiente' FOR UPDATE",
+            new { id },
+            ct));
+        if (hay is null)
+        {
+            return null;
+        }
+        var f = await Conexion.QuerySingleAsync<FilaReactivacion>(Cmd(SelectReactivacion + " WHERE s.solicitud_id = @id", new { id }, ct));
+        return f.Dominio();
+    }
+
+    public Task CerrarReactivacion(UsuarioId usuario, bool aprobada, string motivo, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE seguridad.solicitud_reactivacion
+               SET estado = CASE WHEN @aprobada THEN 'aprobada' ELSE 'rechazada' END,
+                   decidida_por = seguridad.usuario_actual(), decidida_en = now(), motivo_decision = @motivo
+             WHERE usuario_id = @u AND estado = 'pendiente'
+            """,
+            new { u = usuario.Valor, aprobada, motivo },
+            ct));
+
+    public Task<string> CorreoDeUsuario(UsuarioId id, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string>(Cmd(
+            "SELECT correo::text FROM seguridad.usuario WHERE usuario_id = @id", new { id = id.Valor }, ct))!;
 
     public Task QuitarTotpUsuario(UsuarioId id, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
@@ -429,6 +576,93 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
             total);
     }
 
+    private sealed class FilaAdmAcceso
+    {
+        public long IntentoId { get; init; }
+        public long? UsuarioId { get; init; }
+        public string? UsuarioCorreo { get; init; }
+        public string? Ip { get; init; }
+        public string? UserAgent { get; init; }
+        public string? Motivo { get; init; }
+        public DateTime OcurridoEn { get; init; }
+    }
+
+    private const string FiltroAdmAccesos =
+        """
+         WHERE (@usuario::bigint IS NULL OR i.usuario_id = @usuario)
+           AND (@ip::inet IS NULL OR i.ip = @ip::inet)
+           AND (@exito::boolean IS NULL OR i.exito = @exito)
+           AND (@desde::date IS NULL OR i.ocurrido_en >= @desde::date::timestamp AT TIME ZONE 'America/Mexico_City')
+           AND (@hasta::date IS NULL OR i.ocurrido_en < (@hasta::date + 1)::timestamp AT TIME ZONE 'America/Mexico_City')
+        """;
+
+    public async Task<Pagina<IntentoAcceso>> ListarAccesos(FiltroAccesos filtro, Paginacion pag, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        var args = new
+        {
+            usuario = filtro.Usuario?.Valor,
+            ip = filtro.Ip?.ToString(),
+            exito = filtro.Exito,
+            desde = filtro.Desde,
+            hasta = filtro.Hasta,
+            limite = pag.Limite,
+            desplazamiento = pag.Desplazamiento,
+        };
+        var total = await Conexion.ExecuteScalarAsync<long>(Cmd("SELECT count(*) FROM seguridad.intento_acceso i" + FiltroAdmAccesos, args, ct));
+        var filas = await Conexion.QueryAsync<FilaAdmAcceso>(Cmd(
+            """
+            SELECT i.intento_id, i.usuario_id, u.correo::text AS usuario_correo, host(i.ip) AS ip, i.user_agent,
+                   i.motivo, i.ocurrido_en
+              FROM seguridad.intento_acceso i LEFT JOIN seguridad.usuario u ON u.usuario_id = i.usuario_id
+            """ + FiltroAdmAccesos +
+            """
+
+             ORDER BY i.ocurrido_en DESC, i.intento_id DESC
+             LIMIT @limite OFFSET @desplazamiento
+            """,
+            args,
+            ct));
+        return new Pagina<IntentoAcceso>(
+            [.. filas.Select(f => new IntentoAcceso(
+                f.IntentoId, f.UsuarioId is { } u ? new UsuarioId(u) : null, f.UsuarioCorreo, f.Ip, f.UserAgent,
+                f.Motivo is { } m ? EnumBd.Parse<MotivoFalloAcceso>(m) : null, Utc(f.OcurridoEn)))],
+            total);
+    }
+
+    private sealed class FilaAdmSospechoso
+    {
+        public long? UsuarioId { get; init; }
+        public string? UsuarioCorreo { get; init; }
+        public string? Ip { get; init; }
+        public long Fallos { get; init; }
+        public DateTime Primero { get; init; }
+        public DateTime Ultimo { get; init; }
+    }
+
+    public async Task<IReadOnlyList<AccesoSospechoso>> AccesosSospechosos(DateTimeOffset desde, int minimo, CancellationToken ct = default)
+    {
+        // Por cuenta y por IP por separado: una cuenta atacada desde muchas IP, o una IP que prueba muchas cuentas.
+        var filas = await Conexion.QueryAsync<FilaAdmSospechoso>(Cmd(
+            """
+            WITH fallos AS (SELECT * FROM seguridad.intento_acceso WHERE NOT exito AND ocurrido_en >= @desde)
+            SELECT f.usuario_id, u.correo::text AS usuario_correo, NULL::text AS ip,
+                   count(*) AS fallos, min(f.ocurrido_en) AS primero, max(f.ocurrido_en) AS ultimo
+              FROM fallos f JOIN seguridad.usuario u ON u.usuario_id = f.usuario_id
+             GROUP BY f.usuario_id, u.correo HAVING count(*) >= @minimo
+            UNION ALL
+            SELECT NULL, NULL, host(f.ip), count(*), min(f.ocurrido_en), max(f.ocurrido_en)
+              FROM fallos f WHERE f.ip IS NOT NULL
+             GROUP BY f.ip HAVING count(*) >= @minimo
+             ORDER BY fallos DESC, ultimo DESC
+             LIMIT 50
+            """,
+            new { desde, minimo },
+            ct));
+        return [.. filas.Select(f => new AccesoSospechoso(
+            f.UsuarioId is { } u ? new UsuarioId(u) : null, f.UsuarioCorreo, f.Ip, f.Fallos, Utc(f.Primero), Utc(f.Ultimo)))];
+    }
+
     // -----------------------------------------------------------------
     // Tarifas y catálogos
     // -----------------------------------------------------------------
@@ -533,6 +767,49 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
             },
             ct));
         return f.Dominio();
+    }
+
+    public Task<string?> ConceptoRegistrado(TipoTramite tipo, string concepto, CancellationToken ct = default) =>
+        Conexion.QueryFirstOrDefaultAsync<string?>(Cmd(
+            """
+            SELECT concepto FROM catalogo.tarifa
+             WHERE tipo_tramite::text = @tipo AND lower(concepto) = lower(@concepto)
+             ORDER BY tarifa_id DESC
+             LIMIT 1
+            """,
+            new { tipo = EnumBd.Texto(tipo), concepto },
+            ct));
+
+    public async Task<Tarifa?> TarifaParaCambiar(long id, CancellationToken ct = default)
+    {
+        // El mismo candado que TarifasTraslapadas: no se cancela ni se cierra a media publicación del concepto.
+        var encontrada = await Conexion.ExecuteScalarAsync<bool>(Cmd(
+            """
+            SELECT pg_advisory_xact_lock(hashtext('catalogo.tarifa|' || tipo_tramite::text || '|' || concepto)) IS NOT NULL
+              FROM catalogo.tarifa WHERE tarifa_id = @id
+            """,
+            new { id },
+            ct));
+        if (!encontrada)
+        {
+            return null;
+        }
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaAdmTarifa>(Cmd(
+            $"SELECT {ColumnasAdmTarifa} FROM catalogo.tarifa t WHERE t.tarifa_id = @id FOR UPDATE", new { id }, ct));
+        return f?.Dominio();
+    }
+
+    public Task CancelarTarifa(Tarifa t, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(t);
+        return Conexion.ExecuteAsync(Cmd(
+            """
+            DELETE FROM catalogo.tarifa WHERE tarifa_id = @id;
+            UPDATE catalogo.tarifa SET vigencia = daterange(lower(vigencia), @hasta::date)
+             WHERE tipo_tramite::text = @tipo AND concepto = @concepto AND upper(vigencia) = @desde::date;
+            """,
+            new { id = t.Id, tipo = EnumBd.Texto(t.TipoTramite), concepto = t.Concepto, desde = t.Desde, hasta = t.Hasta },
+            ct));
     }
 
     public async Task<IReadOnlyList<(Catalogo Catalogo, long Registros)>> CatalogosConConteo(CancellationToken ct = default)

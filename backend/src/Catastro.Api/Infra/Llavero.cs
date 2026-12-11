@@ -49,6 +49,33 @@ public sealed partial class Llavero(LlaveLocal? principal, string? carpeta)
         return null;
     }
 
+    /// <summary>#703: una llave nueva en la carpeta de llaves.</summary>
+    public async Task<LlaveLocal> Nueva(CancellationToken ct = default)
+    {
+        const string NoSePuede = "El servidor no puede guardar llaves de firma; pide que configuren su carpeta de llaves";
+        var kid = $"dir-{Guid.CreateVersion7():N}";
+        var ruta = Ruta(carpeta ?? throw new Conflicto(NoSePuede), kid);
+        try
+        {
+            await LlaveLocal.Crear(ruta, ct);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // En producción la carpeta de secretos se monta de solo lectura.
+            throw new Conflicto(NoSePuede);
+        }
+        return LlaveLocal.DesdeArchivo(ruta, kid);
+    }
+
+    /// <summary>Quita una llave recién creada que no se pudo registrar.</summary>
+    public void Borrar(string kid)
+    {
+        if (carpeta is not null)
+        {
+            File.Delete(Ruta(carpeta, kid));
+        }
+    }
+
     /// <summary>Archivo de la llave de ese <c>kid</c> dentro de la carpeta de llaves.</summary>
     public static string Ruta(string carpeta, string kid)
     {
@@ -65,7 +92,7 @@ public sealed partial class Llavero(LlaveLocal? principal, string? carpeta)
         var ruta = Environment.GetEnvironmentVariable("FIRMA_LLAVE_PRIVADA_PATH");
         var carpeta = Environment.GetEnvironmentVariable("FIRMA_LLAVES_DIR") is { Length: > 0 } d
             ? d
-            : string.IsNullOrEmpty(ruta) ? null : Path.GetDirectoryName(Path.GetFullPath(ruta));
+            : string.IsNullOrEmpty(ruta) ? null : Path.GetDirectoryName(Path.GetFullPath(LlaveLocal.Resolver(ruta)));
         return new Llavero(LlaveLocal.DesdeEntorno(), carpeta);
     }
 

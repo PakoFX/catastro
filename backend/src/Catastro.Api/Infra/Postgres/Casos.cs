@@ -29,6 +29,45 @@ public sealed partial class PgTx : IRepoDevolucion
         await Conexion.ExecuteScalarAsync<long?>(Cmd(
             "SELECT asignado_a FROM tramites.tramite WHERE tramite_id = @id", new { id = tramite.Valor }, ct)) is { } u ? new UsuarioId(u) : null;
 
+    public Task<string?> NombreAsignado(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string?>(Cmd(
+            $"""
+            SELECT nullif({NombreDe("p")}, '') FROM tramites.tramite t
+              JOIN seguridad.usuario u ON u.usuario_id = t.asignado_a
+              JOIN padron.persona p ON p.persona_id = u.persona_id
+             WHERE t.tramite_id = @id
+            """,
+            new { id = tramite.Valor }, ct));
+
+    private sealed record FilaAvisoCaso(string Folio, string Tipo, bool Recibido, string? Por, string? Lleva, string? Motivo, DateTime CreadoEn);
+
+    /// <summary>#683: los casos que le dieron o le quitaron al Gestor en los últimos 3 días y siguen así.</summary>
+    public async Task<IReadOnlyList<AvisoCaso>> AvisosDeMisCasos(UsuarioId yo, CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaAvisoCaso>(Cmd(
+            $"""
+            SELECT t.folio, t.tipo::text AS tipo, m.a = @yo AS recibido, nullif({NombreDe("pp")}, '') AS por, nullif({NombreDe("pl")}, '') AS lleva,
+                   m.motivo, m.creado_en
+              FROM tramites.caso_movimiento m
+              JOIN tramites.tramite t USING (tramite_id)
+              LEFT JOIN seguridad.usuario up ON up.usuario_id = m.por
+              LEFT JOIN padron.persona pp ON pp.persona_id = up.persona_id
+              LEFT JOIN seguridad.usuario ul ON ul.usuario_id = t.asignado_a
+              LEFT JOIN padron.persona pl ON pl.persona_id = ul.persona_id
+             WHERE m.tipo IN ('reparto', 'reasignar') AND (m.a = @yo OR m.de = @yo) AND m.creado_en > now() - interval '3 days'
+               AND t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado')
+               AND (t.asignado_a IS NOT DISTINCT FROM @yo) = (m.a = @yo)
+               AND NOT EXISTS (SELECT 1 FROM tramites.caso_movimiento n
+                                WHERE n.tramite_id = m.tramite_id AND n.movimiento_id > m.movimiento_id AND (n.a = @yo OR n.de = @yo))
+             ORDER BY m.creado_en DESC LIMIT 10
+            """,
+            new { yo = yo.Valor }, ct)))
+            .Select(f => new AvisoCaso(f.Folio, EnumBd.Parse<TipoTramite>(f.Tipo), f.Recibido, f.Por, f.Lleva, f.Motivo, Utc(f.CreadoEn)))];
+
+    /// <summary>#683: a quién se le manda correo por un movimiento del caso (solo el sistema).</summary>
+    public async Task<IReadOnlyList<(string Correo, bool Recibe, string Folio)>> AvisosDeCaso(long movimiento, CancellationToken ct = default) =>
+        [.. await Conexion.QueryAsync<(string, bool, string)>(Cmd(
+            "SELECT correo, recibe, folio FROM tramites.avisos_de_caso(@movimiento)", new { movimiento }, ct))];
+
     public Task AsignarCaso(TramiteId tramite, UsuarioId a, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
             """
@@ -174,7 +213,7 @@ public sealed partial class PgTx : IRepoDevolucion
             """
             SELECT d.clave, d.nombre
               FROM tramites.tramite t
-              JOIN catalogo.requisito_tramite r ON r.tipo_tramite = t.tipo
+              JOIN tramites.requisito_del_tramite r ON r.tramite_id = t.tramite_id
               JOIN catalogo.tipo_documento d ON d.tipo_documento_id = r.tipo_documento_id
               LEFT JOIN seguridad.usuario u ON u.usuario_id = t.solicitante_id
               LEFT JOIN padron.persona p ON p.persona_id = u.persona_id
@@ -209,9 +248,17 @@ public sealed partial class PgTx : IRepoDevolucion
             new { id = tramite.Valor, clave, motivo, por = por.Valor },
             ct)) == 1;
 
-    public Task<bool> HayVisitaPendiente(TramiteId tramite, CancellationToken ct = default) =>
-        Conexion.ExecuteScalarAsync<bool>(Cmd(
-            "SELECT EXISTS (SELECT 1 FROM tramites.visita WHERE tramite_id = @id AND procede IS NULL)", new { id = tramite.Valor }, ct));
+    /// <summary>La visita sin resultado y para cuándo es; <c>null</c> si no hay.</summary>
+    public async Task<(long Id, DateTimeOffset Programada)?> VisitaPendiente(TramiteId tramite, CancellationToken ct = default) =>
+        await Conexion.QuerySingleOrDefaultAsync<(long Id, DateTime Programada)?>(Cmd(
+            "SELECT visita_id, programada FROM tramites.visita WHERE tramite_id = @id AND procede IS NULL ORDER BY visita_id DESC LIMIT 1",
+            new { id = tramite.Valor }, ct)) is { } v ? (v.Id, Utc(v.Programada)) : null;
+
+    /// <summary>#628: cambia la fecha de una visita que todavía no llega.</summary>
+    public Task ReprogramarVisita(long visita, DateTimeOffset fecha, string? nota, UsuarioId por, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            "UPDATE tramites.visita SET programada = @fecha, nota = @nota, programada_por = @por WHERE visita_id = @visita AND procede IS NULL",
+            new { visita, fecha = fecha.ToUniversalTime(), nota, por = por.Valor }, ct));
 
     public Task ProgramarVisita(TramiteId tramite, DateTimeOffset fecha, string? nota, UsuarioId por, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
@@ -233,7 +280,7 @@ public sealed partial class PgTx : IRepoDevolucion
         await Conexion.ExecuteScalarAsync<string?>(Cmd(
             """
             SELECT u.correo::text FROM tramites.tramite t JOIN seguridad.usuario u ON u.usuario_id = t.solicitante_id
-             WHERE t.tramite_id = @id AND u.correo_verificado_en IS NOT NULL
+             WHERE t.tramite_id = @id AND u.correo_verificado_en IS NOT NULL AND u.estado NOT IN ('baja', 'bloqueada')
             """,
             new { id = tramite.Valor },
             ct)) is { } c ? Correo.Nuevo(c) : null;
@@ -248,13 +295,13 @@ public sealed partial class PgTx : IRepoDevolucion
         Conexion.ExecuteScalarAsync<string?>(Cmd(
             "SELECT tramites.oponerse_en_ventanilla(@folio, @identificador, @motivo)", new { folio, identificador, motivo }, ct));
 
-    public async Task<bool> PonerEnEspera(TramiteId tramite, string espera, string motivo, DateOnly? hasta, CancellationToken ct = default) =>
+    public async Task<bool> PonerEnEspera(long oposicion, string espera, string motivo, DateOnly? hasta, CancellationToken ct = default) =>
         await Conexion.ExecuteAsync(Cmd(
             """
-            UPDATE tramites.oposicion SET espera = @espera, espera_motivo = @motivo, espera_hasta = @hasta
-             WHERE tramite_id = @id AND opuesta_en IS NOT NULL AND a_favor IS NULL
+            UPDATE tramites.oposicion_presentada SET espera = @espera, espera_motivo = @motivo, espera_hasta = @hasta
+             WHERE oposicion_id = @id AND a_favor IS NULL
             """,
-            new { id = tramite.Valor, espera, motivo, hasta },
+            new { id = oposicion, espera, motivo, hasta },
             ct)) == 1;
 
     /// <summary>
@@ -345,6 +392,13 @@ public sealed partial class PgTx : IRepoDevolucion
             """,
             new { id = tramite.Valor, huella, vence },
             ct)) == 1;
+
+    /// <summary>#676: dice si hay un código sin usar que se mandó después de <paramref name="desde"/> (se manda con <c>vence = envío + vigencia</c>).</summary>
+    public Task<bool> CodigoAceptacionVigenteDesde(TramiteId tramite, DateTimeOffset desde, TimeSpan vigencia, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT EXISTS (SELECT 1 FROM tramites.aceptacion WHERE tramite_id = @id AND aceptada_en IS NULL AND vence > @limite)",
+            new { id = tramite.Valor, limite = (desde + vigencia).ToUniversalTime() },
+            ct));
 
     /// <summary>Cuenta el intento y dice si el código era el bueno y seguía vivo.</summary>
     public Task<bool> UsarCodigoAceptacion(TramiteId tramite, byte[] huella, DateTimeOffset ahora, CancellationToken ct = default) =>

@@ -71,6 +71,193 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         return (ca, folio, predioId);
     }
 
+    /// <summary>
+    /// #643: un cargo del predial que Openpay devuelve (fuera del sistema) cancela su recibo en el verificador y el
+    /// bimestre vuelve a deber al conciliarse.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Pag_07_DevolucionEnOpenpayCancelaElReciboYRegresaElAdeudo()
+    {
+        var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
+        await Escenario.AsignarClave(predioId);
+        var historial = await Escenario.Escalar<long>(
+            """
+            INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base)
+            VALUES (@predioId, extract(year FROM current_date)::smallint, 1, 100) RETURNING historial_id
+            """,
+            new { predioId });
+        var (_, tramite) = await Post(ca, $"/api/v1/predios/{predio}/predial/pago", new { cuantos = 1 });
+        var folio = tramite.GetProperty("folio").GetString()!;
+        var (_, spei) = await Pagar(ca, $"/api/v1/tramites/{folio}/pagos", Nueva(), new { metodo = "bank_account" });
+        var id = spei.GetProperty("openpay_id").GetString()!;
+        var ctx = Contexto.Sistema();
+        Falsa.FijarEstado(id, EstadoCargo.Completed);
+        Assert.Equal(new Conciliacion.Avanzo(EstadoCargo.Completed), await Pagos.ConciliarCargo(ctx, id, CancellationToken.None));
+        await using var bd = Dueno();
+        const string saldo = "SELECT pagado = 0 AND fecha_pago IS NULL FROM padron.historial_predial WHERE historial_id = @historial";
+        Assert.False(await bd.ExecuteScalarAsync<bool>(saldo, new { historial }));
+        var pago = await bd.ExecuteScalarAsync<long>("SELECT pago_id FROM pagos.pago WHERE openpay_id = @id", new { id });
+        var (emisor, _) = await EmisorDePrueba();
+        var recibo = await emisor.Emitir(new PagoId(pago));
+        // #645: el recibo del predial es de impuesto, no de derechos.
+        var (_, recibos) = await Get(ca, $"/api/v1/tramites/{folio}/recibos");
+        Assert.Equal("Impuesto predial", Assert.Single(recibos.EnumerateArray()).GetProperty("tipo_recibo").GetString());
+        using var anonimo = api.CreateClient();
+        Assert.Equal("vigente", (await Get(anonimo, $"/api/v1/verificar/{recibo.Uuid}")).Item2.GetProperty("resultado").GetString());
+
+        Falsa.FijarEstado(id, EstadoCargo.Refunded);
+        Assert.Equal(new Conciliacion.Avanzo(EstadoCargo.Refunded), await Pagos.ConciliarCargo(ctx, id, CancellationToken.None));
+        Assert.Equal("cancelado", (await Get(anonimo, $"/api/v1/verificar/{recibo.Uuid}")).Item2.GetProperty("resultado").GetString());
+        Assert.True(await bd.ExecuteScalarAsync<bool>(saldo, new { historial }));
+        Assert.Null(await bd.ExecuteScalarAsync<string?>("SELECT folio_recibo FROM padron.historial_predial WHERE historial_id = @historial", new { historial }));
+        Assert.Equal("Cargo devuelto en Openpay", await bd.ExecuteScalarAsync<string>("SELECT motivo_cancelacion FROM pagos.recibo_oficial WHERE pago_id = @pago", new { pago }));
+    }
+
+    private async Task<(HttpClient Ciudadano, string Folio, long Historial, string Openpay1, long Pago1, string Openpay2, long Pago2, ReciboEmitido Recibo1)> PredialConDobleCobro()
+    {
+        var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
+        await Escenario.AsignarClave(predioId);
+        var historial = await Escenario.Escalar<long>(
+            """
+            INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base)
+            VALUES (@predioId, extract(year FROM current_date)::smallint, 1, 100) RETURNING historial_id
+            """,
+            new { predioId });
+        var (_, tramite) = await Post(ca, $"/api/v1/predios/{predio}/predial/pago", new { cuantos = 1 });
+        var folio = tramite.GetProperty("folio").GetString()!;
+        var (_, spei) = await Pagar(ca, $"/api/v1/tramites/{folio}/pagos", Nueva(), new { metodo = "bank_account" });
+        var id1 = spei.GetProperty("openpay_id").GetString()!;
+        var id2 = await SembrarCargoHistorico(id1);
+        var ctx = Contexto.Sistema();
+        Falsa.FijarEstado(id1, EstadoCargo.Completed);
+        Assert.Equal(new Conciliacion.Avanzo(EstadoCargo.Completed), await Pagos.ConciliarCargo(ctx, id1, CancellationToken.None));
+        Falsa.FijarEstado(id2, EstadoCargo.Completed);
+        Assert.Equal(new Conciliacion.Avanzo(EstadoCargo.Completed), await Pagos.ConciliarCargo(ctx, id2, CancellationToken.None));
+        await using var bd = Dueno();
+        var pago1 = await bd.ExecuteScalarAsync<long>("SELECT pago_id FROM pagos.pago WHERE openpay_id = @id", new { id = id1 });
+        var pago2 = await bd.ExecuteScalarAsync<long>("SELECT pago_id FROM pagos.pago WHERE openpay_id = @id", new { id = id2 });
+        var (emisor, _) = await EmisorDePrueba();
+        var recibo1 = await emisor.Emitir(new PagoId(pago1));
+        return (ca, folio, historial, id1, pago1, id2, pago2, recibo1);
+    }
+
+    /// <summary>
+    /// #761: devolver el cobro duplicado (el segundo) deja el predial saldado y el recibo del primer pago vigente.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Pag_11_DevolverCobroDuplicadoNoRevierteElPredialNiCancelaElRecibo()
+    {
+        var (ca, _, historial, _, _, id2, pago2, recibo1) = await PredialConDobleCobro();
+        using var _ = ca;
+        using var anonimo = api.CreateClient();
+        var ctx = Contexto.Sistema();
+
+        Falsa.FijarEstado(id2, EstadoCargo.Refunded);
+        Assert.Equal(new Conciliacion.Avanzo(EstadoCargo.Refunded), await Pagos.ConciliarCargo(ctx, id2, CancellationToken.None));
+
+        Assert.Equal("vigente", (await Get(anonimo, $"/api/v1/verificar/{recibo1.Uuid}")).Item2.GetProperty("resultado").GetString());
+        await using var bd = Dueno();
+        Assert.True(await bd.ExecuteScalarAsync<bool>(
+            "SELECT pagado = 100 AND saldo = 0 AND fecha_pago IS NOT NULL AND folio_recibo = @folio FROM padron.historial_predial WHERE historial_id = @historial",
+            new { historial, folio = recibo1.Folio }));
+        Assert.Equal(0, await bd.ExecuteScalarAsync<int>(
+            "SELECT count(*) FROM auditoria.cola_trabajo WHERE tipo = 'emitir_recibo' AND (payload ->> 'pago_id')::bigint = @pago2",
+            new { pago2 }));
+    }
+
+    /// <summary>
+    /// #761: si se devuelve el primer cobro mientras el segundo sigue completado, se cancela el primer recibo, el
+    /// predial sigue saldado y se encola recibo sustituto para el segundo; al devolver después el segundo, el predial
+    /// se revierte una sola vez.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Pag_11_DevolverPrimerCobroEmiteReciboSustitutoYDevolverSegundoReviertePredial()
+    {
+        var (ca, folio, historial, id1, _, id2, pago2, recibo1) = await PredialConDobleCobro();
+        using var _ = ca;
+        using var anonimo = api.CreateClient();
+        var ctx = Contexto.Sistema();
+        await using var bd = Dueno();
+
+        // 1) Se devuelve el primer pago: su recibo se cancela, el folio se limpia y el predial sigue cubierto por pago2.
+        Falsa.FijarEstado(id1, EstadoCargo.Refunded);
+        Assert.Equal(new Conciliacion.Avanzo(EstadoCargo.Refunded), await Pagos.ConciliarCargo(ctx, id1, CancellationToken.None));
+        Assert.Equal("cancelado", (await Get(anonimo, $"/api/v1/verificar/{recibo1.Uuid}")).Item2.GetProperty("resultado").GetString());
+        Assert.True(await bd.ExecuteScalarAsync<bool>(
+            "SELECT pagado = 100 AND saldo = 0 AND fecha_pago IS NOT NULL AND folio_recibo IS NULL FROM padron.historial_predial WHERE historial_id = @historial",
+            new { historial }));
+        Assert.Equal(1, await bd.ExecuteScalarAsync<int>(
+            "SELECT count(*) FROM auditoria.cola_trabajo WHERE tipo = 'emitir_recibo' AND (payload ->> 'pago_id')::bigint = @pago2",
+            new { pago2 }));
+
+        // 2) Se genera el recibo sustituto para pago2: vigente, con sus datos propios y folio actualizado en el historial.
+        var (emisor, _) = await EmisorDePrueba();
+        var recibo2 = await emisor.Emitir(new PagoId(pago2));
+        Assert.NotEqual(recibo1.Folio, recibo2.Folio);
+        Assert.NotEqual(recibo1.Uuid, recibo2.Uuid);
+        Assert.Equal("vigente", (await Get(anonimo, $"/api/v1/verificar/{recibo2.Uuid}")).Item2.GetProperty("resultado").GetString());
+        Assert.Equal(recibo2.Folio, await bd.ExecuteScalarAsync<string?>(
+            "SELECT folio_recibo FROM padron.historial_predial WHERE historial_id = @historial",
+            new { historial }));
+        Assert.True(await bd.ExecuteScalarAsync<bool>(
+            """
+            SELECT r.pago_id = @pago2 AND r.cancelado_en IS NULL AND d.estado = 'vigente' AND d.folio = @folio2
+                   AND r.documento_emitido_id <> (SELECT documento_emitido_id FROM pagos.recibo_oficial WHERE folio = @folio1)
+              FROM pagos.recibo_oficial r
+              JOIN tramites.documento_emitido d USING (documento_emitido_id)
+             WHERE r.folio = @folio2
+            """,
+            new { pago2, folio1 = recibo1.Folio, folio2 = recibo2.Folio }));
+        var (_, listaRecibos) = await Get(ca, $"/api/v1/tramites/{folio}/recibos");
+        var vigentes = listaRecibos.EnumerateArray().Where(r => r.GetProperty("estado").GetString() == "vigente").ToList();
+        Assert.Equal(recibo2.Folio, Assert.Single(vigentes).GetProperty("folio").GetString());
+
+        // 3) Posteriormente también se devuelve el segundo pago: se cancela recibo2 y el predial se revierte una sola vez.
+        var refrescosAntes = await bd.ExecuteScalarAsync<long>("SELECT count(*) FROM auditoria.cola_trabajo WHERE tipo = 'refrescar_adeudos'");
+        Falsa.FijarEstado(id2, EstadoCargo.Refunded);
+        Assert.Equal(new Conciliacion.Avanzo(EstadoCargo.Refunded), await Pagos.ConciliarCargo(ctx, id2, CancellationToken.None));
+        Assert.Equal("cancelado", (await Get(anonimo, $"/api/v1/verificar/{recibo2.Uuid}")).Item2.GetProperty("resultado").GetString());
+        Assert.True(await bd.ExecuteScalarAsync<bool>(
+            "SELECT pagado = 0 AND saldo = 100 AND fecha_pago IS NULL AND folio_recibo IS NULL FROM padron.historial_predial WHERE historial_id = @historial",
+            new { historial }));
+        Assert.Equal(refrescosAntes + 1, await bd.ExecuteScalarAsync<long>("SELECT count(*) FROM auditoria.cola_trabajo WHERE tipo = 'refrescar_adeudos'"));
+
+        // Re-conciliar cualquiera de los dos pagos no duplica efectos ni vuelve negativo el abono.
+        Assert.Equal(new Conciliacion.SinCambio(), await Pagos.ConciliarCargo(ctx, id1, CancellationToken.None));
+        Assert.Equal(new Conciliacion.SinCambio(), await Pagos.ConciliarCargo(ctx, id2, CancellationToken.None));
+        Assert.True(await bd.ExecuteScalarAsync<bool>(
+            "SELECT pagado = 0 AND saldo = 100 AND fecha_pago IS NULL FROM padron.historial_predial WHERE historial_id = @historial",
+            new { historial }));
+    }
+
+    /// <summary>
+    /// #761: dos conciliaciones simultáneas de devolución sobre la misma orden se serializan en <c>orden_pago</c>
+    /// para que el predial termine revertido exactamente una vez.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Pag_11_DevolucionesSimultaneasDeCobroDuplicadoReviertenElPredialUnaSolaVez()
+    {
+        var (ca, _, historial, id1, _, id2, _, recibo1) = await PredialConDobleCobro();
+        using var _ = ca;
+        using var anonimo = api.CreateClient();
+        var ctx = Contexto.Sistema();
+
+        Falsa.FijarEstado(id1, EstadoCargo.Refunded);
+        Falsa.FijarEstado(id2, EstadoCargo.Refunded);
+        var resultados = await Task.WhenAll(
+            Pagos.ConciliarCargo(ctx, id1, CancellationToken.None),
+            Pagos.ConciliarCargo(ctx, id2, CancellationToken.None));
+
+        Assert.All(resultados, r => Assert.Equal(new Conciliacion.Avanzo(EstadoCargo.Refunded), r));
+        Assert.Equal("cancelado", (await Get(anonimo, $"/api/v1/verificar/{recibo1.Uuid}")).Item2.GetProperty("resultado").GetString());
+        await using var bd = Dueno();
+        Assert.True(await bd.ExecuteScalarAsync<bool>(
+            "SELECT pagado = 0 AND saldo = 100 AND fecha_pago IS NULL AND folio_recibo IS NULL FROM padron.historial_predial WHERE historial_id = @historial",
+            new { historial }));
+    }
+
     [Fact]
     public async Task Rf_Pag_01_OrdenConservaRenglonesYRenuevaConTarifaVigente()
     {
@@ -91,7 +278,7 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var tarifaAnterior = await dueno.ExecuteScalarAsync<long>(
             """
             INSERT INTO catalogo.tarifa (tipo_tramite, concepto, monto, vigencia)
-            VALUES ('cedula', @concepto, @monto, daterange(current_date - 2, current_date - 1))
+            VALUES ('cedula', @concepto, @monto, daterange(catalogo.hoy() - 2, catalogo.hoy() - 1))
             RETURNING tarifa_id
             """,
             new { concepto = $"{descripcion} {Nueva()}", monto = montoAnterior.ComoDecimal });
@@ -286,7 +473,7 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (tramite, folio) = await bd.QuerySingleAsync<(long, string)>(
             """
             INSERT INTO tramites.tramite (tipo, estado, titular_id, fecha_limite)
-            VALUES ('cedula', 'por_pagar', @titular, current_date + 15)
+            VALUES ('cedula', 'por_pagar', @titular, catalogo.hoy() + 15)
             RETURNING tramite_id, folio
             """, new { titular });
         await bd.ExecuteAsync("INSERT INTO tramites.tramite_predio VALUES (@tramite, @predio)", new { tramite, predio });
@@ -451,6 +638,180 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var inesperados = new { id = otro, status = "ana@example.com", amount = new { card = "prueba" }, order_id = "ana@example.com" };
         Assert.Equal(HttpStatusCode.OK, (await webhook.PostAsJsonAsync(ruta, new { type = "charge.succeeded", transaction = inesperados })).StatusCode);
         Assert.Equal("{}", (await c.QuerySingleAsync<(string Tipo, string Cuerpo)>(consulta, new { id = otro })).Cuerpo);
+    }
+
+    /// <summary>#642: cinco SPEI a la vez (cada uno con su Idempotency-Key) dejan una sola CLABE viva.</summary>
+    [Fact]
+    public async Task Rf_Pag_03_SpeiEnParaleloDejaUnaSolaReferencia()
+    {
+        var (ca, folio, _) = await TramitePorPagar();
+        var respuestas = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ =>
+            Pagar(ca, $"/api/v1/tramites/{folio}/pagos", Nueva(), new { metodo = "bank_account" })));
+        Assert.All(respuestas, r => Assert.True(r.Item1 == HttpStatusCode.Created, r.Item2.ToString()));
+        Assert.Single(respuestas.Select(r => r.Item2.GetProperty("openpay_id").GetString()).Distinct());
+    }
+
+    /// <summary>
+    /// #642: al pagar con tarjeta se cancelan en local las referencias SPEI/tienda abiertas de la orden; si después
+    /// Openpay confirma un pago tardío sobre una de ellas, pasa a <c>completed</c> como cobro duplicado sin volver a
+    /// abonar el predial ni emitir un segundo recibo.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Pag_03_PagarConTarjetaCancelaReferenciasAbiertasYPagoTardioEsDiscrepancia()
+    {
+        var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        using var _ = ca;
+        var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
+        await Escenario.AsignarClave(predioId);
+        var historial = await Escenario.Escalar<long>(
+            """
+            INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base)
+            VALUES (@predioId, extract(year FROM current_date)::smallint, 1, 100) RETURNING historial_id
+            """,
+            new { predioId });
+        var (_, tramite) = await Post(ca, $"/api/v1/predios/{predio}/predial/pago", new { cuantos = 1 });
+        var folio = tramite.GetProperty("folio").GetString()!;
+        var ruta = $"/api/v1/tramites/{folio}/pagos";
+
+        var (stSpei, spei) = await Pagar(ca, ruta, Nueva(), new { metodo = "bank_account" });
+        var (stTienda, tienda) = await Pagar(ca, ruta, Nueva(), new { metodo = "store" });
+        var (stTarjeta, tarjeta) = await Pagar(ca, ruta, Nueva(), new { metodo = "card", source_id = "token-prueba", device_session_id = "sesion-prueba" });
+        Assert.Equal(HttpStatusCode.Created, stSpei);
+        Assert.Equal(HttpStatusCode.Created, stTienda);
+        Assert.Equal(HttpStatusCode.Created, stTarjeta);
+        var speiId = spei.GetProperty("openpay_id").GetString()!;
+        var tiendaId = tienda.GetProperty("openpay_id").GetString()!;
+        var tarjetaId = tarjeta.GetProperty("openpay_id").GetString()!;
+
+        var ctx = Contexto.Sistema();
+        Falsa.FijarEstado(tarjetaId, EstadoCargo.Completed);
+        Assert.Equal(new Conciliacion.Avanzo(EstadoCargo.Completed), await Pagos.ConciliarCargo(ctx, tarjetaId, CancellationToken.None));
+
+        await using var bd = Dueno();
+        Assert.Equal("cancelled", await bd.ExecuteScalarAsync<string>("SELECT estado::text FROM pagos.pago WHERE openpay_id = @id", new { id = speiId }));
+        Assert.Equal("cancelled", await bd.ExecuteScalarAsync<string>("SELECT estado::text FROM pagos.pago WHERE openpay_id = @id", new { id = tiendaId }));
+        Assert.Equal(0, await bd.ExecuteScalarAsync<int>(
+            """
+            SELECT count(*) FROM pagos.pago p
+              JOIN pagos.orden_pago o USING (orden_pago_id)
+              JOIN tramites.tramite t USING (tramite_id)
+             WHERE t.folio = @folio AND p.estado IN ('in_progress', 'charge_pending')
+            """,
+            new { folio }));
+        Assert.True(await bd.ExecuteScalarAsync<bool>(
+            "SELECT pagado = 100 AND saldo = 0 AND fecha_pago IS NOT NULL FROM padron.historial_predial WHERE historial_id = @historial",
+            new { historial }));
+        Assert.Equal(1, await RecibosEncolados(folio));
+
+        // Pago tardío en Openpay sobre la referencia SPEI que ya habíamos cerrado localmente.
+        Falsa.FijarEstado(speiId, EstadoCargo.Completed);
+        Assert.Equal(new Conciliacion.Avanzo(EstadoCargo.Completed), await Pagos.ConciliarCargo(ctx, speiId, CancellationToken.None));
+
+        Assert.Equal("completed", await bd.ExecuteScalarAsync<string>("SELECT estado::text FROM pagos.pago WHERE openpay_id = @id", new { id = speiId }));
+        var discrepancias = await Discrepancias(folio);
+        Assert.True(discrepancias.ContainsKey(speiId));
+        Assert.StartsWith("Cobro duplicado", discrepancias[speiId], StringComparison.Ordinal);
+        Assert.Equal("pagada", await bd.ExecuteScalarAsync<string>(
+            "SELECT o.estado::text FROM pagos.orden_pago o JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio",
+            new { folio }));
+        Assert.True(await bd.ExecuteScalarAsync<bool>(
+            "SELECT pagado = 100 AND saldo = 0 FROM padron.historial_predial WHERE historial_id = @historial",
+            new { historial }));
+        Assert.Equal(1, await RecibosEncolados(folio));
+    }
+
+    /// <summary>
+    /// #642: si la confirmación de tarjeta y la notificación SPEI llegan al mismo tiempo, ambas se serializan por
+    /// trámite sin deadlock: el predial se abona una sola vez, se encola un solo recibo y el otro cargo sale duplicado.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Pag_05_ConcurrenciaEntreTarjetaYSpeiNoDuplicaAbonoNiRecibo()
+    {
+        var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        using var _ = ca;
+        var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
+        await Escenario.AsignarClave(predioId);
+        var historial = await Escenario.Escalar<long>(
+            """
+            INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base)
+            VALUES (@predioId, extract(year FROM current_date)::smallint, 1, 100) RETURNING historial_id
+            """,
+            new { predioId });
+        var (_, tramite) = await Post(ca, $"/api/v1/predios/{predio}/predial/pago", new { cuantos = 1 });
+        var folio = tramite.GetProperty("folio").GetString()!;
+        var ruta = $"/api/v1/tramites/{folio}/pagos";
+
+        var (_, spei) = await Pagar(ca, ruta, Nueva(), new { metodo = "bank_account" });
+        var (_, tarjeta) = await Pagar(ca, ruta, Nueva(), new { metodo = "card", source_id = "token-prueba", device_session_id = "sesion-prueba" });
+        var speiId = spei.GetProperty("openpay_id").GetString()!;
+        var tarjetaId = tarjeta.GetProperty("openpay_id").GetString()!;
+
+        var ctx = Contexto.Sistema();
+        Falsa.FijarEstado(speiId, EstadoCargo.Completed);
+        Falsa.FijarEstado(tarjetaId, EstadoCargo.Completed);
+        var resultados = await Task.WhenAll(
+            Pagos.ConciliarCargo(ctx, tarjetaId, CancellationToken.None),
+            Pagos.ConciliarCargo(ctx, speiId, CancellationToken.None));
+
+        Assert.All(resultados, r => Assert.Equal(new Conciliacion.Avanzo(EstadoCargo.Completed), r));
+        await using var bd = Dueno();
+        Assert.True(await bd.ExecuteScalarAsync<bool>(
+            "SELECT pagado = 100 AND saldo = 0 FROM padron.historial_predial WHERE historial_id = @historial",
+            new { historial }));
+        Assert.Equal(1, await RecibosEncolados(folio));
+        var discrepancias = await Discrepancias(folio);
+        Assert.Single(discrepancias);
+        Assert.StartsWith("Cobro duplicado", discrepancias.Values.Single(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// #642: en el retorno temprano de la diferencia del alta (<c>alta</c> en <c>por_autorizar</c>), pagar la orden
+    /// también cancela en local las referencias SPEI y tienda que seguían abiertas.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Pag_03_DiferenciaDelAltaCancelaReferenciasAbiertasAlPagar()
+    {
+        var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        using var _ = ca;
+        var persona = await Escenario.PersonaDe(a);
+        await using var bd = Dueno();
+        var (tramiteId, folio) = await bd.QuerySingleAsync<(long, string)>(
+            """
+            INSERT INTO tramites.tramite (tipo, estado, solicitante_id, titular_id, fecha_limite)
+            VALUES ('alta', 'por_autorizar', @usuario, @persona, catalogo.hoy() + 15)
+            RETURNING tramite_id, folio
+            """,
+            new { usuario = a.Valor, persona = persona.Valor });
+        await bd.ExecuteAsync(
+            """
+            INSERT INTO pagos.orden_pago (tramite_id, order_id, monto, fecha_limite, estado)
+            VALUES (@tramiteId, @orderId, 250.00, now() + interval '72 hours', 'pendiente')
+            """,
+            new { tramiteId, orderId = $"CAT-DIF-{Guid.CreateVersion7():N}" });
+
+        var ruta = $"/api/v1/tramites/{folio}/pagos";
+        var (stSpei, spei) = await Pagar(ca, ruta, Nueva(), new { metodo = "bank_account" });
+        var (stTienda, tienda) = await Pagar(ca, ruta, Nueva(), new { metodo = "store" });
+        var (stTarjeta, tarjeta) = await Pagar(ca, ruta, Nueva(), new { metodo = "card", source_id = "token-prueba", device_session_id = "sesion-prueba" });
+        Assert.Equal(HttpStatusCode.Created, stSpei);
+        Assert.Equal(HttpStatusCode.Created, stTienda);
+        Assert.Equal(HttpStatusCode.Created, stTarjeta);
+        var speiId = spei.GetProperty("openpay_id").GetString()!;
+        var tiendaId = tienda.GetProperty("openpay_id").GetString()!;
+        var tarjetaId = tarjeta.GetProperty("openpay_id").GetString()!;
+
+        var ctx = Contexto.Sistema();
+        Falsa.FijarEstado(tarjetaId, EstadoCargo.Completed);
+        Assert.Equal(new Conciliacion.Avanzo(EstadoCargo.Completed), await Pagos.ConciliarCargo(ctx, tarjetaId, CancellationToken.None));
+
+        Assert.Equal("por_autorizar", await bd.ExecuteScalarAsync<string>("SELECT estado::text FROM tramites.tramite WHERE tramite_id = @tramiteId", new { tramiteId }));
+        Assert.Equal("pagada", await bd.ExecuteScalarAsync<string>("SELECT estado::text FROM pagos.orden_pago WHERE tramite_id = @tramiteId", new { tramiteId }));
+        Assert.Equal("cancelled", await bd.ExecuteScalarAsync<string>("SELECT estado::text FROM pagos.pago WHERE openpay_id = @id", new { id = speiId }));
+        Assert.Equal("cancelled", await bd.ExecuteScalarAsync<string>("SELECT estado::text FROM pagos.pago WHERE openpay_id = @id", new { id = tiendaId }));
+        Assert.Equal(0, await bd.ExecuteScalarAsync<int>(
+            "SELECT count(*) FROM pagos.pago p JOIN pagos.orden_pago o USING (orden_pago_id) WHERE o.tramite_id = @tramiteId AND p.estado IN ('in_progress', 'charge_pending')",
+            new { tramiteId }));
+        Assert.Equal(1, await RecibosEncolados(folio));
     }
 
     [Fact]
@@ -679,8 +1040,9 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var devolucion = Assert.Single(reporte.GetProperty("discrepancias").EnumerateArray(),
             d => d.GetProperty("openpay_id").GetString() == fixture.Id);
         Assert.Equal("Cargo devuelto en Openpay", devolucion.GetProperty("motivo").GetString());
-        var vigente = Assert.Single((await Get(ciudadano, $"{ruta}/recibos")).Item2.EnumerateArray());
-        Assert.Equal((recibo.Folio, "vigente"), (vigente.GetProperty("folio").GetString(), vigente.GetProperty("estado").GetString()));
+        // #643: el recibo de un cargo devuelto ya no vale.
+        var cancelado = Assert.Single((await Get(ciudadano, $"{ruta}/recibos")).Item2.EnumerateArray());
+        Assert.Equal((recibo.Folio, "cancelado"), (cancelado.GetProperty("folio").GetString(), cancelado.GetProperty("estado").GetString()));
     }
 
     private sealed class RespuestaPerdidaOpenpay : HttpMessageHandler
@@ -1071,6 +1433,81 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             new { folio });
         await aviso.Ejecutar(new AvisarReciboCancelado(reciboId), CancellationToken.None); // correo sin verificar
         Assert.Empty(correos.Enviados);
+    }
+
+    private static Task<long> AvisosEncolados(NpgsqlConnection c, string folio, string estado) => c.ExecuteScalarAsync<long>(
+        """
+        SELECT count(*) FROM auditoria.cola_trabajo q JOIN tramites.tramite t ON t.tramite_id = (q.payload->>'tramite_id')::bigint
+         WHERE q.tipo = 'avisar_tramite' AND t.folio = @folio AND lower(q.payload->>'estado') = @estado
+        """,
+        new { folio, estado });
+
+    /// <summary>
+    /// #770: al pagar una cédula se avisa del pago, y hasta que su recibo existe (antes no salía ningún correo).
+    /// Una cuenta dada de baja o bloqueada ya no recibe avisos.
+    /// </summary>
+    [Fact]
+    public async Task Pak_770_ElPagoSeAvisaCuandoElReciboYaExiste()
+    {
+        var (ca, folio, predioId) = await TramitePorPagar();
+        await Escenario.AsignarClave(predioId);
+        var (_, spei) = await Pagar(ca, $"/api/v1/tramites/{folio}/pagos", Nueva(), new { metodo = "bank_account" });
+        var id = spei.GetProperty("openpay_id").GetString()!;
+        Falsa.FijarEstado(id, EstadoCargo.Completed);
+        await Pagos.ConciliarCargo(Contexto.Sistema(), id, CancellationToken.None);
+        await using var c = Dueno();
+        Assert.Equal(0, await AvisosEncolados(c, folio, "pagado")); // sin recibo todavía no hay nada que descargar
+        var (emisor, _) = await EmisorDePrueba();
+        var pago = new PagoId(await c.ExecuteScalarAsync<long>("SELECT pago_id FROM pagos.pago WHERE openpay_id = @id", new { id }));
+        await emisor.Emitir(pago);
+        await emisor.Emitir(pago); // idempotente: no se avisa dos veces
+        Assert.Equal(1, await AvisosEncolados(c, folio, "pagado"));
+
+        var tramite = new TramiteId(await c.ExecuteScalarAsync<long>("SELECT tramite_id FROM tramites.tramite WHERE folio = @folio", new { folio }));
+        await c.ExecuteAsync(
+            "UPDATE seguridad.usuario SET correo_verificado_en = now() WHERE usuario_id = (SELECT solicitante_id FROM tramites.tramite WHERE folio = @folio)",
+            new { folio });
+        var correos = new CorreosEnMemoria();
+        var aviso = new Dominio.Tramites.ManejadorAvisarTramite(api.Fuente, correos, api.Services.GetRequiredService<Configuracion>());
+        await aviso.Ejecutar(new AvisarTramite(tramite, EstadoTramite.Pagado), CancellationToken.None);
+        var m = Assert.Single(correos.Enviados);
+        Assert.Equal($"Recibimos tu pago · {folio}", m.Asunto);
+        Assert.Contains("recibo oficial", m.Texto, StringComparison.Ordinal);
+        Assert.Contains("cuando tu documento esté listo", m.Texto, StringComparison.Ordinal);
+
+        foreach (var estado in new[] { "baja", "bloqueada" })
+        {
+            await c.ExecuteAsync(
+                "UPDATE seguridad.usuario SET estado = @estado::text::catalogo.estado_usuario WHERE usuario_id = (SELECT solicitante_id FROM tramites.tramite WHERE folio = @folio)",
+                new { folio, estado });
+            await aviso.Ejecutar(new AvisarTramite(tramite, EstadoTramite.Pagado), CancellationToken.None);
+            Assert.Single(correos.Enviados);
+        }
+    }
+
+    /// <summary>#770: el aviso del predial pagado dice «ya puedes descargar tu recibo»: sale con el recibo, no antes.</summary>
+    [Fact]
+    public async Task Pak_770_ElPredialPagadoSeAvisaConSuRecibo()
+    {
+        var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
+        await Escenario.AsignarClave(predioId);
+        await Escenario.Sql(
+            "INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base) VALUES (@predioId, extract(year FROM current_date)::smallint, 1, 100)",
+            new { predioId });
+        var (_, tramite) = await Post(ca, $"/api/v1/predios/{predio}/predial/pago", new { cuantos = 1 });
+        var folio = tramite.GetProperty("folio").GetString()!;
+        var (_, spei) = await Pagar(ca, $"/api/v1/tramites/{folio}/pagos", Nueva(), new { metodo = "bank_account" });
+        var id = spei.GetProperty("openpay_id").GetString()!;
+        Falsa.FijarEstado(id, EstadoCargo.Completed);
+        await Pagos.ConciliarCargo(Contexto.Sistema(), id, CancellationToken.None);
+        await using var c = Dueno();
+        Assert.Equal("emitido", await c.ExecuteScalarAsync<string>("SELECT estado::text FROM tramites.tramite WHERE folio = @folio", new { folio }));
+        Assert.Equal(0, await AvisosEncolados(c, folio, "emitido"));
+        var (emisor, _) = await EmisorDePrueba();
+        await emisor.Emitir(new PagoId(await c.ExecuteScalarAsync<long>("SELECT pago_id FROM pagos.pago WHERE openpay_id = @id", new { id })));
+        Assert.Equal(1, await AvisosEncolados(c, folio, "emitido"));
+        Assert.Equal(0, await AvisosEncolados(c, folio, "pagado"));
     }
 
     private sealed class CorreosEnMemoria : ICorreos

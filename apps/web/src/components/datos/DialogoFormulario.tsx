@@ -1,10 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useMemo, useState, type ComponentProps, type ReactNode } from 'react'
+import { Fragment, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 
 import { Campo } from '@/components/acceso/Campo'
-import { CampoOpciones } from '@/components/acceso/CampoOpciones'
+import { CampoBuscable, CampoOpciones } from '@/components/acceso/CampoOpciones'
 import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -16,12 +16,14 @@ export type CampoDialogo = {
   nombre: string
   etiqueta: string
   ayuda?: string
-  /** `area` = varios renglones; `opciones` = lista; lo demás, tipos de `<input>`. */
-  tipo?: 'text' | 'area' | 'opciones' | 'number' | 'date' | 'datetime-local'
+  /** `area` = varios renglones; `opciones` = lista; `buscable` = lista con buscador; lo demás, tipos de `<input>`. */
+  tipo?: 'text' | 'area' | 'opciones' | 'buscable' | 'number' | 'date' | 'datetime-local'
   opciones?: { valor: string; etiqueta: string }[]
   opcional?: boolean
   minimo?: number
   inicial?: string
+  /** Lo que se muestra bajo el campo según lo escrito (#696: el predio de la clave). */
+  vista?: (valor: string) => ReactNode
 }
 
 /** Diálogo con un formulario corto. Los valores llegan como texto; `accion` lanza y el error se pinta en su campo. */
@@ -81,8 +83,11 @@ export function DialogoFormulario({
         <Form {...form}>
           <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
             <ErrorFormulario mensaje={form.formState.errors.root?.message} />
-            {campos.map((c) =>
-              c.tipo === 'opciones' ? (
+            {campos.map((c) => (
+              <Fragment key={c.nombre}>
+              {c.tipo === 'buscable' ? (
+                <CampoBuscable key={c.nombre} control={form.control} name={c.nombre} etiqueta={c.etiqueta} opciones={c.opciones ?? []} />
+              ) : c.tipo === 'opciones' ? (
                 <CampoOpciones key={c.nombre} control={form.control} name={c.nombre} etiqueta={c.etiqueta} opciones={c.opciones ?? []} />
               ) : (
                 <Campo
@@ -97,8 +102,10 @@ export function DialogoFormulario({
                 >
                   {c.tipo === 'area' ? (p) => <Textarea rows={3} {...(p as ComponentProps<'textarea'>)} /> : undefined}
                 </Campo>
-              ),
-            )}
+              )}
+              {c.vista?.(form.watch(c.nombre) ?? '')}
+              </Fragment>
+            ))}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setAbierto(false)}>
                 Cancelar

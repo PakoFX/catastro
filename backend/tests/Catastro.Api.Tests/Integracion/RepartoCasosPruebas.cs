@@ -1,9 +1,15 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Catastro.Api.Dominio.Tramites;
 using Catastro.Api.Infra;
+using Catastro.Api.Infra.Postgres;
+using Catastro.Api.Trabajos;
 using Catastro.Core;
+using Catastro.Core.Puertos;
 using Dapper;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 
 namespace Catastro.Api.Tests.Integracion;
@@ -33,9 +39,17 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
     private static async Task<(HttpStatusCode Estado, JsonElement Cuerpo)> Post(HttpClient h, string ruta, object? c = null) =>
         await Leer(await h.PostAsync(U(ruta), c is null ? null : JsonContent.Create(c)));
 
-    /// <summary>El personal nace «pendiente» y queda activo («verificada») al confirmar su correo.</summary>
+    /// <summary>
+    /// El personal nace «pendiente» y queda activo («verificada») al confirmar su correo. #624: para recibir casos,
+    /// además, ya inició sesión alguna vez.
+    /// </summary>
     private static Task Activos(params UsuarioId[] gestores) =>
-        Escenario.Sql("UPDATE seguridad.usuario SET estado = 'verificada' WHERE usuario_id = ANY(@ids)", new { ids = gestores.Select(g => g.Valor).ToArray() });
+        Escenario.Sql(
+            """
+            UPDATE seguridad.usuario SET estado = 'verificada' WHERE usuario_id = ANY(@ids);
+            INSERT INTO seguridad.sesion (usuario_id, expira) SELECT unnest(@ids), now() + interval '1 hour';
+            """,
+            new { ids = gestores.Select(g => g.Valor).ToArray() });
 
     private static async Task<(string Folio, long Id)> Cedula(HttpClient ciudadano, UsuarioId dueno)
     {
@@ -44,6 +58,76 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         Assert.Equal(HttpStatusCode.Created, e);
         var folio = t.GetProperty("folio").GetString()!;
         return (folio, await Escenario.Escalar<long>("SELECT tramite_id FROM tramites.tramite WHERE folio = @folio", new { folio }));
+    }
+
+    /// <summary>
+    /// #764 (ERS §8.1): el solicitante ya no cancela en «observaciones» ni en «por pagar», y la pantalla le dice qué hacer;
+    /// el Gestor que lleva el caso lo rechaza con motivo, y la orden de pago pendiente expira.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Cas_04_ElGestorRechazaDesdeObservacionesYPorPagar()
+    {
+        var (cGes, ges) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (obs, _) = await Cedula(cCiu, ciu);
+        var (pp, idPp) = await Cedula(cCiu, ciu);
+        var orden = $"CAT-764-{Guid.CreateVersion7():N}";
+        await Escenario.Sql(
+            """
+            UPDATE tramites.tramite SET estado = 'observaciones', asignado_a = @g, asignado_en = now() WHERE folio = @obs;
+            UPDATE tramites.tramite SET estado = 'por_pagar', asignado_a = @g, asignado_en = now() WHERE folio = @pp;
+            INSERT INTO pagos.orden_pago (tramite_id, order_id, monto, fecha_limite, estado)
+            VALUES (@idPp, @orden, 250.00, now() + interval '72 hours', 'pendiente');
+            """,
+            new { g = ges.Valor, obs, pp, idPp, orden });
+
+        foreach (var folio in new[] { obs, pp })
+        {
+            var (_, t) = await Leer(await cCiu.GetAsync(U($"/api/v1/tramites/{folio}")));
+            var cancelacion = t.GetProperty("cancelacion");
+            Assert.False(cancelacion.GetProperty("puede").GetBoolean());
+            Assert.Contains("ventanilla", cancelacion.GetProperty("motivo").GetString(), StringComparison.Ordinal);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(cGes, $"/api/v1/tramites/{folio}/rechazar", new { motivo = " " })).Estado);
+            Assert.Equal(HttpStatusCode.NoContent, (await Post(cGes, $"/api/v1/tramites/{folio}/rechazar", new { motivo = "El solicitante pidió otro trámite por error" })).Estado);
+            Assert.Equal("rechazado", await Escenario.Escalar<string>("SELECT estado::text FROM tramites.tramite WHERE folio = @folio", new { folio }));
+        }
+        Assert.Equal("expirada", await Escenario.Escalar<string>("SELECT estado::text FROM pagos.orden_pago WHERE order_id = @orden", new { orden }));
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(cGes, $"/api/v1/tramites/{pp}/rechazar", new { motivo = "Ya estaba rechazado, se intenta de nuevo" })).Estado);
+    }
+
+    /// <summary>
+    /// RF-COB-01 (#705): `caso=cobros` trae todos los trámites con cobros por autorizar, no solo los recientes; el que ya
+    /// tiene su orden autorizada (pendiente de pago) no sale.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Cob_01_LaBandejaFiltraTodosLosCobrosPorAutorizar()
+    {
+        var (cDir, _) = await Escenario.ClienteCon(api, Rol.Director);
+        var ges = await Escenario.Usuario(Rol.Gestor);
+        var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var folios = new List<string>();
+        for (var i = 0; i < 13; i++)
+        {
+            folios.Add((await Cedula(cCiu, ciu)).Folio);
+        }
+        await Escenario.Sql(
+            """
+            UPDATE tramites.tramite SET estado = 'en_revision', asignado_a = @g, asignado_en = now() WHERE folio = ANY(@folios);
+            INSERT INTO pagos.orden_pago (tramite_id, order_id, monto, fecha_limite, estado, propuesta_por)
+            SELECT tramite_id, 'CAT-705-' || folio || '-' || @sufijo, 250.00, now() + interval '72 hours',
+                   CASE WHEN folio = @autorizado THEN 'pendiente' ELSE 'por_autorizar' END::catalogo.estado_orden_pago, @g
+              FROM tramites.tramite WHERE folio = ANY(@folios);
+            """,
+            new { g = ges.Valor, folios = folios.ToArray(), autorizado = folios[^1], sufijo = Guid.CreateVersion7().ToString("N") });
+        var curp = await Escenario.Escalar<string>(
+            "SELECT p.curp FROM padron.persona p JOIN seguridad.usuario u USING (persona_id) WHERE u.usuario_id = @u", new { u = ciu.Valor });
+
+        var (e, pagina) = await Leer(await cDir.GetAsync(U($"/api/v1/tramites?caso=cobros&persona={curp}&por_pagina=100")));
+        Assert.Equal(HttpStatusCode.OK, e);
+        Assert.Equal(12, pagina.GetProperty("total").GetInt64());
+        var vistos = pagina.GetProperty("elementos").EnumerateArray().Select(t => t.GetProperty("folio").GetString()!).ToHashSet();
+        Assert.Equal(folios.Take(12).ToHashSet(), vistos);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Leer(await cDir.GetAsync(U("/api/v1/tramites?caso=otros")))).Estado);
     }
 
     [Fact]
@@ -95,6 +179,72 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         await tx.RollbackAsync();
     }
 
+    /// <summary>
+    /// #629: un requisito nuevo no alcanza a los trámites que ya estaban, y un día inhábil nuevo recorre su fecha límite.
+    /// Está aquí porque cambia catálogos que todos comparten y esta clase corre sola.
+    /// </summary>
+    [Fact]
+    public async Task LosCambiosDeCatalogoNoAlteranLosTramitesEnCurso()
+    {
+        var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (viejo, id) = await Cedula(cCiu, ciu);
+        const string Poner = """
+            INSERT INTO catalogo.tipo_documento (clave, nombre, aplica_a) VALUES ('QA_629', 'Documento de prueba 629', 'ambas') ON CONFLICT DO NOTHING;
+            INSERT INTO catalogo.requisito_tramite (tipo_tramite, tipo_documento_id) SELECT 'cedula', tipo_documento_id FROM catalogo.tipo_documento WHERE clave = 'QA_629';
+            """;
+        const string Quitar = "DELETE FROM catalogo.requisito_tramite WHERE tipo_documento_id = (SELECT tipo_documento_id FROM catalogo.tipo_documento WHERE clave = 'QA_629')";
+        await Escenario.Sql(Poner);
+        try
+        {
+            async Task<bool> Pide(string folio)
+            {
+                var (_, t) = await Leer(await cCiu.GetAsync(U($"/api/v1/tramites/{folio}")));
+                return t.GetProperty("requisitos").EnumerateArray().Any(r => r.GetProperty("clave").GetString() == "QA_629");
+            }
+            Assert.False(await Pide(viejo));
+            Assert.True(await Pide((await Cedula(cCiu, ciu)).Folio));
+        }
+        finally
+        {
+            await Escenario.Sql(Quitar);
+        }
+
+        // Todo el plazo en una transacción que se deshace: el calendario lo usan las demás pruebas.
+        await using var c = new NpgsqlConnection(Dueno);
+        await c.OpenAsync();
+        await using var tx = await c.BeginTransactionAsync();
+        const string Plazo = "SELECT fecha_limite::text || ' ' || tramites.dias_habiles_hasta(fecha_limite) FROM tramites.tramite WHERE tramite_id = @id";
+        var antes = (await c.ExecuteScalarAsync<string>(Plazo, new { id }, tx))!.Split(' ');
+        await c.ExecuteAsync("INSERT INTO catalogo.dia_inhabil (fecha, motivo) SELECT fecha_limite, 'Prueba' FROM tramites.tramite WHERE tramite_id = @id", new { id }, tx);
+        var despues = (await c.ExecuteScalarAsync<string>(Plazo, new { id }, tx))!.Split(' ');
+        Assert.True(string.CompareOrdinal(despues[0], antes[0]) > 0, $"{antes[0]} → {despues[0]}");
+        Assert.Equal(antes[1], despues[1]); // los mismos días hábiles
+    }
+
+    private sealed class RepartoQueFalla : IManejadorTrabajo
+    {
+        public string Tipo => "repartir_casos";
+
+        public Task Ejecutar(Trabajo trabajo, CancellationToken ct) => throw new InvalidOperationException("falla de prueba");
+    }
+
+    /// <summary>#630: si una corrida falla hasta agotar sus intentos, el worker agenda otra y el reparto sigue.</summary>
+    [Fact]
+    public async Task SiUnaCorridaFallaElRepartoSigue()
+    {
+        const string Vivas = "SELECT count(*) FROM auditoria.cola_trabajo WHERE tipo = 'repartir_casos' AND terminado_en IS NULL AND intentos < max_intentos";
+        await Escenario.Sql("""
+            UPDATE auditoria.cola_trabajo SET terminado_en = now() WHERE tipo = 'repartir_casos' AND terminado_en IS NULL;
+            INSERT INTO auditoria.cola_trabajo (tipo, payload, max_intentos) VALUES ('repartir_casos', '{"tipo": "repartir_casos"}', 1);
+            """);
+        var worker = new Worker(api.Fuente, [new RepartoQueFalla()], NullLogger<Worker>.Instance);
+        Assert.True(await worker.UnaVez(CancellationToken.None));
+        Assert.Equal(0L, await Escenario.Escalar<long>(Vivas)); // se agotó: antes, aquí se acababa el reparto
+        await worker.AsegurarPeriodicos(CancellationToken.None);
+        await worker.AsegurarPeriodicos(CancellationToken.None);
+        Assert.Equal(1L, await Escenario.Escalar<long>(Vivas));
+    }
+
     [Fact]
     public async Task ElDirectorReasignaConMotivoYNiElGestorNiElCiudadano()
     {
@@ -131,10 +281,81 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
             "SELECT tipo || ': ' || motivo FROM tramites.caso_movimiento WHERE tramite_id = @id AND de = @ges AND a = @otro",
             new { id, ges = ges.Valor, otro = otro.Valor }));
 
+        // #683: los dos Gestores se enteran, por correo y en su inicio.
+        var movimiento = await Escenario.Escalar<long>("SELECT movimiento_id FROM tramites.caso_movimiento WHERE tramite_id = @id AND tipo = 'reasignar'", new { id });
+        Assert.Equal(1L, await Escenario.Escalar<long>(
+            "SELECT count(*) FROM auditoria.cola_trabajo WHERE tipo = 'avisar_caso' AND (payload->>'movimiento_id')::bigint = @movimiento", new { movimiento }));
+        await new ManejadorAvisarCaso(api.Services.GetRequiredService<PgSistema>(), api.Services.GetRequiredService<Configuracion>())
+            .Ejecutar(new AvisarCaso(movimiento), CancellationToken.None);
+        foreach (var (quien, asunto) in new[] { (otro, "Te asignaron un caso"), (ges, "Un caso pasó a otro Gestor") })
+        {
+            Assert.Equal($"{asunto} · {folio}", await Escenario.Escalar<string>(
+                "SELECT q.payload->>'asunto' FROM auditoria.cola_trabajo q JOIN seguridad.usuario u ON u.correo::text = q.payload->>'para' WHERE u.usuario_id = @u AND q.tipo = 'enviar_correo'",
+                new { u = quien.Valor }));
+        }
+        var (_, avisos) = await Leer(await cGes.GetAsync(U("/api/v1/casos/avisos")));
+        var aviso = Assert.Single(avisos.EnumerateArray());
+        Assert.Equal((folio, false, "Se va de vacaciones"), (aviso.GetProperty("folio").GetString(), aviso.GetProperty("recibido").GetBoolean(), aviso.GetProperty("motivo").GetString()));
+        Assert.Equal(HttpStatusCode.Forbidden, (await cCiu.GetAsync(U("/api/v1/casos/avisos"))).StatusCode);
+
         var (eg, gestores) = await Leer(await cDir.GetAsync(U("/api/v1/casos/gestores")));
         Assert.Equal(HttpStatusCode.OK, eg);
         Assert.Contains(gestores.EnumerateArray(), g => g.GetProperty("id").GetInt64() == otro.Valor && g.GetProperty("abiertos").GetInt32() >= 1);
         Assert.DoesNotContain(gestores.EnumerateArray(), g => g.GetProperty("id").GetInt64() == ciu.Valor);
+    }
+
+    /// <summary>
+    /// #624: los casos van solo a quien puede atenderlos. Un Gestor que nunca ha entrado (recién dado de alta, con su
+    /// invitación pendiente) y uno con un rol de base GES sin <c>documento:revisar:todos</c> no salen en la lista, no se
+    /// les puede reasignar (422) ni les llega nada del reparto.
+    /// </summary>
+    [Fact]
+    public async Task SoloRecibeCasosQuienYaEntroYPuedeRevisar()
+    {
+        var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (cDir, _) = await Escenario.ClienteCon(api, Rol.Director);
+        var nuevo = await Escenario.Usuario(Rol.Gestor);
+        await Escenario.Sql("UPDATE seguridad.usuario SET estado = 'verificada' WHERE usuario_id = @id", new { id = nuevo.Valor });
+        var clave = "Q" + string.Concat(Enumerable.Range(0, 2).Select(_ => (char)('A' + Random.Shared.Next(26)))); // ^[A-Z]{3}$
+        var sinPermiso = await Escenario.Usuario(Rol.Gestor);
+        await Escenario.Sql(
+            """
+            INSERT INTO seguridad.rol (clave, nombre, base) VALUES (@clave, 'Gestor sin revisar ' || @clave, 'GES') ON CONFLICT (clave) DO NOTHING;
+            DELETE FROM seguridad.rol_permiso WHERE rol_id = (SELECT rol_id FROM seguridad.rol WHERE clave = @clave);
+            INSERT INTO seguridad.rol_permiso (rol_id, permiso) SELECT rol_id, 'tramite:ver:todos' FROM seguridad.rol WHERE clave = @clave;
+            UPDATE seguridad.usuario SET rol_id = (SELECT rol_id FROM seguridad.rol WHERE clave = @clave) WHERE usuario_id = @id;
+            """,
+            new { clave, id = sinPermiso.Valor });
+        await Activos(sinPermiso);
+        var (folio, id) = await Cedula(cCiu, ciu);
+        await Escenario.Sql("UPDATE tramites.tramite SET estado = 'en_revision' WHERE tramite_id = @id", new { id });
+
+        var (_, gestores) = await Leer(await cDir.GetAsync(U($"/api/v1/casos/gestores?folio={folio}")));
+        Assert.DoesNotContain(gestores.EnumerateArray(), g => g.GetProperty("id").GetInt64() == nuevo.Valor);
+        Assert.DoesNotContain(gestores.EnumerateArray(), g => g.GetProperty("id").GetInt64() == sinPermiso.Valor);
+        var ruta = $"/api/v1/tramites/{folio}/caso/reasignar";
+        foreach (var g in new[] { nuevo, sinPermiso })
+        {
+            var (e, p) = await Post(cDir, ruta, new { gestor = g.Valor, motivo = "Que lo revise alguien más" });
+            Assert.True(e == HttpStatusCode.UnprocessableEntity && p.GetProperty("campos").TryGetProperty("gestor", out _), p.ToString());
+        }
+
+        // El reparto, solo entre estos dos: no le da el caso a ninguno.
+        await using var c = new NpgsqlConnection(Dueno);
+        await c.OpenAsync();
+        await using var tx = await c.BeginTransactionAsync();
+        await c.ExecuteAsync(
+            """
+            UPDATE seguridad.usuario u SET estado = 'baja' FROM seguridad.rol r
+             WHERE r.rol_id = u.rol_id AND r.base = 'GES' AND u.estado = 'verificada' AND u.usuario_id NOT IN (@nuevo, @sinPermiso);
+            UPDATE tramites.tramite_evento SET creado_en = now() - interval '8 days' WHERE tramite_id = @id;
+            SELECT set_config('app.rol', '', true);
+            """,
+            new { nuevo = nuevo.Valor, sinPermiso = sinPermiso.Valor, id },
+            tx);
+        await c.ExecuteScalarAsync<int>("SELECT tramites.repartir_casos()", transaction: tx);
+        Assert.Null(await c.ExecuteScalarAsync<long?>("SELECT asignado_a FROM tramites.tramite WHERE tramite_id = @id", new { id }, tx));
+        await tx.RollbackAsync();
     }
 
     /// <summary>
@@ -223,7 +444,7 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         // Lo que el intruso intente sobre el caso ajeno: 409 y el caso sigue con su dueño.
         async Task NoLoToca(HttpClient intruso, string folio, long id, UsuarioId dueno)
         {
-            var visita = DateTimeOffset.UtcNow.AddDays(3);
+            var visita = Escenario.HoraHabil(3);
             foreach (var (ruta, cuerpo) in new (string, object?)[]
             {
                 ("caso/tomar", null),
@@ -234,7 +455,7 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
             {
                 var (e, p) = await Post(intruso, $"/api/v1/tramites/{folio}/{ruta}", cuerpo);
                 Assert.True(e == HttpStatusCode.Conflict, $"{ruta}: {e} {p}");
-                Assert.Contains("lo lleva otro Gestor", p.GetProperty("detail").GetString(), StringComparison.Ordinal);
+                Assert.Contains("Este caso ahora lo lleva", p.GetProperty("detail").GetString(), StringComparison.Ordinal);
             }
             var (es, ps) = await Post(intruso, $"/api/v1/tramites/{folio}/caso/soltar", new { motivo = "Me lo quiero quedar yo" });
             Assert.True(es == HttpStatusCode.Conflict, ps.ToString());

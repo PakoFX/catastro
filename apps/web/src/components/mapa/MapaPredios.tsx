@@ -9,6 +9,7 @@ import { colorDeToken, useTemaOscuro } from '@/lib/tema'
 import { cn } from '@/lib/utils'
 
 import { Boton3D } from './Boton3D'
+import { plegarCreditos } from './creditos'
 import { type Base, CENTRO, ESTILO, fuentePredios, FUENTE_PREDIOS, LIMITES, pintarCartografia, verFondo } from './estilo'
 import { activarVolumen, capasVolumen, colorPorCategoria, pintarVolumen, predioEnPunto } from './vista3d'
 
@@ -53,6 +54,7 @@ export function MapaPredios({
   useEffect(() => {
     const m = new maplibregl.Map({ container: nodo.current!, style: ESTILO, center: CENTRO, zoom: 14, ...LIMITES, attributionControl: { compact: true } })
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
+    plegarCreditos(m)
     // El edificio en 3D gana al lote plano que queda detrás de él (predioEnPunto).
     m.on('click', (e) => {
       const uuid = predioEnPunto(m, e.point, 'predios', 'uuid')
@@ -85,7 +87,7 @@ export function MapaPredios({
     }
     pintarCartografia(mapa, base)
     mapa.setPaintProperty('predios', 'fill-color', colorPorCategoria(colorDeToken('--mapa-baldio')))
-    mapa.setPaintProperty('predios-borde', 'line-color', colorDeToken(base === 'plano' ? '--primary' : '--background'))
+    mapa.setPaintProperty('predios-borde', 'line-color', colorDeToken(base === 'plano' ? '--primary' : '--snd-neutro-100'))
     mapa.setPaintProperty('seleccion', 'line-color', colorDeToken('--progress'))
     pintarVolumen(mapa)
   }, [mapa, base, capas, oscuro])
@@ -122,7 +124,7 @@ export function MapaPredios({
               type="button"
               aria-pressed={base === b}
               onClick={() => setBase(b)}
-              className="px-3 py-1.5 text-sd font-semibold aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+              className="px-3 py-1.5 text-sd font-semibold text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground"
             >
               {b === 'plano' ? 'Plano' : 'Satelital'}
             </button>

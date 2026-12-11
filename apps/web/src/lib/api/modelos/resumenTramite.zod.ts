@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.0.0
+ * OpenAPI spec version: 1.1.0
  */
 import * as zod from 'zod';
 
@@ -15,7 +15,8 @@ export const ResumenTramite = zod.object({
   "mio": zod.boolean().nullish().describe('MIG-11 (#310): el caso lo lleva quien consulta; `null` para quien no es del personal.'),
   "orden": zod.union([zod.null(),zod.object({
   "id": zod.int(),
-  "estado": zod.string().describe('`abierta`, `en_trazo`, `por_autorizar`, `devuelta`, `cerrada` o `cancelada`.')
+  "estado": zod.string().describe('`abierta`, `en_trazo`, `por_autorizar`, `devuelta`, `cerrada` o `cancelada`.'),
+  "oposicion_hasta": zod.iso.date().nullish().describe('Cambio de propietario: último día para oponerse, mientras no venza; antes no se autoriza.')
 }).describe('MIG-11 (#310): la orden de trabajo más reciente del trámite; solo para el personal.')]).optional(),
   "dias_habiles": zod.int().nullish().describe('Días hábiles que faltan para la fecha límite: 0 si vence hoy, negativo si ya pasó; `null` si el trámite terminó.'),
   "estado": zod.string(),

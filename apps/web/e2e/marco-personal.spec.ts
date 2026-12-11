@@ -17,10 +17,12 @@ for (const rol of ['GES', 'DIR', 'ADM'] as const) {
     await page.goto('/personal')
     const menu = page.getByRole('navigation', { name: 'Secciones' })
     await expect(menu.locator('[aria-current="page"]')).toHaveText('Inicio')
+    // Con sus dos accesos autorizados, el menú de este Administrador cabe también en el teléfono.
+    const desbordaEnTelefono = rol !== 'ADM' && test.info().project.name === 'telefono'
     await expect.poll(() => menu.evaluate((nodo) => ({
       horizontal: nodo.scrollWidth > nodo.clientWidth,
       vertical: nodo.scrollHeight > nodo.clientHeight,
-    }))).toEqual({ horizontal: !test.info().project.name.includes('escritorio'), vertical: false })
+    }))).toEqual({ horizontal: desbordaEnTelefono, vertical: false })
     const fondoClaro = await menu.evaluate((nodo) => getComputedStyle(nodo).backgroundColor)
     await page.getByRole('button', { name: 'Tema oscuro' }).click()
     await expect(page.locator('html')).toHaveClass(/dark/)
@@ -47,7 +49,7 @@ for (const rol of ['GES', 'DIR', 'ADM'] as const) {
   })
 }
 
-test('#323: Ayuda flota en la esquina inferior derecha de Personal y abre con el teclado', async ({ page }) => {
+test('#323, #686: Ayuda flota en la esquina inferior derecha de Personal y abre con el teclado la del personal', async ({ page }) => {
   await page.route('**/api/v1/sesiones/actual', (peticion) => peticion.fulfill({
     json: { rol: 'ADM', nombre: 'Personal demo', elevada: true, segundo_factor: true, tiene_efirma: false, permisos: permisosPorRol.ADM },
   }))
@@ -56,7 +58,7 @@ test('#323: Ayuda flota en la esquina inferior derecha de Personal y abre con el
   const barra = page.getByRole('banner')
   const ayuda = page.getByRole('link', { name: 'Ayuda', exact: true })
   await expect(barra.getByRole('link', { name: 'Ayuda', exact: true })).toHaveCount(0)
-  await expect(ayuda).toHaveAttribute('href', '/ayuda')
+  await expect(ayuda).toHaveAttribute('href', '/personal/ayuda')
   await expect(ayuda).toHaveCSS('position', 'fixed')
   const margen = page.viewportSize()!.width >= 640 ? '24px' : '16px'
   await expect(ayuda).toHaveCSS('right', margen)
@@ -65,5 +67,5 @@ test('#323: Ayuda flota en la esquina inferior derecha de Personal y abre con el
   await expect(ayuda).toBeFocused()
   await expect(ayuda).toHaveCSS('outline-width', '2px')
   await page.keyboard.press('Enter')
-  await expect(page).toHaveURL((url) => url.pathname === '/ayuda')
+  await expect(page).toHaveURL((url) => url.pathname === '/personal/ayuda')
 })

@@ -22,6 +22,7 @@ internal static class Texto
 /// <param name="AlCorriente">Sin adeudo predial.</param>
 /// <param name="Propio">Quien consulta es dueño vigente. Solo el dueño abre fusión, subdivisión o baja; el resto lo ve por
 /// seguimiento, instrumento notarial o vínculo.</param>
+/// <param name="MovimientoFolio">Folio de la fusión, subdivisión o baja en curso; mientras siga abierta no se pide otra (#641).</param>
 public sealed record MiPredio(
     Guid Uuid,
     string? Clave,
@@ -33,13 +34,14 @@ public sealed record MiPredio(
     bool AlCorriente,
     string? CedulaFolio,
     DateOnly? CedulaVence,
-    bool Propio)
+    bool Propio,
+    string? MovimientoFolio)
 {
     public static MiPredio De(PredioMio p)
     {
         ArgumentNullException.ThrowIfNull(p);
         return new(p.Uuid, p.Clave?.Valor, p.Colonia, p.CalleFrente, p.NumeroPostal, Texto.Decimal(p.SuperficieM2),
-            EnumBd.Texto(p.Estado), p.AlCorriente, p.CedulaFolio, p.CedulaVence, p.Propio);
+            EnumBd.Texto(p.Estado), p.AlCorriente, p.CedulaFolio, p.CedulaVence, p.Propio, p.MovimientoFolio);
     }
 }
 
@@ -113,7 +115,7 @@ public sealed record PaginaPredios(IReadOnlyList<PredioBuscado> Elementos, long 
 /// Filtros de <c>GET /predios</c>. Llegan como texto y se leen a mano: un número mal formado es 422 en <c>q</c>,
 /// como el rechazo de <c>Query</c> en Rust (y no el 400 genérico del enlazado).
 /// </summary>
-/// <param name="Q">Clave (prefijo, solo dígitos), titular, calle o colonia.</param>
+/// <param name="Q">Clave (prefijo, solo dígitos), titular, calle o colonia, sin importar acentos. Hasta 100 caracteres.</param>
 /// <param name="Colonia"><c>id</c> de <c>GET /colonias</c>.</param>
 /// <param name="Pagina">Desde 1 (por omisión 1).</param>
 /// <param name="PorPagina">1 a 100 (por omisión 20).</param>
@@ -231,7 +233,8 @@ public sealed record SolicitudVinculacion(string? Curp, string? Rfc, string Foli
             (null, { } r) => new IdPropietario.PorRfc(Leer("rfc", () => Core.Valores.Rfc.Nuevo(r))),
             _ => throw new Validacion("curp", "Escribe la CURP o el RFC del propietario (solo uno)"),
         };
-        var folio = (FolioRecibo ?? "").Trim();
+        // #641: los folios se imprimen en mayúsculas.
+        var folio = (FolioRecibo ?? "").Trim().ToUpperInvariant();
         // Como `len()` de Rust: bytes UTF-8, no caracteres.
         if (folio.Length == 0 || Encoding.UTF8.GetByteCount(folio) > 40)
         {

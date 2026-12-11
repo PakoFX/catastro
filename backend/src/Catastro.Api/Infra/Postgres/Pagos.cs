@@ -65,7 +65,90 @@ public sealed partial class PgTx
         return f is null ? null : new PagoRegistrado(new PagoId(f.PagoId), new OrdenPagoId(f.OrdenPagoId), EnumBd.Parse<EstadoCargo>(f.Estado));
     }
 
+    /// <summary>
+    /// #643 y #761: un cargo completado que Openpay reporta devuelto. Cancela su recibo y su documento (y limpia
+    /// <c>folio_recibo</c> si apuntaba a ese recibo). Solo revierte el abono del predial cuando no queda otro pago
+    /// completado por el monto de la orden ni un recibo vigente; si otro pago completado sigue cubriendo la orden sin
+    /// recibo vigente, lo devuelve para encolar su recibo sustituto.
+    /// </summary>
+    public async Task<(bool PredialRevertido, PagoId? PagoSustituto)> AnularPorReembolso(PagoId pago, CancellationToken ct = default)
+    {
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            WITH r AS (UPDATE pagos.recibo_oficial
+                          SET cancelado_en = now(), motivo_cancelacion = 'Cargo devuelto en Openpay'
+                        WHERE pago_id = @pago AND cancelado_en IS NULL
+                       RETURNING documento_emitido_id, motivo_cancelacion, folio),
+                 d AS (UPDATE tramites.documento_emitido d
+                          SET estado = 'cancelado', cancelado_en = now(), motivo_cancelacion = r.motivo_cancelacion
+                         FROM r WHERE d.documento_emitido_id = r.documento_emitido_id AND d.estado = 'vigente')
+            UPDATE padron.historial_predial h
+               SET folio_recibo = NULL
+              WHERE h.folio_recibo IN (SELECT folio FROM r)
+            """,
+            new { pago = pago.Valor },
+            ct));
+
+        var revertido = await Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE padron.historial_predial h
+               SET pagado = h.pagado - c.monto,
+                   fecha_pago = CASE WHEN h.pagado - c.monto = 0 THEN NULL ELSE h.fecha_pago END
+              FROM pagos.pago p
+              JOIN pagos.orden_pago o USING (orden_pago_id)
+              JOIN pagos.orden_pago_concepto c USING (orden_pago_id)
+             WHERE p.pago_id = @pago
+               AND o.estado = 'pagada'
+               AND p.monto = o.monto
+               AND c.historial_id = h.historial_id
+               AND h.pagado >= c.monto
+               AND NOT EXISTS (
+                   SELECT 1 FROM pagos.pago p2
+                    WHERE p2.orden_pago_id = o.orden_pago_id
+                      AND p2.pago_id <> p.pago_id
+                      AND p2.estado = 'completed'
+                      AND p2.monto = o.monto)
+               AND NOT EXISTS (
+                   SELECT 1 FROM pagos.recibo_oficial r2
+                     JOIN pagos.pago p2 USING (pago_id)
+                    WHERE p2.orden_pago_id = o.orden_pago_id
+                      AND r2.cancelado_en IS NULL)
+            """,
+            new { pago = pago.Valor },
+            ct)) > 0;
+
+        if (revertido)
+        {
+            return (true, null);
+        }
+
+        var sustituto = await Conexion.QuerySingleOrDefaultAsync<long?>(Cmd(
+            """
+            SELECT p2.pago_id
+              FROM pagos.pago p
+              JOIN pagos.orden_pago o USING (orden_pago_id)
+              JOIN pagos.pago p2 ON p2.orden_pago_id = o.orden_pago_id
+             WHERE p.pago_id = @pago
+               AND o.estado = 'pagada'
+               AND p2.pago_id <> p.pago_id
+               AND p2.estado = 'completed'
+               AND p2.monto = o.monto
+               AND NOT EXISTS (
+                   SELECT 1 FROM pagos.recibo_oficial r2
+                     JOIN pagos.pago p3 USING (pago_id)
+                    WHERE p3.orden_pago_id = o.orden_pago_id
+                      AND r2.cancelado_en IS NULL)
+             ORDER BY p2.completado_en, p2.pago_id
+             LIMIT 1
+            """,
+            new { pago = pago.Valor },
+            ct));
+
+        return (false, sustituto is { } id ? new PagoId(id) : null);
+    }
+
     /// <summary>Guarda lo que confirmó Openpay; <c>completado_en</c> al pasar a <c>completed</c>.</summary>
+
     public Task ActualizarPago(PagoId id, CargoPasarela cargo, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
             """
@@ -78,6 +161,22 @@ public sealed partial class PgTx
              WHERE pago_id = @id
             """,
             new { id = id.Valor, estado = cargo.Estado.Texto(), monto = cargo.Monto.ComoDecimal, autorizacion = cargo.Autorizacion, errorCode = cargo.ErrorCode },
+            ct));
+
+    /// <summary>
+    /// #642: al pagarse la orden, marca cancelados en local los demás cargos abiertos (SPEI/tienda/3DS) de esa orden
+    /// para que dejen de contar como abiertos; si alguno se cobra después en Openpay, pasará a <c>completed</c> como discrepancia.
+    /// </summary>
+    public Task CancelarOtrosCargosAbiertos(OrdenPagoId orden, PagoId pagado, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE pagos.pago
+               SET estado = 'cancelled'
+             WHERE orden_pago_id = @orden
+               AND pago_id <> @pagado
+               AND estado IN ('in_progress', 'charge_pending')
+            """,
+            new { orden = orden.Valor, pagado = pagado.Valor },
             ct));
 
     private sealed record FilaOrden(long OrdenPagoId, long TramiteId, string OrderId, decimal Monto, DateTime FechaLimite, string Estado);
@@ -712,7 +811,7 @@ public sealed partial class PgTx
 
     /// <summary><c>false</c> si ese pago ya tenía recibo (otra corrida ganó): no se inserta nada.</summary>
     public async Task<bool> GuardarRecibo(
-        PagoId pago, TramiteId tramite, PredioId? predio, Guid uuid, string folio, string pdfLlave, byte[] pdfSha256,
+        PagoId pago, TramiteId tramite, PredioId? predio, Guid uuid, string folio, string tipoRecibo, string pdfLlave, byte[] pdfSha256,
         CargaFirmada carga, byte[] firma, short llaveId, UsuarioId firmadoPor, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(carga);
@@ -748,9 +847,9 @@ public sealed partial class PgTx
             """
             INSERT INTO pagos.recibo_oficial
                 (codigo_verificacion, folio, pago_id, tipo_recibo, firma_autoridad, pdf_storage_key, documento_emitido_id)
-            VALUES (@uuid, @folio, @pago, 'Derechos catastrales', 'Dirección de Catastro (firma electrónica Ed25519)', @pdfLlave, @documento)
+            VALUES (@uuid, @folio, @pago, @tipoRecibo, 'Dirección de Catastro (firma electrónica Ed25519)', @pdfLlave, @documento)
             """,
-            new { uuid, folio, pago = pago.Valor, pdfLlave, documento },
+            new { uuid, folio, pago = pago.Valor, tipoRecibo, pdfLlave, documento },
             ct));
         // RF-PAG-09: el folio del recibo es el dato con que el dueño vincula su predio.
         await Conexion.ExecuteAsync(Cmd(

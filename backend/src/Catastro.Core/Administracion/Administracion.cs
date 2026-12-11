@@ -63,6 +63,16 @@ public sealed record NombreEditado(string Nombre, string PrimerApellido, string?
 
 /// <summary>Lo que las reglas necesitan saber del usuario sobre el que se actúa.</summary>
 /// <param name="Rol">Clave de su rol actual.</param>
+/// <summary>#592: una persona pidió que se reactive su cuenta dada de baja; la decide el Administrador.</summary>
+public sealed record SolicitudReactivacion(long Id, UsuarioId Usuario, string Nombre, string Correo, string Rol, string Motivo, DateTimeOffset PedidaEn);
+
+/// <summary>#598: un correo que el sistema le mandó a la cuenta. Solo el asunto: nunca el cuerpo, que lleva enlaces y códigos.</summary>
+/// <param name="Estado">Estado del envío en la cola: pendiente, en_curso, terminado, fallido o descartado.</param>
+public sealed record CorreoEnviado(long Id, string Asunto, DateTimeOffset EnviadoEn, string Estado, DateTimeOffset? TerminadoEn, string? Error);
+
+/// <summary>#598: un enlace de un solo uso de la cuenta (verificación, recuperación o reactivación). Nunca el token.</summary>
+public sealed record EnlaceCuenta(string Proposito, DateTimeOffset Expira, DateTimeOffset? UsadoEn);
+
 public sealed record Objetivo(UsuarioId Id, string Rol, EstadoUsuario Estado, DateTimeOffset? BloqueadoHasta, bool TieneTotp, bool TieneEfirma, bool TieneNotaria, bool EsMoral = false);
 
 /// <summary>Justificación de un bloqueo: queda en la bitácora.</summary>
@@ -207,6 +217,46 @@ public sealed record Solicitud(
     string? Rol,
     DateTimeOffset Fecha);
 
+/// <summary>#768: filtros de los intentos de inicio de sesión. <paramref name="Ip"/> exacta.</summary>
+public sealed record FiltroAccesos(
+    UsuarioId? Usuario = null,
+    System.Net.IPAddress? Ip = null,
+    bool? Exito = null,
+    DateOnly? Desde = null,
+    DateOnly? Hasta = null);
+
+/// <summary>#768: un intento de inicio de sesión. <paramref name="Motivo"/> es <c>null</c> si entró.</summary>
+public sealed record IntentoAcceso(
+    long Id,
+    UsuarioId? UsuarioId,
+    string? UsuarioCorreo,
+    string? Ip,
+    string? Agente,
+    MotivoFalloAcceso? Motivo,
+    DateTimeOffset Fecha)
+{
+    public bool Exito => Motivo is null;
+}
+
+/// <summary>#768: una cuenta o una IP con muchos fallos en poco tiempo. Solo una de las dos viene llena.</summary>
+public sealed record AccesoSospechoso(
+    UsuarioId? UsuarioId,
+    string? UsuarioCorreo,
+    string? Ip,
+    long Fallos,
+    DateTimeOffset Primero,
+    DateTimeOffset Ultimo);
+
+/// <summary>#768: cuándo una ráfaga de fallos se considera sospechosa.</summary>
+public static class ReglasAccesos
+{
+    /// <summary>Fallos de una misma cuenta o IP en la ventana para marcarla.</summary>
+    public const int FallosSospechosos = 10;
+
+    /// <summary>Ventana en minutos.</summary>
+    public const int MinutosVentana = 60;
+}
+
 /// <summary>Resultado de recalcular la cadena de hashes (RF-ADM-02).</summary>
 /// <param name="Rotos">Filas cuyo hash no corresponde a su contenido o no apunta a la anterior.</param>
 public sealed record VerificacionBitacora(long Total, long Rotos, long? PrimerRoto);
@@ -251,11 +301,25 @@ public sealed record NuevaTarifa
         {
             throw new Validacion("concepto", "El concepto es obligatorio (hasta 120 caracteres)");
         }
+        // #625: la columna es numeric(12,2); un monto mayor daba 500.
+        if (monto.ComoDecimal > MontoMaximo)
+        {
+            throw new Validacion("monto", "El monto no puede pasar de $9,999,999,999.99");
+        }
         // La historia no se reescribe: una tarifa nueva rige de hoy en adelante.
         return desde < hoy
             ? throw new Validacion("vigente_desde", "La vigencia no puede empezar antes de hoy")
             : new NuevaTarifa(tipo, c, monto, unidad, desde);
     }
+
+    /// <summary>Lo más que cabe en <c>catalogo.tarifa.monto</c> (<c>numeric(12,2)</c>).</summary>
+    public const decimal MontoMaximo = 9_999_999_999.99m;
+
+    /// <summary>
+    /// #625: el mismo concepto con otras mayúsculas es el mismo concepto: se publica con la forma que ya está registrada,
+    /// para que sea una versión nueva y no un renglón más en el cobro.
+    /// </summary>
+    public NuevaTarifa ConConcepto(string registrado) => new(TipoTramite, registrado, Monto, UnidadCobro, Desde);
 
     /// <summary>
     /// RF-ADM-01: dadas las versiones que se traslapan con <c>[desde, ∞)</c>, decide cuál cerrar. Solo se acepta
@@ -410,6 +474,18 @@ public static class ReglasAdministracion
         }
     }
 
+    /// <summary>#592: solo se reactiva una cuenta dada de baja.</summary>
+    public static void ValidarReactivacion(Actor actor, Objetivo objetivo)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(objetivo);
+        NoASiMismo(actor, objetivo, "reactivar");
+        if (objetivo.Estado != EstadoUsuario.Baja)
+        {
+            throw new Conflicto("La cuenta no está dada de baja");
+        }
+    }
+
     /// <summary>Quita el bloqueo administrativo y también el temporal por intentos.</summary>
     public static void ValidarDesbloqueo(Objetivo objetivo, DateTimeOffset ahora)
     {
@@ -422,12 +498,36 @@ public static class ReglasAdministracion
         }
     }
 
+    /// <summary>#769: cerrar las sesiones de otra cuenta sin bloquearla. Las propias se cierran con «Cerrar sesión».</summary>
+    public static void ValidarCierreSesiones(Actor actor, Objetivo objetivo)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(objetivo);
+        NoASiMismo(actor, objetivo, "cerrar las sesiones de");
+        NoDadoDeBaja(objetivo);
+    }
+
     public static void ValidarReinicioTotp(Objetivo objetivo)
     {
         ArgumentNullException.ThrowIfNull(objetivo);
         if (!objetivo.TieneTotp)
         {
             throw new Conflicto("La cuenta no tiene segundo factor activo");
+        }
+    }
+
+    /// <summary>#703: solo un Director firma documentos, y con una sola llave vigente.</summary>
+    public static void ValidarLlaveFirma(Objetivo objetivo, bool esDirector, bool tieneLlave)
+    {
+        ArgumentNullException.ThrowIfNull(objetivo);
+        NoDadoDeBaja(objetivo);
+        if (!esDirector)
+        {
+            throw new Conflicto("Solo el Director firma documentos con llave");
+        }
+        if (tieneLlave)
+        {
+            throw new Conflicto("La cuenta ya tiene una llave de firma vigente");
         }
     }
 
@@ -558,6 +658,12 @@ public interface IRepoAdministracion
     /// <summary>Bloquea la fila (<c>FOR UPDATE</c>) para que dos administradores no choquen.</summary>
     Task<Objetivo?> ObjetivoAdmin(UsuarioId id, CancellationToken ct = default);
 
+    /// <summary>
+    /// #626: si la cuenta es el único Administrador activo. Toma un candado para que dos administradores que se quitan
+    /// el rol (o se dan de baja o se bloquean) a la vez no se dejen el uno al otro sin nadie.
+    /// </summary>
+    Task<bool> EsUltimoAdministrador(UsuarioId id, CancellationToken ct = default);
+
     Task AsignarRolUsuario(UsuarioId id, string clave, CancellationToken ct = default);
 
     /// <summary><c>true</c> = bloqueo administrativo; <c>false</c> = vuelve a su estado previo y limpia intentos.</summary>
@@ -567,9 +673,38 @@ public interface IRepoAdministracion
     Task DarDeBajaUsuario(UsuarioId id, CancellationToken ct = default);
 
     /// <summary>MIG-5 (#237): cambia el nombre (persona física) y el celular, que vuelve a quedar sin verificar.</summary>
-    Task EditarDatosUsuario(UsuarioId id, NombreEditado? nombre, string? celular, CancellationToken ct = default);
+    /// <remarks><c>false</c> si los datos ya eran esos.</remarks>
+    Task<bool> EditarDatosUsuario(UsuarioId id, NombreEditado? nombre, string? celular, CancellationToken ct = default);
+
+    /// <summary>#703: si su rol es Director o se creó a partir de él.</summary>
+    Task<bool> EsDirector(UsuarioId id, CancellationToken ct = default);
+
+    /// <summary>#703: registra la clave pública de su llave de firma, vigente 2 años.</summary>
+    Task RegistrarLlaveFirma(UsuarioId titular, string kid, byte[] clavePublica, CancellationToken ct = default);
 
     Task QuitarTotpUsuario(UsuarioId id, CancellationToken ct = default);
+
+    /// <summary>#592: la cuenta dada de baja vuelve a su estado (verificada, o pendiente si nunca confirmó su correo).</summary>
+    /// <remarks><c>true</c> si vuelve bloqueada, como estaba antes de la baja (#631).</remarks>
+    Task<bool> ReactivarUsuario(UsuarioId id, CancellationToken ct = default);
+
+    /// <summary>#592: solicitudes de reactivación sin decidir, de la más antigua a la más nueva.</summary>
+    Task<IReadOnlyList<SolicitudReactivacion>> ReactivacionesPendientes(CancellationToken ct = default);
+
+    /// <summary>#598: los últimos correos que se le mandaron a la cuenta, del más nuevo al más viejo.</summary>
+    Task<IReadOnlyList<CorreoEnviado>> CorreosDeUsuario(UsuarioId id, int limite, CancellationToken ct = default);
+
+    /// <summary>#598: los últimos enlaces de un solo uso de la cuenta, del más nuevo al más viejo.</summary>
+    Task<IReadOnlyList<EnlaceCuenta>> EnlacesDeUsuario(UsuarioId id, int limite, CancellationToken ct = default);
+
+    /// <summary>#592: la solicitud pendiente, bloqueada (<c>FOR UPDATE</c>) para que dos administradores no la decidan a la vez.</summary>
+    Task<SolicitudReactivacion?> ReactivacionPendiente(long id, CancellationToken ct = default);
+
+    /// <summary>#592: cierra la solicitud pendiente de la cuenta (si la hay) con la decisión de quien está en sesión.</summary>
+    Task CerrarReactivacion(UsuarioId usuario, bool aprobada, string motivo, CancellationToken ct = default);
+
+    /// <summary>Correo de la cuenta, para avisarle.</summary>
+    Task<string> CorreoDeUsuario(UsuarioId id, CancellationToken ct = default);
 
     Task QuitarEfirmaUsuario(UsuarioId id, CancellationToken ct = default);
 
@@ -597,6 +732,12 @@ public interface IRepoBitacora
     Task<VerificacionBitacora> VerificarBitacora(CancellationToken ct = default);
 
     Task<Pagina<Solicitud>> ListarSolicitudes(FiltroSolicitudes filtro, Paginacion pag, CancellationToken ct = default);
+
+    /// <summary>#768: intentos de inicio de sesión, del más reciente al más antiguo.</summary>
+    Task<Pagina<IntentoAcceso>> ListarAccesos(FiltroAccesos filtro, Paginacion pag, CancellationToken ct = default);
+
+    /// <summary>#768: cuentas e IP con al menos <paramref name="minimo"/> fallos desde <paramref name="desde"/>, las de más fallos primero.</summary>
+    Task<IReadOnlyList<AccesoSospechoso>> AccesosSospechosos(DateTimeOffset desde, int minimo, CancellationToken ct = default);
 }
 
 public interface IRepoTarifas
@@ -611,6 +752,18 @@ public interface IRepoTarifas
     Task CerrarTarifa(long id, DateOnly hasta, CancellationToken ct = default);
 
     Task<Tarifa> CrearTarifa(NuevaTarifa t, CancellationToken ct = default);
+
+    /// <summary>#625: cómo está escrito ya ese concepto del tipo, sin distinguir mayúsculas; <c>null</c> si es nuevo.</summary>
+    Task<string?> ConceptoRegistrado(TipoTramite tipo, string concepto, CancellationToken ct = default);
+
+    /// <summary>La versión, bloqueada junto con las publicaciones de su concepto.</summary>
+    Task<Tarifa?> TarifaParaCambiar(long id, CancellationToken ct = default);
+
+    /// <summary>
+    /// #625: borra una versión que todavía no entra en vigor y le devuelve su fin a la que la antecedía (la que se
+    /// cerró al publicarla).
+    /// </summary>
+    Task CancelarTarifa(Tarifa t, CancellationToken ct = default);
 
     Task<IReadOnlyList<(Catalogo Catalogo, long Registros)>> CatalogosConConteo(CancellationToken ct = default);
 

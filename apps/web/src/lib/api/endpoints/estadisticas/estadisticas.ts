@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.0.0
+ * OpenAPI spec version: 1.1.0
  */
 import {
   useQuery
@@ -22,6 +22,7 @@ import type {
 
 import {
   EstadisticasAdeudo,
+  EstadisticasContribuyentesPredial,
   EstadisticasRecaudacion,
   EstadisticasServicios,
   EstadisticasTramites
@@ -31,6 +32,10 @@ import type {
   EstadisticasAdeudoOutput,
   EstadisticasAdeudoParams,
   EstadisticasAdeudoPdfParams,
+  EstadisticasContribuyentesPredialCsvParams,
+  EstadisticasContribuyentesPredialOutput,
+  EstadisticasContribuyentesPredialParams,
+  EstadisticasContribuyentesPredialPdfParams,
   EstadisticasCsvParams,
   EstadisticasPdfParams,
   EstadisticasRecaudacionCsvParams,
@@ -112,7 +117,7 @@ export const getEstadisticasAdeudoUrl = (params?: EstadisticasAdeudoParams,) => 
 }
 
 /**
- * Cuenta los predios del padr?n que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.
+ * Cuenta los predios del padrón que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.
  * @summary Adeudo predial por colonia y total (RF-EST-04).
  */
 export const estadisticasAdeudo = async (params?: EstadisticasAdeudoParams, options?: RequestInit): Promise<estadisticasAdeudoResponseSuccess> => {
@@ -175,7 +180,7 @@ export type EstadisticasAdeudoQueryError = globalThis.Error & { info?: Problema;
 
 
 /**
- * Cuenta los predios del padr?n que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.
+ * Cuenta los predios del padrón que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.
  * @summary Adeudo predial por colonia y total (RF-EST-04).
  */
 export function useEstadisticasAdeudo<TData = Awaited<ReturnType<typeof estadisticasAdeudo>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
@@ -189,7 +194,7 @@ export function useEstadisticasAdeudo<TData = Awaited<ReturnType<typeof estadist
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Cuenta los predios del padr?n que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.
+ * Cuenta los predios del padrón que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.
  * @summary Adeudo predial por colonia y total (RF-EST-04).
  */
 export function useEstadisticasAdeudo<TData = Awaited<ReturnType<typeof estadisticasAdeudo>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
@@ -203,7 +208,7 @@ export function useEstadisticasAdeudo<TData = Awaited<ReturnType<typeof estadist
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Cuenta los predios del padr?n que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.
+ * Cuenta los predios del padrón que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.
  * @summary Adeudo predial por colonia y total (RF-EST-04).
  */
 export function useEstadisticasAdeudo<TData = Awaited<ReturnType<typeof estadisticasAdeudo>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
@@ -211,7 +216,7 @@ export function useEstadisticasAdeudo<TData = Awaited<ReturnType<typeof estadist
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Cuenta los predios del padr?n que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.
+ * Cuenta los predios del padrón que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.
  * @summary Adeudo predial por colonia y total (RF-EST-04).
  */
 export function useEstadisticasAdeudo<TData = Awaited<ReturnType<typeof estadisticasAdeudo>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
@@ -274,7 +279,7 @@ export const getEstadisticasAdeudoCsvUrl = (params?: EstadisticasAdeudoCsvParams
 }
 
 /**
- * Cuenta los predios del padr?n que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.
+ * Cuenta los predios del padrón que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.
  * @summary Adeudo predial por colonia en CSV (RF-EST-04).
  */
 export const estadisticasAdeudoCsv = async (params?: EstadisticasAdeudoCsvParams, options?: RequestInit): Promise<estadisticasAdeudoCsvResponseSuccess> => {
@@ -336,7 +341,7 @@ export type EstadisticasAdeudoCsvQueryError = globalThis.Error & { info?: Proble
 
 
 /**
- * Cuenta los predios del padr?n que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.
+ * Cuenta los predios del padrón que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.
  * @summary Adeudo predial por colonia en CSV (RF-EST-04).
  */
 export function useEstadisticasAdeudoCsv<TData = Awaited<ReturnType<typeof estadisticasAdeudoCsv>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
@@ -350,7 +355,7 @@ export function useEstadisticasAdeudoCsv<TData = Awaited<ReturnType<typeof estad
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Cuenta los predios del padr?n que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.
+ * Cuenta los predios del padrón que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.
  * @summary Adeudo predial por colonia en CSV (RF-EST-04).
  */
 export function useEstadisticasAdeudoCsv<TData = Awaited<ReturnType<typeof estadisticasAdeudoCsv>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
@@ -364,7 +369,7 @@ export function useEstadisticasAdeudoCsv<TData = Awaited<ReturnType<typeof estad
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Cuenta los predios del padr?n que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.
+ * Cuenta los predios del padrón que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.
  * @summary Adeudo predial por colonia en CSV (RF-EST-04).
  */
 export function useEstadisticasAdeudoCsv<TData = Awaited<ReturnType<typeof estadisticasAdeudoCsv>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
@@ -372,7 +377,7 @@ export function useEstadisticasAdeudoCsv<TData = Awaited<ReturnType<typeof estad
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Cuenta los predios del padr?n que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.
+ * Cuenta los predios del padrón que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.
  * @summary Adeudo predial por colonia en CSV (RF-EST-04).
  */
 export function useEstadisticasAdeudoCsv<TData = Awaited<ReturnType<typeof estadisticasAdeudoCsv>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
@@ -540,6 +545,464 @@ export function useEstadisticasAdeudoPdf<TData = Awaited<ReturnType<typeof estad
 
 
 
+export type estadisticasContribuyentesPredialResponse200 = {
+  data: EstadisticasContribuyentesPredialOutput
+  status: 200
+}
+
+export type estadisticasContribuyentesPredialResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type estadisticasContribuyentesPredialResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type estadisticasContribuyentesPredialResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type estadisticasContribuyentesPredialResponseSuccess = (estadisticasContribuyentesPredialResponse200) & {
+  headers: Headers;
+};
+export type estadisticasContribuyentesPredialResponseError = (estadisticasContribuyentesPredialResponse401 | estadisticasContribuyentesPredialResponse403 | estadisticasContribuyentesPredialResponse422) & {
+  headers: Headers;
+};
+
+export const getEstadisticasContribuyentesPredialUrl = (params?: EstadisticasContribuyentesPredialParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${entorno.VITE_API_URL}/api/v1/estadisticas/contribuyentes-predial?${stringifiedParams}` : `${entorno.VITE_API_URL}/api/v1/estadisticas/contribuyentes-predial`
+}
+
+/**
+ * Agrupa a los contribuyentes titulares de predios activos según la antigüedad del bimestre más viejo no prescrito (últimos 30 bimestres). Incluye resumen por grupo, colonias para mapa temático y lista paginada. Permiso estadistica:ver:todos.
+ * @summary Contribuyentes por estado de pago del predial: al corriente, vencidos, 1, 2 a 4 y 5 años (RF-EST-04, RF-PAG-09).
+ */
+export const estadisticasContribuyentesPredial = async (params?: EstadisticasContribuyentesPredialParams, options?: RequestInit): Promise<estadisticasContribuyentesPredialResponseSuccess> => {
+
+  const res = await fetch(getEstadisticasContribuyentesPredialUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: estadisticasContribuyentesPredialResponseError['data'], status?: number} = new globalThis.Error();
+    const data : estadisticasContribuyentesPredialResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? EstadisticasContribuyentesPredial.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as estadisticasContribuyentesPredialResponseSuccess
+}
+
+
+
+
+
+export const getEstadisticasContribuyentesPredialQueryKey = (params?: EstadisticasContribuyentesPredialParams,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/estadisticas/contribuyentes-predial`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getEstadisticasContribuyentesPredialQueryOptions = <TData = Awaited<ReturnType<typeof estadisticasContribuyentesPredial>>, TError = globalThis.Error & { info?: Problema; status?: number }>(params?: EstadisticasContribuyentesPredialParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasContribuyentesPredial>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getEstadisticasContribuyentesPredialQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof estadisticasContribuyentesPredial>>> = ({ signal }) => estadisticasContribuyentesPredial(params, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof estadisticasContribuyentesPredial>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type EstadisticasContribuyentesPredialQueryResult = NonNullable<Awaited<ReturnType<typeof estadisticasContribuyentesPredial>>>
+export type EstadisticasContribuyentesPredialQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/**
+ * Agrupa a los contribuyentes titulares de predios activos según la antigüedad del bimestre más viejo no prescrito (últimos 30 bimestres). Incluye resumen por grupo, colonias para mapa temático y lista paginada. Permiso estadistica:ver:todos.
+ * @summary Contribuyentes por estado de pago del predial: al corriente, vencidos, 1, 2 a 4 y 5 años (RF-EST-04, RF-PAG-09).
+ */
+export function useEstadisticasContribuyentesPredial<TData = Awaited<ReturnType<typeof estadisticasContribuyentesPredial>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: undefined |  EstadisticasContribuyentesPredialParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasContribuyentesPredial>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof estadisticasContribuyentesPredial>>,
+          TError,
+          Awaited<ReturnType<typeof estadisticasContribuyentesPredial>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Agrupa a los contribuyentes titulares de predios activos según la antigüedad del bimestre más viejo no prescrito (últimos 30 bimestres). Incluye resumen por grupo, colonias para mapa temático y lista paginada. Permiso estadistica:ver:todos.
+ * @summary Contribuyentes por estado de pago del predial: al corriente, vencidos, 1, 2 a 4 y 5 años (RF-EST-04, RF-PAG-09).
+ */
+export function useEstadisticasContribuyentesPredial<TData = Awaited<ReturnType<typeof estadisticasContribuyentesPredial>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: EstadisticasContribuyentesPredialParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasContribuyentesPredial>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof estadisticasContribuyentesPredial>>,
+          TError,
+          Awaited<ReturnType<typeof estadisticasContribuyentesPredial>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Agrupa a los contribuyentes titulares de predios activos según la antigüedad del bimestre más viejo no prescrito (últimos 30 bimestres). Incluye resumen por grupo, colonias para mapa temático y lista paginada. Permiso estadistica:ver:todos.
+ * @summary Contribuyentes por estado de pago del predial: al corriente, vencidos, 1, 2 a 4 y 5 años (RF-EST-04, RF-PAG-09).
+ */
+export function useEstadisticasContribuyentesPredial<TData = Awaited<ReturnType<typeof estadisticasContribuyentesPredial>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: EstadisticasContribuyentesPredialParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasContribuyentesPredial>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Agrupa a los contribuyentes titulares de predios activos según la antigüedad del bimestre más viejo no prescrito (últimos 30 bimestres). Incluye resumen por grupo, colonias para mapa temático y lista paginada. Permiso estadistica:ver:todos.
+ * @summary Contribuyentes por estado de pago del predial: al corriente, vencidos, 1, 2 a 4 y 5 años (RF-EST-04, RF-PAG-09).
+ */
+export function useEstadisticasContribuyentesPredial<TData = Awaited<ReturnType<typeof estadisticasContribuyentesPredial>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: EstadisticasContribuyentesPredialParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasContribuyentesPredial>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getEstadisticasContribuyentesPredialQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type estadisticasContribuyentesPredialCsvResponse200 = {
+  data: string
+  status: 200
+}
+
+export type estadisticasContribuyentesPredialCsvResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type estadisticasContribuyentesPredialCsvResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type estadisticasContribuyentesPredialCsvResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type estadisticasContribuyentesPredialCsvResponseSuccess = (estadisticasContribuyentesPredialCsvResponse200) & {
+  headers: Headers;
+};
+export type estadisticasContribuyentesPredialCsvResponseError = (estadisticasContribuyentesPredialCsvResponse401 | estadisticasContribuyentesPredialCsvResponse403 | estadisticasContribuyentesPredialCsvResponse422) & {
+  headers: Headers;
+};
+
+export const getEstadisticasContribuyentesPredialCsvUrl = (params?: EstadisticasContribuyentesPredialCsvParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${entorno.VITE_API_URL}/api/v1/estadisticas/contribuyentes-predial/csv?${stringifiedParams}` : `${entorno.VITE_API_URL}/api/v1/estadisticas/contribuyentes-predial/csv`
+}
+
+/**
+ * @summary Lista de contribuyentes por estado de pago del predial en CSV (RF-EST-03/04).
+ */
+export const estadisticasContribuyentesPredialCsv = async (params?: EstadisticasContribuyentesPredialCsvParams, options?: RequestInit): Promise<estadisticasContribuyentesPredialCsvResponseSuccess> => {
+
+  const res = await fetch(getEstadisticasContribuyentesPredialCsvUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: estadisticasContribuyentesPredialCsvResponseError['data'], status?: number} = new globalThis.Error();
+    const data : estadisticasContribuyentesPredialCsvResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: estadisticasContribuyentesPredialCsvResponseSuccess['data'] = body !== null ? body : ''
+  return { data, status: res.status, headers: res.headers } as estadisticasContribuyentesPredialCsvResponseSuccess
+}
+
+
+
+
+
+export const getEstadisticasContribuyentesPredialCsvQueryKey = (params?: EstadisticasContribuyentesPredialCsvParams,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/estadisticas/contribuyentes-predial/csv`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getEstadisticasContribuyentesPredialCsvQueryOptions = <TData = Awaited<ReturnType<typeof estadisticasContribuyentesPredialCsv>>, TError = globalThis.Error & { info?: Problema; status?: number }>(params?: EstadisticasContribuyentesPredialCsvParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasContribuyentesPredialCsv>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getEstadisticasContribuyentesPredialCsvQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof estadisticasContribuyentesPredialCsv>>> = ({ signal }) => estadisticasContribuyentesPredialCsv(params, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof estadisticasContribuyentesPredialCsv>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type EstadisticasContribuyentesPredialCsvQueryResult = NonNullable<Awaited<ReturnType<typeof estadisticasContribuyentesPredialCsv>>>
+export type EstadisticasContribuyentesPredialCsvQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary Lista de contribuyentes por estado de pago del predial en CSV (RF-EST-03/04). */
+export function useEstadisticasContribuyentesPredialCsv<TData = Awaited<ReturnType<typeof estadisticasContribuyentesPredialCsv>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: undefined |  EstadisticasContribuyentesPredialCsvParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasContribuyentesPredialCsv>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof estadisticasContribuyentesPredialCsv>>,
+          TError,
+          Awaited<ReturnType<typeof estadisticasContribuyentesPredialCsv>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Lista de contribuyentes por estado de pago del predial en CSV (RF-EST-03/04). */
+export function useEstadisticasContribuyentesPredialCsv<TData = Awaited<ReturnType<typeof estadisticasContribuyentesPredialCsv>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: EstadisticasContribuyentesPredialCsvParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasContribuyentesPredialCsv>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof estadisticasContribuyentesPredialCsv>>,
+          TError,
+          Awaited<ReturnType<typeof estadisticasContribuyentesPredialCsv>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Lista de contribuyentes por estado de pago del predial en CSV (RF-EST-03/04). */
+export function useEstadisticasContribuyentesPredialCsv<TData = Awaited<ReturnType<typeof estadisticasContribuyentesPredialCsv>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: EstadisticasContribuyentesPredialCsvParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasContribuyentesPredialCsv>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Lista de contribuyentes por estado de pago del predial en CSV (RF-EST-03/04). */
+export function useEstadisticasContribuyentesPredialCsv<TData = Awaited<ReturnType<typeof estadisticasContribuyentesPredialCsv>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: EstadisticasContribuyentesPredialCsvParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasContribuyentesPredialCsv>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getEstadisticasContribuyentesPredialCsvQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type estadisticasContribuyentesPredialPdfResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type estadisticasContribuyentesPredialPdfResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type estadisticasContribuyentesPredialPdfResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type estadisticasContribuyentesPredialPdfResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type estadisticasContribuyentesPredialPdfResponseSuccess = (estadisticasContribuyentesPredialPdfResponse200) & {
+  headers: Headers;
+};
+export type estadisticasContribuyentesPredialPdfResponseError = (estadisticasContribuyentesPredialPdfResponse401 | estadisticasContribuyentesPredialPdfResponse403 | estadisticasContribuyentesPredialPdfResponse422) & {
+  headers: Headers;
+};
+
+export const getEstadisticasContribuyentesPredialPdfUrl = (params?: EstadisticasContribuyentesPredialPdfParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${entorno.VITE_API_URL}/api/v1/estadisticas/contribuyentes-predial/pdf?${stringifiedParams}` : `${entorno.VITE_API_URL}/api/v1/estadisticas/contribuyentes-predial/pdf`
+}
+
+/**
+ * @summary Reporte de contribuyentes por estado de pago del predial en PDF (RF-EST-03/04).
+ */
+export const estadisticasContribuyentesPredialPdf = async (params?: EstadisticasContribuyentesPredialPdfParams, options?: RequestInit): Promise<estadisticasContribuyentesPredialPdfResponseSuccess> => {
+
+  const res = await fetch(getEstadisticasContribuyentesPredialPdfUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  if (!res.ok) {
+    const errorBody = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+    const err: globalThis.Error & {info?: estadisticasContribuyentesPredialPdfResponseError['data'], status?: number} = new globalThis.Error();
+    const data : estadisticasContribuyentesPredialPdfResponseError['data'] = errorBody ? JSON.parse(errorBody) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const body = [204, 205, 304].includes(res.status) ? null : await res.blob();
+  const data: estadisticasContribuyentesPredialPdfResponseSuccess['data'] = body as estadisticasContribuyentesPredialPdfResponseSuccess['data']
+  return { data, status: res.status, headers: res.headers } as estadisticasContribuyentesPredialPdfResponseSuccess
+}
+
+
+
+
+
+export const getEstadisticasContribuyentesPredialPdfQueryKey = (params?: EstadisticasContribuyentesPredialPdfParams,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/estadisticas/contribuyentes-predial/pdf`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getEstadisticasContribuyentesPredialPdfQueryOptions = <TData = Awaited<ReturnType<typeof estadisticasContribuyentesPredialPdf>>, TError = globalThis.Error & { info?: Problema; status?: number }>(params?: EstadisticasContribuyentesPredialPdfParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasContribuyentesPredialPdf>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getEstadisticasContribuyentesPredialPdfQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof estadisticasContribuyentesPredialPdf>>> = ({ signal }) => estadisticasContribuyentesPredialPdf(params, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof estadisticasContribuyentesPredialPdf>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type EstadisticasContribuyentesPredialPdfQueryResult = NonNullable<Awaited<ReturnType<typeof estadisticasContribuyentesPredialPdf>>>
+export type EstadisticasContribuyentesPredialPdfQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary Reporte de contribuyentes por estado de pago del predial en PDF (RF-EST-03/04). */
+export function useEstadisticasContribuyentesPredialPdf<TData = Awaited<ReturnType<typeof estadisticasContribuyentesPredialPdf>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: undefined |  EstadisticasContribuyentesPredialPdfParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasContribuyentesPredialPdf>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof estadisticasContribuyentesPredialPdf>>,
+          TError,
+          Awaited<ReturnType<typeof estadisticasContribuyentesPredialPdf>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Reporte de contribuyentes por estado de pago del predial en PDF (RF-EST-03/04). */
+export function useEstadisticasContribuyentesPredialPdf<TData = Awaited<ReturnType<typeof estadisticasContribuyentesPredialPdf>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: EstadisticasContribuyentesPredialPdfParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasContribuyentesPredialPdf>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof estadisticasContribuyentesPredialPdf>>,
+          TError,
+          Awaited<ReturnType<typeof estadisticasContribuyentesPredialPdf>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Reporte de contribuyentes por estado de pago del predial en PDF (RF-EST-03/04). */
+export function useEstadisticasContribuyentesPredialPdf<TData = Awaited<ReturnType<typeof estadisticasContribuyentesPredialPdf>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: EstadisticasContribuyentesPredialPdfParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasContribuyentesPredialPdf>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Reporte de contribuyentes por estado de pago del predial en PDF (RF-EST-03/04). */
+export function useEstadisticasContribuyentesPredialPdf<TData = Awaited<ReturnType<typeof estadisticasContribuyentesPredialPdf>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: EstadisticasContribuyentesPredialPdfParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasContribuyentesPredialPdf>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getEstadisticasContribuyentesPredialPdfQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 export type estadisticasRecaudacionResponse200 = {
   data: EstadisticasRecaudacionOutput
   status: 200
@@ -583,8 +1046,8 @@ export const getEstadisticasRecaudacionUrl = (params?: EstadisticasRecaudacionPa
 }
 
 /**
- * Agrupa los pagos con estado completed por mes local de confirmaci?n en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.
- * @summary Pagos confirmados por mes y m?todo (RF-EST-05).
+ * Agrupa los pagos con estado completed por mes local de confirmación en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.
+ * @summary Pagos confirmados por mes y método (RF-EST-05).
  */
 export const estadisticasRecaudacion = async (params?: EstadisticasRecaudacionParams, options?: RequestInit): Promise<estadisticasRecaudacionResponseSuccess> => {
 
@@ -646,8 +1109,8 @@ export type EstadisticasRecaudacionQueryError = globalThis.Error & { info?: Prob
 
 
 /**
- * Agrupa los pagos con estado completed por mes local de confirmaci?n en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.
- * @summary Pagos confirmados por mes y m?todo (RF-EST-05).
+ * Agrupa los pagos con estado completed por mes local de confirmación en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.
+ * @summary Pagos confirmados por mes y método (RF-EST-05).
  */
 export function useEstadisticasRecaudacion<TData = Awaited<ReturnType<typeof estadisticasRecaudacion>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params: undefined |  EstadisticasRecaudacionParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasRecaudacion>>, TError, TData>> & Pick<
@@ -660,8 +1123,8 @@ export function useEstadisticasRecaudacion<TData = Awaited<ReturnType<typeof est
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Agrupa los pagos con estado completed por mes local de confirmaci?n en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.
- * @summary Pagos confirmados por mes y m?todo (RF-EST-05).
+ * Agrupa los pagos con estado completed por mes local de confirmación en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.
+ * @summary Pagos confirmados por mes y método (RF-EST-05).
  */
 export function useEstadisticasRecaudacion<TData = Awaited<ReturnType<typeof estadisticasRecaudacion>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params?: EstadisticasRecaudacionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasRecaudacion>>, TError, TData>> & Pick<
@@ -674,16 +1137,16 @@ export function useEstadisticasRecaudacion<TData = Awaited<ReturnType<typeof est
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Agrupa los pagos con estado completed por mes local de confirmaci?n en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.
- * @summary Pagos confirmados por mes y m?todo (RF-EST-05).
+ * Agrupa los pagos con estado completed por mes local de confirmación en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.
+ * @summary Pagos confirmados por mes y método (RF-EST-05).
  */
 export function useEstadisticasRecaudacion<TData = Awaited<ReturnType<typeof estadisticasRecaudacion>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params?: EstadisticasRecaudacionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasRecaudacion>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Agrupa los pagos con estado completed por mes local de confirmaci?n en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.
- * @summary Pagos confirmados por mes y m?todo (RF-EST-05).
+ * Agrupa los pagos con estado completed por mes local de confirmación en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.
+ * @summary Pagos confirmados por mes y método (RF-EST-05).
  */
 export function useEstadisticasRecaudacion<TData = Awaited<ReturnType<typeof estadisticasRecaudacion>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params?: EstadisticasRecaudacionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasRecaudacion>>, TError, TData>>, fetch?: RequestInit}
@@ -745,8 +1208,8 @@ export const getEstadisticasRecaudacionCsvUrl = (params?: EstadisticasRecaudacio
 }
 
 /**
- * Agrupa los pagos con estado completed por mes local de confirmaci?n en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.
- * @summary Recaudaci?n por mes y m?todo en CSV (RF-EST-05).
+ * Agrupa los pagos con estado completed por mes local de confirmación en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.
+ * @summary Recaudación por mes y método en CSV (RF-EST-05).
  */
 export const estadisticasRecaudacionCsv = async (params?: EstadisticasRecaudacionCsvParams, options?: RequestInit): Promise<estadisticasRecaudacionCsvResponseSuccess> => {
 
@@ -807,8 +1270,8 @@ export type EstadisticasRecaudacionCsvQueryError = globalThis.Error & { info?: P
 
 
 /**
- * Agrupa los pagos con estado completed por mes local de confirmaci?n en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.
- * @summary Recaudaci?n por mes y m?todo en CSV (RF-EST-05).
+ * Agrupa los pagos con estado completed por mes local de confirmación en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.
+ * @summary Recaudación por mes y método en CSV (RF-EST-05).
  */
 export function useEstadisticasRecaudacionCsv<TData = Awaited<ReturnType<typeof estadisticasRecaudacionCsv>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params: undefined |  EstadisticasRecaudacionCsvParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasRecaudacionCsv>>, TError, TData>> & Pick<
@@ -821,8 +1284,8 @@ export function useEstadisticasRecaudacionCsv<TData = Awaited<ReturnType<typeof 
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Agrupa los pagos con estado completed por mes local de confirmaci?n en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.
- * @summary Recaudaci?n por mes y m?todo en CSV (RF-EST-05).
+ * Agrupa los pagos con estado completed por mes local de confirmación en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.
+ * @summary Recaudación por mes y método en CSV (RF-EST-05).
  */
 export function useEstadisticasRecaudacionCsv<TData = Awaited<ReturnType<typeof estadisticasRecaudacionCsv>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params?: EstadisticasRecaudacionCsvParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasRecaudacionCsv>>, TError, TData>> & Pick<
@@ -835,16 +1298,16 @@ export function useEstadisticasRecaudacionCsv<TData = Awaited<ReturnType<typeof 
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Agrupa los pagos con estado completed por mes local de confirmaci?n en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.
- * @summary Recaudaci?n por mes y m?todo en CSV (RF-EST-05).
+ * Agrupa los pagos con estado completed por mes local de confirmación en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.
+ * @summary Recaudación por mes y método en CSV (RF-EST-05).
  */
 export function useEstadisticasRecaudacionCsv<TData = Awaited<ReturnType<typeof estadisticasRecaudacionCsv>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params?: EstadisticasRecaudacionCsvParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasRecaudacionCsv>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Agrupa los pagos con estado completed por mes local de confirmaci?n en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.
- * @summary Recaudaci?n por mes y m?todo en CSV (RF-EST-05).
+ * Agrupa los pagos con estado completed por mes local de confirmación en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.
+ * @summary Recaudación por mes y método en CSV (RF-EST-05).
  */
 export function useEstadisticasRecaudacionCsv<TData = Awaited<ReturnType<typeof estadisticasRecaudacionCsv>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params?: EstadisticasRecaudacionCsvParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasRecaudacionCsv>>, TError, TData>>, fetch?: RequestInit}
@@ -1054,8 +1517,8 @@ export const getEstadisticasTramitesUrl = (params?: EstadisticasTramitesParams,)
 }
 
 /**
- * Filtra la fecha de solicitud en America/Mexico_City. Mide d?as de 24 horas desde la solicitud hasta el ?ltimo evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.
- * @summary Conteos de tr?mites por tipo y estado y tiempos de atenci?n (RF-EST-06).
+ * Filtra la fecha de solicitud en America/Mexico_City. Mide días de 24 horas desde la solicitud hasta el último evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.
+ * @summary Conteos de trámites por tipo y estado y tiempos de atención (RF-EST-06).
  */
 export const estadisticasTramites = async (params?: EstadisticasTramitesParams, options?: RequestInit): Promise<estadisticasTramitesResponseSuccess> => {
 
@@ -1117,8 +1580,8 @@ export type EstadisticasTramitesQueryError = globalThis.Error & { info?: Problem
 
 
 /**
- * Filtra la fecha de solicitud en America/Mexico_City. Mide d?as de 24 horas desde la solicitud hasta el ?ltimo evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.
- * @summary Conteos de tr?mites por tipo y estado y tiempos de atenci?n (RF-EST-06).
+ * Filtra la fecha de solicitud en America/Mexico_City. Mide días de 24 horas desde la solicitud hasta el último evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.
+ * @summary Conteos de trámites por tipo y estado y tiempos de atención (RF-EST-06).
  */
 export function useEstadisticasTramites<TData = Awaited<ReturnType<typeof estadisticasTramites>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params: undefined |  EstadisticasTramitesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasTramites>>, TError, TData>> & Pick<
@@ -1131,8 +1594,8 @@ export function useEstadisticasTramites<TData = Awaited<ReturnType<typeof estadi
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Filtra la fecha de solicitud en America/Mexico_City. Mide d?as de 24 horas desde la solicitud hasta el ?ltimo evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.
- * @summary Conteos de tr?mites por tipo y estado y tiempos de atenci?n (RF-EST-06).
+ * Filtra la fecha de solicitud en America/Mexico_City. Mide días de 24 horas desde la solicitud hasta el último evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.
+ * @summary Conteos de trámites por tipo y estado y tiempos de atención (RF-EST-06).
  */
 export function useEstadisticasTramites<TData = Awaited<ReturnType<typeof estadisticasTramites>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params?: EstadisticasTramitesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasTramites>>, TError, TData>> & Pick<
@@ -1145,16 +1608,16 @@ export function useEstadisticasTramites<TData = Awaited<ReturnType<typeof estadi
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Filtra la fecha de solicitud en America/Mexico_City. Mide d?as de 24 horas desde la solicitud hasta el ?ltimo evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.
- * @summary Conteos de tr?mites por tipo y estado y tiempos de atenci?n (RF-EST-06).
+ * Filtra la fecha de solicitud en America/Mexico_City. Mide días de 24 horas desde la solicitud hasta el último evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.
+ * @summary Conteos de trámites por tipo y estado y tiempos de atención (RF-EST-06).
  */
 export function useEstadisticasTramites<TData = Awaited<ReturnType<typeof estadisticasTramites>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params?: EstadisticasTramitesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasTramites>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Filtra la fecha de solicitud en America/Mexico_City. Mide d?as de 24 horas desde la solicitud hasta el ?ltimo evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.
- * @summary Conteos de tr?mites por tipo y estado y tiempos de atenci?n (RF-EST-06).
+ * Filtra la fecha de solicitud en America/Mexico_City. Mide días de 24 horas desde la solicitud hasta el último evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.
+ * @summary Conteos de trámites por tipo y estado y tiempos de atención (RF-EST-06).
  */
 export function useEstadisticasTramites<TData = Awaited<ReturnType<typeof estadisticasTramites>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params?: EstadisticasTramitesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasTramites>>, TError, TData>>, fetch?: RequestInit}
@@ -1216,8 +1679,8 @@ export const getEstadisticasTramitesCsvUrl = (params?: EstadisticasTramitesCsvPa
 }
 
 /**
- * Filtra la fecha de solicitud en America/Mexico_City. Mide d?as de 24 horas desde la solicitud hasta el ?ltimo evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.
- * @summary Conteos y tiempos de atenci?n de tr?mites en CSV (RF-EST-06).
+ * Filtra la fecha de solicitud en America/Mexico_City. Mide días de 24 horas desde la solicitud hasta el último evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.
+ * @summary Conteos y tiempos de atención de trámites en CSV (RF-EST-06).
  */
 export const estadisticasTramitesCsv = async (params?: EstadisticasTramitesCsvParams, options?: RequestInit): Promise<estadisticasTramitesCsvResponseSuccess> => {
 
@@ -1278,8 +1741,8 @@ export type EstadisticasTramitesCsvQueryError = globalThis.Error & { info?: Prob
 
 
 /**
- * Filtra la fecha de solicitud en America/Mexico_City. Mide d?as de 24 horas desde la solicitud hasta el ?ltimo evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.
- * @summary Conteos y tiempos de atenci?n de tr?mites en CSV (RF-EST-06).
+ * Filtra la fecha de solicitud en America/Mexico_City. Mide días de 24 horas desde la solicitud hasta el último evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.
+ * @summary Conteos y tiempos de atención de trámites en CSV (RF-EST-06).
  */
 export function useEstadisticasTramitesCsv<TData = Awaited<ReturnType<typeof estadisticasTramitesCsv>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params: undefined |  EstadisticasTramitesCsvParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasTramitesCsv>>, TError, TData>> & Pick<
@@ -1292,8 +1755,8 @@ export function useEstadisticasTramitesCsv<TData = Awaited<ReturnType<typeof est
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Filtra la fecha de solicitud en America/Mexico_City. Mide d?as de 24 horas desde la solicitud hasta el ?ltimo evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.
- * @summary Conteos y tiempos de atenci?n de tr?mites en CSV (RF-EST-06).
+ * Filtra la fecha de solicitud en America/Mexico_City. Mide días de 24 horas desde la solicitud hasta el último evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.
+ * @summary Conteos y tiempos de atención de trámites en CSV (RF-EST-06).
  */
 export function useEstadisticasTramitesCsv<TData = Awaited<ReturnType<typeof estadisticasTramitesCsv>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params?: EstadisticasTramitesCsvParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasTramitesCsv>>, TError, TData>> & Pick<
@@ -1306,16 +1769,16 @@ export function useEstadisticasTramitesCsv<TData = Awaited<ReturnType<typeof est
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Filtra la fecha de solicitud en America/Mexico_City. Mide d?as de 24 horas desde la solicitud hasta el ?ltimo evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.
- * @summary Conteos y tiempos de atenci?n de tr?mites en CSV (RF-EST-06).
+ * Filtra la fecha de solicitud en America/Mexico_City. Mide días de 24 horas desde la solicitud hasta el último evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.
+ * @summary Conteos y tiempos de atención de trámites en CSV (RF-EST-06).
  */
 export function useEstadisticasTramitesCsv<TData = Awaited<ReturnType<typeof estadisticasTramitesCsv>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params?: EstadisticasTramitesCsvParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasTramitesCsv>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Filtra la fecha de solicitud en America/Mexico_City. Mide d?as de 24 horas desde la solicitud hasta el ?ltimo evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.
- * @summary Conteos y tiempos de atenci?n de tr?mites en CSV (RF-EST-06).
+ * Filtra la fecha de solicitud en America/Mexico_City. Mide días de 24 horas desde la solicitud hasta el último evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.
+ * @summary Conteos y tiempos de atención de trámites en CSV (RF-EST-06).
  */
 export function useEstadisticasTramitesCsv<TData = Awaited<ReturnType<typeof estadisticasTramitesCsv>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params?: EstadisticasTramitesCsvParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadisticasTramitesCsv>>, TError, TData>>, fetch?: RequestInit}

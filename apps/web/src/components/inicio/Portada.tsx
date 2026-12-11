@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { CalendarDays } from 'lucide-react'
 
 import foto from '@/assets/coatzacoalcos-aereo.webp'
-import { inicioTramite } from '@/lib/roles'
+import { inicioTramite, PERMISOS_MIS_PREDIOS, tieneAlgunPermiso } from '@/lib/roles'
 import { consultaSesion } from '@/lib/sesion'
 import { Contenedor } from '@/components/marco/Contenedor'
 import { ClimaPortada } from './ClimaPortada'
@@ -36,7 +36,7 @@ export function Portada() {
             <Link to="/registro" className="inline-flex h-12 items-center gap-2 rounded-lg border border-white/80 px-6 text-cta font-semibold text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Crear mi cuenta</Link>
           ) : destino === 'personal' ? (
             <Link to="/personal" className="inline-flex h-12 items-center gap-2 rounded-lg border border-white/80 px-6 text-cta font-semibold text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Ir al backoffice</Link>
-          ) : (
+          ) : sesion && tieneAlgunPermiso(sesion, PERMISOS_MIS_PREDIOS) && (
             <Link to="/mis-predios" search={{}} className="inline-flex h-12 items-center gap-2 rounded-lg border border-white/80 px-6 text-cta font-semibold text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Ir a mis predios</Link>
           )}
         </div>
@@ -54,7 +54,7 @@ export function FechaPortada({ variante = 'barra' }: { variante?: 'barra' | 'fic
     const ficha = 'flex min-w-0 items-center justify-center gap-2 bg-footer-surface px-2 py-2 text-white sm:px-3'
 
     return (
-      <div className="grid min-h-14 w-full max-w-[23rem] grid-cols-2 overflow-hidden rounded-xl lg:justify-self-end">
+      <div className="grid min-h-14 w-full max-w-[23rem] grid-cols-2 overflow-hidden rounded-xl lg:w-[19rem] lg:justify-self-end">
         <section className={ficha} aria-label="Fecha">
           <CalendarDays aria-hidden className="size-5 shrink-0 text-progress" />
           <time className="text-xs leading-tight font-semibold first-letter:uppercase sm:text-sm" dateTime={fechaIso.format(hoy)}>{fecha}</time>

@@ -21,6 +21,15 @@ public sealed partial class PgTx : IRepoCatalogos
     public async Task<bool> QuitarDiaInhabil(DateOnly fecha, CancellationToken ct = default) =>
         await Conexion.ExecuteAsync(Cmd("DELETE FROM catalogo.dia_inhabil WHERE fecha = @fecha", new { fecha }, ct)) == 1;
 
+    public async Task<bool> NombreDeDocumentoUsado(TipoDocumento t, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(t);
+        return await Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT EXISTS (SELECT 1 FROM catalogo.tipo_documento WHERE lower(nombre) = lower(@nombre) AND clave <> @clave)",
+            new { nombre = t.Nombre, clave = t.Clave },
+            ct));
+    }
+
     private static object ArgsTipoDocumento(TipoDocumento t) => new
     {
         clave = t.Clave,

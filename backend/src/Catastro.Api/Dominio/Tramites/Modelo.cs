@@ -79,6 +79,7 @@ public sealed record CancelacionTramite(bool Puede, DateTimeOffset? Hasta, strin
 /// <param name="Director">Nombre del Director que firmó; <c>null</c> para quien no es del personal.</param>
 /// <param name="Cancelacion">Si se puede cancelar; <c>null</c> para quien no lo solicitó.</param>
 /// <param name="Predial"><c>al_corriente</c>, <c>con_adeudo</c> o <c>exento</c>; <c>null</c> si no aplica o no se puede ver el predio.</param>
+/// <param name="Alta">#774: en un alta, lo que declaró el solicitante; <c>null</c> en los demás trámites o si no se ve el predio.</param>
 public sealed record DetalleTramiteDto(
     string Folio,
     string Tipo,
@@ -101,7 +102,8 @@ public sealed record DetalleTramiteDto(
     string? Devolucion,
     OrdenDelTramite? Orden,
     bool? Mio,
-    bool SinCuenta)
+    bool SinCuenta,
+    AltaDeclarada? Alta = null)
 {
     public static DetalleTramiteDto De(DetalleTramite d)
     {
@@ -124,7 +126,8 @@ public sealed record DetalleTramiteDto(
             r.Devolucion,
             r.Orden,
             r.Mio,
-            d.SinCuenta);
+            d.SinCuenta,
+            d.Alta);
     }
 }
 
@@ -144,9 +147,11 @@ public sealed record ConsultaTramites(
     public FiltroTramites Filtro(bool abiertosPorOmision) => new(
         Estado is null ? null : ModeloTramites.Estado(Estado),
         Tipo is null ? null : ModeloTramites.Tipo(Tipo),
-        Abiertos ?? abiertosPorOmision,
+        // DIO (#607): con filtro de estado se incluyen los cerrados (cancelado, emitido…), como dice la bandeja.
+        Abiertos ?? (abiertosPorOmision && Estado is null),
         Paginacion.Nueva(Pagina, PorPagina),
-        Caso is null or "libres" or "mios" or "devueltos" ? Caso : throw new Validacion("caso", "Elige libres, mios o devueltos"),
+        // RF-COB-01 (#705): «cobros», los que esperan que el Director autorice sus cobros.
+        Caso is null or "libres" or "mios" or "devueltos" or "cobros" ? Caso : throw new Validacion("caso", "Elige libres, mios, devueltos o cobros"),
         Gestor is null or > 0 ? Gestor : throw new Validacion("gestor", "Elige un Gestor"),
         PersonaValida(Persona));
 

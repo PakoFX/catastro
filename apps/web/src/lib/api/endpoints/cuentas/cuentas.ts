@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.0.0
+ * OpenAPI spec version: 1.1.0
  */
 import {
   useMutation,
@@ -25,7 +25,9 @@ import type {
 } from '@tanstack/react-query';
 
 import {
+  CorreoVerificado,
   CuentaCreada,
+  EnvioDeCodigo,
   IdentidadDetalle,
   IdentidadResumen,
   MiIdentidad,
@@ -37,8 +39,10 @@ import type {
   CodigoTotp,
   ConfirmarEfirmaSolicitud,
   ConfirmarTotp,
+  CorreoVerificadoOutput,
   CuentaCreadaOutput,
   DecisionIdentidad,
+  EnvioDeCodigoOutput,
   IdentidadDetalleOutput,
   IdentidadResumenOutput,
   IdentidadesParams,
@@ -47,6 +51,7 @@ import type {
   Problema,
   RetoEfirmaRespuestaOutput,
   SesionActualOutput,
+  SolicitudReactivacionCuenta,
   SolicitudRecuperacion,
   SolicitudReenvio,
   SolicitudRegistro,
@@ -96,10 +101,15 @@ export type registrarResponse422 = {
   status: 422
 }
 
+export type registrarResponse429 = {
+  data: Problema
+  status: 429
+}
+
 export type registrarResponseSuccess = (registrarResponse201) & {
   headers: Headers;
 };
-export type registrarResponseError = (registrarResponse409 | registrarResponse422) & {
+export type registrarResponseError = (registrarResponse409 | registrarResponse422 | registrarResponse429) & {
   headers: Headers;
 };
 
@@ -312,6 +322,236 @@ export const useSolicitarRecuperacion = <TError = globalThis.Error & { info?: un
       > => {
       return useMutation(getSolicitarRecuperacionMutationOptions(options), queryClient);
     }
+    export type pedirEnlaceReactivacionResponse202 = {
+  data: void
+  status: 202
+}
+
+export type pedirEnlaceReactivacionResponseSuccess = (pedirEnlaceReactivacionResponse202) & {
+  headers: Headers;
+};
+;
+
+export const getPedirEnlaceReactivacionUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/cuentas/reactivacion/enlace`
+}
+
+/**
+ * @summary #592: manda a una cuenta dada de baja el enlace para pedir que la reactiven (24 h, un solo uso). Siempre 202: no revela si la cuenta existe ni si está dada de baja.
+ */
+export const pedirEnlaceReactivacion = async (solicitudRecuperacion: SolicitudRecuperacion, options?: RequestInit): Promise<pedirEnlaceReactivacionResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPedirEnlaceReactivacionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudRecuperacion)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: any, status?: number} = new globalThis.Error();
+    const data  = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: pedirEnlaceReactivacionResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as pedirEnlaceReactivacionResponseSuccess
+}
+
+
+
+
+
+export const getPedirEnlaceReactivacionMutationKey = () => ['pedirEnlaceReactivacion'] as const;
+
+export const getPedirEnlaceReactivacionMutationOptions = <TError = globalThis.Error & { info?: unknown; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pedirEnlaceReactivacion>>, TError,PedirEnlaceReactivacionMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof pedirEnlaceReactivacion>>, TError,PedirEnlaceReactivacionMutationVariables, TContext> => {
+
+const mutationKey = getPedirEnlaceReactivacionMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof pedirEnlaceReactivacion>>, PedirEnlaceReactivacionMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  pedirEnlaceReactivacion(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PedirEnlaceReactivacionMutationResult = NonNullable<Awaited<ReturnType<typeof pedirEnlaceReactivacion>>>
+    export type PedirEnlaceReactivacionMutationBody = SolicitudRecuperacion
+    export type PedirEnlaceReactivacionMutationError = globalThis.Error & { info?: unknown; status?: number }
+    export type PedirEnlaceReactivacionMutationVariables = {data: SolicitudRecuperacion}
+
+    /** @summary #592: manda a una cuenta dada de baja el enlace para pedir que la reactiven (24 h, un solo uso). Siempre 202: no revela si la cuenta existe ni si está dada de baja. */
+export const usePedirEnlaceReactivacion = <TError = globalThis.Error & { info?: unknown; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pedirEnlaceReactivacion>>, TError,PedirEnlaceReactivacionMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof pedirEnlaceReactivacion>>,
+        TError,
+        PedirEnlaceReactivacionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPedirEnlaceReactivacionMutationOptions(options), queryClient);
+    }
+    export type pedirReactivacionResponse204 = {
+  data: void
+  status: 204
+}
+
+export type pedirReactivacionResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type pedirReactivacionResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type pedirReactivacionResponseSuccess = (pedirReactivacionResponse204) & {
+  headers: Headers;
+};
+export type pedirReactivacionResponseError = (pedirReactivacionResponse409 | pedirReactivacionResponse422) & {
+  headers: Headers;
+};
+
+export const getPedirReactivacionUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/cuentas/reactivacion`
+}
+
+/**
+ * @summary #592: con el token del enlace, deja la solicitud de reactivación con su motivo; la decide el Administrador.
+ */
+export const pedirReactivacion = async (solicitudReactivacionCuenta: SolicitudReactivacionCuenta, options?: RequestInit): Promise<pedirReactivacionResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPedirReactivacionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudReactivacionCuenta)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: pedirReactivacionResponseError['data'], status?: number} = new globalThis.Error();
+    const data : pedirReactivacionResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: pedirReactivacionResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as pedirReactivacionResponseSuccess
+}
+
+
+
+
+
+export const getPedirReactivacionMutationKey = () => ['pedirReactivacion'] as const;
+
+export const getPedirReactivacionMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pedirReactivacion>>, TError,PedirReactivacionMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof pedirReactivacion>>, TError,PedirReactivacionMutationVariables, TContext> => {
+
+const mutationKey = getPedirReactivacionMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof pedirReactivacion>>, PedirReactivacionMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  pedirReactivacion(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PedirReactivacionMutationResult = NonNullable<Awaited<ReturnType<typeof pedirReactivacion>>>
+    export type PedirReactivacionMutationBody = SolicitudReactivacionCuenta
+    export type PedirReactivacionMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type PedirReactivacionMutationVariables = {data: SolicitudReactivacionCuenta}
+
+    /** @summary #592: con el token del enlace, deja la solicitud de reactivación con su motivo; la decide el Administrador. */
+export const usePedirReactivacion = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pedirReactivacion>>, TError,PedirReactivacionMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof pedirReactivacion>>,
+        TError,
+        PedirReactivacionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPedirReactivacionMutationOptions(options), queryClient);
+    }
     export type restablecerResponse204 = {
   data: void
   status: 204
@@ -429,14 +669,26 @@ export const useRestablecer = <TError = globalThis.Error & { info?: Problema; st
       return useMutation(getRestablecerMutationOptions(options), queryClient);
     }
     export type enviarCodigoResponse202 = {
-  data: void
+  data: EnvioDeCodigoOutput
   status: 202
+}
+
+export type enviarCodigoResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type enviarCodigoResponse422 = {
+  data: Problema
+  status: 422
 }
 
 export type enviarCodigoResponseSuccess = (enviarCodigoResponse202) & {
   headers: Headers;
 };
-;
+export type enviarCodigoResponseError = (enviarCodigoResponse409 | enviarCodigoResponse422) & {
+  headers: Headers;
+};
 
 export const getEnviarCodigoUrl = () => {
 
@@ -447,7 +699,8 @@ export const getEnviarCodigoUrl = () => {
 }
 
 /**
- * @summary Manda al correo el código de 6 dígitos del enlace (3 envíos, 5 intentos). Siempre 202: no revela si el enlace sirve.
+ * @summary Manda al correo el código de 6 dígitos del enlace (3 envíos, 60 s entre envíos, 5 intentos).
+#772: 202 dice si se mandó y cuánto esperar para pedir otro; 409 si el enlace ya gastó sus envíos; 422 si el enlace ya no sirve (venció, se usó o se pidió otro más nuevo).
  */
 export const enviarCodigo = async (solicitudVerificacion: SolicitudVerificacion, options?: RequestInit): Promise<enviarCodigoResponseSuccess> => {
 
@@ -474,17 +727,18 @@ const res = await fetch(getEnviarCodigoUrl(),
   }
 )
 
-
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
   if (!res.ok) {
 
-    const err: globalThis.Error & {info?: any, status?: number} = new globalThis.Error();
-    const data  = body ? JSON.parse(body) : {}
+    const err: globalThis.Error & {info?: enviarCodigoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : enviarCodigoResponseError['data'] = body ? JSON.parse(body) : {}
     err.info = data;
     err.status = res.status;
     throw err;
   }
-  const data: enviarCodigoResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? EnvioDeCodigo.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as enviarCodigoResponseSuccess
 }
 
@@ -494,7 +748,7 @@ const res = await fetch(getEnviarCodigoUrl(),
 
 export const getEnviarCodigoMutationKey = () => ['enviarCodigo'] as const;
 
-export const getEnviarCodigoMutationOptions = <TError = globalThis.Error & { info?: unknown; status?: number },
+export const getEnviarCodigoMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof enviarCodigo>>, TError,EnviarCodigoMutationVariables, TContext>, fetch?: RequestInit}
 ): UseMutationOptions<Awaited<ReturnType<typeof enviarCodigo>>, TError,EnviarCodigoMutationVariables, TContext> => {
 
@@ -523,11 +777,14 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type EnviarCodigoMutationResult = NonNullable<Awaited<ReturnType<typeof enviarCodigo>>>
     export type EnviarCodigoMutationBody = SolicitudVerificacion
-    export type EnviarCodigoMutationError = globalThis.Error & { info?: unknown; status?: number }
+    export type EnviarCodigoMutationError = globalThis.Error & { info?: Problema; status?: number }
     export type EnviarCodigoMutationVariables = {data: SolicitudVerificacion}
 
-    /** @summary Manda al correo el código de 6 dígitos del enlace (3 envíos, 5 intentos). Siempre 202: no revela si el enlace sirve. */
-export const useEnviarCodigo = <TError = globalThis.Error & { info?: unknown; status?: number },
+    /**
+ * @summary Manda al correo el código de 6 dígitos del enlace (3 envíos, 60 s entre envíos, 5 intentos).
+#772: 202 dice si se mandó y cuánto esperar para pedir otro; 409 si el enlace ya gastó sus envíos; 422 si el enlace ya no sirve (venció, se usó o se pidió otro más nuevo).
+ */
+export const useEnviarCodigo = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof enviarCodigo>>, TError,EnviarCodigoMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof enviarCodigo>>,
@@ -537,9 +794,9 @@ export const useEnviarCodigo = <TError = globalThis.Error & { info?: unknown; st
       > => {
       return useMutation(getEnviarCodigoMutationOptions(options), queryClient);
     }
-    export type verificarCorreoResponse204 = {
-  data: void
-  status: 204
+    export type verificarCorreoResponse200 = {
+  data: CorreoVerificadoOutput
+  status: 200
 }
 
 export type verificarCorreoResponse422 = {
@@ -547,7 +804,7 @@ export type verificarCorreoResponse422 = {
   status: 422
 }
 
-export type verificarCorreoResponseSuccess = (verificarCorreoResponse204) & {
+export type verificarCorreoResponseSuccess = (verificarCorreoResponse200) & {
   headers: Headers;
 };
 export type verificarCorreoResponseError = (verificarCorreoResponse422) & {
@@ -590,7 +847,7 @@ const res = await fetch(getVerificarCorreoUrl(),
   }
 )
 
-
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
   if (!res.ok) {
 
@@ -600,7 +857,8 @@ const res = await fetch(getVerificarCorreoUrl(),
     err.status = res.status;
     throw err;
   }
-  const data: verificarCorreoResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? CorreoVerificado.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as verificarCorreoResponseSuccess
 }
 
@@ -668,10 +926,15 @@ export type iniciarSesionResponse403 = {
   status: 403
 }
 
+export type iniciarSesionResponse429 = {
+  data: Problema
+  status: 429
+}
+
 export type iniciarSesionResponseSuccess = (iniciarSesionResponse204) & {
   headers: Headers;
 };
-export type iniciarSesionResponseError = (iniciarSesionResponse401 | iniciarSesionResponse403) & {
+export type iniciarSesionResponseError = (iniciarSesionResponse401 | iniciarSesionResponse403 | iniciarSesionResponse429) & {
   headers: Headers;
 };
 
@@ -2201,7 +2464,7 @@ export const getDecidirIdentidadUrl = (id: number,) => {
 }
 
 /**
- * @summary El Gestor valida, observa o rechaza la identidad de una cuenta.
+ * @summary El Gestor valida, observa o rechaza la identidad de una cuenta. #763: una rechazada se reabre (observa) o se valida en ventanilla, siempre con motivo; rechazarla otra vez es 409.
  */
 export const decidirIdentidad = async (id: number,
     decisionIdentidad: DecisionIdentidad, options?: RequestInit): Promise<decidirIdentidadResponseSuccess> => {
@@ -2282,7 +2545,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type DecidirIdentidadMutationError = globalThis.Error & { info?: Problema; status?: number }
     export type DecidirIdentidadMutationVariables = {id: number;data: DecisionIdentidad}
 
-    /** @summary El Gestor valida, observa o rechaza la identidad de una cuenta. */
+    /** @summary El Gestor valida, observa o rechaza la identidad de una cuenta. #763: una rechazada se reabre (observa) o se valida en ventanilla, siempre con motivo; rechazarla otra vez es 409. */
 export const useDecidirIdentidad = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decidirIdentidad>>, TError,DecidirIdentidadMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<

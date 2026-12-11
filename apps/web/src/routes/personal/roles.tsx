@@ -11,6 +11,7 @@ import { DialogoNuevoRol } from '@/components/usuarios/DialogoNuevoRol'
 import { DialogoPermisos } from '@/components/usuarios/DialogoPermisos'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { exigirPermiso } from '@/lib/sesion-guardia'
 import {
   getListarPermisosQueryOptions,
   getListarRolesQueryKey,
@@ -19,6 +20,7 @@ import {
 } from '@/lib/api/endpoints/administracion/administracion'
 
 export const Route = createFileRoute('/personal/roles')({
+  beforeLoad: ({ context }) => exigirPermiso(context.sesion, ['usuario:administrar:todos']),
   head: () => ({ meta: [{ title: 'Roles y permisos · Backoffice Catastro' }] }),
   component: Roles,
 })

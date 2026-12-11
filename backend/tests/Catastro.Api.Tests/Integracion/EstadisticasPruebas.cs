@@ -43,9 +43,11 @@ public sealed class EstadisticasPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         await using (var c = new NpgsqlConnection(url))
         {
             await c.OpenAsync();
+            // Como en #572: un cuadro de 10 m lejos de la ciudad. Con 5 km junto al centro, los predios que otras pruebas
+            // activan en paralelo caían aquí y la colonia urbana contaba 4 en vez de 3 (falla intermitente).
             const string colonia = """
                 INSERT INTO cartografia.colonia (nombre, tipo_asentamiento, codigo_postal, geom)
-                VALUES (@nombre, 'Colonia', '96400', ST_Multi(ST_Transform(ST_MakeEnvelope(329000, 1999000, 334000, 2004000, 32615), 4326)))
+                VALUES (@nombre, 'Colonia', '96400', ST_Multi(ST_Transform(ST_MakeEnvelope(301000, 1951000, 301010, 1951010, 32615), 4326)))
                 RETURNING colonia_id
                 """;
             const string tramo = """
@@ -61,9 +63,9 @@ public sealed class EstadisticasPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
             await c.ExecuteAsync(
                 """
                 INSERT INTO cartografia.servicio_tramo (tramo_id, servicio, disponible, fecha)
-                SELECT @tramoU, s, true, current_date FROM unnest(enum_range(NULL::catalogo.servicio)) s
+                SELECT @tramoU, s, true, catalogo.hoy() FROM unnest(enum_range(NULL::catalogo.servicio)) s
                 UNION ALL
-                SELECT @tramoS, s, s = 'agua_potable', current_date FROM unnest(enum_range(NULL::catalogo.servicio)) s
+                SELECT @tramoS, s, s = 'agua_potable', catalogo.hoy() FROM unnest(enum_range(NULL::catalogo.servicio)) s
                 """,
                 new { tramoU, tramoS });
         }
@@ -197,6 +199,7 @@ public sealed class EstadisticasPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
 
     [Theory]
     [InlineData("adeudo")]
+    [InlineData("contribuyentes-predial")]
     [InlineData("recaudacion")]
     [InlineData("tramites")]
     public async Task Rf_Est_04_05_06_DirVeReporteCsvYPdfYCiuRecibe403(string reporte)
@@ -224,14 +227,22 @@ public sealed class EstadisticasPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
     public async Task Rf_Est_04_AdeudoPorColoniaExcluyePrescritoYRespetaFiltros()
     {
         var nombre = $"Adeudo {Guid.CreateVersion7():N}";
+        // Lejos de la ciudad, como en Preparar: si no, los predios que activan otras pruebas caían aquí.
         var idColonia = await Escenario.Escalar<long>(
             """
             INSERT INTO cartografia.colonia (nombre, tipo_asentamiento, codigo_postal, geom)
-            VALUES (@nombre, 'Colonia', '96400', ST_Multi(ST_MakeEnvelope(-94.45, 18.12, -94.44, 18.13, 4326)))
+            VALUES (@nombre, 'Colonia', '96400', ST_Multi(ST_Transform(ST_MakeEnvelope(301100, 1951100, 301110, 1951110, 32615), 4326)))
             RETURNING colonia_id
             """, new { nombre });
         var (predio, _) = await Escenario.Predio(null);
         var (alCorriente, _) = await Escenario.Predio(null);
+        // Uno en trámite en la misma colonia: no es predio activo y el adeudo no lo cuenta (como «Predios activos»).
+        var (enTramite, _) = await Escenario.Predio(null);
+        await Escenario.AsignarClave(predio);
+        await Escenario.AsignarClave(alCorriente);
+        await Escenario.Sql(
+            "UPDATE cartografia.predio SET colonia_id = @idColonia, tipo_zona = 'urbana', uso = 'habitacional' WHERE predio_id = @enTramite",
+            new { idColonia, enTramite });
         await Escenario.Sql(
             """
             UPDATE cartografia.predio SET colonia_id = @idColonia, tipo_zona = 'urbana', uso = 'habitacional'
@@ -268,6 +279,74 @@ public sealed class EstadisticasPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
     }
 
     [Fact]
+    public async Task Rf_Est_04_ContribuyentesPredialAgrupaPorAntiguedadYRespetaPrescripcion()
+    {
+        var marca = Guid.CreateVersion7().ToString("N")[..8];
+        var hoy = DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(-6)).DateTime);
+        var bimestreActual = hoy.Year * 6 + (hoy.Month - 1) / 2;
+        static (short Ejercicio, short Periodo) BimestreDe(int indice) => ((short)(indice / 6), (short)(indice % 6 + 1));
+
+        async Task<(long PredioId, string Nombre)> CrearContribuyente(string sufijo, params (int Atraso, decimal Saldo)[] adeudos)
+        {
+            var nombre = $"Contrib {marca} {sufijo}";
+            var persona = await Escenario.Escalar<long>(
+                """
+                INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, curp)
+                VALUES ('fisica', @nombre, 'Prueba', @curp) RETURNING persona_id
+                """, new { nombre, curp = Escenario.CurpUnica().Valor });
+            var (predio, _) = await Escenario.Predio(new PersonaId(persona));
+            await Escenario.AsignarClave(predio);
+            foreach (var (atraso, saldo) in adeudos)
+            {
+                var (ej, per) = BimestreDe(bimestreActual - atraso);
+                await Escenario.Sql(
+                    """
+                    INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base, pagado)
+                    VALUES (@predio, @ej, @per, @saldo, 0)
+                    """, new { predio, ej, per, saldo });
+            }
+            return (predio, $"{nombre} Prueba");
+        }
+
+        var (_, alCorriente) = await CrearContribuyente("A", (35, 900m)); // prescrito: cuenta como al corriente
+        var (_, vencido) = await CrearContribuyente("B", (2, 120m));       // antiguedad 3 (< 6): vencidos
+        var (_, unAnio) = await CrearContribuyente("C", (6, 250m));        // antiguedad 7 (6..11): un_anio
+        var (_, dosAnios) = await CrearContribuyente("D", (14, 400m));     // antiguedad 15 (12..29): dos_anios
+        var (_, cincoAnios) = await CrearContribuyente("E", (29, 750m));   // antiguedad 30 (tope): cinco_anios
+
+        var (dir, _) = await Escenario.ClienteCon(api, Rol.Director);
+        var (estado, cuerpo) = await Get(dir, $"{Reportes}/contribuyentes-predial?por_pagina=100");
+        Assert.Equal(HttpStatusCode.OK, estado);
+        var grupos = cuerpo.GetProperty("grupos").EnumerateArray().Select(g => g.GetProperty("grupo").GetString()!).ToArray();
+        Assert.Equal(["al_corriente", "vencidos", "un_anio", "dos_anios", "cinco_anios"], grupos);
+
+        foreach (var (clave, esperadoNombre) in new[]
+                 {
+                     ("al_corriente", alCorriente),
+                     ("vencidos", vencido),
+                     ("un_anio", unAnio),
+                     ("dos_anios", dosAnios),
+                     ("cinco_anios", cincoAnios),
+                 })
+        {
+            var (st, filtrado) = await Get(dir, $"{Reportes}/contribuyentes-predial?grupo={clave}&por_pagina=100");
+            Assert.Equal(HttpStatusCode.OK, st);
+            Assert.Equal(clave, filtrado.GetProperty("grupo").GetString());
+            Assert.Contains(filtrado.GetProperty("elementos").EnumerateArray(),
+                e => e.GetProperty("nombre").GetString() == esperadoNombre && e.GetProperty("grupo").GetString() == clave);
+        }
+
+        using var csv = await dir.GetAsync(U($"{Reportes}/contribuyentes-predial/csv?grupo=un_anio"));
+        Assert.Equal(HttpStatusCode.OK, csv.StatusCode);
+        var textoCsv = System.Text.Encoding.UTF8.GetString(await csv.Content.ReadAsByteArrayAsync());
+        Assert.Contains(unAnio, textoCsv, StringComparison.Ordinal);
+        Assert.DoesNotContain(vencido, textoCsv, StringComparison.Ordinal);
+
+        var (invalido, _) = await Get(dir, $"{Reportes}/contribuyentes-predial?grupo=diez_anios");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, invalido);
+    }
+
+    [Fact]
     public async Task Rf_Est_05_RecaudacionSumaSoloConfirmadosEnElMesLocal()
     {
         var (dir, _) = await Escenario.ClienteCon(api, Rol.Director);
@@ -279,7 +358,7 @@ public sealed class EstadisticasPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
             """
             WITH t AS (
                 INSERT INTO tramites.tramite (tipo, solicitante_id, titular_id, fecha_limite)
-                VALUES ('cedula', @solicitante, @persona, current_date + 15) RETURNING tramite_id
+                VALUES ('cedula', @solicitante, @persona, catalogo.hoy() + 15) RETURNING tramite_id
             ), o AS (
                 INSERT INTO pagos.orden_pago (tramite_id, order_id, monto, fecha_limite, estado)
                 SELECT tramite_id, @marca, 30.30, now(), 'pagada' FROM t RETURNING orden_pago_id
@@ -311,6 +390,11 @@ public sealed class EstadisticasPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         Assert.Equal(sumaSql, Monto(mes, "monto"));
         Assert.Equal(sumaSql, metodos.Sum(m => Monto(m, "monto")));
         Assert.Equal(metodos.Sum(m => m.GetProperty("pagos").GetInt64()), cuerpo.GetProperty("total_pagos").GetInt64());
+
+        // El CSV dice el método como lo lee una persona, igual que el PDF.
+        var csv = await dir.GetStringAsync(U($"{Reportes}/recaudacion/csv?desde=2000-01&hasta=2000-01"));
+        Assert.Contains("2000-01,Transferencia SPEI,", csv, StringComparison.Ordinal);
+        Assert.DoesNotContain("bank_account", csv, StringComparison.Ordinal);
 
         var (invalido, error) = await Get(dir, $"{Reportes}/recaudacion?desde=2000-13");
         Assert.Equal(HttpStatusCode.UnprocessableEntity, invalido);
@@ -354,9 +438,11 @@ public sealed class EstadisticasPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         Assert.Equal(totalSql, desglose.Sum(f => f.GetProperty("tramites").GetInt64()));
         var abiertos = Assert.Single(desglose, f => f.GetProperty("estado").GetString() == "en_revision");
         Assert.Equal("cedula", abiertos.GetProperty("tipo").GetString());
-        Assert.Equal(totalSql - abiertos.GetProperty("tramites").GetInt64(), cuerpo.GetProperty("terminados_con_tiempo").GetInt64());
-        Assert.Equal(2m, cuerpo.GetProperty("mediana_dias").GetDecimal());
-        Assert.Equal(3m, cuerpo.GetProperty("promedio_dias").GetDecimal());
+        // #653: el cancelado (6 días) no cuenta para los tiempos de atención; solo el emitido (1) y el rechazado (2).
+        var cancelados = Assert.Single(desglose, f => f.GetProperty("estado").GetString() == "cancelado").GetProperty("tramites").GetInt64();
+        Assert.Equal(totalSql - abiertos.GetProperty("tramites").GetInt64() - cancelados, cuerpo.GetProperty("terminados_con_tiempo").GetInt64());
+        Assert.Equal(1.5m, cuerpo.GetProperty("mediana_dias").GetDecimal());
+        Assert.Equal(1.5m, cuerpo.GetProperty("promedio_dias").GetDecimal());
 
         var (invalido, error) = await Get(dir, $"{Reportes}/tramites?desde=2000-03-02&hasta=2000-03-01");
         Assert.Equal(HttpStatusCode.UnprocessableEntity, invalido);

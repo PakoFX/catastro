@@ -59,6 +59,9 @@ public sealed class TramitesModulo : IModulo
         g.MapPost("", SolicitarTramite).WithName("solicitar")
             .WithSummary("Solicita una cédula catastral o una constancia de no adeudo sobre un predio propio o del instrumento.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapGet("/requisitos", RequisitosServicio).WithName("requisitos_servicio")
+            .WithSummary("Documentos que el catálogo pide hoy para un tipo de trámite (`?tipo=cedula`). Público: las fichas de los servicios (#636).")
+            .ProducesProblem(422);
         g.MapGet("/mios", MisTramites).WithName("mis_tramites")
             .WithSummary("Trámites que yo solicité, del más reciente al más viejo (incluye los terminados).")
             .ProducesProblem(401).ProducesProblem(403);
@@ -69,12 +72,15 @@ public sealed class TramitesModulo : IModulo
             .WithSummary("Detalle con historial y requisitos. Uno ajeno responde 404.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
         g.MapPost("/{folio}/cancelar", Cancelar).WithName("cancelar")
-            .WithSummary("El solicitante cancela un trámite en «recibido», o en «en revisión» hasta una hora después de enviarlo si ningún Gestor lo lleva.")
+            .WithSummary("El solicitante cancela un trámite en «recibido», o en «en revisión» hasta una hora después de enviarlo si ningún Gestor lo lleva. El Gestor, el alta exenta que abrió, hasta que envía el trazo.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapPost("/{folio}/documentos", SubirDocumento).WithName("subir_documento")
             .WithSummary("El solicitante sube un documento del expediente (multipart: tipo y archivo).")
             .Accepts<IFormFile>("multipart/form-data").DisableAntiforgery()
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapDelete("/{folio}/documentos/{id:long}", QuitarDocumento).WithName("quitar_documento")
+            .WithSummary("Antes de enviar el expediente a revisión, el solicitante quita un documento que subió (#635). Para cambiarlo basta con subir otro del mismo tipo.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapPost("/{folio}/enviar-revision", EnviarARevision).WithName("enviar_a_revision")
             .WithSummary("El solicitante manda a revisión un trámite en «recibido» con los documentos obligatorios completos.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
@@ -124,6 +130,9 @@ public sealed class TramitesModulo : IModulo
         return TypedResults.Created((string?)null, DetalleTramiteDto.De(d));
     }
 
+    private static async Task<Ok<IReadOnlyList<RequisitoServicio>>> RequisitosServicio(string? tipo, Anonimo a, Pg pg, CancellationToken ct) =>
+        TypedResults.Ok(await ServicioTramites.RequisitosServicio(pg, a.Ctx, tipo ?? "", ct));
+
     private static async Task<Ok<PaginaTramites>> MisTramites([AsParameters] ConsultaTramites c, Sesion s, Pg pg, CancellationToken ct)
     {
         ExigirAlguno(s, Solicitar);
@@ -146,31 +155,23 @@ public sealed class TramitesModulo : IModulo
 
     private static async Task<Ok<DetalleTramiteDto>> Cancelar(string folio, Sesion s, Pg pg, CancellationToken ct)
     {
-        ExigirAlguno(s, Solicitar);
+        // RF-MOV-10: el Gestor cancela el alta exenta que él abrió (el servicio comprueba que sea suya).
+        ExigirAlguno(s, [.. Solicitar, "movimiento:abrir:exento"]);
         return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.Cancelar(pg, s.Ctx, folio, ct)));
     }
 
     private static async Task<Ok<DetalleTramiteDto>> SubirDocumento(string folio, Sesion s, Pg pg, IArchivos archivos, HttpRequest req, CancellationToken ct)
     {
         s.Exigir(s.Tiene(Subir) ? Subir : "movimiento:abrir:exento");
-        IFormCollection form;
-        try
-        {
-            form = await req.ReadFormAsync(ct);
-        }
-        catch (Exception e) when (e is InvalidOperationException or InvalidDataException or IOException)
-        {
-            throw new Validacion("archivo", "No se pudo leer el envío");
-        }
-        var tipo = form["tipo"].ToString();
-        if (tipo.Length == 0)
-        {
-            throw new Validacion("tipo", "Elige el tipo de documento");
-        }
-        var archivo = form.Files.GetFile("archivo") ?? throw new Validacion("archivo", "Adjunta el archivo");
-        using var m = new MemoryStream();
-        await archivo.CopyToAsync(m, ct);
-        return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.SubirDocumento(pg, archivos, s.Ctx, folio, tipo, m.ToArray(), ct)));
+        // #636: la misma lectura que «Mi identidad», con el aviso de «hasta 15 MB» si el envío no cabe.
+        var (tipo, datos) = await Cuentas.Subida.Leer(req, ct);
+        return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.SubirDocumento(pg, archivos, s.Ctx, folio, tipo, datos, ct)));
+    }
+
+    private static async Task<Ok<DetalleTramiteDto>> QuitarDocumento(string folio, long id, Sesion s, Pg pg, CancellationToken ct)
+    {
+        s.Exigir(Subir);
+        return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.QuitarDocumento(pg, s.Ctx, folio, new DocumentoId(id), ct)));
     }
 
     private static async Task<Ok<DetalleTramiteDto>> EnviarARevision(string folio, Sesion s, Pg pg, CancellationToken ct)
@@ -179,12 +180,12 @@ public sealed class TramitesModulo : IModulo
         return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.EnviarARevision(pg, s.Ctx, folio, ct)));
     }
 
-    private static async Task<Ok<DetalleTramiteDto>> RevisarDocumento(string folio, long id, RevisionDocumento r, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
+    private static async Task<Ok<DetalleTramiteDto>> RevisarDocumento(string folio, long id, RevisionDocumento r, Sesion s, Pg pg, IReloj reloj, Configuracion config, CancellationToken ct)
     {
         s.Exigir(Revisar);
         EventoDocumento evento = r.Aprobar ? new EventoDocumento.AprobarManual() : new EventoDocumento.Rechazar(r.Motivo ?? "");
         return TypedResults.Ok(DetalleTramiteDto.De(
-            await ServicioTramites.RevisarDocumento(pg, reloj, s.Ctx, folio, new DocumentoId(id), evento, r.TitularDocumento, ct)));
+            await ServicioTramites.RevisarDocumento(pg, reloj, config.UrlPublica, s.Ctx, folio, new DocumentoId(id), evento, r.TitularDocumento, ct)));
     }
 
     private static async Task<Ok<IReadOnlyList<DocumentoRevisionDto>>> RevisionesDocumentos(string folio, Sesion s, Pg pg, CancellationToken ct)

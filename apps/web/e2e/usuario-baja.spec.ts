@@ -25,7 +25,7 @@ async function preparar(page: Page) {
     const ruta = new URL(q.url()).pathname
     if (q.method() === 'GET') {
       return r.fulfill({
-        json: { usuario: usuario(estado), celular_verificado: true, correo_verificado: true, intentos_fallidos: 0, sesiones_activas: 1, permisos: [] },
+        json: { usuario: usuario(estado), celular_verificado: true, correo_verificado: true, intentos_fallidos: 0, sesiones_activas: pedidos.some((p) => p.ruta.endsWith('/sesiones')) ? 0 : 1, permisos: [] },
       })
     }
     pedidos.push({ metodo: q.method(), ruta, cuerpo: q.postDataJSON() })
@@ -52,6 +52,35 @@ test('MIG-5 · editar datos manda solo lo que cambió y valida el nombre complet
   expect(pedidos).toEqual([{ metodo: 'PATCH', ruta: '/api/v1/usuarios/7', cuerpo: { celular: '229 555 0101' } }])
 })
 
+test('#703 · el Administrador genera la llave de firma de un Director que no la tiene', async ({ page }) => {
+  let llave = false
+  let pedidos = 0
+  await page.route('**/api/v1/sesiones/actual', (r) =>
+    r.fulfill({ json: { rol: 'ADM', elevada: true, segundo_factor: true, tiene_efirma: false, permisos: ['usuario:administrar:todos'] } }),
+  )
+  await page.route('**/api/v1/roles', (r) => r.fulfill({ json: { elementos: [] } }))
+  await page.route('**/api/v1/usuarios/7**', (r) => {
+    if (r.request().method() !== 'GET') {
+      pedidos += new URL(r.request().url()).pathname.endsWith('/llave-firma') ? 1 : 0
+      llave = true
+      return r.fulfill({ status: 204 })
+    }
+    return r.fulfill({
+      json: {
+        usuario: { ...usuario('verificada'), rol: { clave: 'DIR', nombre: 'Director' } },
+        celular_verificado: true, correo_verificado: true, intentos_fallidos: 0, sesiones_activas: 1, permisos: [], tiene_llave_firma: llave,
+      },
+    })
+  })
+  await page.goto('/personal/usuarios/7')
+  await expect(page.getByText('Sin generar')).toBeVisible()
+  await page.getByRole('button', { name: 'Generar llave de firma' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Generar' }).click()
+  await expect(page.getByText('Vigente')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Generar llave de firma' })).toHaveCount(0)
+  expect(pedidos).toBe(1)
+})
+
 test('MIG-5 · dar de baja pide motivo y deja la ficha sin acciones', async ({ page }) => {
   const pedidos = await preparar(page)
   await page.getByRole('button', { name: 'Dar de baja' }).click()
@@ -62,4 +91,16 @@ test('MIG-5 · dar de baja pide motivo y deja la ficha sin acciones', async ({ p
   expect(pedidos).toEqual([{ metodo: 'POST', ruta: '/api/v1/usuarios/7/baja', cuerpo: { motivo: 'Dejó de laborar en Catastro' } }])
   await expect(page.getByText('La cuenta está dada de baja')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Bloquear cuenta' })).toHaveCount(0)
+})
+
+test('#769 · «Cerrar sesiones» las cierra sin bloquear la cuenta', async ({ page }) => {
+  const pedidos = await preparar(page)
+  await page.getByRole('button', { name: 'Cerrar sesiones' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Cerrar sus sesiones' })
+  await dialogo.getByRole('button', { name: 'Cerrar sesiones' }).click()
+  await expect(dialogo).toBeHidden()
+  expect(pedidos).toEqual([{ metodo: 'DELETE', ruta: '/api/v1/usuarios/7/sesiones', cuerpo: null }])
+  await expect(page.getByText('Sesiones cerradas')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cerrar sesiones' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Bloquear cuenta' })).toBeVisible()
 })

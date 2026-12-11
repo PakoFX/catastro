@@ -38,10 +38,25 @@ public sealed partial class PgTx
             new { u = u.Valor },
             ct))).ToDictionary(f => f.Clave, f => (DateTimeOffset)Utc(f.SubidoEn));
 
-    /// <summary>Cambia con cada documento que se sube.</summary>
+    /// <summary>
+    /// Cambia con cada documento que se sube y con cada envío o decisión (#678): el último documento más la versión de la
+    /// validación. Las dos solo crecen, así que la suma también.
+    /// </summary>
     public Task<long> RevisionIdentidad(UsuarioId u, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<long>(Cmd(
-            "SELECT coalesce(max(documento_id), 0) FROM seguridad.documento_identidad WHERE usuario_id = @u", new { u = u.Valor }, ct));
+            """
+            SELECT coalesce((SELECT max(documento_id) FROM seguridad.documento_identidad WHERE usuario_id = @u), 0)
+                 + coalesce((SELECT version FROM seguridad.validacion_identidad WHERE usuario_id = @u), 0)
+            """,
+            new { u = u.Valor },
+            ct));
+
+    /// <summary>#679: quita las versiones anteriores de ese documento y regresa sus llaves, para borrar los archivos.</summary>
+    public async Task<IReadOnlyList<string>> QuitarDocumentoIdentidad(UsuarioId u, string clave, CancellationToken ct = default) =>
+        [.. await Conexion.QueryAsync<string>(Cmd(
+            "DELETE FROM seguridad.documento_identidad WHERE usuario_id = @u AND clave = @clave RETURNING storage_key",
+            new { u = u.Valor, clave },
+            ct))];
 
     public Task GuardarDocumentoIdentidad(UsuarioId u, string clave, string llave, byte[] sha, string mime, int bytes, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
@@ -56,27 +71,33 @@ public sealed partial class PgTx
         Conexion.ExecuteAsync(Cmd(
             """
             INSERT INTO seguridad.validacion_identidad (usuario_id, estado) VALUES (@u, 'por_revisar')
-            ON CONFLICT (usuario_id) DO UPDATE SET estado = 'por_revisar', motivo = NULL, revisada_por = NULL, revisada_en = NULL, enviada_en = now()
+            ON CONFLICT (usuario_id) DO UPDATE SET estado = 'por_revisar', motivo = NULL, revisada_por = NULL, revisada_en = NULL, enviada_en = now(),
+                                                  version = validacion_identidad.version + 1
             """,
             new { u = u.Valor },
             ct));
 
     private sealed record FilaIdentidadResumen(
-        long UsuarioId, string TipoPersona, string Nombre, string? Identificador, string Correo, string Estado, DateTime? EnviadaEn);
+        long UsuarioId, string TipoPersona, string Nombre, string? Identificador, string Correo, string Estado, DateTime? EnviadaEn, string? Decidio, DateTime? DecididaEn);
 
     private static IdentidadResumen AIdentidad(FilaIdentidadResumen f) => new(
-        f.UsuarioId, f.TipoPersona, f.Nombre, f.Identificador, f.Correo, f.Estado, f.EnviadaEn is { } e ? Utc(e) : null);
+        f.UsuarioId, f.TipoPersona, f.Nombre, f.Identificador, f.Correo, f.Estado, f.EnviadaEn is { } e ? Utc(e) : null, f.Decidio, f.DecididaEn is { } d ? Utc(d) : null);
 
     private static readonly string SelectIdentidad =
         $"""
         SELECT u.usuario_id, p.tipo_persona::text AS tipo_persona, {NombreDe("p")} AS nombre,
                CASE WHEN p.tipo_persona = 'moral' THEN coalesce(p.rfc, p.rfc_declarado)
                     ELSE coalesce(p.curp, p.curp_declarada)::text END AS identificador,
-               u.correo::text AS correo, CASE WHEN u.identidad_probada THEN 'validada' ELSE coalesce(v.estado, 'sin_enviar') END AS estado, v.enviada_en
+               u.correo::text AS correo, CASE WHEN u.identidad_probada THEN 'validada' ELSE coalesce(v.estado, 'sin_enviar') END AS estado, v.enviada_en,
+               CASE WHEN rev.usuario_id IS NOT NULL THEN {NombreDe("gp")} END AS decidio,
+               CASE WHEN rev.usuario_id IS NOT NULL THEN v.revisada_en END AS decidida_en
           FROM seguridad.usuario u
           JOIN seguridad.rol r ON r.rol_id = u.rol_id AND r.base IN ('CIU', 'MOR')
           JOIN padron.persona p USING (persona_id)
           LEFT JOIN seguridad.validacion_identidad v ON v.usuario_id = u.usuario_id
+          -- #721: quién decidió. Si la probó otro camino (un trámite, el folio de un recibo), lo último del Gestor ya no vale.
+          LEFT JOIN seguridad.usuario rev ON rev.usuario_id = v.revisada_por AND (v.estado = 'validada' OR NOT u.identidad_probada)
+          LEFT JOIN padron.persona gp ON gp.persona_id = rev.persona_id
         """;
 
     public async Task<IReadOnlyList<IdentidadResumen>> IdentidadesPorValidar(string? buscar, CancellationToken ct = default) =>
@@ -133,7 +154,8 @@ public sealed partial class PgTx
             INSERT INTO seguridad.validacion_identidad (usuario_id, estado, motivo, revisada_por, revisada_en)
             VALUES (@u, @estado, @motivo, @por, now())
             ON CONFLICT (usuario_id) DO UPDATE
-               SET estado = excluded.estado, motivo = excluded.motivo, revisada_por = excluded.revisada_por, revisada_en = now()
+               SET estado = excluded.estado, motivo = excluded.motivo, revisada_por = excluded.revisada_por, revisada_en = now(),
+                   version = validacion_identidad.version + 1
             """,
             new { u = u.Valor, estado, motivo, por = por.Valor },
             ct));

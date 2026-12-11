@@ -130,8 +130,9 @@ public sealed class OrdenesModulo : IModulo
     private static async Task<Ok<DetalleOrden>> Detalle(long id, Sesion s, Pg pg, CancellationToken ct)
     {
         ExigirAlguno(s, Ver);
-        var (d, v) = await ServicioOrdenes.Detalle(pg, s.Ctx, id, ct);
-        return TypedResults.Ok(DetalleOrden.De(d, v));
+        // Quien traza ve desde que abre la orden lo que falta (visita, captura) para poder enviarla.
+        var (d, v, falta) = await ServicioOrdenes.DetalleParaEditar(pg, s.Ctx, id, s.Tiene(TrazarPermiso), ct);
+        return TypedResults.Ok(DetalleOrden.De(d, v) with { FaltaParaEnviar = falta });
     }
 
     private static async Task<Ok<ValidacionTrazoDto>> Validar(long id, Trazo t, Sesion s, Pg pg, CancellationToken ct)
@@ -143,7 +144,7 @@ public sealed class OrdenesModulo : IModulo
     private static async Task<Ok<DetalleOrden>> Trazar(long id, Trazo t, Sesion s, Pg pg, CancellationToken ct)
     {
         s.Exigir(TrazarPermiso);
-        await ServicioOrdenes.Trazar(pg, s.Ctx, id, t.Poligonos, ct);
+        await ServicioOrdenes.Trazar(pg, s.Ctx, id, t.Poligonos, t.Version, ct);
         var (d, v) = await ServicioOrdenes.Detalle(pg, s.Ctx, id, ct);
         return TypedResults.Ok(DetalleOrden.De(d, v));
     }
@@ -196,7 +197,7 @@ public sealed class OrdenesModulo : IModulo
     {
         s.Exigir("controversia:resolver:todos");
         var aFavor = EnumBd.TryParse<AFavor>(c.AFavor, out var a) ? a : throw new Validacion("a_favor", "Elige comprador o propietario");
-        return TypedResults.Ok(DetalleOrden.De(await ServicioOrdenes.Resolver(pg, s.Ctx, id, aFavor, c.Motivo, ct), null));
+        return TypedResults.Ok(DetalleOrden.De(await ServicioOrdenes.Resolver(pg, s.Ctx, id, c.OposicionId, aFavor, c.Motivo, ct), null));
     }
 
     private static async Task<Created<DetalleTramiteDto>> SolicitarCambioPropietario(SolicitudCambioPropietario c, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)

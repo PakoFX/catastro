@@ -16,11 +16,22 @@ public sealed record DocumentoIdentidad(string Clave, string Nombre, DateTimeOff
 /// <param name="Estado"><c>sin_enviar</c>, <c>por_revisar</c>, <c>observada</c>, <c>validada</c> o <c>rechazada</c>.</param>
 public sealed record MiIdentidad(bool Probada, string TipoPersona, string Estado, string? Motivo, IReadOnlyList<DocumentoIdentidad> Documentos);
 
-public sealed record IdentidadResumen(long UsuarioId, string TipoPersona, string Nombre, string? Identificador, string Correo, string Estado, DateTimeOffset? EnviadaEn);
+/// <param name="Decidio">#721: nombre del Gestor de la última decisión (validar, pedir corrección o rechazar); <c>null</c> si nadie ha decidido.</param>
+/// <param name="DecididaEn">Cuándo decidió.</param>
+public sealed record IdentidadResumen(
+    long UsuarioId,
+    string TipoPersona,
+    string Nombre,
+    string? Identificador,
+    string Correo,
+    string Estado,
+    DateTimeOffset? EnviadaEn,
+    string? Decidio,
+    DateTimeOffset? DecididaEn);
 
 /// <param name="Representante">Quien representa a la persona moral.</param>
 /// <param name="EnPadron">Nombre de la persona del padrón con esa CURP o RFC; <c>null</c> si no está.</param>
-/// <param name="Revision">Qué versión de los documentos se está viendo; va en la decisión.</param>
+/// <param name="Revision">Qué versión se está viendo: cambia con cada documento, envío y decisión; va en la decisión.</param>
 /// <param name="CuentaPrevia">Esa persona ya tiene una cuenta: esta no se puede validar.</param>
 /// <param name="Renapo">
 /// RF-CTA-05: qué dijo RENAPO de la CURP (la de la persona o la del representante): <c>coincide</c>,
@@ -70,7 +81,7 @@ public sealed class IdentidadModulo : IModulo
             .WithSummary("El archivo de un documento de identidad.")
             .Produces(200, contentType: "application/octet-stream").ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
         g.MapPost("/identidades/{id:long}/decision", Decidir).WithName("decidir_identidad")
-            .WithSummary("El Gestor valida, observa o rechaza la identidad de una cuenta.")
+            .WithSummary("El Gestor valida, observa o rechaza la identidad de una cuenta. #763: una rechazada se reabre (observa) o se valida en ventanilla, siempre con motivo; rechazarla otra vez es 409.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
     }
 
@@ -119,7 +130,7 @@ public sealed class IdentidadModulo : IModulo
     }
 }
 
-/// <summary>Lee un envío multipart con <c>tipo</c> y <c>archivo</c>.</summary>
+/// <summary>Lee un envío multipart con <c>tipo</c> y <c>archivo</c>. Lo usan «Mi identidad» y el expediente del trámite.</summary>
 public static class Subida
 {
     public static async Task<(string Tipo, byte[] Datos)> Leer(HttpRequest req, CancellationToken ct)
@@ -129,6 +140,11 @@ public static class Subida
         try
         {
             form = await req.ReadFormAsync(ct);
+        }
+        // #636: un envío de más de 16 MB lo corta Kestrel (413): es un archivo grande, no un envío roto.
+        catch (BadHttpRequestException e) when (e.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            throw new Validacion("archivo", "El archivo debe pesar hasta 15 MB");
         }
         catch (Exception e) when (e is InvalidOperationException or InvalidDataException or IOException)
         {
@@ -214,10 +230,16 @@ public sealed class ServicioIdentidad(Pg pg, IArchivos archivos, Configuracion c
             await archivos.Guardar(llave, mime, datos, ct);
             await using var tx2 = await pg.Iniciar(ctx, ct);
             var f = await Puede(tx2);
+            // #679: el documento nuevo reemplaza al anterior; el archivo viejo se borra en cuanto confirme.
+            foreach (var vieja in await tx2.QuitarDocumentoIdentidad(u, clave, ct))
+            {
+                await tx2.Encolar(new LimpiarArchivo(vieja), reloj.Ahora(), ct);
+            }
             await tx2.GuardarDocumentoIdentidad(u, clave, llave, SHA256.HashData(datos), mime, datos.Length, ct);
             var subidos = await tx2.DocumentosIdentidad(u, ct);
-            // Observada: basta con subir de nuevo lo corregido para volver a revisión.
-            if (Requeridos(f.TipoPersona).All(subidos.ContainsKey))
+            // Observada: basta con subir de nuevo lo corregido para volver a revisión. En revisión, cambiar un archivo
+            // no la manda al final de la fila (#679); si un Gestor la está viendo, su decisión recibe 409 (#678).
+            if (f.Estado != "por_revisar" && Requeridos(f.TipoPersona).All(subidos.ContainsKey))
             {
                 await tx2.EnviarIdentidad(u, ct);
             }
@@ -304,13 +326,19 @@ public sealed class ServicioIdentidad(Pg pg, IArchivos archivos, Configuracion c
         {
             throw new Conflicto("La identidad de esta cuenta ya está validada");
         }
-        if (f.Estado == "rechazada")
+        // #763: un rechazo no es para siempre. El Gestor puede reabrirlo (pedir corrección para que la persona suba otra
+        // vez sus documentos) o validarla en ventanilla; siempre con motivo, que queda en la bitácora.
+        var reabre = f.Estado == "rechazada";
+        if (reabre && estado == "rechazada")
         {
             throw new Conflicto("La solicitud ya fue rechazada");
         }
+        // #678: la revisión también cambia con cada decisión; la fila de la cuenta ya está bloqueada (Identidad).
         if (await tx.RevisionIdentidad(u, ct) != revision)
         {
-            throw new Conflicto("Los documentos cambiaron; vuelve a revisarlos");
+            throw new Conflicto(f.Estado == "observada"
+                ? "Otro Gestor ya decidió sobre esta identidad; vuelve a revisarla"
+                : "Los documentos cambiaron; vuelve a revisarlos");
         }
         var completos = Requeridos(f.TipoPersona).All((await tx.DocumentosIdentidad(u, ct)).ContainsKey);
         if (estado == "validada" && f.TipoPersona == "moral" && !completos)
@@ -318,9 +346,11 @@ public sealed class ServicioIdentidad(Pg pg, IArchivos archivos, Configuracion c
             throw new Conflicto("Faltan documentos de la persona moral");
         }
         // Un ciudadano puede validarse en ventanilla sin subir nada; queda escrito qué se revisó.
-        if ((estado != "validada" || !completos) && (m?.Length ?? 0) < 5)
+        if ((estado != "validada" || !completos || reabre) && (m?.Length ?? 0) < 5)
         {
-            throw new Validacion("motivo", "Explica el motivo en al menos 5 caracteres");
+            throw new Validacion("motivo", reabre
+                ? "Explica por qué se reabre una solicitud rechazada, en al menos 5 caracteres"
+                : "Explica el motivo en al menos 5 caracteres");
         }
         if (estado == "validada" && await tx.ProbarIdentidad(u, ct) is { } no)
         {

@@ -5,6 +5,7 @@ import { CasoTramite, DatosCaso } from '@/components/tramites/CasoTramite'
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { OrdenVentanilla } from '@/components/pagos/OrdenVentanilla'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
+import { CancelarTramite } from '@/components/tramites/CancelarTramite'
 import { CapturaCedula } from '@/components/tramites/CapturaCedula'
 import { ConsultaIne } from '@/components/tramites/ConsultaIne'
 import { CobrosMovimiento } from '@/components/tramites/CobrosMovimiento'
@@ -13,23 +14,30 @@ import { Responsables } from '@/components/tramites/Responsables'
 import { FirmaDirector } from '@/components/tramites/FirmaDirector'
 import { SubirDocumento } from '@/components/tramites/SubirDocumento'
 import { RevisarDocumento } from '@/components/tramites/RevisarDocumento'
-import { HistorialCaso } from '@/components/tramites/HistorialCaso'
+import { HistorialConCaso } from '@/components/tramites/HistorialCaso'
 import { ReasignarCaso } from '@/components/tramites/ReasignarCaso'
 import { RevisionesDocumento } from '@/components/tramites/RevisionesDocumento'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   getBandejaQueryKey,
+  getCasoTramiteQueryKey,
   getDetalleQueryKey,
   getDetalleQueryOptions,
   getRevisionesDocumentosQueryKey,
 } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
 import { consultaSesion } from '@/lib/sesion'
+import { expedienteAprobado } from '@/lib/tramites'
+import { exigirPermiso } from '@/lib/sesion-guardia'
 
 export const Route = createFileRoute('/personal/bandeja/$folio')({
+  beforeLoad: ({ context }) => exigirPermiso(context.sesion, ['tramite:ver:todos']),
   head: ({ params }) => ({ meta: [{ title: `${params.folio} · Backoffice Catastro` }] }),
   component: TramiteBandeja,
 })
+
+// Sin barra del caso (ya terminó): quién lo llevó va en los datos de la solicitud.
+const CERRADOS = ['emitido', 'rechazado', 'vencido', 'cancelado']
 
 const AYUDA_PERSONAL: Record<string, string> = {
   recibido: 'El expediente está en preparación.',
@@ -59,13 +67,28 @@ function TramiteBandeja() {
   const autoriza = permisos.includes('cobro:autorizar:todos')
   const reasigna = permisos.includes('caso:reasignar:todos')
   const t = detalle.data?.data
+  // RF-MOV-10: el alta que abre el Gestor (bien municipal, ejido o institución) es la única que pide este documento.
+  const deOficio = !!t?.requisitos.some((r) => r.clave === 'DOCUMENTO_EXENTO')
+  // #685: la captura de la cédula va en su propia pestaña, junto al expediente.
+  const capturaCedula = !!t && (edita || puedeFirmar) && t.tipo === 'cedula' && !['recibido', 'observaciones', 'cancelado', 'vencido'].includes(t.estado)
 
   async function actualizar(nuevo: DetalleTramiteOutput) {
     queryClient.setQueryData(getDetalleQueryKey(folio), { ...detalle.data, data: nuevo })
-    await Promise.all([
+    await refrescar()
+  }
+
+  /** Lo que depende del trámite: la bandeja, quién lleva el caso (revisar un documento lo asigna, #684) y las revisiones. */
+  const refrescar = () =>
+    Promise.all([
       queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(getBandejaQueryKey()[0]) }),
+      queryClient.invalidateQueries({ queryKey: getCasoTramiteQueryKey(folio) }),
       queryClient.invalidateQueries({ queryKey: getRevisionesDocumentosQueryKey(folio) }),
     ])
+
+  /** #682, #706: otra persona se adelantó (409). */
+  async function recargar() {
+    const [r] = await Promise.all([detalle.refetch(), refrescar()])
+    return r.data?.data
   }
 
   return (
@@ -76,10 +99,18 @@ function TramiteBandeja() {
       ) : t ? (
         <FichaTramite
           tramite={t}
-          ayuda={AYUDA_PERSONAL[t.estado]}
+          ayuda={t.estado !== 'pagado' || !['alta', 'fusion', 'subdivision'].includes(t.tipo) ? AYUDA_PERSONAL[t.estado] : deOficio ? 'Sin cobro: falta trazar el predio y enviarlo a Dirección.' : 'El pago fue confirmado: falta trazar el predio y enviarlo a Dirección.'}
           audiencia="personal"
           revisionesDocumento={puedeVerTodo ? <RevisionesDocumento folio={folio} /> : undefined}
-          responsables={<Responsables gestor={t.gestor} director={t.director} />}
+          responsables={<Responsables gestor={CERRADOS.includes(t.estado) ? t.gestor : undefined} director={t.director} />}
+          historial={<HistorialConCaso folio={folio} eventos={t.eventos} />}
+          barra={
+            // #685: las acciones del caso, fijas arriba en tableta y escritorio; en teléfono, justo debajo del estado.
+            <div className="z-10 md:sticky md:top-0">
+              <CasoTramite tramite={t} gestor={puedeRevisar} director={puedeFirmar} onCambio={() => detalle.refetch()} />
+            </div>
+          }
+          captura={capturaCedula ? { titulo: 'Captura de la cédula', contenido: <CapturaCedula key={`captura-${t.estado}`} folio={folio} edita={edita} onEnviada={actualizar} />, primero: t.estado !== 'en_revision' || expedienteAprobado(t.requisitos) } : undefined}
           accionesDocumento={(r) => {
             const enRevision = puedeRevisar && t.estado === 'en_revision' && r.documento?.estado === 'en_revision_manual'
             return (
@@ -87,7 +118,7 @@ function TramiteBandeja() {
                 {exento && r.clave === 'DOCUMENTO_EXENTO' && t.estado === 'recibido' ? (
                   <SubirDocumento folio={folio} clave={r.clave} nombre={r.nombre} onSubido={actualizar} />
                 ) : enRevision && r.documento ? (
-                  <RevisarDocumento folio={folio} id={r.documento.id} nombre={r.nombre} clave={r.clave} tramite={t} onRevisado={actualizar} />
+                  <RevisarDocumento folio={folio} id={r.documento.id} nombre={r.nombre} clave={r.clave} tramite={t} onRevisado={actualizar} onConflicto={recargar} />
                 ) : null}
                 {puedeVerTodo && r.clave === 'INE' && r.documento && <ConsultaIne folio={folio} documento={r.documento} consulta={enRevision} />}
               </>
@@ -95,7 +126,7 @@ function TramiteBandeja() {
           }}
           trabajo={(
             <>
-              <CasoTramite tramite={t} gestor={puedeRevisar} director={puedeFirmar} onCambio={() => detalle.refetch()} />
+              {exento && deOficio && <CancelarTramite tramite={t} onCancelado={actualizar} />}
               {sesion?.rol === 'GES' && permisos.includes('pago:referencia:todos') && t.sin_cuenta && (t.mio || !t.asignado) && (
                 <OrdenVentanilla folio={folio}
                   pagable={t.estado === 'por_pagar' || (t.tipo === 'alta' && t.estado === 'por_autorizar')}
@@ -104,15 +135,14 @@ function TramiteBandeja() {
               {reasigna && !['emitido', 'rechazado', 'vencido', 'cancelado'].includes(t.estado) && (
                 <ReasignarCaso folio={folio} asignado={t.asignado} onCambio={() => detalle.refetch()} />
               )}
-              {(edita || puedeFirmar) && (t.tipo === 'cedula' ? !['recibido', 'observaciones', 'cancelado', 'vencido'].includes(t.estado) : t.tipo === 'alta' && ['por_autorizar', 'emitido'].includes(t.estado)) && (
-                <CapturaCedula key={`captura-${t.estado}`} folio={folio} edita={edita} onEnviada={actualizar} />
+              {(edita || puedeFirmar) && t.tipo === 'alta' && ['pagado', 'por_autorizar', 'emitido'].includes(t.estado) && (
+                <CapturaCedula key={`captura-${t.estado}`} folio={folio} edita={edita} deOficio={deOficio} onEnviada={actualizar} />
               )}
-              {(propone || autoriza) && ['alta', 'fusion', 'subdivision'].includes(t.tipo) && (
+              {(propone || autoriza) && !deOficio && ['alta', 'fusion', 'subdivision'].includes(t.tipo) && (
                 <CobrosMovimiento key={`cobros-${t.estado}`} folio={folio} propone={propone} autoriza={autoriza} onCambio={() => detalle.refetch()} />
               )}
-              {puedeFirmar && t.estado === 'por_autorizar' && ['cedula', 'no_adeudo'].includes(t.tipo) && <FirmaDirector tramite={t} onCambio={actualizar} />}
+              {puedeFirmar && t.estado === 'por_autorizar' && ['cedula', 'no_adeudo'].includes(t.tipo) && <FirmaDirector tramite={t} sinLlave={sesion?.tiene_llave_firma === false} onCambio={actualizar} onConflicto={recargar} />}
               <DatosCaso folio={folio} />
-              <HistorialCaso folio={folio} />
             </>
           )}
         />

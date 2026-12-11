@@ -13,6 +13,47 @@ public enum EstadoUsuario
     Baja,
 }
 
+/// <summary>#772: qué pasó al pedir un código de recuperación.</summary>
+public enum ResultadoCodigo
+{
+    /// <summary>Se guardó el código; hay que mandarlo a <see cref="EnvioCodigo.Correo"/>.</summary>
+    Enviado,
+
+    /// <summary>El último código salió hace poco: hay que esperar <see cref="EnvioCodigo.EsperaSegundos"/>.</summary>
+    Espera,
+
+    /// <summary>El enlace ya gastó sus envíos de código.</summary>
+    Agotado,
+
+    /// <summary>El enlace no existe, venció, se usó, se anuló o gastó sus intentos.</summary>
+    NoSirve,
+}
+
+/// <summary>#772: resultado de pedir un código.</summary>
+public sealed record EnvioCodigo(ResultadoCodigo Resultado, Correo? Correo = null, int EsperaSegundos = 0);
+
+/// <summary>#768: desde dónde llegó un inicio de sesión. El agente se recorta a 256 caracteres.</summary>
+public sealed record OrigenAcceso(System.Net.IPAddress? Ip, string? Agente)
+{
+    public static readonly OrigenAcceso Desconocido = new(null, null);
+}
+
+/// <summary>#768: por qué falló un inicio de sesión (<c>seguridad.intento_acceso.motivo</c>).</summary>
+public enum MotivoFalloAcceso
+{
+    /// <summary>La contraseña no coincide (o no tiene forma de contraseña).</summary>
+    Contrasena,
+
+    /// <summary>La cuenta estaba en su bloqueo temporal: la contraseña no se revisó.</summary>
+    Bloqueada,
+
+    /// <summary>El correo, CURP o RFC no tiene cuenta.</summary>
+    Inexistente,
+
+    /// <summary>La contraseña es correcta, pero la cuenta está pendiente, bloqueada por la administración o de baja.</summary>
+    Inactiva,
+}
+
 /// <summary>Lo que el login necesita del usuario. El hash solo viaja al puerto <c>IHashContrasenas</c>.</summary>
 public sealed class Usuario
 {
@@ -98,9 +139,18 @@ public sealed record NuevaPersonaFisica
     public static NuevaPersonaFisica Nueva(string nombre, string primerApellido, string? segundoApellido, Curp curp, Rfc? rfc)
     {
         ArgumentNullException.ThrowIfNull(curp);
-        static string Limpio(string? s) =>
-            string.Join(' ', (s ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
-        var (n, p) = (Limpio(nombre), Limpio(primerApellido));
+        static string Limpio(string campo, string? s)
+        {
+            try
+            {
+                return Valores.Nombre.Limpio(s, Valores.Nombre.MaximoPersona);
+            }
+            catch (ErrorValor e)
+            {
+                throw Validacion.En(campo, e);
+            }
+        }
+        var (n, p) = (Limpio("nombre", nombre), Limpio("primer_apellido", primerApellido));
         if (n.Length == 0)
         {
             throw new Validacion("nombre", "El nombre es obligatorio");
@@ -113,7 +163,7 @@ public sealed record NuevaPersonaFisica
         {
             throw new Validacion("rfc", "El RFC no corresponde a la CURP");
         }
-        var s = Limpio(segundoApellido);
+        var s = Limpio("segundo_apellido", segundoApellido);
         return new NuevaPersonaFisica
         {
             Nombre = n,
@@ -138,9 +188,15 @@ public sealed record NuevaPersonaMoral
     {
         ArgumentNullException.ThrowIfNull(rfc);
         ArgumentNullException.ThrowIfNull(representante);
-        static string Limpio(string? s) =>
-            string.Join(' ', (s ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
-        var r = Limpio(razonSocial);
+        string r;
+        try
+        {
+            r = Nombre.Limpio(razonSocial, Nombre.MaximoRazonSocial);
+        }
+        catch (ErrorValor e)
+        {
+            throw Validacion.En("razon_social", e);
+        }
         if (r.Length == 0)
         {
             throw new Validacion("razon_social", "La razón social es obligatoria");
@@ -183,15 +239,44 @@ public enum PropositoToken
 {
     VerificarCorreo,
     RecuperarPassword,
+
+    /// <summary>#592: enlace para pedir que se reactive una cuenta dada de baja.</summary>
+    ReactivarCuenta,
 }
 
 public static class PropositoTokenExtensiones
 {
     public static string Texto(this PropositoToken p) => EnumBd.Texto(p);
 
-    public static TimeSpan Vigencia(this PropositoToken p) => p == PropositoToken.VerificarCorreo
-        ? TimeSpan.FromHours(ReglasCuentas.HorasVerificarCorreo)
-        : TimeSpan.FromMinutes(ReglasCuentas.MinutosRecuperar);
+    public static TimeSpan Vigencia(this PropositoToken p) => p switch
+    {
+        PropositoToken.VerificarCorreo => TimeSpan.FromHours(ReglasCuentas.HorasVerificarCorreo),
+        PropositoToken.ReactivarCuenta => TimeSpan.FromHours(ReglasReactivacion.HorasEnlace),
+        _ => TimeSpan.FromMinutes(ReglasCuentas.MinutosRecuperar),
+    };
+}
+
+/// <summary>#592: lo que pide la persona al solicitar que se reactive su cuenta dada de baja.</summary>
+public static class ReglasReactivacion
+{
+    /// <summary>Vigencia del enlace que llega al correo.</summary>
+    public const int HorasEnlace = 24;
+
+    public const int MotivoMinimo = 10;
+
+    public const int MotivoMaximo = 1000;
+
+    /// <summary>El motivo de la persona, sin espacios de más.</summary>
+    public static string Motivo(string? texto)
+    {
+        var limpio = string.Join(' ', (texto ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return limpio.Length switch
+        {
+            < MotivoMinimo => throw new Validacion("motivo", $"Cuéntanos por qué quieres tu cuenta de vuelta (al menos {MotivoMinimo} caracteres)"),
+            > MotivoMaximo => throw new Validacion("motivo", $"El motivo admite hasta {MotivoMaximo} caracteres"),
+            _ => limpio,
+        };
+    }
 }
 
 /// <summary>Un rol tal como lo necesita el alta de personal.</summary>
@@ -238,19 +323,44 @@ public interface IRepoCuentas
 
     Task<Usuario?> UsuarioPorCorreo(Correo correo, CancellationToken ct = default);
 
+    /// <summary>#606: la cuenta de persona física que ya probó esa CURP (RF-CTA-13). Las de persona moral no cuentan.</summary>
+    Task<Usuario?> UsuarioConCurpProbada(Curp curp, CancellationToken ct = default);
+
+    /// <summary>#606: una cuenta de persona física que declaró esa CURP sin probarla todavía.</summary>
+    Task<Usuario?> UsuarioConCurpDeclarada(Curp curp, CancellationToken ct = default);
+
+    /// <summary>#606: si otra cuenta ya registró ese celular.</summary>
+    Task<bool> ExisteCelular(Celular celular, CancellationToken ct = default);
+
+    /// <summary>#606: si otra cuenta ya tiene ese RFC, probado o declarado (de la persona física o de la empresa).</summary>
+    Task<bool> RfcEnOtraCuenta(Rfc rfc, CancellationToken ct = default);
+
     /// <summary>RF-CTA-10: por correo, o por la CURP o el RFC de la persona dueña de la cuenta.</summary>
     Task<Usuario?> UsuarioPorIdentificador(IdentificadorAcceso id, CancellationToken ct = default);
 
     /// <summary>
-    /// RF-CTA-11: guarda el código de un enlace de recuperación vigente y dice a qué correo mandarlo. <c>null</c> si el
-    /// enlace no sirve o ya gastó sus envíos.
+    /// RF-CTA-11: guarda el código de un enlace de recuperación vigente y dice a qué correo mandarlo. Si el enlace no
+    /// sirve, ya gastó sus envíos o el último código salió hace menos de <see cref="ReglasCuentas.SegundosEntreCodigos"/>
+    /// segundos (#772), no guarda nada y dice por qué.
     /// </summary>
-    Task<Correo?> FijarCodigo(byte[] tokenHash, byte[] codigoHash, DateTimeOffset ahora, CancellationToken ct = default);
+    Task<EnvioCodigo> FijarCodigo(byte[] tokenHash, byte[] codigoHash, DateTimeOffset ahora, CancellationToken ct = default);
+
+    /// <summary>
+    /// #767: aparta el aviso de que alguien se registró con el correo o la CURP de esa cuenta. False si ya se mandó uno
+    /// después de <paramref name="desde"/>. Atómico: de dos registros simultáneos, uno solo avisa.
+    /// </summary>
+    Task<bool> ApartarAvisoRegistro(UsuarioId id, DateTimeOffset ahora, DateTimeOffset desde, CancellationToken ct = default);
 
     /// <summary>RF-CTA-11: usa el enlace solo con el código correcto; si no, cuenta el intento.</summary>
     Task<UsoCodigo> ConsumirTokenConCodigo(byte[] tokenHash, byte[] codigoHash, DateTimeOffset ahora, CancellationToken ct = default);
 
     Task<Usuario?> UsuarioPorId(UsuarioId id, CancellationToken ct = default);
+
+    /// <summary>
+    /// #620: el usuario con su fila bloqueada hasta el fin de la transacción. Los inicios de sesión simultáneos de una
+    /// cuenta se forman y cada uno ve los fallos y el bloqueo que dejó el anterior.
+    /// </summary>
+    Task<Usuario?> UsuarioParaAcceso(UsuarioId id, CancellationToken ct = default);
 
     /// <summary>Secreto TOTP ya cifrado por la aplicación; <paramref name="paso"/> es el del código que lo confirmó.</summary>
     Task GuardarTotp(UsuarioId id, byte[] cifrado, long paso, CancellationToken ct = default);
@@ -269,8 +379,12 @@ public interface IRepoCuentas
     /// <summary>
     /// RF-CTA-06: suma un fallo en la base, en un solo UPDATE (dos intentos al mismo tiempo no se pisan).
     /// Al llegar a <see cref="ReglasCuentas.MaxIntentos"/> bloquea <see cref="ReglasCuentas.MinutosBloqueo"/> minutos y reinicia el contador.
+    /// Devuelve hasta cuándo quedó bloqueada si este fallo la bloqueó; <c>null</c> si no.
     /// </summary>
-    Task RegistrarFalloAcceso(UsuarioId id, DateTimeOffset ahora, CancellationToken ct = default);
+    Task<DateTimeOffset?> RegistrarFalloAcceso(UsuarioId id, DateTimeOffset ahora, CancellationToken ct = default);
+
+    /// <summary>#768: anota un intento de inicio de sesión. <paramref name="motivo"/> es <c>null</c> si entró.</summary>
+    Task RegistrarIntentoAcceso(UsuarioId? id, OrigenAcceso origen, MotivoFalloAcceso? motivo, DateTimeOffset ahora, CancellationToken ct = default);
 
     /// <summary>Guarda SOLO el sha256 del token.</summary>
     Task CrearToken(UsuarioId usuarioId, PropositoToken proposito, byte[] tokenHash, DateTimeOffset expira, CancellationToken ct = default);
@@ -284,6 +398,18 @@ public interface IRepoCuentas
 
     /// <summary>Marca usado y devuelve el dueño si existía, no estaba usado y no expiró.</summary>
     Task<UsuarioId?> ConsumirToken(PropositoToken proposito, byte[] tokenHash, DateTimeOffset ahora, CancellationToken ct = default);
+
+    /// <summary>#681: ¿el token ya se usó y el correo de su cuenta está verificado? Solo lo sabe quien tiene el enlace.</summary>
+    Task<bool> TokenUsadoConCorreoVerificado(PropositoToken proposito, byte[] tokenHash, CancellationToken ct = default);
+
+    /// <summary>#592: ¿la cuenta ya tiene una solicitud de reactivación sin decidir?</summary>
+    Task<bool> TieneReactivacionPendiente(UsuarioId id, CancellationToken ct = default);
+
+    /// <summary>
+    /// #592: deja la solicitud de reactivación si la cuenta sigue dada de baja y no tiene otra pendiente.
+    /// <c>false</c> si no se guardó.
+    /// </summary>
+    Task<bool> PedirReactivacion(UsuarioId id, string motivo, CancellationToken ct = default);
 
     /// <summary>
     /// Marca el correo como verificado. Devuelve la cuenta solo si con esto se activó (estaba pendiente) y es de un

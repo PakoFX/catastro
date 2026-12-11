@@ -6,6 +6,7 @@ using Catastro.Core.Ordenes;
 using Catastro.Core.Pagos;
 using Catastro.Core.Puertos;
 using Catastro.Core.Tramites;
+using Catastro.Core.Valores;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Catastro.Api.Dominio.Tramites;
@@ -36,6 +37,12 @@ public sealed record CasoTramite(
     IReadOnlyList<TipoDocumentoCaso> TiposDocumento,
     IReadOnlyList<MovimientoCaso>? Movimientos,
     string? Devolucion = null);
+
+/// <summary>#683: un caso que le dieron o le quitaron a quien pregunta, en los últimos 3 días.</summary>
+/// <param name="Recibido"><c>true</c>: se lo asignaron; <c>false</c>: pasó a otro Gestor.</param>
+/// <param name="Por">Quién lo decidió; <c>null</c> si fue el reparto.</param>
+/// <param name="Lleva">Quién lo lleva ahora; <c>null</c> si está libre.</param>
+public sealed record AvisoCaso(string Folio, TipoTramite Tipo, bool Recibido, string? Por, string? Lleva, string? Motivo, DateTimeOffset CreadoEn);
 
 /// <summary>Un paso del historial del caso (RF-CAS-01, RF-CAS-05, RF-CAS-06).</summary>
 /// <param name="Tipo"><c>tomar</c>, <c>soltar</c>, <c>reparto</c>, <c>reasignar</c>, <c>liberar</c>, <c>devolver</c> (el Director devuelve el caso, con motivo) o <c>reenviar</c> (vuelve a esperar al Director).</param>
@@ -69,7 +76,8 @@ public sealed record ResultadoVisita(bool Procede, string Resultado);
 public sealed record OposicionVentanilla(string Identificador, string Motivo);
 
 /// <param name="Tipo"><c>pruebas</c> (con fecha límite) o <c>juez</c>.</param>
-public sealed record EsperaControversia(string Tipo, string Motivo, DateOnly? Hasta);
+/// <param name="OposicionId">Cuál oposición; hace falta si hay varias sin resolver.</param>
+public sealed record EsperaControversia(string Tipo, string Motivo, DateOnly? Hasta, long? OposicionId = null);
 
 /// <summary>RF-CAS-01..04: bandeja del Gestor, documentos pedidos, visitas y rechazo definitivo.</summary>
 public sealed class CasosModulo : IModulo
@@ -83,6 +91,7 @@ public sealed class CasosModulo : IModulo
     {
         servicios.AddSingleton<ServicioCasos>();
         servicios.AddSingleton<Catastro.Api.Trabajos.IManejadorTrabajo, ManejadorRepartirCasos>();
+        servicios.AddSingleton<Catastro.Api.Trabajos.IManejadorTrabajo, ManejadorAvisarCaso>();
     }
 
     public static void Mapear(RouteGroupBuilder api)
@@ -101,6 +110,9 @@ public sealed class CasosModulo : IModulo
         api.MapGet("/casos/gestores", Gestores).WithName("gestores_activos").WithTags("tramites")
             .WithSummary("RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno; con `folio`, sin quien ya lleva ese caso ni quien lo pidió (MIG-8). Permiso `caso:reasignar:todos`.")
             .ProducesProblem(401).ProducesProblem(403);
+        api.MapGet("/casos/avisos", Avisos).WithName("avisos_casos").WithTags("tramites")
+            .WithSummary("RF-CAS-05 y RF-CAS-06: casos que le asignaron o le quitaron al Gestor en los últimos 3 días. Permiso `documento:revisar:todos`.")
+            .ProducesProblem(401).ProducesProblem(403);
         g.MapPost("/caso/soltar", Soltar).WithName("soltar_caso")
             .WithSummary("RF-CAS-01: el Gestor deja libre un trámite suyo, con motivo.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
@@ -117,7 +129,7 @@ public sealed class CasosModulo : IModulo
             .WithSummary("RF-CAS-03: registra el resultado de una visita.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapPost("/rechazar", Rechazar).WithName("rechazar_tramite")
-            .WithSummary("RF-CAS-04: rechazo definitivo. El Gestor, en revisión; el Director, una cédula o constancia por firmar.")
+            .WithSummary("RF-CAS-04: rechazo definitivo. El Gestor, en revisión, observaciones o por pagar (#764; su orden de pago expira); el Director, una cédula o constancia por firmar.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapPost("/oposicion-ventanilla", Oponerse).WithName("oponerse_en_ventanilla")
             .WithSummary("RF-MOV-09: el Gestor registra la oposición que el dueño presenta en persona.")
@@ -202,6 +214,12 @@ public sealed class CasosModulo : IModulo
         return TypedResults.NoContent();
     }
 
+    private static async Task<Ok<IReadOnlyList<AvisoCaso>>> Avisos(Sesion s, ServicioCasos casos, CancellationToken ct)
+    {
+        s.Exigir(Revisar);
+        return TypedResults.Ok(await casos.Avisos(s.Ctx, ct));
+    }
+
     private static async Task<NoContent> RechazarOrden(long id, Regreso c, Sesion s, ServicioCasos casos, CancellationToken ct)
     {
         s.Exigir(s.Tiene("movimiento:autorizar:alta") ? "movimiento:autorizar:alta" : "movimiento:autorizar:todos");
@@ -220,7 +238,7 @@ public sealed class CasosModulo : IModulo
     private static async Task<NoContent> Esperar(long id, EsperaControversia c, Sesion s, ServicioCasos casos, CancellationToken ct)
     {
         s.Exigir("controversia:resolver:todos");
-        await casos.PonerEnEspera(s.Ctx, id, c.Tipo, c.Motivo, c.Hasta, ct);
+        await casos.PonerEnEspera(s.Ctx, id, c.OposicionId, c.Tipo, c.Motivo, c.Hasta, ct);
         return TypedResults.NoContent();
     }
 }
@@ -232,6 +250,9 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
         var m = (texto ?? "").Trim();
         return m.EnumerateRunes().Count() is < 5 or > 2000 ? throw new Validacion(campo, "Explícalo en 5 a 2000 caracteres") : m;
     }
+
+    private static string Cuando(DateTimeOffset fecha) =>
+        fecha.ToOffset(EmisorDocumentos.HoraLocal).ToString("dd/MM/yyyy 'a las' HH:mm", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// RF-CAS-01: quien trabaja un trámite libre se lo queda; si lo lleva otro Gestor, no se toca. La llaman todos los pasos del Gestor.
@@ -248,13 +269,18 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
         var de = await tx.CasoAsignado(t.Id, ct);
         if (de is { } otro && otro != actor.UsuarioId)
         {
-            throw new Conflicto("Este caso lo lleva otro Gestor");
+            throw await DeOtro(tx, t, ct);
         }
         if (de is null)
         {
             await tx.AsignarCaso(t.Id, actor.UsuarioId, ct);
         }
     }
+
+    /// <summary>#683: dice quién lo lleva ahora; quizá se lo acaban de reasignar.</summary>
+    private static async Task<Conflicto> DeOtro<TTx>(TTx tx, Tramite t, CancellationToken ct)
+        where TTx : IRepoTramites =>
+        new($"Este caso ahora lo lleva {await tx.NombreAsignado(t.Id, ct) ?? "otro Gestor"}");
 
     /// <summary>
     /// RF-DOC-07: revisar un documento no cambia al responsable del caso. Si está libre,
@@ -357,6 +383,17 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
         return g;
     }
 
+    /// <summary>#683: lo que le asignaron o le quitaron hace poco, para el inicio del Gestor.</summary>
+    public async Task<IReadOnlyList<AvisoCaso>> Avisos(Contexto ctx, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirRol(Rol.Gestor);
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var l = await tx.AvisosDeMisCasos(actor.UsuarioId, ct);
+        await tx.Confirmar(ct);
+        return l;
+    }
+
     public Task<CasoTramite> Tomar(Contexto ctx, string folio, CancellationToken ct) =>
         EnCaso(ctx, folio, (_, _, _) => Task.CompletedTask, ct);
 
@@ -372,9 +409,13 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
         {
             throw new Conflicto("El trámite ya terminó");
         }
-        if (await tx.CasoAsignado(t.Id, ct) != actor.UsuarioId)
+        if (await tx.CasoAsignado(t.Id, ct) is not { } lleva)
         {
-            throw new Conflicto("Solo suelta el caso quien lo lleva");
+            throw new Conflicto("El caso ya está libre");
+        }
+        if (lleva != actor.UsuarioId)
+        {
+            throw await DeOtro(tx, t, ct);
         }
         await tx.SoltarCaso(t.Id, actor.UsuarioId, m, ct);
         var v = await Vista(tx, folio, actor, ct);
@@ -453,15 +494,28 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
             {
                 throw new Conflicto(Cobro.SeProponen(t.Tipo) ? "La visita se programa cuando ya se pagó" : $"El trámite está en «{t.Estado.Texto()}»; todavía no lleva visita");
             }
-            if (await tx.HayVisitaPendiente(t.Id, ct))
+            // #628: en días y horas de atención.
+            var local = fecha.ToOffset(EmisorDocumentos.HoraLocal);
+            var dia = DateOnly.FromDateTime(local.DateTime);
+            if (!DiasHabiles.EnHorario(local, await tx.DiasInhabiles(dia, dia, ct)))
+            {
+                throw new Validacion("fecha", "Elige un día hábil, de lunes a viernes, entre las 8:00 y las 15:00");
+            }
+            if (await tx.VisitaPendiente(t.Id, ct) is not { } pendiente)
+            {
+                await tx.ProgramarVisita(t.Id, fecha, n, actor.UsuarioId, ct);
+            }
+            else if (pendiente.Programada > reloj.Ahora())
+            {
+                await tx.ReprogramarVisita(pendiente.Id, fecha, n, actor.UsuarioId, ct);
+            }
+            else
             {
                 throw new Conflicto("Ya hay una visita programada; registra su resultado primero");
             }
-            await tx.ProgramarVisita(t.Id, fecha, n, actor.UsuarioId, ct);
             if (await tx.CorreoSolicitante(t.Id, ct) is { } correo)
             {
-                var cuando = fecha.ToOffset(EmisorDocumentos.HoraLocal).ToString("dd/MM/yyyy 'a las' HH:mm", CultureInfo.InvariantCulture);
-                await tx.Encolar(Correos.Visita(correo, folio, cuando, $"{config.UrlPublica}/mis-tramites/{folio}"), null, ct);
+                await tx.Encolar(Correos.Visita(correo, folio, Cuando(fecha), $"{config.UrlPublica}/mis-tramites/{folio}"), null, ct);
             }
         }, ct);
     }
@@ -471,9 +525,19 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
         var r = Motivo(resultado, "resultado");
         return EnCaso(ctx, folio, async (tx, t, actor) =>
         {
+            // #628: antes de la fecha no hay resultado que registrar; si cambió el día, se reprograma.
+            if (await tx.VisitaPendiente(t.Id, ct) is { } p && p.Id == visita && p.Programada > reloj.Ahora())
+            {
+                throw new Conflicto($"La visita es el {Cuando(p.Programada)}; su resultado se registra después");
+            }
             if (!await tx.RegistrarVisita(t.Id, visita, procede, r, actor.UsuarioId, ct))
             {
                 throw new NoEncontrado("visita pendiente");
+            }
+            // #628: si no procede, el trámite no cambia de estado, pero no puede ir al Director hasta que otra visita proceda.
+            if (!procede && await tx.CorreoSolicitante(t.Id, ct) is { } correo)
+            {
+                await tx.Encolar(Correos.VisitaNoProcede(correo, folio, $"{config.UrlPublica}/mis-tramites/{folio}"), null, ct);
             }
         }, ct);
     }
@@ -509,7 +573,13 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
             {
                 throw new Conflicto("El Director te devolvió este trámite: corrígelo y reenvíalo; el rechazo definitivo lo decide él");
             }
+            var porPagar = t.Estado == EstadoTramite.PorPagar;
             cambio = t.Transicionar(EventoTramite.Rechazar, actor, m);
+            if (porPagar)
+            {
+                // #764: la CLABE SPEI o la referencia de tienda deja de cobrarse; un cobro tardío queda como discrepancia (#642).
+                await tx.ExpirarOrdenes(t.Id, ct);
+            }
         }
         await Guardar(tx, t, cambio, ct);
         if (t.Tipo == TipoTramite.Alta)
@@ -533,7 +603,7 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
         var ot = await tx.OrdenTrabajoParaActualizar(id, ct) ?? throw new NoEncontrado("orden de trabajo");
         exigir(ot.Tipo);
         var d = await tx.DetalleOrdenTrabajo(id, ct) ?? throw new NoEncontrado("orden de trabajo");
-        if (d.Oposicion is { Opuesta: not null, AFavor: null })
+        if (d.Oposicion is { EnControversia: true })
         {
             throw new Conflicto("Resuelve primero la controversia");
         }
@@ -546,7 +616,7 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
         ot.Aplicar(new EventoOt.Cancelar(m), actor, d.Lotes().Count > 0);
         await tx.GuardarOrdenTrabajo(ot, ct);
         var t = await Tramite(tx, d.Resumen.TramiteFolio, ct);
-        await Guardar(tx, t, t.Transicionar(EventoTramite.Denegar, actor, m), ct);
+        await Guardar(tx, t, t.Transicionar(t.Estado == EstadoTramite.Pagado ? EventoTramite.DenegarSinTrazo : EventoTramite.Denegar, actor, m), ct);
         if (t.Tipo == TipoTramite.Alta)
         {
             await tx.CerrarBorradores(t.Id, ct);
@@ -575,9 +645,9 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
         await using var tx = await pg.Iniciar(ctx, ct);
         var ot = await tx.OrdenTrabajoParaActualizar(id, ct) ?? throw new NoEncontrado("orden de trabajo");
         var d = await tx.DetalleOrdenTrabajo(id, ct) ?? throw new NoEncontrado("orden de trabajo");
-        if (d.Oposicion is { Opuesta: not null, AFavor: null })
+        if (d.Oposicion is { EnControversia: true })
         {
-            throw new Conflicto("El propietario se opuso: resuelve la controversia antes de devolverlo");
+            throw new Conflicto("Hay una oposición sin resolver: resuelve la controversia antes de devolverlo");
         }
         ot.Aplicar(new EventoOt.Devolver(m), actor, false);
         var t = await Tramite(tx, d.Resumen.TramiteFolio, ct);
@@ -630,7 +700,7 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
         await tx.Confirmar(ct);
     }
 
-    public async Task PonerEnEspera(Contexto ctx, long id, string tipo, string motivo, DateOnly? hasta, CancellationToken ct)
+    public async Task PonerEnEspera(Contexto ctx, long id, long? oposicionId, string tipo, string motivo, DateOnly? hasta, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         var m = Motivo(motivo);
@@ -645,7 +715,8 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
         await using var tx = await pg.Iniciar(ctx, ct);
         var d = await tx.DetalleOrdenTrabajo(id, ct) ?? throw new NoEncontrado("orden de trabajo");
         var t = await Tramite(tx, d.Resumen.TramiteFolio, ct);
-        if (t.Estado != EstadoTramite.PorAutorizar || !await tx.PonerEnEspera(t.Id, tipo, m, tipo == "pruebas" ? hasta : null, ct))
+        var oposicion = (d.Oposicion ?? throw new Conflicto("No hay una controversia por resolver")).PorResolver(oposicionId);
+        if (t.Estado != EstadoTramite.PorAutorizar || !await tx.PonerEnEspera(oposicion.Id, tipo, m, tipo == "pruebas" ? hasta : null, ct))
         {
             throw new Conflicto("No hay una controversia por resolver");
         }
@@ -667,6 +738,23 @@ public sealed class ManejadorRepartirCasos(PgSistema sistema) : Catastro.Api.Tra
     {
         await using var tx = await sistema.Iniciar(Contexto.Sistema(), ct);
         await tx.RepartirCasos(ct);
+        await tx.Confirmar(ct);
+    }
+}
+
+/// <summary>Trabajo <c>avisar_caso</c> (#683): un correo al Gestor que recibe el caso y otro al que lo pierde.</summary>
+public sealed class ManejadorAvisarCaso(PgSistema sistema, Configuracion config) : Catastro.Api.Trabajos.IManejadorTrabajo
+{
+    public string Tipo => "avisar_caso";
+
+    public async Task Ejecutar(Trabajo trabajo, CancellationToken ct)
+    {
+        await using var tx = await sistema.Iniciar(Contexto.Sistema(), ct);
+        foreach (var (correo, recibe, folio) in await tx.AvisosDeCaso(((AvisarCaso)trabajo).MovimientoId, ct))
+        {
+            // Cada correo es su propio trabajo: si uno falla, al reintentarlo no se repite el otro.
+            await tx.Encolar(Correos.CasoMovido(Correo.Desde(correo), folio, recibe, $"{config.UrlPublica}/personal/bandeja/{folio}"), null, ct);
+        }
         await tx.Confirmar(ct);
     }
 }

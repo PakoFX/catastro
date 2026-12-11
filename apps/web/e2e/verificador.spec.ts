@@ -30,6 +30,13 @@ test('RF-45 · muestra el estado del documento sin datos personales', async ({ p
   await expect(page.getByText('Sin vencimiento')).toBeVisible()
 })
 
+test('#645 · /verificar no promete verificar órdenes de pago', async ({ page }) => {
+  await simularApi(page)
+  await page.goto('/verificar')
+  await expect(page.getByText(/cédula, constancia o recibo de pago del Catastro/)).toBeVisible()
+  await expect(page.getByText(/\borden\b/i)).toHaveCount(0)
+})
+
 test('RF-45 · la página no brinca al cargar el resultado', async ({ page }) => {
   let soltar = () => {}
   await simularApi(page, { esperar: new Promise<void>((r) => (soltar = r)) })

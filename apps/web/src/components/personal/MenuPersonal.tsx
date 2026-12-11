@@ -3,12 +3,12 @@ import type { ComponentProps } from 'react'
 import {
   BarChart3,
   BookOpenCheck,
+  ClipboardList,
   Coins,
   FileSearch,
   Inbox,
   LayoutDashboard,
   ListRestart,
-  Lock,
   type LucideIcon,
   Map,
   MapPinned,
@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 
 import motivoCoatzacoalcos from '@/assets/motivo-coatzacoalcos.webp'
+import { PERMISOS_LISTA_ORDENES } from '@/lib/roles'
 
 // Cada sección aparece solo si el rol tiene su permiso (seguridad.rol_permiso). La API vuelve a exigirlo.
 type Ruta =
@@ -38,7 +39,18 @@ type Ruta =
   | '/personal/bitacora'
   | '/personal/estadisticas'
 
-const SECCIONES: { titulo: string; icono: LucideIcon; permiso?: string; ruta?: Ruta; search?: { estado: string; tipo?: string } }[] = [
+type Seccion = {
+  titulo: string
+  icono: LucideIcon
+  /** Uno solo o cualquiera de una lista. */
+  permiso?: string | readonly string[]
+  ruta: Ruta
+  search?: { estado: string; tipo?: string }
+  /** Se omite si otra entrada visible ya lleva a la misma ruta (#816). */
+  respaldo?: boolean
+}
+
+const SECCIONES: Seccion[] = [
   { titulo: 'Inicio', icono: LayoutDashboard, ruta: '/personal' },
   { titulo: 'Visor cartográfico', icono: Map, permiso: 'predio:ver:todos', ruta: '/personal/visor-catastral' },
   { titulo: 'Bandeja de trámites', icono: Inbox, permiso: 'tramite:ver:todos', ruta: '/personal/bandeja' },
@@ -46,6 +58,8 @@ const SECCIONES: { titulo: string; icono: LucideIcon; permiso?: string; ruta?: R
   { titulo: 'Firma de cédulas', icono: BookOpenCheck, permiso: 'cedula:firmar:todos', ruta: '/personal/bandeja', search: { estado: 'por_autorizar', tipo: 'cedula' } },
   { titulo: 'Editor cartográfico', icono: MapPinned, permiso: 'predio:trazar:ot', ruta: '/personal/ordenes' },
   { titulo: 'Autorización de trazos', icono: MapPinned, permiso: 'movimiento:autorizar:todos', ruta: '/personal/ordenes', search: { estado: 'por_autorizar' } },
+  // #816: quien solo puede leer la lista (el Administrador) también la encuentra; los mismos permisos que pide la ruta.
+  { titulo: 'Órdenes de trabajo', icono: ClipboardList, permiso: PERMISOS_LISTA_ORDENES, ruta: '/personal/ordenes', respaldo: true },
   { titulo: 'Identidades por validar', icono: UserCheck, permiso: 'identidad:validar:todos', ruta: '/personal/identidades' },
   { titulo: 'Proponer zonas y valores', icono: Coins, permiso: 'valor:proponer:todos', ruta: '/personal/valores' },
   { titulo: 'Autorizar zonas y valores', icono: Coins, permiso: 'valor:autorizar:todos', ruta: '/personal/valores' },
@@ -65,13 +79,15 @@ const EnlaceSeccion = createLink(function Enlace({ actual, ...props }: Component
 })
 
 export function MenuPersonal({ permisos }: { permisos: string[] }) {
-  const puede = (s: (typeof SECCIONES)[number]) => !s.permiso || permisos.includes(s.permiso)
-  // El administrador ve el mapa completo del backoffice; lo que no le toca (§4.2) aparece con candado.
-  const verTodo = permisos.includes('usuario:administrar:todos')
-  const visibles = SECCIONES.filter((s) => verTodo || puede(s))
+  const veBandeja = permisos.includes('tramite:ver:todos')
+  const permitidas = SECCIONES.filter(({ permiso, ruta }) => (
+    (!permiso || (typeof permiso === 'string' ? permisos.includes(permiso) : permiso.some((p) => permisos.includes(p))))
+    && (ruta !== '/personal/bandeja' || veBandeja)
+  ))
+  const visibles = permitidas.filter((s) => !s.respaldo || !permitidas.some((o) => o !== s && !o.respaldo && o.ruta === s.ruta))
   const { pathname, search } = useLocation()
   const rutaActual = pathname.replace(/\/$/, '')
-  const enRuta = visibles.filter((s) => puede(s) && s.ruta && (
+  const enRuta = visibles.filter((s) => (
     rutaActual === s.ruta || (s.ruta !== '/personal' && rutaActual.startsWith(`${s.ruta}/`))
   ))
   const activa = enRuta.find((s) => s.search && Object.entries(s.search).every(([campo, valor]) => (
@@ -79,43 +95,25 @@ export function MenuPersonal({ permisos }: { permisos: string[] }) {
   ))) ?? enRuta.find((s) => !s.search)
 
   return (
-    <nav aria-label="Secciones" tabIndex={0} className="relative isolate min-w-0 overflow-x-auto border-b bg-brand-wine text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white md:w-64 md:shrink-0 md:border-b-0 md:border-r dark:border-sidebar-border dark:bg-sidebar dark:text-sidebar-foreground dark:focus-visible:outline-sidebar-ring">
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 hidden overflow-hidden md:block">
+    <nav aria-label="Secciones" tabIndex={0} className="relative isolate min-w-0 overflow-x-auto border-b bg-brand-wine text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white lg:w-64 lg:shrink-0 lg:border-b-0 lg:border-r dark:border-sidebar-border dark:bg-sidebar dark:text-sidebar-foreground dark:focus-visible:outline-sidebar-ring">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 hidden overflow-hidden lg:block">
         <img src={motivoCoatzacoalcos} alt="" className="absolute -bottom-20 -left-16 size-80 max-w-none opacity-10" />
       </div>
-      <ul className="flex w-max min-w-full gap-1 p-3 md:w-full md:flex-col">
-        {visibles.map((s) => {
-          const { titulo, icono: Icono, ruta } = s
-          return (
-          <li key={titulo}>
-            {!puede(s) ? (
-              <span aria-disabled="true" className={`${item} cursor-not-allowed text-current/75`}>
-                <Lock className="size-5" aria-hidden />
-                {titulo}
-                <span className="sr-only">(sin permiso para tu rol)</span>
-              </span>
-            ) : ruta ? (
-              <EnlaceSeccion
-                to={ruta}
-                search={s.search}
-                actual={activa === s}
-                activeOptions={{ exact: ruta === '/personal', includeSearch: true }}
-                className={`${item} font-semibold hover:bg-white/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white aria-[current=page]:bg-white/20 dark:hover:bg-sidebar-accent dark:focus-visible:outline-sidebar-ring dark:aria-[current=page]:bg-sidebar-primary dark:aria-[current=page]:text-sidebar-primary-foreground`}
-              >
-                <Icono className="size-5" aria-hidden />
-                {titulo}
-              </EnlaceSeccion>
-            ) : (
-              // ponytail: secciones de fases siguientes; pasan a <Link> al crear su ruta.
-              <span aria-disabled="true" className={`${item} cursor-not-allowed text-current/75`}>
-                <Icono className="size-5" aria-hidden />
-                {titulo}
-                <span className="sr-only">(próximamente)</span>
-              </span>
-            )}
+      <ul className="flex w-max min-w-full gap-1 p-3 lg:w-full lg:flex-col">
+        {visibles.map((s) => (
+          <li key={s.titulo}>
+            <EnlaceSeccion
+              to={s.ruta}
+              search={s.search}
+              actual={activa === s}
+              activeOptions={{ exact: s.ruta === '/personal', includeSearch: true }}
+              className={`${item} font-semibold hover:bg-white/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white aria-[current=page]:bg-white/20 dark:hover:bg-sidebar-accent dark:focus-visible:outline-sidebar-ring dark:aria-[current=page]:bg-sidebar-primary dark:aria-[current=page]:text-sidebar-primary-foreground`}
+            >
+              <s.icono className="size-5" aria-hidden />
+              {s.titulo}
+            </EnlaceSeccion>
           </li>
-          )
-        })}
+        ))}
       </ul>
     </nav>
   )

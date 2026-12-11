@@ -1,13 +1,14 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
+import { Chip } from '@/components/datos/Chip'
 import { DialogoFormulario } from '@/components/datos/DialogoFormulario'
 import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { Panel } from '@/components/datos/Panel'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { interpretarError } from '@/lib/api/cliente'
+import { interpretarError, textoError } from '@/lib/api/cliente'
 import {
   getCasoTramiteQueryKey,
   getCasoTramiteQueryOptions,
@@ -21,8 +22,9 @@ import {
   useTomarCaso,
 } from '@/lib/api/endpoints/tramites/tramites'
 import type { CasoTramiteOutput, DetalleTramiteOutput } from '@/lib/api/modelos'
-import { formatoClave, formatoFecha } from '@/lib/formato'
+import { formatoClave, formatoDia, formatoFecha } from '@/lib/formato'
 import { motivoCaso } from '@/lib/motivo'
+import { DIAS_AVISO_PLAZO, estadoTramite, textoPlazo } from '@/lib/tramites'
 
 const MOTIVOS: Record<string, string> = { compra: 'Compra o donación', herencia: 'Herencia', sentencia: 'Sentencia' }
 export const CAUSAS_BAJA: Record<string, string> = {
@@ -97,22 +99,53 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
   const directo = (p: Promise<{ data: CasoTramiteOutput }>, mensaje: string) =>
     void p.then(
       (r) => listo(r.data, mensaje),
-      (e) => toast.error(interpretarError(e).message),
+      fallo,
     )
+  // #682: con un 409 el caso ya cambió (otro Gestor lo tomó, el Director lo reasignó…): se dice por qué y se vuelve a cargar.
+  async function fallo(e: unknown) {
+    toast.error(textoError(e))
+    if (interpretarError(e).status === 409) await Promise.all([consulta.refetch(), onCambio()])
+  }
+  // En un diálogo, el 409 lo cierra: los botones que quedan son los del estado nuevo. Lo demás se pinta en el diálogo.
+  const conConflicto =
+    <A extends unknown[]>(accion: (...a: A) => Promise<unknown>) =>
+    async (...a: A) => {
+      try {
+        await accion(...a)
+      } catch (e) {
+        if (interpretarError(e).status !== 409) throw e
+        await fallo(e)
+      }
+    }
 
-  const trabajable = gestor && (c.mio || !c.asignado)
+  // RF-MOV-10: quien abrió el alta de un bien exento la traza, pero nadie atiende su propio trámite: la API daría 403.
+  const propio = gestor && t.cancelacion != null
+  const trabajable = gestor && !propio && (c.mio || !c.asignado)
   const movimiento = ['alta', 'fusion', 'subdivision'].includes(t.tipo)
   const pendiente = c.visitas.find((v) => v.procede == null)
+  // #628: antes de su fecha la visita solo se puede mover; después, solo registrar su resultado.
+  const porLlegar = !!pendiente?.programada && new Date(pendiente.programada) > new Date()
   const llevaVisita = t.tipo !== 'no_adeudo' && (movimiento ? ['pagado', 'por_autorizar'] : ['en_revision', 'por_autorizar']).includes(t.estado)
   // RF-CAS-04 (#236): baja o cambio de propietario que el Director devolvió; el Gestor pide lo que falte y lo reenvía.
   // Las demás devoluciones (cobros, trazo, cédula, constancia; MIG-9) solo muestran el motivo.
   const devuelto = t.orden?.estado === 'devuelta'
+  // #764 (ERS §8.1): también en observaciones y por pagar, donde el solicitante ya no cancela.
   const rechaza =
-    (trabajable && !devuelto && t.estado === 'en_revision') || (director && t.estado === 'por_autorizar' && ['cedula', 'no_adeudo'].includes(t.tipo))
+    (trabajable && !devuelto && ['en_revision', 'observaciones', 'por_pagar'].includes(t.estado))
+    || (director && t.estado === 'por_autorizar' && ['cedula', 'no_adeudo'].includes(t.tipo))
+  const estado = estadoTramite(t.estado)
+  const dias = t.dias_habiles ?? null
   return (
-    <Panel titulo="Caso">
+    <Panel titulo="Caso" className="gap-3">
+      {/* #685: estado y plazo también aquí: la barra queda fija arriba y el encabezado de la ficha se va al bajar. */}
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sd">
+        <Chip tono={estado.tono} tamano="chico">{estado.etiqueta}</Chip>
+        <span className={dias !== null && dias <= DIAS_AVISO_PLAZO ? 'font-semibold text-destructive' : 'text-muted-foreground'}>
+          {dias !== null ? `${textoPlazo(dias)} · ` : ''}vence el {formatoDia(t.fecha_limite)}
+        </span>
+      </p>
       <div className="flex flex-wrap items-center gap-3">
-        <p className="wrap-anywhere text-b1">{gestor && c.mio ? 'Lo llevas tú.' : c.asignado ? `Gestor asignado: ${c.asignado}.` : gestor ? 'Está libre.' : 'El caso aún no tiene Gestor asignado.'}</p>
+        <p className="wrap-anywhere text-b1">{propio && !c.asignado ? 'Lo abriste tú.' : gestor && c.mio ? 'Lo llevas tú.' : c.asignado ? `Gestor asignado: ${c.asignado}.` : gestor ? 'Está libre.' : 'El caso aún no tiene Gestor asignado.'}</p>
         {gestor && (c.mio ? (
           <DialogoMotivo
             disparador={<Button variant="outline">Soltar caso</Button>}
@@ -121,10 +154,10 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
             confirmar="Soltar caso"
             variante="default"
             regla={motivoCaso}
-            accion={async (motivo) => listo((await soltar.mutateAsync({ folio, data: { motivo } })).data, 'Caso libre')}
+            accion={conConflicto(async (motivo: string) => listo((await soltar.mutateAsync({ folio, data: { motivo } })).data, 'Caso libre'))}
           />
         ) : (
-          !c.asignado && (
+          !propio && !c.asignado && (
             <Button disabled={tomar.isPending} onClick={() => directo(tomar.mutateAsync({ folio }), 'El caso es tuyo')}>
               Tomar caso
             </Button>
@@ -136,7 +169,7 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
           <span className="font-semibold">El Director lo devolvió:</span> {c.devolucion}
         </p>
       )}
-      {gestor && !c.mio && c.asignado && (
+      {gestor && !propio && !c.mio && c.asignado && (
         <p className="text-sd text-muted-foreground">
           Puedes aprobar o rechazar los documentos del expediente sin tomar el caso; el responsable sigue siendo {c.asignado}.
         </p>
@@ -161,25 +194,25 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
               { nombre: 'clave', etiqueta: 'Documento', tipo: 'opciones', opciones: c.tipos_documento.map((d) => ({ valor: d.clave, etiqueta: d.nombre })) },
               { nombre: 'motivo', etiqueta: 'Para qué se necesita', tipo: 'area', minimo: 5 },
             ]}
-            accion={async (v) => listo((await pedir.mutateAsync({ folio, data: { clave: v.clave!, motivo: v.motivo! } })).data, 'Documento pedido')}
+            accion={conConflicto(async (v: Record<string, string>) => listo((await pedir.mutateAsync({ folio, data: { clave: v.clave!, motivo: v.motivo! } })).data, 'Documento pedido'))}
           />
         )}
-        {trabajable && llevaVisita && !pendiente && (
+        {trabajable && llevaVisita && (!pendiente || porLlegar) && (
           <DialogoFormulario
-            disparador={<Button variant="outline">Programar visita</Button>}
-            titulo="Programar visita"
-            descripcion="El solicitante ve la fecha y recibe un aviso."
+            disparador={<Button variant="outline">{porLlegar ? 'Cambiar fecha de visita' : 'Programar visita'}</Button>}
+            titulo={porLlegar ? 'Cambiar fecha de visita' : 'Programar visita'}
+            descripcion={`${porLlegar ? `Está programada para el ${formatoFecha(pendiente.programada)}. ` : ''}Días hábiles, de 8:00 a 15:00. El solicitante ve la fecha y recibe un aviso.`}
             confirmar="Programar"
             campos={[
               { nombre: 'fecha', etiqueta: 'Fecha y hora', tipo: 'datetime-local' },
               { nombre: 'nota', etiqueta: 'Indicaciones', tipo: 'area', opcional: true },
             ]}
-            accion={async (v) =>
-              listo((await programar.mutateAsync({ folio, data: { fecha: new Date(v.fecha!).toISOString(), nota: v.nota || null } })).data, 'Visita programada')
-            }
+            accion={conConflicto(async (v: Record<string, string>) =>
+              listo((await programar.mutateAsync({ folio, data: { fecha: new Date(v.fecha!).toISOString(), nota: v.nota || null } })).data, 'Visita programada'),
+            )}
           />
         )}
-        {trabajable && pendiente && (
+        {trabajable && pendiente && !porLlegar && (
           <DialogoFormulario
             disparador={<Button variant="outline">Registrar visita</Button>}
             titulo="Resultado de la visita"
@@ -197,9 +230,9 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
               },
               { nombre: 'resultado', etiqueta: 'Qué se encontró', tipo: 'area', minimo: 5 },
             ]}
-            accion={async (v) =>
-              listo((await registrar.mutateAsync({ folio, id: pendiente.id, data: { procede: v.procede === 'si', resultado: v.resultado! } })).data, 'Visita registrada')
-            }
+            accion={conConflicto(async (v: Record<string, string>) =>
+              listo((await registrar.mutateAsync({ folio, id: pendiente.id, data: { procede: v.procede === 'si', resultado: v.resultado! } })).data, 'Visita registrada'),
+            )}
           />
         )}
         {gestor && t.tipo === 'cambio_propietario' && (t.estado === 'por_autorizar' || devuelto) && (
@@ -226,13 +259,13 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
               </Button>
             }
             titulo="Rechazar en definitiva"
-            descripcion="El trámite termina y el solicitante ve el motivo. No se puede reabrir."
+            descripcion={`El trámite termina y el solicitante ve el motivo. No se puede reabrir.${t.estado === 'por_pagar' ? ' Su orden de pago se cancela: la referencia ya no se cobra.' : ''}`}
             confirmar="Rechazar"
             regla={motivoCaso}
-            accion={async (motivo) => {
+            accion={conConflicto(async (motivo: string) => {
               await rechazar.mutateAsync({ folio, data: { motivo } })
               await listo(null, 'Trámite rechazado')
-            }}
+            })}
           />
         )}
       </div>

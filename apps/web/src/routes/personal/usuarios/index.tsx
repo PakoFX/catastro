@@ -14,9 +14,11 @@ import { Paginacion } from '@/components/datos/Paginacion'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { DialogoAltaPersonal } from '@/components/usuarios/DialogoAltaPersonal'
+import { SolicitudesReactivacion } from '@/components/usuarios/SolicitudesReactivacion'
 import { interpretarError } from '@/lib/api/cliente'
 import { getListarUsuariosQueryKey, getListarUsuariosQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
 import { formatoFecha } from '@/lib/formato'
+import { exigirPermiso } from '@/lib/sesion-guardia'
 import { OPCIONES_ESTADO, estadoUsuario, useOpcionesRol } from '@/lib/usuarios'
 
 const POR_PAGINA = 20
@@ -28,6 +30,7 @@ export const Route = createFileRoute('/personal/usuarios/')({
     estado: z.string().optional().catch(undefined),
     pagina: z.coerce.number().int().min(1).catch(1),
   }),
+  beforeLoad: ({ context }) => exigirPermiso(context.sesion, ['usuario:administrar:todos']),
   head: () => ({ meta: [{ title: 'Usuarios · Backoffice Catastro' }] }),
   component: Usuarios,
 })
@@ -57,6 +60,8 @@ function Usuarios() {
           }}
         />
       </EncabezadoPagina>
+
+      <SolicitudesReactivacion />
 
       <BarraFiltros>
         <FiltroTexto etiqueta="Buscar por nombre o correo" valor={busqueda.q} onCambiar={(q) => filtrar({ q })} placeholder="Ana Pérez, ana@correo.mx" />

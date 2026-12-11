@@ -133,6 +133,30 @@ test('DIO-11 · RF-TRA-12 · la constancia no se envía hasta aceptarla', async 
   await expect(page.getByRole('button', { name: 'Enviar a revisión' })).toBeDisabled()
 })
 
+test('#676 · el código de la constancia no se da por enviado y un doble clic manda uno solo', async ({ page }) => {
+  await page.clock.install()
+  let envios = 0
+  await simularApi(page, () => ({ ...alta, tipo: 'no_adeudo', requisitos: [requisito('CARTA_PODER', 'Carta poder', false)] }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: { ...caso, falta_aceptar: true } }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/aceptacion/codigo`, (r) => {
+    envios++
+    return r.fulfill({ status: 202, body: '' })
+  })
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  await expect(page.getByText('Pide tu código de 6 dígitos', { exact: false })).toBeVisible()
+  await expect(page.getByText('Te mandamos un código', { exact: false })).toHaveCount(0)
+
+  const pedir = page.getByRole('button', { name: 'Enviar código' })
+  await pedir.dblclick()
+  await expect(page.getByText('Te mandamos un código de 6 dígitos', { exact: false })).toBeVisible()
+  await expect(pedir).toBeDisabled()
+  await expect(page.getByText('Puedes pedir otro en', { exact: false })).toBeVisible()
+  expect(envios).toBe(1)
+
+  await page.clock.runFor(61_000)
+  await expect(pedir).toBeEnabled()
+})
+
 const enRevision = (cancelacion: object) => ({
   ...alta,
   estado: 'en_revision',
@@ -204,4 +228,46 @@ test('DIO-15 · RF-DOC-01 · el alta ofrece el plano topográfico como opcional,
   await (await elegir).setFiles({ name: 'plano.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') })
   await expect(page.getByText('Plano topográfico con cuadro de construcción: recibido')).toBeVisible()
   expect(tipo).toBe('PLANO_TOPOGRAFICO')
+})
+
+test('#635 · RF-DOC-01 · antes de enviarlo, lo subido se cambia o se quita; ya enviado, no', async ({ page }) => {
+  const documento = (id: number, estado: string) => ({ id, estado, mime: 'application/pdf', bytes: 1200, motivo_rechazo: null, subido_en: '2026-12-09T15:05:00Z' })
+  let estado = 'recibido'
+  let conCarta = true
+  const estadoDoc = () => (estado === 'recibido' ? 'pendiente' : 'en_revision_manual')
+  const actual = () => ({
+    ...alta,
+    estado,
+    requisitos: [
+      { ...alta.requisitos[0], documento: documento(1, estadoDoc()) },
+      { ...alta.requisitos[1], documento: conCarta ? documento(2, estadoDoc()) : null },
+    ],
+  })
+  await simularApi(page, actual)
+  let quitados = 0
+  await page.route(`**/api/v1/tramites/${FOLIO}/documentos/2`, (r) => {
+    if (r.request().method() !== 'DELETE') return r.fallback()
+    quitados++
+    conCarta = false
+    return r.fulfill({ json: actual() })
+  })
+  await page.route(`**/api/v1/tramites/${FOLIO}/enviar-revision`, (r) => {
+    estado = 'en_revision'
+    return r.fulfill({ json: actual() })
+  })
+  await page.goto(`/mis-tramites/${FOLIO}`)
+
+  // Subido pero sin enviar: no dice «En revisión» y se puede cambiar o quitar.
+  await expect(page.getByText('Sin enviar').first()).toBeVisible()
+  await expect(page.getByText('En revisión')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Subir de nuevo Identificación oficial' })).toBeVisible()
+  await page.getByRole('button', { name: 'Quitar Carta poder' }).click()
+  await expect(page.getByText('Quitaste Carta poder')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Ver archivo de Carta poder' })).toHaveCount(0)
+  expect(quitados).toBe(1)
+
+  await page.getByRole('button', { name: 'Enviar a revisión' }).click()
+  await expect(page.getByText(`Trámite ${FOLIO} enviado a revisión`)).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Quitar/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Subir de nuevo Identificación oficial' })).toHaveCount(0)
 })

@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Catastro.Api.Infra;
+using Catastro.Api.Infra.Postgres;
 using Catastro.Core;
 using Catastro.Core.Pagos;
 using Catastro.Core.Puertos;
@@ -29,6 +30,7 @@ public static class ServicioTramites
         }
         await using var tx = await almacen.Iniciar(ctx, ct);
         var p = await tx.PredioParaTramite(predio, ct) ?? throw new NoEncontrado("predio");
+        await tx.BloquearPredio($"predio:{p.PredioId.Valor}", ct);
         if (await tx.TramiteAbierto(p.PredioId, tipo, ct) is { } folioAbierto)
         {
             throw new Conflicto($"Ya hay un trámite abierto para este predio: {folioAbierto}");
@@ -79,7 +81,7 @@ public static class ServicioTramites
         await using var tx = await almacen.Iniciar(ctx, ct);
         var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
         var antes = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
-        var cambio = t.Transicionar(EventoTramite.Cancelar, actor, null);
+        var cambio = t.Transicionar(t.Estado == EstadoTramite.Pagado ? EventoTramite.CancelarExento : EventoTramite.Cancelar, actor, null);
         if (antes.Cancelacion is not { Puede: true })
         {
             throw new Conflicto(antes.Cancelacion?.Motivo ?? "Este trámite ya no se puede cancelar");
@@ -87,6 +89,16 @@ public static class ServicioTramites
         if (!await tx.GuardarEstadoTramite(t, cambio, ct))
         {
             throw CambioMientras();
+        }
+        // RF-MOV-10 (#692): el alta exenta cierra también su orden de trabajo y su borrador de predio.
+        if (tx is PgTx pg && await tx.EsDeOficio(t.Id, ct))
+        {
+            if (antes.Resumen.Orden is { } orden && await pg.OrdenTrabajoParaActualizar(orden.Id, ct) is { } ot)
+            {
+                ot.CancelarPorSolicitante("La canceló el Gestor que abrió el alta");
+                await pg.GuardarOrdenTrabajo(ot, ct);
+            }
+            await pg.CerrarBorradores(t.Id, ct);
         }
         var d = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
         await tx.Confirmar(ct);
@@ -97,23 +109,61 @@ public static class ServicioTramites
     // Expediente (RF-DOC-01/02/05)
     // -----------------------------------------------------------------
 
-    /// <summary>Antes de subir nada: es el solicitante, el trámite admite documentos y pide ese tipo.</summary>
-    private static async Task<Tramite> ValidarSubida<TTx>(TTx tx, Actor actor, string folio, string clave, CancellationToken ct)
-        where TTx : IRepoTramites, IRepoDocumentos
+    /// <summary>
+    /// #634 (RF-MOV-11, RF-MOR-03): quien pidió la cédula o la constancia tiene que seguir viendo el predio para subir,
+    /// enviar o pagar. Si ya no lo ve (le retiraron el seguimiento o el predio cambió de dueño), el trámite se cancela
+    /// con el motivo, su orden de pago expira (#762), se confirma la transacción y se responde 404, como con cualquier predio ajeno. Ya pagado no se
+    /// cancela solo: lo resuelve el personal.
+    /// </summary>
+    public static async Task ExigirAccesoAlPredio<TTx>(TTx tx, Tramite t, CancellationToken ct)
+        where TTx : ITransaccion, IRepoTramites
+    {
+        ArgumentNullException.ThrowIfNull(tx);
+        ArgumentNullException.ThrowIfNull(t);
+        if (!t.Tipo.SeSolicitaEnLinea() || t.SolicitanteId is null || await tx.VePrediosDelTramite(t.Id, ct))
+        {
+            return;
+        }
+        if (t.Estado is EstadoTramite.Recibido or EstadoTramite.EnRevision or EstadoTramite.Observaciones or EstadoTramite.PorPagar)
+        {
+            var cambio = t.Transicionar(EventoTramite.PerderAcceso, null, "Quien lo pidió ya no tiene acceso al predio");
+            if (await tx.GuardarEstadoTramite(t, cambio, ct))
+            {
+                // #762: la CLABE SPEI o la referencia de tienda que ya tenía deja de cobrarse.
+                await tx.ExpirarOrdenes(t.Id, ct);
+                await tx.Confirmar(ct);
+            }
+        }
+        throw new NoEncontrado("predio");
+    }
+
+    /// <summary>Antes de subir nada: es el solicitante, ve el predio, el trámite admite documentos y pide ese tipo.</summary>
+    private static async Task<Subida> ValidarSubida<TTx>(TTx tx, Actor actor, string folio, string clave, CancellationToken ct)
+        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos, IRepoAperturaMovimientos
     {
         var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
         if (t.SolicitanteId != actor.UsuarioId)
         {
             throw new Prohibido("solo quien solicitó el trámite sube documentos");
         }
+        await ExigirAccesoAlPredio(tx, t, ct);
         if (t.Estado is not (EstadoTramite.Recibido or EstadoTramite.Observaciones))
         {
             throw new Conflicto($"El trámite está en «{t.Estado.Texto()}»; ya no recibe documentos");
         }
+        var deOficio = await tx.EsDeOficio(t.Id, ct);
+        var antesDelEnvio = AntesDelEnvio(t, deOficio);
         var (requisitos, vigentes) = await tx.Expediente(folio, ct);
-        Documentos.PuedeSubir(requisitos, vigentes, clave);
-        return t;
+        return new Subida(t, deOficio, antesDelEnvio, Documentos.PuedeSubir(requisitos, vigentes, clave, antesDelEnvio));
     }
+
+    /// <summary>
+    /// #635: en «recibido» el solicitante todavía arma su expediente: lo que sube espera en «pendiente» y lo puede
+    /// reemplazar o quitar hasta enviarlo. Lo que abre el Gestor de oficio avanza solo al completarse, sin envío.
+    /// </summary>
+    private static bool AntesDelEnvio(Tramite t, bool deOficio) => t.Estado == EstadoTramite.Recibido && !deOficio;
+
+    private sealed record Subida(Tramite Tramite, bool DeOficio, bool AntesDelEnvio, DocumentoExpediente? Reemplaza);
 
     /// <summary>
     /// DIO-6: cuánto espera <c>limpiar_archivo</c> antes de revisar si el documento quedó registrado. De sobra para una
@@ -154,13 +204,16 @@ public static class ServicioTramites
         {
             await archivos.Guardar(llave, mime, datos, ct);
             await using var tx2 = await almacen.Iniciar(ctx, ct);
-            var t = await ValidarSubida(tx2, actor, folio, clave, ct);
-            // Sin validadores automáticos todavía (RF-DOC-03): el sistema lo manda a revisión manual.
-            var validando = Documentos.Aplicar(EstadoDocumento.Pendiente, new EventoDocumento.TomarValidacion(), null);
-            var estado = Documentos.Aplicar(validando.Estado, new EventoDocumento.EnviarARevision(), null).Estado;
+            var (t, deOficio, antesDelEnvio, reemplaza) = await ValidarSubida(tx2, actor, folio, clave, ct);
+            // #635: antes del envío espera en «pendiente»; después (observaciones, de oficio) va directo a revisión
+            // manual, porque todavía no hay validadores automáticos (RF-DOC-03).
+            var estado = antesDelEnvio ? EstadoDocumento.Pendiente : Documentos.AlEnviar(EstadoDocumento.Pendiente).Estado;
+            if (reemplaza is not null)
+            {
+                await Quitar(tx2, reemplaza.Id, ct);
+            }
             await tx2.RegistrarDocumento(new NuevoDocumento(t.Id, estado, clave, llave, sha256, mime, datos.Length), ct);
             var (requisitos, vigentes) = await tx2.Expediente(folio, ct);
-            var deOficio = await tx2.EsDeOficio(t.Id, ct);
             if (Documentos.Situacion(requisitos, vigentes).Completo && (t.Estado == EstadoTramite.Observaciones || deOficio))
             {
                 var cambio = t.Estado == EstadoTramite.Recibido
@@ -172,10 +225,10 @@ public static class ServicioTramites
                 }
                 if (deOficio)
                 {
-                    // RF-MOV-10: sin cobro ni revisión de otro Gestor; el Director ve el documento al autorizar el plano.
+                    // RF-MOV-10: sin cobro ni revisión de otro Gestor; el Director aprueba el documento al autorizar el trazo.
                     await tx2.AbrirOrdenTrabajo(t.Id, t.Tipo, actor.UsuarioId, ct);
                     var abierto = await tx2.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
-                    if (!await tx2.GuardarEstadoTramite(abierto, abierto.Transicionar(EventoTramite.AbrirExento, null, null), ct))
+                    if (!await tx2.GuardarEstadoTramite(abierto, abierto.Transicionar(EventoTramite.AbrirExento, actor, null), ct))
                     {
                         throw CambioMientras();
                     }
@@ -208,6 +261,50 @@ public static class ServicioTramites
         }
     }
 
+    /// <summary>#636 (RF-DOC-01): los requisitos del catálogo para la ficha pública de un servicio.</summary>
+    public static async Task<IReadOnlyList<RequisitoServicio>> RequisitosServicio<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string tipo, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoDocumentos
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        var t = EnumBd.TryParse<TipoTramite>(tipo ?? "", out var x) ? x : throw new Validacion("tipo", "Ese tipo de trámite no existe");
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var r = await tx.RequisitosServicio(t, ct);
+        await tx.Confirmar(ct);
+        return r;
+    }
+
+    /// <summary>
+    /// #635: antes de enviar el expediente, el solicitante quita un documento que subió por error. Su archivo lo
+    /// borra después el trabajo <c>limpiar_archivo</c>, cuando ya ninguna fila lo usa.
+    /// </summary>
+    public static async Task<DetalleTramite> QuitarDocumento<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, DocumentoId documento, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos, IRepoAperturaMovimientos, IColaTrabajo
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirActor();
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+        if (t.SolicitanteId != actor.UsuarioId)
+        {
+            throw new Prohibido("solo quien solicitó el trámite quita sus documentos");
+        }
+        await ExigirAccesoAlPredio(tx, t, ct);
+        var (_, vigentes) = await tx.Expediente(folio, ct);
+        Documentos.PuedeQuitar(vigentes.FirstOrDefault(d => d.Id == documento), AntesDelEnvio(t, await tx.EsDeOficio(t.Id, ct)));
+        await Quitar(tx, documento, ct);
+        var d = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
+        await tx.Confirmar(ct);
+        return d;
+    }
+
+    private static async Task Quitar<TTx>(TTx tx, DocumentoId documento, CancellationToken ct)
+        where TTx : IRepoDocumentos, IColaTrabajo
+    {
+        var llave = await tx.QuitarDocumento(documento, ct) ?? throw CambioMientras();
+        await tx.Encolar(new LimpiarArchivo(llave), DateTimeOffset.UtcNow, ct);
+    }
+
     /// <summary>
     /// DIO-11 (RF-DOC-01, RF-MOR-04): el solicitante manda su expediente a revisión cuando ya subió lo obligatorio y
     /// los opcionales que necesite (por ejemplo, la carta poder). Hasta entonces sigue en «recibido» y puede cancelar.
@@ -221,6 +318,10 @@ public static class ServicioTramites
         var actor = ctx.ExigirActor();
         await using var tx = await almacen.Iniciar(ctx, ct);
         var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+        if (t.SolicitanteId == actor.UsuarioId)
+        {
+            await ExigirAccesoAlPredio(tx, t, ct);
+        }
         var cambio = t.Transicionar(EventoTramite.EnviarARevision, actor, null);
         var (requisitos, vigentes) = await tx.Expediente(folio, ct);
         var s = Documentos.Situacion(requisitos, vigentes);
@@ -232,6 +333,11 @@ public static class ServicioTramites
         if (await tx.FaltaAceptar(t.Id, ct))
         {
             throw new Conflicto("Primero acepta tu solicitud con el código que llega a tu correo");
+        }
+        // #635: lo que esperaba en «pendiente» entra a revisión hasta ahora.
+        foreach (var p in vigentes.Where(v => v.Estado == EstadoDocumento.Pendiente && requisitos.Any(r => r.Clave == v.Clave)))
+        {
+            await tx.GuardarEstadoDocumento(p.Id, Documentos.AlEnviar(p.Estado), ct);
         }
         if (!await tx.GuardarEstadoTramite(t, cambio, ct))
         {
@@ -246,8 +352,8 @@ public static class ServicioTramites
     /// Ventanilla aprueba o rechaza un documento (RF-DOC-05). Al revisar el último, el trámite pasa solo:
     /// todo aprobado → por pagar (o por autorizar si es exento o es un movimiento); algo rechazado → observaciones.
     /// </summary>
-    public static async Task<DetalleTramite> RevisarDocumento<TTx>(IAlmacen<TTx> almacen, IReloj reloj, Contexto ctx, string folio, DocumentoId documento, EventoDocumento evento, string? titularDocumento = null, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos, IRepoAperturaMovimientos
+    public static async Task<DetalleTramite> RevisarDocumento<TTx>(IAlmacen<TTx> almacen, IReloj reloj, string urlPublica, Contexto ctx, string folio, DocumentoId documento, EventoDocumento evento, string? titularDocumento = null, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos, IRepoAperturaMovimientos, IColaTrabajo
     {
         ArgumentNullException.ThrowIfNull(almacen);
         ArgumentNullException.ThrowIfNull(reloj);
@@ -257,7 +363,7 @@ public static class ServicioTramites
         var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
         if (t.Estado != EstadoTramite.EnRevision)
         {
-            throw new Conflicto($"El trámite está en «{t.Estado.Texto()}»; no hay documentos por revisar");
+            throw new Conflicto("El trámite ya no está en revisión: no hay documentos por revisar");
         }
         if (t.SolicitanteId == actor.UsuarioId)
         {
@@ -265,6 +371,11 @@ public static class ServicioTramites
         }
         await ServicioCasos.LlevarDocumento(tx, t, actor, ct);
         var doc = await tx.DocumentoParaActualizar(t.Id, documento, ct) ?? throw new NoEncontrado("documento");
+        // #682: a quien llega segundo se le dice qué pasó, no el nombre interno del estado.
+        if (doc.Estado.Aprobado() || doc.Estado == EstadoDocumento.Rechazado)
+        {
+            throw new Conflicto(doc.Estado.Aprobado() ? "Ese documento ya está aprobado" : "Otro Gestor ya rechazó ese documento");
+        }
         var cambioDoc = Documentos.Aplicar(doc.Estado, evento, actor);
         // RF-DOC-06: el documento de propiedad solo se aprueba si nombra al titular del trámite.
         if (evento is EventoDocumento.AprobarManual
@@ -301,10 +412,8 @@ public static class ServicioTramites
                 if (await tx.TramiteExento(t.Id, ct))
                 {
                     // Exento: no hay pago que esperar; el plazo de oposición corre desde hoy.
-                    var hoy = reloj.Hoy();
-                    var limite = await tx.Vencimiento(hoy, DiasHabiles.PlazoOposicion, ct);
                     await tx.AbrirOrdenTrabajo(t.Id, t.Tipo, actor.UsuarioId, ct);
-                    await tx.AbrirOposicion(t.Id, limite, ct);
+                    await AbrirOposicion(tx, t.Id, reloj.Hoy(), urlPublica, ct);
                     cambio = t.Transicionar(EventoTramite.AprobarExento, actor, null);
                     break;
                 }
@@ -338,6 +447,20 @@ public static class ServicioTramites
         var d = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
         await tx.Confirmar(ct);
         return d;
+    }
+
+    /// <summary>
+    /// RF-MOV-02: abre el plazo de oposición de un cambio de propietario, pagado o exento, y avisa por correo a quien
+    /// se puede oponer (EVE-12, #760). Los avisos salen por la cola, en la misma transacción.
+    /// </summary>
+    internal static async Task AbrirOposicion<TTx>(TTx tx, TramiteId tramite, DateOnly hoy, string urlPublica, CancellationToken ct)
+        where TTx : IRepoTramites, IRepoAperturaMovimientos, IColaTrabajo
+    {
+        await tx.AbrirOposicion(tramite, await tx.Vencimiento(hoy, DiasHabiles.PlazoOposicion, ct), ct);
+        foreach (var (correo, clave, plazo, vecino) in await tx.AvisosOposicion(tramite, ct))
+        {
+            await tx.Encolar(Correos.AvisoOposicion(correo, clave, plazo, vecino, $"{urlPublica.TrimEnd('/')}/mis-predios"), null, ct);
+        }
     }
 
     /// <summary>RF-DOC-07: revisiones manuales del expediente, si quien pide ve el trámite (RLS).</summary>
@@ -489,6 +612,11 @@ public static class ServicioTramites
         else if (t.Estado != EstadoTramite.Pagado)
         {
             return $"El trámite está en «{t.Estado.Texto()}»; no se envía a firma";
+        }
+        // #628: con una visita que no procedió, la cédula no va a firma.
+        if (tx is Infra.Postgres.PgTx visita && await visita.UltimaVisita(t.Id, ct) == Core.Ordenes.EstadoVisita.Improcedente)
+        {
+            return Core.Ordenes.ReglasOrdenes.MotivoVisita(Core.Ordenes.EstadoVisita.Improcedente);
         }
         return await tx.TieneCaptura(t.Id, ct) ? null : "Primero guarda la captura de la cédula";
     }

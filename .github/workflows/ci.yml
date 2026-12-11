@@ -4,7 +4,7 @@
 # Para que no tarde:
 # - Un PR que solo cambia documentos (docs/, menos docs/api, y archivos .md) no corre pruebas: los dos checks
 #   obligatorios salen en verde en segundos. Un push a develop o main siempre corre todo.
-# - Las e2e se reparten en 4 máquinas (--shard). El check obligatorio «Web (contrato, tipos, pruebas, build)»
+# - Las e2e se reparten en 8 máquinas (--shard) con 3 workers cada una y prueban el build servido con `vite preview` (playwright.config.ts). El check obligatorio «Web (contrato, tipos, pruebas, build)»
 #   es un trabajo que solo espera a las partes y falla si alguna falló; no cambies su nombre ni el del backend,
 #   porque la protección de develop y main los exige con ese nombre exacto.
 name: CI
@@ -70,12 +70,18 @@ jobs:
           # La misma versión que en local: un SDK más nuevo trae reglas del analizador nuevas.
           global-json-file: backend/global.json
 
-      - name: Formato
-        run: dotnet format --verify-no-changes
+      # La base de pruebas arranca en segundo plano mientras se compila; «Base de pruebas» solo espera a que esté sana.
+      - name: Arrancar la base de pruebas
+        working-directory: .
+        run: nohup make up AMBIENTE=test > /tmp/base.log 2>&1 &
 
       # TreatWarningsAsErrors en Directory.Build.props: un aviso del analizador rompe la compilación.
       - name: Compilación
         run: dotnet build -c Release
+
+      # Después de compilar: ya restauró y no lo repite.
+      - name: Formato
+        run: dotnet format --verify-no-changes --no-restore
 
       - name: Pruebas unitarias
         run: dotnet test -c Release --no-build --filter "Category!=Integracion"
@@ -84,7 +90,7 @@ jobs:
       - name: Base de pruebas
         working-directory: .
         run: |
-          make up AMBIENTE=test
+          make up AMBIENTE=test || { cat /tmp/base.log; exit 1; }
           set -a; . ./.env.test; set +a
           dotnet run -c Release --no-build --project backend/src/Catastro.Api -- migrar
 
@@ -126,7 +132,7 @@ jobs:
         run: bun run build
 
   e2e:
-    name: Web · e2e (${{ matrix.parte }}/4)
+    name: Web · e2e (${{ matrix.parte }}/8)
     needs: cambios
     if: needs.cambios.outputs.codigo == 'true'
     runs-on: ubuntu-24.04
@@ -134,7 +140,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parte: [1, 2, 3, 4]
+        parte: [1, 2, 3, 4, 5, 6, 7, 8]
     defaults:
       run:
         working-directory: apps/web
@@ -148,12 +154,13 @@ jobs:
       - name: Dependencias
         run: bun install --frozen-lockfile
 
+      # Solo el Chromium sin interfaz (headless shell), que es el que usan las pruebas: baja la mitad.
       - name: Navegadores de Playwright
-        run: bun x playwright install --with-deps chromium
+        run: bun x playwright install --with-deps --only-shell chromium
 
       # El API está simulado (page.route): las llaves son falsas, solo prenden el pago con tarjeta.
       - name: Pruebas e2e
-        run: bun run test:e2e --shard=${{ matrix.parte }}/4
+        run: bun run test:e2e --shard=${{ matrix.parte }}/8
         env:
           CI: "true"
           VITE_OPENPAY_MERCHANT_ID: mprueba0000000000000

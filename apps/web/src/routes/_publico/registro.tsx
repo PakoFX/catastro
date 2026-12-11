@@ -1,8 +1,9 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { Building2, MailCheck, ShieldCheck, User } from 'lucide-react'
-import { useForm } from 'react-hook-form'
+import { AlertTriangle, Building2, CircleCheck, CircleX, MailCheck, ShieldCheck, User } from 'lucide-react'
+import { useId, useState } from 'react'
+import { useForm, useWatch, type Control } from 'react-hook-form'
 import { z } from 'zod'
 
 import { Campo } from '@/components/acceso/Campo'
@@ -14,9 +15,10 @@ import { useRevalidarConfirmacion } from '@/components/acceso/useRevalidarConfir
 import { Button } from '@/components/ui/button'
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { useRegistrar } from '@/lib/api/endpoints/cuentas/cuentas'
-import { celular, correo, curp, rfc } from '@/lib/esquemas/comunes'
+import { celular, contrasenaNueva, correo, curp, nombre, rfc } from '@/lib/esquemas/comunes'
 import { aplicarErrorApi } from '@/lib/formulario'
 import { saltarSiHaySesion } from '@/lib/sesion-guardia'
+import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/_publico/registro')({
   // Con sesión abierta no se crea otra cuenta: se va al inicio del rol.
@@ -25,7 +27,7 @@ export const Route = createFileRoute('/_publico/registro')({
   component: Registro,
 })
 
-const obligatorio = (campo: string) => z.string().trim().min(1, `Escribe tu ${campo}`)
+const obligatorio = (campo: string) => nombre(100).min(1, `Escribe tu ${campo}`)
 
 const rfcMoral = z
   .string()
@@ -36,7 +38,7 @@ const rfcMoral = z
 const baseCampos = {
   correo,
   celular,
-  contrasena: z.string().min(12, 'Usa al menos 12 caracteres').max(128, 'Máximo 128 caracteres'),
+  contrasena: contrasenaNueva,
   confirmar_contrasena: z.string().min(1, 'Confirma tu contraseña'),
   aviso: z.literal(true, 'Necesitamos que aceptes la declaratoria legal'),
 }
@@ -46,7 +48,7 @@ const esquemaFisica = z.object({
   razon_social: z.string().nullish(),
   nombre: obligatorio('nombre'),
   primer_apellido: obligatorio('primer apellido'),
-  segundo_apellido: z.string().trim().optional(),
+  segundo_apellido: nombre(100).optional(),
   curp,
   rfc: rfc.or(z.literal('')).optional(),
   ...baseCampos,
@@ -54,26 +56,83 @@ const esquemaFisica = z.object({
 
 const esquemaMoral = z.object({
   tipo_persona: z.literal('moral'),
-  razon_social: z.string().trim().min(1, 'Escribe la razón social'),
+  razon_social: nombre(200).min(1, 'Escribe la razón social'),
   rfc: rfcMoral,
   nombre: obligatorio('nombre del representante legal'),
   primer_apellido: obligatorio('primer apellido del representante legal'),
-  segundo_apellido: z.string().trim().optional(),
+  segundo_apellido: nombre(100).optional(),
   curp,
   ...baseCampos,
 })
 
+const NO_COINCIDEN = 'Las contraseñas no coinciden'
+
 const esquema = z
   .discriminatedUnion('tipo_persona', [esquemaFisica, esquemaMoral])
   .refine((data) => data.contrasena === data.confirmar_contrasena, {
-    message: 'Las contraseñas no coinciden',
+    message: NO_COINCIDEN,
     path: ['confirmar_contrasena'],
   })
 
 type Datos = z.input<typeof esquema>
 
+function ConfirmacionContrasena({ control }: { control: Control<Datos> }) {
+  const contrasena = useWatch({ control, name: 'contrasena' })
+  const avisoId = useId()
+
+  return (
+    <FormField
+      control={control}
+      name="confirmar_contrasena"
+      render={({ field, fieldState }) => {
+        const coinciden = Boolean(contrasena && contrasena === field.value)
+        const distintas = Boolean(contrasena && field.value && !coinciden)
+        const error = fieldState.error?.message
+        const errorVigente = coinciden && error === NO_COINCIDEN ? undefined : error
+        const aviso = errorVigente ?? (distintas ? NO_COINCIDEN : undefined)
+        const exito = coinciden && !aviso
+        const Icono = exito ? CircleCheck : CircleX
+
+        return (
+          <FormItem>
+            <FormLabel>Confirmar contraseña</FormLabel>
+            <FormControl aria-describedby={avisoId} aria-invalid={!!aviso}>
+              <CampoContrasena {...field} placeholder="Repite tu contraseña" autoComplete="new-password" />
+            </FormControl>
+            <p id={avisoId} role="status" className={cn('flex min-h-[19px] items-center gap-1.5 text-sd', exito ? 'text-success-fg' : 'text-destructive')}>
+              {(exito || aviso) && <Icono className="size-4 shrink-0" aria-hidden />}
+              {exito ? 'Las contraseñas coinciden' : aviso}
+            </p>
+          </FormItem>
+        )
+      }}
+    />
+  )
+}
+
+/** #772: a qué correo se mandó el enlace; así «Revisa tu correo» sigue ahí si se recarga la página. */
+const CLAVE_ENVIADO = 'catastro:registro-enviado'
+const leerEnviado = () => {
+  try {
+    return sessionStorage.getItem(CLAVE_ENVIADO)
+  } catch {
+    return null
+  }
+}
+
 export function Registro() {
-  const registrar = useRegistrar()
+  const [enviadoAntes, setEnviadoAntes] = useState(leerEnviado)
+  const registrar = useRegistrar({
+    mutation: {
+      onSuccess: (_, { data }) => {
+        try {
+          sessionStorage.setItem(CLAVE_ENVIADO, data.correo)
+        } catch {
+          // Sin almacenamiento: la pantalla solo dura hasta recargar.
+        }
+      },
+    },
+  })
   const form = useForm<Datos, unknown, z.output<typeof esquema>>({
     resolver: zodResolver(esquema),
     mode: 'onTouched',
@@ -112,20 +171,51 @@ export function Registro() {
     }
   }
 
-  if (registrar.isSuccess) {
+  if (registrar.isSuccess || enviadoAntes) {
+    const correoEnviado = registrar.isSuccess ? form.getValues('correo') : enviadoAntes!
+    // #606: el correo, el celular, el RFC y la CURP probada repetidos se marcan en su campo y no dejan seguir; una CURP
+    // solo declarada en otra cuenta sí deja registrarse, y se señala aquí.
+    const avisos = registrar.data?.data.curp_en_otra_cuenta
+      ? ['Esa CURP también aparece en otra cuenta. Le avisamos por correo; si no eres tú, acude al Catastro.']
+      : []
     return (
       <LayoutAcceso>
         <div role="status" className="flex flex-col items-center gap-4 py-6 text-center">
           <MailCheck className="size-14 text-primary" aria-hidden />
           <h1 className="font-serif text-h2 font-normal">Revisa tu correo</h1>
           <p className="text-muted-foreground">
-            Te enviamos un enlace a <strong className="text-foreground">{form.getValues('correo')}</strong> para confirmar tu
+            Te enviamos un enlace a <strong className="text-foreground">{correoEnviado}</strong> para confirmar tu
             cuenta. Vence en 24 horas.
           </p>
-          <ReenviarEnlace correo={form.getValues('correo')} />
+          {avisos.length > 0 && (
+            <ul className="flex w-full flex-col gap-2 text-left" aria-label="Avisos del registro">
+              {avisos.map((a) => (
+                <li key={a} className="flex items-start gap-2 rounded-lg bg-warning-bg px-3 py-2 text-sd text-warning-fg">
+                  <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
+                  {a}
+                </li>
+              ))}
+            </ul>
+          )}
+          <ReenviarEnlace correoEnviado={correoEnviado} />
           <Button asChild variant="outline">
             <Link to="/ingreso">Ir a iniciar sesión</Link>
           </Button>
+          {!registrar.isSuccess && (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                try {
+                  sessionStorage.removeItem(CLAVE_ENVIADO)
+                } catch {
+                  // Nada que borrar.
+                }
+                setEnviadoAntes(null)
+              }}
+            >
+              Crear otra cuenta
+            </Button>
+          )}
         </div>
       </LayoutAcceso>
     )
@@ -297,15 +387,7 @@ export function Registro() {
                 {(p) => <CampoContrasena {...p} />}
               </Campo>
 
-              <Campo
-                control={c}
-                name="confirmar_contrasena"
-                etiqueta="Confirmar contraseña"
-                placeholder="Repite tu contraseña"
-                autoComplete="new-password"
-              >
-                {(p) => <CampoContrasena {...p} />}
-              </Campo>
+              <ConfirmacionContrasena control={c} />
 
               <div className="flex items-center gap-2 py-1 text-xs text-muted-foreground">
                 <ShieldCheck className="size-4 shrink-0 text-primary" aria-hidden />

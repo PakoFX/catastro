@@ -61,7 +61,7 @@ for (const rol of ['GES', 'DIR'] as const) {
     const director = rol === 'DIR'
     await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({
       json: { rol, elevada: true, segundo_factor: true, tiene_efirma: false,
-        permisos: [director ? 'caso:reasignar:todos' : 'documento:revisar:todos'] },
+        permisos: ['tramite:ver:todos', director ? 'caso:reasignar:todos' : 'documento:revisar:todos'] },
     }))
     await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: {
       folio: FOLIO, tipo: 'alta', estado: 'en_revision', fecha_solicitud: '2026-12-09T09:00:00Z',
@@ -81,7 +81,8 @@ for (const rol of ['GES', 'DIR'] as const) {
     await expect(caso).toContainText(director ? 'El caso aún no tiene Gestor asignado.' : 'Lo llevas tú.')
     const expediente = (await tarjeta('Expediente').boundingBox())!
     const panelCaso = (await caso.boundingBox())!
-    expect(panelCaso.y - expediente.y - expediente.height).toBeCloseTo(24, 0)
+    // #685: la barra del caso va arriba del expediente, con el mismo espacio que entre tarjetas.
+    expect(expediente.y - panelCaso.y - panelCaso.height).toBeCloseTo(24, 0)
     await expect(page.getByRole('main')).not.toContainText(/·\s*—|tu expediente/i)
     if (!director) await expect(page.getByText('Calle Prueba 12', { exact: true })).toBeVisible()
     if (director) {

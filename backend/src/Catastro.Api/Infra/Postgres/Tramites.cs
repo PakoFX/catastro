@@ -27,6 +27,7 @@ public sealed partial class PgTx : IRepoTramites
         string? Devolucion,
         long? OrdenId,
         string? OrdenEstado,
+        DateOnly? OposicionHasta,
         bool? Mio);
 
     private static ResumenTramite AResumen(FilaResumen f) => new(
@@ -42,21 +43,36 @@ public sealed partial class PgTx : IRepoTramites
         f.Asignado,
         f.DiasHabiles,
         f.Devolucion,
-        f.OrdenId is { } o ? new OrdenDelTramite(o, f.OrdenEstado!) : null,
+        f.OrdenId is { } o ? new OrdenDelTramite(o, f.OrdenEstado!, f.OposicionHasta) : null,
         f.Mio);
 
+    /// <remarks>#689: el predio de un alta aún no tiene calle oficial; su dirección es el domicilio que declaró quien la pidió.</remarks>
     private const string ColumnasResumen =
         """
         t.folio, t.tipo::text AS tipo, t.estado::text AS estado, t.fecha_solicitud, t.fecha_limite,
-        coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS titular,
+        """ + "\n" + Titular + ",\n" +
+        """
         pf.uuid_publico AS predio_uuid, pf.clave_catastral::text AS clave,
-        concat_ws(' ', pf.calle_frente, pf.numero_postal) AS direccion,
+        coalesce(nullif(concat_ws(' ', pf.calle_frente, pf.numero_postal), ''),
+                 (SELECT d.domicilio_declarado FROM cartografia.predio d WHERE d.predio_id = pf.predio_id)) AS direccion,
         """ + AsignadoYPlazo + ", " + Devolucion + ", " + OrdenYMio;
+
+    /// <summary>
+    /// #636 (RF-VIN-04): el titular del trámite. En la cédula y la constancia de un predio en copropiedad lleva
+    /// «y copropietario(s)», como la ficha del predio (<c>pf</c>, de <c>JoinsResumen</c>).
+    /// </summary>
+    private const string Titular =
+        """
+        coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno))
+            || CASE WHEN t.tipo IN ('cedula', 'no_adeudo') AND pf.titular_id = t.titular_id AND pf.copropietarios > 0
+                    THEN CASE WHEN pf.copropietarios = 1 THEN ' y copropietario' ELSE ' y copropietarios' END
+                    ELSE '' END AS titular
+        """;
 
     /// <summary>MIG-11 (#310): la orden de trabajo más reciente (de <c>JoinsResumen</c>) y si el caso es de quien consulta.</summary>
     private const string OrdenYMio =
         """
-        ow.ot_id AS orden_id, ow.estado AS orden_estado,
+        ow.ot_id AS orden_id, ow.estado AS orden_estado, ow.oposicion_hasta,
         CASE WHEN seguridad.rol_actual() IN ('GES', 'DIR', 'ADM') THEN coalesce(t.asignado_a = seguridad.usuario_actual(), false) END AS mio
         """;
 
@@ -85,7 +101,9 @@ public sealed partial class PgTx : IRepoTramites
         LEFT JOIN LATERAL (SELECT predio_id FROM tramites.tramite_predio
                             WHERE tramite_id = t.tramite_id ORDER BY predio_id LIMIT 1) tp ON true
         LEFT JOIN cartografia.v_predio_ficha pf ON pf.predio_id = tp.predio_id
-        LEFT JOIN LATERAL (SELECT w.ot_id, w.estado::text AS estado FROM tramites.orden_trabajo w
+        LEFT JOIN LATERAL (SELECT w.ot_id, w.estado::text AS estado,
+                                  (SELECT max(o.plazo) FROM tramites.oposicion o
+                                    WHERE o.tramite_id = t.tramite_id AND o.plazo >= catalogo.hoy()) AS oposicion_hasta FROM tramites.orden_trabajo w
                             WHERE w.tramite_id = t.tramite_id ORDER BY w.ot_id DESC LIMIT 1) ow
                ON seguridad.rol_actual() IN ('GES', 'DIR', 'ADM')
         """;
@@ -219,7 +237,9 @@ public sealed partial class PgTx : IRepoTramites
                 await Encolar(new VencerObservaciones(tramite.Id), null, ct);
             }
             // Lo que el solicitante hizo él mismo (cancelar, corregir) no se le avisa.
-            if (cambio.A.Avisable() && cambio.UsuarioId != tramite.SolicitanteId)
+            // #770: el «ya puedes descargar» espera al archivo; lo encola quien lo emite.
+            if (cambio.A.Avisable() && cambio.UsuarioId != tramite.SolicitanteId
+                && !(cambio.A == EstadoTramite.Emitido && tramite.Tipo.AvisaAlTenerArchivo()))
             {
                 await Encolar(new AvisarTramite(tramite.Id, cambio.A), null, ct);
             }
@@ -264,6 +284,9 @@ public sealed partial class PgTx : IRepoTramites
 
     private sealed record FilaPredioTramite(long PredioId, long TitularId);
 
+    public Task BloquearPredio(string llave, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd("SELECT pg_advisory_xact_lock(hashtext('tramite_predio'), hashtext(@llave))", new { llave }, ct));
+
     public Task<string?> TramiteAbierto(PredioId predio, TipoTramite tipo, CancellationToken ct = default) =>
         // RLS limita a los trámites que el actor ve; el de un copropietario no choca. Basta para cédula/no adeudo.
         Conexion.QuerySingleOrDefaultAsync<string?>(Cmd(
@@ -275,6 +298,17 @@ public sealed partial class PgTx : IRepoTramites
              LIMIT 1
             """,
             new { predio = predio.Valor, tipo = tipo.Texto() },
+            ct));
+
+    public Task<bool> VePrediosDelTramite(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            """
+            SELECT NOT EXISTS (
+              SELECT 1 FROM tramites.tramite_predio tp
+               WHERE tp.tramite_id = @id
+                 AND NOT EXISTS (SELECT 1 FROM cartografia.v_predio_ficha f WHERE f.predio_id = tp.predio_id AND f.estado <> 'baja'))
+            """,
+            new { id = tramite.Valor },
             ct));
 
     public Task<bool> TieneAdeudoPredial(PredioId predio, CancellationToken ct = default) =>
@@ -309,7 +343,10 @@ public sealed partial class PgTx : IRepoTramites
               AND (NOT @abiertos OR t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado'))
               AND CASE @caso::text WHEN 'libres' THEN t.asignado_a IS NULL
                                    WHEN 'mios' THEN t.asignado_a = seguridad.usuario_actual()
-                                   WHEN 'devueltos' THEN tramites.devolucion_pendiente(t.tramite_id) IS NOT NULL ELSE true END
+                                   WHEN 'devueltos' THEN tramites.devolucion_pendiente(t.tramite_id) IS NOT NULL
+                                   WHEN 'cobros' THEN EXISTS (SELECT 1 FROM pagos.orden_pago o
+                                                               WHERE o.tramite_id = t.tramite_id AND o.estado = 'por_autorizar')
+                                   ELSE true END
               AND (@gestor::bigint IS NULL OR t.asignado_a = @gestor)
               AND (@persona::text IS NULL
                    OR t.titular_id IN (SELECT pe.persona_id FROM padron.persona pe WHERE pe.curp = @persona OR pe.rfc = @persona)
@@ -358,13 +395,15 @@ public sealed partial class PgTx : IRepoTramites
         string? Devolucion,
         long? OrdenId,
         string? OrdenEstado,
+        DateOnly? OposicionHasta,
         bool? Mio,
         bool EsMio,
         bool Tomado,
         bool ConCobros,
         DateTime Ahora,
         string? Predial,
-        bool SinCuenta);
+        bool SinCuenta,
+        bool DeOficio);
 
     private sealed record FilaEvento(string? De, string A, string? Motivo, DateTime CreadoEn, string? ActorRol, string? ActorNombre, bool EsSolicitante);
 
@@ -376,9 +415,10 @@ public sealed partial class PgTx : IRepoTramites
             $"""
             SELECT t.tramite_id, t.folio, t.tipo::text AS tipo, t.estado::text AS estado, t.fecha_solicitud,
                    t.fecha_limite, t.observaciones,
-                   coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS titular,
+                   {Titular},
                    pf.uuid_publico AS predio_uuid, pf.clave_catastral::text AS clave,
-                   concat_ws(' ', pf.calle_frente, pf.numero_postal) AS direccion,
+                   coalesce(nullif(concat_ws(' ', pf.calle_frente, pf.numero_postal), ''),
+                 (SELECT d.domicilio_declarado FROM cartografia.predio d WHERE d.predio_id = pf.predio_id)) AS direccion,
                    {AsignadoYPlazo}, {Devolucion}, {OrdenYMio},
                    coalesce(t.solicitante_id = seguridad.usuario_actual(), false) AS es_mio, t.asignado_a IS NOT NULL AS tomado,
                    EXISTS (SELECT 1 FROM pagos.orden_pago o WHERE o.tramite_id = t.tramite_id) AS con_cobros, now() AS ahora,
@@ -392,7 +432,7 @@ public sealed partial class PgTx : IRepoTramites
                                    ELSE 'al_corriente' END
                          FROM tramites.tramite_predio tp LEFT JOIN cartografia.predio pv ON pv.predio_id = tp.predio_id
                         WHERE tp.tramite_id = t.tramite_id) END AS predial,
-                   t.solicitante_id IS NULL AS sin_cuenta
+                   t.solicitante_id IS NULL AS sin_cuenta, t.de_oficio
             {JoinsResumen}
             WHERE t.folio = @folio
             """,
@@ -422,11 +462,50 @@ public sealed partial class PgTx : IRepoTramites
             "SELECT gestor, director FROM tramites.responsables_tramite(@id)", new { id = f.TramiteId }, ct));
         var (requisitos, documentos) = await Expediente(folio, ct);
         var resumen = AResumen(new FilaResumen(
-            f.Folio, f.Tipo, f.Estado, f.FechaSolicitud, f.FechaLimite, f.Titular, f.PredioUuid, f.Clave, f.Direccion, f.Asignado, f.DiasHabiles, f.Devolucion, f.OrdenId, f.OrdenEstado, f.Mio));
+            f.Folio, f.Tipo, f.Estado, f.FechaSolicitud, f.FechaLimite, f.Titular, f.PredioUuid, f.Clave, f.Direccion, f.Asignado, f.DiasHabiles, f.Devolucion, f.OrdenId, f.OrdenEstado, f.OposicionHasta, f.Mio));
         // DIO-12: la hora es la de la base, la misma que fecha los eventos.
-        var cancelacion = f.EsMio ? Cancelacion.Evaluar(resumen.Estado, eventos, f.Tomado, f.ConCobros, Utc(f.Ahora)) : null;
+        var cancelacion = !f.EsMio ? null
+            : f.DeOficio ? Cancelacion.EvaluarExento(resumen.Estado)
+            : Cancelacion.Evaluar(resumen.Estado, eventos, f.Tomado, f.ConCobros, Utc(f.Ahora));
+        var alta = resumen.Tipo == TipoTramite.Alta ? await AltaDeclarada(f.TramiteId, ct) : null;
         return new DetalleTramite(resumen, f.Observaciones, eventos, requisitos, documentos, responsables?.Gestor, responsables?.Director, cancelacion,
-            f.Predial is { } predial ? EnumBd.Parse<SituacionPredial>(predial) : null, f.SinCuenta);
+            f.Predial is { } predial ? EnumBd.Parse<SituacionPredial>(predial) : null, f.SinCuenta, alta);
+    }
+
+    // Clase y no record posicional: Dapper no empata el text[] con un constructor.
+    private sealed class FilaAltaDeclarada
+    {
+        public string? Colonia { get; init; }
+        public string? Domicilio { get; init; }
+        public string? Calle { get; init; }
+        public string[] Entre { get; init; } = [];
+        public string? TipoPredio { get; init; }
+        public decimal? SuperficieM2 { get; init; }
+        public string? Terreno { get; init; }
+        public bool ConPunto { get; init; }
+    }
+
+    /// <summary>#774: lo que se declaró al pedir el alta (el predio en trámite que creó la solicitud).</summary>
+    private async Task<AltaDeclarada?> AltaDeclarada(long tramite, CancellationToken ct)
+    {
+        var a = await Conexion.QuerySingleOrDefaultAsync<FilaAltaDeclarada>(Cmd(
+            """
+            SELECT c.nombre AS colonia, p.domicilio_declarado AS domicilio, ca.nombre AS calle,
+                   coalesce((SELECT array_agg(e.nombre ORDER BY array_position(p.entre_calles_declaradas, e.calle_id))
+                               FROM cartografia.calle e WHERE e.calle_id = ANY (p.entre_calles_declaradas)), '{}') AS entre,
+                   p.tipo_predio::text AS tipo_predio, p.superficie_m2, p.terreno_declarado AS terreno,
+                   p.punto_referencia IS NOT NULL AS con_punto
+              FROM tramites.tramite_predio tp
+              JOIN cartografia.predio p USING (predio_id)
+              LEFT JOIN cartografia.colonia c ON c.colonia_id = p.colonia_id
+              LEFT JOIN cartografia.calle ca ON ca.calle_id = p.calle_declarada_id
+             WHERE tp.tramite_id = @tramite
+             ORDER BY p.predio_id
+             LIMIT 1
+            """,
+            new { tramite },
+            ct));
+        return a is null ? null : new AltaDeclarada(a.Colonia, a.Domicilio, a.Calle, a.Entre, a.TipoPredio, a.SuperficieM2?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), a.Terreno, a.ConPunto);
     }
 }
 
@@ -449,7 +528,8 @@ public sealed partial class PgTx : IRepoAperturaMovimientos
             """,
             new { tramite = tramite.Valor, tipo = tipo.Texto(), por = abiertaPor.Valor },
             ct));
-        // Fusión: el lote menor conserva su clave (RF-MOV-03) y se propone la unión como borrador.
+        // Fusión: el lote menor conserva su clave (RF-MOV-03) y se propone la unión como borrador. El trazo viaja con
+        // 7 decimales (1 cm): se redondea aquí, porque redondear después podía dejarlo inválido (#700).
         await Conexion.ExecuteAsync(Cmd(
             """
             INSERT INTO tramites.ot_predio (ot_id, predio_id, rol)
@@ -468,8 +548,8 @@ public sealed partial class PgTx : IRepoAperturaMovimientos
                 """
                 UPDATE tramites.ot_predio
                    SET lotes = ARRAY(SELECT (ST_Dump(u)).geom
-                                       FROM (SELECT ST_Union(p.geom) AS u FROM tramites.ot_predio x
-                                               JOIN cartografia.predio p USING (predio_id) WHERE x.ot_id = @id) s)
+                                       FROM (SELECT ST_ReducePrecision(cartografia.union_predios(array_agg(x.predio_id)), 0.0000001) AS u
+                                               FROM tramites.ot_predio x WHERE x.ot_id = @id) s)
                  WHERE ot_id = @id AND rol = 'resultado'
                 """,
                 new { id },

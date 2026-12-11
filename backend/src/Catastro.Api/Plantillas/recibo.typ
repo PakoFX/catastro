@@ -10,7 +10,7 @@
 #block(width: 100%, stroke: 0.75pt + linea, inset: (left: 13pt, right: 10pt, y: 10pt), grid(
   columns: (147pt, 1fr, auto),
   row-gutter: 9pt,
-  dato("Folio", mono(d.folio)), dato("Tipo de recibo", "Derechos catastrales"),
+  dato("Folio", mono(d.folio)), dato("Tipo de recibo", d.tipo_recibo),
   grid.cell(rowspan: 4, qr(d)),
   dato("Fecha y hora de pago", d.fecha), dato("Trámite", mono(d.tramite)),
   dato("Importe pagado", text(size: 10pt, weight: "bold", fill: guinda, d.total)), dato("Estado", d.estado),

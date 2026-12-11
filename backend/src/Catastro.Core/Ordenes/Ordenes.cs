@@ -144,6 +144,16 @@ public sealed class OrdenTrabajo
         Estado = ConMotivo(motivo, EstadoOt.Cancelada);
     }
 
+    /// <summary>RF-MOV-10 (#692): el Gestor canceló el alta de un bien exento antes de enviar el trazo.</summary>
+    public void CancelarPorSolicitante(string motivo)
+    {
+        if (Estado is not (EstadoOt.Abierta or EstadoOt.EnTrazo))
+        {
+            throw new TransicionInvalida("orden de trabajo", EnumBd.Texto(Estado), "cancelar");
+        }
+        Estado = ConMotivo(motivo, EstadoOt.Cancelada);
+    }
+
     private EstadoOt ConMotivo(string motivo, EstadoOt a)
     {
         var m = motivo.Trim();
@@ -277,6 +287,13 @@ public sealed record DetalleOt(
 
     public IReadOnlyList<double[][]> Lotes() => Trazo()?.Lotes ?? [];
 
+    /// <summary>
+    /// Huella del borrador guardado. El editor la manda al guardar: si en la base ya hay otro trazo (otra pestaña, otra
+    /// persona), el guardado se rechaza en vez de pisarlo sin aviso.
+    /// </summary>
+    public string VersionBorrador() =>
+        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(Lotes())))[..16];
+
     /// <summary>Los predios de la propia OT no cuentan como traslape (la madre, los que se fusionan).</summary>
     public IReadOnlyList<PredioId> Excluir() => [.. Predios.Select(p => p.PredioId)];
 
@@ -395,6 +412,13 @@ public interface IRepoOrdenes
 {
     /// <summary>RF-MOV-01: predio en trámite (sin geometría ni clave) que solo ve quien lo pide.</summary>
     Task<PredioId> CrearPredioEnTramite(string tipoPredio, decimal superficieM2, long? colonia, string domicilio, double[]? punto, string? terreno, long? calle, long[]? entreCalles, CancellationToken ct = default);
+
+    /// <summary>
+    /// RF-MOV-01: la colonia del punto que marcó el ciudadano: la que lo contiene o, en un hueco entre colonias, la que
+    /// pase a 50 m o menos. Si <paramref name="preferida"/> pasa a 50 m o menos, gana ella: un terreno en la orilla
+    /// puede quedar del otro lado del trazo de la colonia. <c>null</c> si no hay ninguna cerca.
+    /// </summary>
+    Task<Catastro.Core.Predios.Colonia?> ColoniaDelPunto(double lng, double lat, long? preferida = null, CancellationToken ct = default);
 
     /// <summary>#506: el campo y el mensaje si una calle declarada no existe o no pasa a 500 m o menos del punto.</summary>
     Task<(string Campo, string Mensaje)?> ValidarCalles(long? calle, long[] entreCalles, double[]? punto, CancellationToken ct = default);

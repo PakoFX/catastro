@@ -23,6 +23,7 @@ import {
 } from '@/lib/api/endpoints/trabajos/trabajos'
 import { EstadoTrabajo } from '@/lib/api/modelos'
 import { formatoFecha } from '@/lib/formato'
+import { exigirPermiso } from '@/lib/sesion-guardia'
 
 const POR_PAGINA = 20
 const busqueda = z.object({
@@ -32,6 +33,7 @@ const busqueda = z.object({
 
 export const Route = createFileRoute('/personal/trabajos')({
   validateSearch: busqueda,
+  beforeLoad: ({ context }) => exigirPermiso(context.sesion, ['trabajo:administrar:todos']),
   head: () => ({ meta: [{ title: 'Trabajos en cola · Backoffice Catastro' }] }),
   component: Trabajos,
 })
@@ -49,6 +51,8 @@ const TIPOS: Record<string, string> = {
   consultar_cargo: 'Consultar cargo en Openpay',
   validar_documento: 'Validar documento',
 }
+
+const HORA = new Intl.DateTimeFormat('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'America/Mexico_City' })
 
 function Trabajos() {
   const { estado, pagina } = Route.useSearch()
@@ -73,6 +77,9 @@ function Trabajos() {
   }
 
   const datos = lista.data?.data
+  // #769: «Actualizar» se nota: se deshabilita mientras consulta y la hora (con segundos) cambia al terminar.
+  const actualizando = lista.isFetching || resumen.isFetching
+  const actualizado = Math.max(lista.dataUpdatedAt, resumen.dataUpdatedAt)
   const tono = ESTADOS.find((e) => e.valor === estado)?.tono ?? 'neutro'
   return (
     <AnchoPagina tipo="datos">
@@ -80,7 +87,10 @@ function Trabajos() {
         titulo="Trabajos en cola"
         descripcion="Correos, consultas a Openpay y tareas que corren después de cada trámite. Un fallido agotó sus intentos."
       >
-        <Button variant="outline" onClick={refrescar}>
+        <p className="self-center text-sd text-muted-foreground" aria-live="polite">
+          {actualizando ? 'Actualizando…' : actualizado > 0 && `Actualizado a las ${HORA.format(actualizado)}`}
+        </p>
+        <Button variant="outline" onClick={refrescar} disabled={actualizando}>
           Actualizar
         </Button>
       </EncabezadoPagina>

@@ -19,8 +19,10 @@ function mensajesServidor(v: ValidacionTrazoOutput): string[] {
       lista.push(varios ? `Lote ${i + 1}: se encima con el predio ${lote.traslape}.` : `Se encima con el predio ${lote.traslape}.`)
     }
   })
+  // #654: el servidor repite el traslape en `problema` («El trazo se encima con el predio X»); no se dice dos veces.
   const problema = v.problema
-  if (problema && !lista.some((m) => m.includes(problema))) {
+  const repiteTraslape = v.lotes.some((l) => l.traslape && problema?.includes(l.traslape))
+  if (problema && !repiteTraslape && !lista.some((m) => m.includes(problema))) {
     lista.push(problema)
   }
   return lista
@@ -29,6 +31,7 @@ function mensajesServidor(v: ValidacionTrazoOutput): string[] {
 /**
  * RF-EDI-06: importa vértices desde KML o CSV con vista previa de errores y traslapes.
  * No guarda nada en el servidor; al confirmar entrega los anillos abiertos al editor.
+ * Sin `ordenId` (la manzana nueva de Valores, #696) solo revisa el archivo: el servidor la valida al proponerla.
  */
 export function DialogoImportarTrazo({
   ordenId,
@@ -37,14 +40,16 @@ export function DialogoImportarTrazo({
   maxLotes,
   onAplicar,
   disabled,
+  titulo = 'Importar trazo',
   children,
 }: {
-  ordenId: number
+  ordenId?: number
   lotesEsperados?: number
   minLotes?: number
   maxLotes?: number
   onAplicar: (lotes: Vertice[][]) => void
   disabled?: boolean
+  titulo?: string
   children?: ReactNode
 }) {
   const inputId = useId()
@@ -66,8 +71,8 @@ export function DialogoImportarTrazo({
   // Validación sin guardar contra la API (POST /api/v1/ordenes-trabajo/{id}/validar).
   const validacionApi = useQuery({
     queryKey: ['validar-importacion', ordenId, poligonosValidos],
-    queryFn: ({ signal }) => validarTrazo(ordenId, { poligonos: poligonosValidos ?? [] }, { signal }),
-    enabled: abierto && !!poligonosValidos,
+    queryFn: ({ signal }) => validarTrazo(ordenId!, { poligonos: poligonosValidos ?? [] }, { signal }),
+    enabled: abierto && !!poligonosValidos && ordenId !== undefined,
     retry: false,
     staleTime: 0,
   })
@@ -143,7 +148,7 @@ export function DialogoImportarTrazo({
       </DialogTrigger>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Importar trazo</DialogTitle>
+          <DialogTitle>{titulo}</DialogTitle>
           <DialogDescription>Sube un archivo KML o CSV, o pega el cuadro de construcción del plano. Nada se aplica hasta confirmar.</DialogDescription>
         </DialogHeader>
 
@@ -211,7 +216,7 @@ export function DialogoImportarTrazo({
             validandoServidor={validacionApi.isFetching}
             datosServidor={datosServidor}
             erroresServidor={erroresServidor}
-            mostrarEstadoServidor={!!poligonosValidos}
+            mostrarEstadoServidor={!!poligonosValidos && ordenId !== undefined}
           />
         </div>
 

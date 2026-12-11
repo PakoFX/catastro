@@ -90,12 +90,13 @@ public sealed class ServicioCaptura(Pg pg, IReloj reloj)
 
     /// <summary>
     /// Con el Gestor (BPMN G7): ya enviada a firma no se toca; si el Director la devuelve, se vuelve a editar.
-    /// En el alta (MIG-12) se captura en la visita: con el trámite «por autorizar» (desde que se abre la orden) y la orden
-    /// abierta o en trazo. Antes del pago no hay visita; con el plano en manos del Director, ya no.
+    /// En el alta (MIG-12) se captura en la visita: con el trámite pagado y la orden abierta o en trazo (la
+    /// exenta que no es de oficio, en «por autorizar»). Antes del pago no hay visita; con el plano en manos del Director, ya no.
     /// </summary>
     private static async Task<bool> Editable(PgTx tx, Tramite t, CancellationToken ct) =>
         t.Tipo == TipoTramite.Alta
-            ? t.Estado == EstadoTramite.PorAutorizar && await tx.EstadoOrden(t.Id, ct) is "abierta" or "en_trazo"
+            ? t.Estado is EstadoTramite.Pagado or EstadoTramite.PorAutorizar
+                && await tx.EstadoOrden(t.Id, ct) is "abierta" or "en_trazo"
             : t.Estado is EstadoTramite.EnRevision or EstadoTramite.PorPagar or EstadoTramite.Pagado;
 
     /// <summary>
@@ -171,8 +172,13 @@ public sealed class ServicioCaptura(Pg pg, IReloj reloj)
         return v;
     }
 
-    /// <summary>Lo que la base exige también, con mensajes por campo.</summary>
-    private void Validar(DatosCaptura d, string tipoPredio, IReadOnlyList<CoeficienteCaptura> coeficientes, IReadOnlyList<TipologiaCaptura> tipologias)
+    /// <summary>
+    /// Lo que la base exige también, con mensajes por campo. El estado y la terminación salen de
+    /// <see cref="EtiquetasCaptura"/> o de lo que ya tenían el predio o la captura (datos viejos), que son las opciones que
+    /// ve el Gestor (#627).
+    /// </summary>
+    private void Validar(
+        DatosCaptura d, string tipoPredio, IReadOnlyList<CoeficienteCaptura> coeficientes, IReadOnlyList<TipologiaCaptura> tipologias, IReadOnlyList<ConstruccionCaptura> previas)
     {
         if (!Usos.Contains(d.Uso))
         {
@@ -196,15 +202,23 @@ public sealed class ServicioCaptura(Pg pg, IReloj reloj)
             throw new Validacion("construcciones", "A lo más 50 construcciones");
         }
         var anio = reloj.Hoy().Year;
+        var estados = EtiquetasCaptura.ConCapturados(EtiquetasCaptura.Conservaciones, previas.Select(c => c.Estado));
+        var terminaciones = EtiquetasCaptura.ConCapturados(EtiquetasCaptura.Terminaciones, previas.Select(c => c.Terminacion));
+        static bool Entre(IReadOnlyList<OpcionCaptura> opciones, string? valor) =>
+            valor is not null && opciones.Any(o => string.Equals(o.Clave, valor, StringComparison.OrdinalIgnoreCase));
         foreach (var c in d.Construcciones)
         {
+            if (c is null)
+            {
+                throw new Validacion("construcciones", "Hay una construcción vacía");
+            }
             if (tipologias.All(t => t.Id != c.TipologiaId))
             {
                 throw new Validacion("construcciones", "Elige la tipología de cada construcción");
             }
-            if (string.IsNullOrWhiteSpace(c.Estado) || c.Estado.Length > 60 || string.IsNullOrWhiteSpace(c.Terminacion) || c.Terminacion.Length > 60)
+            if (!Entre(estados, c.Estado) || !Entre(terminaciones, c.Terminacion))
             {
-                throw new Validacion("construcciones", "Escribe el estado y la terminación de cada construcción");
+                throw new Validacion("construcciones", "Elige el estado y la terminación de cada construcción de la lista");
             }
             if (c.Anio < 1800 || c.Anio > anio)
             {
@@ -230,11 +244,16 @@ public sealed class ServicioCaptura(Pg pg, IReloj reloj)
                 ? "El trazo ya está con el Director; ya no se captura"
                 : $"El trámite está en «{t.Estado.Texto()}»; ya no se captura");
         }
-        await ServicioCasos.Llevar(tx, t, actor, ct);
-        var (tipo, _) = await tx.PredioParaCaptura(t.Id, ct) ?? throw new NoEncontrado("predio del trámite");
+        // RF-MOV-10: el bien exento lo captura quien lo abrió; lo revisa el Director.
+        if (t.SolicitanteId != actor.UsuarioId || !await tx.EsDeOficio(t.Id, ct))
+        {
+            await ServicioCasos.Llevar(tx, t, actor, ct);
+        }
+        var (tipo, actual) = await tx.PredioParaCaptura(t.Id, ct) ?? throw new NoEncontrado("predio del trámite");
         var limpio = d with { Coeficientes = d.Coeficientes ?? [], Construcciones = d.Construcciones ?? [] };
         var (coeficientes, tipologias) = await tx.CatalogoCaptura(ct);
-        Validar(limpio, tipo, coeficientes, tipologias);
+        var guardada = await tx.CapturaCedula(t.Id, ct) is { } json ? JsonSerializer.Deserialize<DatosCaptura>(json, Json.Opciones)!.Construcciones : [];
+        Validar(limpio, tipo, coeficientes, tipologias, [.. actual.Construcciones, .. guardada]);
         await tx.GuardarCaptura(t.Id, JsonSerializer.Serialize(limpio, Json.Opciones), actor.UsuarioId, ct);
         var v = await Vista(tx, t, reloj.Hoy().Year, ct);
         await tx.Confirmar(ct);

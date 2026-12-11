@@ -184,6 +184,104 @@ test('#524 · los vértices escritos en la tabla llevan el mapa a su trazo', asy
   await expect.poll(dentro, { timeout: 15_000 }).toBe(false)
 })
 
+test('#652 · un vértice inválido vuelve al valor anterior y salir con cambios pide confirmación', async ({ page }) => {
+  await simularApi(page, editor, orden('abierta', { lotes: [], punto: [-94.5591382, 18.1551357] }))
+  await page.goto('/personal/ordenes/42')
+  await page.getByRole('button', { name: 'Agregar vértice' }).click()
+  const latitud = page.getByLabel(/Latitud del vértice 1/)
+  await expect(latitud).toHaveValue('18.1551357')
+  for (const basura of ['abc', 'NaN', '99999', '-1e400', '1e1', '45']) {
+    await latitud.fill(basura)
+    await latitud.press('Tab')
+    await expect(latitud).toHaveValue('18.1551357')
+    await expect(page.getByRole('status').filter({ hasText: 'La latitud del vértice 1 debe estar entre 17 y 19' })).toBeVisible()
+  }
+
+  // El trazo a medias no se ha guardado: salir pide confirmación y «Seguir editando» se queda.
+  await page.getByRole('link', { name: 'Órdenes de trabajo' }).first().click()
+  const dialogo = page.getByRole('dialog', { name: '¿Salir sin guardar el trazo?' })
+  await expect(dialogo).toBeVisible()
+  await dialogo.getByRole('button', { name: 'Seguir editando' }).click()
+  await expect(dialogo).toBeHidden()
+  await expect(page).toHaveURL(/\/personal\/ordenes\/42$/)
+  await expect(latitud).toHaveValue('18.1551357')
+
+  await page.getByRole('link', { name: 'Órdenes de trabajo' }).first().click()
+  await dialogo.getByRole('button', { name: 'Salir sin guardar' }).click()
+  await expect(page).toHaveURL(/\/personal\/ordenes$/)
+})
+
+test('RF-EDI-02 · en el mapa: Retroceso quita el último punto, Supr borra el polígono en la tabla y Ctrl+Z lo regresa', async ({ page }) => {
+  await simularApi(page, editor, orden('abierta', { lotes: [], caja_colonia: [-94.4599, 18.1439, -94.4575, 18.1463] }))
+  await page.goto('/personal/ordenes/42')
+  const canvas = page.getByRole('region', { name: /Mapa del trazo/ }).locator('canvas')
+  await expect(canvas).toBeVisible()
+  const caja = (await canvas.boundingBox())!
+  const cx = caja.width / 2
+  const cy = caja.height / 2
+  await page.getByRole('button', { name: 'Trazar polígono' }).click()
+  await expect(page.getByText(/Retroceso quita el último punto/)).toBeVisible()
+  const esquinas = [[cx - 60, cy - 60], [cx + 60, cy - 60], [cx + 60, cy + 60], [cx - 60, cy + 60]] as const
+  for (const [x, y] of esquinas) await canvas.click({ position: { x, y } })
+  // Un clic de más, y Retroceso lo quita sin cancelar el trazo.
+  await canvas.click({ position: { x: cx - 100, y: cy + 100 } })
+  await page.keyboard.press('Backspace')
+  await canvas.click({ position: { x: esquinas[0][0], y: esquinas[0][1] } })
+  await expect(page.getByLabel('Latitud del vértice 4')).toBeVisible()
+  await expect(page.getByLabel('Latitud del vértice 5')).toHaveCount(0)
+
+  // Supr sobre el polígono elegido: el mapa, la tabla y el área quedan iguales (vacíos).
+  await page.getByRole('button', { name: 'Seleccionar' }).click()
+  await canvas.click({ position: { x: cx, y: cy } })
+  await page.keyboard.press('Delete')
+  await expect(page.getByLabel('Latitud del vértice 1')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Enviar a autorización' })).toBeDisabled()
+
+  // Ctrl+Z lo regresa, y el botón «Deshacer» deshace lo anterior (el trazo entero).
+  await page.keyboard.press('Control+z')
+  await expect(page.getByLabel('Latitud del vértice 4')).toBeVisible()
+  await page.getByRole('button', { name: 'Deshacer' }).click()
+  await expect(page.getByLabel('Latitud del vértice 1')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Deshacer' })).toBeDisabled()
+})
+
+test('RF-EDI-04 · el contorno cruzado no marca en rojo el municipio ni la manzana, y lo que falta se avisa al abrir', async ({ page }) => {
+  await simularApi(page, editor, orden('en_trazo', { falta_para_enviar: 'Falta la visita al predio: prográmala y registra su resultado antes de enviar el plano' }))
+  const cruzado = { valida: false, area_m2: '0.00', dentro_municipio: false, manzana: null, traslape: null }
+  await page.route('**/api/v1/ordenes-trabajo/42/validar', (r) =>
+    r.fulfill({ json: { ...cruzado, referencia_m2: '200.00', problema: 'El polígono se cruza consigo mismo', dentro_origen: null, cuadra: null, lotes: [cruzado] } }),
+  )
+  await page.goto('/personal/ordenes/42')
+  await expect(page.getByRole('status').filter({ hasText: 'Antes de enviar: Falta la visita al predio' })).toBeVisible()
+  await expect(page.getByText('El polígono se cruza consigo mismo')).toBeVisible()
+  const fila = (texto: string) => page.getByRole('listitem').filter({ hasText: texto })
+  await expect(fila('El contorno no se cruza consigo mismo')).toContainText('(no cumple)')
+  await expect(fila('Dentro del límite municipal')).toContainText('(pendiente)')
+  await expect(fila('Dentro de una manzana')).toContainText('(pendiente)')
+})
+
+test('Dos pestañas · si el trazo cambió en otra, guardar no lo pisa y ofrece recargar la orden', async ({ page }) => {
+  await simularApi(page, editor, orden('en_trazo', { version_borrador: 'abc123' }))
+  let version: unknown
+  await page.route('**/api/v1/ordenes-trabajo/42/trazo', (r) => {
+    version = r.request().postDataJSON().version
+    return r.fulfill({
+      status: 409,
+      contentType: 'application/problem+json',
+      json: { type: 'about:blank', title: 'Conflicto', status: 409, detail: 'El trazo de esta orden cambió en otra pestaña o por otra persona. Recarga la orden para ver el último antes de guardar' },
+    })
+  })
+  await page.goto('/personal/ordenes/42')
+  const enviar = page.getByRole('button', { name: 'Enviar a autorización' })
+  await expect(enviar).toBeEnabled()
+  await enviar.click()
+  await expect(page.getByText(/cambió en otra pestaña/)).toBeVisible()
+  expect(version).toBe('abc123')
+  const detalle = page.waitForRequest((r) => r.url().endsWith('/api/v1/ordenes-trabajo/42') && r.method() === 'GET')
+  await page.getByRole('button', { name: 'Recargar la orden' }).click()
+  await detalle
+})
+
 test('#490 · sin punto del ciudadano, el primer vértice va al centro de lo que se ve', async ({ page }) => {
   await simularApi(page, editor, orden('abierta', { lotes: [], caja_colonia: [-94.4599, 18.1439, -94.4575, 18.1463] }))
   await page.goto('/personal/ordenes/42')
@@ -293,8 +391,11 @@ test('PAK-19 · el sector rural previsto permite enviar el lote a autorización'
   await page.route('**/api/v1/ordenes-trabajo/42/validar', (r) => r.fulfill({
     json: { ...valida, manzana: null, sector_rural: '900', lotes: [{ ...lote, manzana: null }] },
   }))
+  // #746: en el CI (teléfono, WebGL por software) la validación nunca se pedía; si vuelve a pasar, falla aquí y lo dice.
+  const validada = page.waitForResponse('**/api/v1/ordenes-trabajo/42/validar')
   await page.goto('/personal/ordenes/42')
-  await expect(page.getByText('Sector rural previsto 900')).toBeVisible()
+  await validada
+  await expect(page.getByText('Sector rural previsto 900')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByRole('button', { name: 'Proponer manzana nueva' })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Enviar a autorización' })).toBeEnabled()
 })
@@ -399,4 +500,21 @@ test('RF-EDI-06 · el cuadro de construcción se pega desde Excel', async ({ pag
   await dialogo.getByLabel('O pega el cuadro de construcción').fill(['1\t340000\t2005000', '2\t340010\t2005000', '3\t340010\t2005012', '4\t340000\t2005012'].join('\n'))
   await expect(dialogo.getByText('Sin encabezado: se leyó como X, Y en UTM 15N')).toBeVisible()
   await expect(dialogo.getByRole('button', { name: 'Usar este trazo' })).toBeEnabled()
+})
+
+// #696: el Director rechaza una OT que sigue abierta; antes solo veía el aviso de revisar el área, sin botones.
+test('#696 · el Director rechaza una OT abierta', async ({ page }) => {
+  await simularApi(page, autorizador, orden('abierta', { lotes: [], validacion: null }))
+  let rechazo: unknown = null
+  await page.route('**/api/v1/ordenes-trabajo/42/rechazar', (r) => {
+    rechazo = r.request().postDataJSON()
+    return r.fulfill({ status: 204 })
+  })
+  await page.goto('/personal/ordenes/42')
+  await expect(page.getByRole('button', { name: 'Autorizar' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Rechazar' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Rechazar en definitiva' })
+  await dialogo.getByRole('textbox').fill('Se abrió por error: el predio ya existe')
+  await dialogo.getByRole('button', { name: 'Rechazar' }).click()
+  await expect.poll(() => rechazo).toEqual({ motivo: 'Se abrió por error: el predio ya existe' })
 })

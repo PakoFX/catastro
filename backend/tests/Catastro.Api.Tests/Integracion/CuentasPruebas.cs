@@ -115,7 +115,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             primer_apellido = "pérez",
             curp,
             correo,
-            celular = "229 123 4567",
+            celular = Escenario.CelularUnico(),
             contrasena = "una-contrasena-larga",
         };
 
@@ -131,15 +131,20 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var html = await UltimoHtmlPara(correo);
         Assert.Contains("http://localhost:5173/verificar-correo?token=", html, StringComparison.Ordinal);
 
-        // Repetirlo responde igual y avisa al correo de la cuenta; no crea otra.
+        // #606: repetirlo dice en la pantalla que el correo y el celular ya tienen cuenta, avisa a la dueña y no crea otra.
         var (otraVez, r2) = await Pedir("POST", "/api/v1/cuentas", null, cuerpo);
-        Assert.Equal((HttpStatusCode.Created, r.ToString()), (otraVez, r2.ToString()));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, otraVez);
+        Assert.Equal(["celular", "correo"], r2.GetProperty("campos").EnumerateObject().Select(c => c.Name));
         Assert.Contains("Ya tienes una cuenta", await UltimoHtmlPara(correo), StringComparison.Ordinal);
+        await using (var cuenta = await api.Fuente.OpenConnectionAsync())
+        {
+            Assert.Equal(1L, await cuenta.ExecuteScalarAsync<long>("SELECT count(*) FROM seguridad.usuario WHERE correo = @correo::citext", new { correo }));
+        }
 
         // El enlace verifica una sola vez.
         var token = Token(html);
-        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token })).Estado);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token })).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token })).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token })).Estado);
 
         // Al activarse llega la bienvenida, una sola vez, con el enlace para ligar sus predios.
         var bienvenida = await UltimoHtmlPara(correo);
@@ -148,6 +153,45 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await using var c = await api.Fuente.OpenConnectionAsync();
         Assert.Equal("verificada", await c.ExecuteScalarAsync<string>(
             "SELECT estado::text FROM seguridad.usuario WHERE correo = @correo::citext", new { correo }));
+    }
+
+    [Fact]
+    public async Task Rf_Cta_04_ElEnlaceYaUsadoDiceQueElCorreoYaEstaConfirmado()
+    {
+        // #681: abrir otra vez el enlace no es un error si la cuenta ya está verificada.
+        var correo = $"{Guid.CreateVersion7():N}@correo.mx";
+        var (estado, _) = await Pedir("POST", "/api/v1/cuentas", null, new
+        {
+            nombre = "ana",
+            primer_apellido = "pérez",
+            curp = Escenario.CurpUnica().Valor,
+            correo,
+            celular = Escenario.CelularUnico(),
+            contrasena = "una-contrasena-larga",
+        });
+        Assert.Equal(HttpStatusCode.Created, estado);
+        var token = Token(await UltimoHtmlPara(correo));
+
+        var (primera, r1) = await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token });
+        Assert.Equal(HttpStatusCode.OK, primera);
+        Assert.False(r1.GetProperty("ya_verificado").GetBoolean());
+
+        var (segunda, r2) = await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token });
+        Assert.Equal(HttpStatusCode.OK, segunda);
+        Assert.True(r2.GetProperty("ya_verificado").GetBoolean());
+
+        // La bienvenida no se repite.
+        await using (var c = await api.Fuente.OpenConnectionAsync())
+        {
+            Assert.Equal(1L, await c.ExecuteScalarAsync<long>(
+                "SELECT count(*) FROM auditoria.cola_trabajo WHERE payload->>'para' = @correo AND payload->>'html' LIKE '%Tu cuenta está activa%'",
+                new { correo }));
+        }
+
+        // Un token inventado sigue siendo error, sin decir nada de ninguna cuenta.
+        var (inventado, r3) = await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = "no-existe-" + Guid.CreateVersion7().ToString("N") });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, inventado);
+        Assert.True(r3.GetProperty("campos").TryGetProperty("token", out _));
     }
 
     [Fact]
@@ -166,7 +210,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             segundo_apellido = "Morales",
             curp,
             correo,
-            celular = "921 123 4567",
+            celular = Escenario.CelularUnico(),
             contrasena = "una-contrasena-larga",
         };
 
@@ -177,11 +221,14 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var html = await UltimoHtmlPara(correo);
         Assert.Contains("http://localhost:5173/verificar-correo?token=", html, StringComparison.Ordinal);
 
-        Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/cuentas", null, cuerpo)).Estado);
+        // #606: el correo, el celular y el RFC repetidos se dicen en la pantalla; la CURP del representante no cuenta.
+        var (repetida, rr) = await Pedir("POST", "/api/v1/cuentas", null, cuerpo);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, repetida);
+        Assert.Equal(["celular", "correo", "rfc"], rr.GetProperty("campos").EnumerateObject().Select(c => c.Name));
         Assert.Contains("Ya tienes una cuenta", await UltimoHtmlPara(correo), StringComparison.Ordinal);
 
         var token = Token(html);
-        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token })).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token })).Estado);
         await using var c = await api.Fuente.OpenConnectionAsync();
         var tipoPersona = await c.ExecuteScalarAsync<string>(
             """
@@ -190,6 +237,93 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             WHERE u.correo = @correo::citext
             """, new { correo });
         Assert.Equal("moral", tipoPersona);
+    }
+
+    /// <summary>
+    /// #606: una CURP ya probada por otra cuenta no abre otra (se dice en la pantalla y a la dueña le llega un aviso),
+    /// salvo como representante de una persona moral. Si solo está declarada, se avisa pero sí se registra
+    /// (RF-CTA-13: nadie aparta una CURP ajena). Un celular o un RFC que ya tiene otra cuenta detienen el registro, sin correo.
+    /// </summary>
+    [Fact]
+    public async Task Registro_CurpCelularYRfcRepetidos()
+    {
+        var curp = Escenario.CurpUnica().Valor;
+        var rfc = curp[..10] + "AB1";
+        var celular = Escenario.CelularUnico();
+        var primero = $"{Guid.CreateVersion7():N}@correo.mx";
+        object Fisica(string correo, string tel, string? conRfc = null) => new
+        {
+            nombre = "ana",
+            primer_apellido = "pérez",
+            curp,
+            rfc = conRfc,
+            correo,
+            celular = tel,
+            contrasena = "una-contrasena-larga",
+        };
+        var (creada, cuerpo) = await Pedir("POST", "/api/v1/cuentas", null, Fisica(primero, celular, rfc));
+        Assert.Equal(HttpStatusCode.Created, creada);
+        Assert.False(cuerpo.GetProperty("curp_en_otra_cuenta").GetBoolean());
+        async Task<string?> UltimoAsuntoPara(string correo)
+        {
+            await using var c = await api.Fuente.OpenConnectionAsync();
+            return await c.ExecuteScalarAsync<string?>(
+                "SELECT payload->>'asunto' FROM auditoria.cola_trabajo WHERE tipo = 'enviar_correo' AND payload->>'para' = @correo ORDER BY trabajo_id DESC LIMIT 1",
+                new { correo });
+        }
+        var asuntoInicial = await UltimoAsuntoPara(primero);
+
+        // El celular y el RFC repetidos detienen el registro y se dicen en su campo, sin mandar correo a nadie. Otra CURP
+        // con los mismos 10 primeros caracteres, para que el RFC le corresponda.
+        var (estado, r) = await Pedir("POST", "/api/v1/cuentas", null, new
+        {
+            nombre = "luis",
+            primer_apellido = "gómez",
+            curp = Curp.Completar(curp[..16] + (curp[16] == '0' ? "1" : "0")).Valor,
+            rfc,
+            correo = $"{Guid.CreateVersion7():N}@correo.mx",
+            celular,
+            contrasena = "una-contrasena-larga",
+        });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, estado);
+        Assert.Equal(["celular", "rfc"], r.GetProperty("campos").EnumerateObject().Select(c => c.Name));
+        Assert.Equal(asuntoInicial, await UltimoAsuntoPara(primero));
+
+        // Misma CURP, solo declarada, con otro correo y otro celular: se registra, la pantalla lo señala y la otra cuenta recibe aviso.
+        var (declarada, rd) = await Pedir("POST", "/api/v1/cuentas", null, Fisica($"{Guid.CreateVersion7():N}@correo.mx", Escenario.CelularUnico()));
+        Assert.Equal(HttpStatusCode.Created, declarada);
+        Assert.True(rd.GetProperty("curp_en_otra_cuenta").GetBoolean());
+        Assert.Contains("Intentaron crear otra cuenta con tu CURP", await UltimoHtmlPara(primero), StringComparison.Ordinal);
+
+        // Ya probada por la primera cuenta: no se crea otra y la pantalla lo dice en la CURP.
+        await Escenario.Sql(
+            """
+            UPDATE padron.persona SET curp = curp_declarada, provisional = false
+             WHERE persona_id = (SELECT persona_id FROM seguridad.usuario WHERE correo = @primero::citext)
+            """, new { primero });
+        var tercero = $"{Guid.CreateVersion7():N}@correo.mx";
+        var (probada, rp) = await Pedir("POST", "/api/v1/cuentas", null, Fisica(tercero, Escenario.CelularUnico()));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, probada);
+        Assert.Equal(["curp"], rp.GetProperty("campos").EnumerateObject().Select(c => c.Name));
+        await using (var c = await api.Fuente.OpenConnectionAsync())
+        {
+            Assert.Equal(0L, await c.ExecuteScalarAsync<long>("SELECT count(*) FROM seguridad.usuario WHERE correo = @tercero::citext", new { tercero }));
+        }
+
+        // Como representante de una persona moral, la misma CURP sí se acepta.
+        var (moral, _) = await Pedir("POST", "/api/v1/cuentas", null, new
+        {
+            tipo_persona = "moral",
+            razon_social = "Representada SA",
+            rfc = Escenario.RfcMoralUnico(),
+            nombre = "ana",
+            primer_apellido = "pérez",
+            curp,
+            correo = $"{Guid.CreateVersion7():N}@empresa.mx",
+            celular = Escenario.CelularUnico(),
+            contrasena = "una-contrasena-larga",
+        });
+        Assert.Equal(HttpStatusCode.Created, moral);
     }
 
     [Fact]
@@ -269,6 +403,27 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var intentos = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => Login(u.Correo, "otra-contrasena-mala")));
         Assert.All(intentos, i => Assert.Equal(HttpStatusCode.Unauthorized, i.Estado));
         Assert.True(await Bloqueada(u.Id));
+    }
+
+    /// <summary>
+    /// #620: una ráfaga de 30 contraseñas malas evalúa solo 5; las demás ya ven la cuenta bloqueada.
+    /// Antes se evaluaban con una lectura vieja: el contador daba varias vueltas y la buena podía entrar en la ráfaga.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Cta_06_RafagaEnParaleloEvaluaSoloCinco()
+    {
+        var u = await Usuario(Rol.Ciudadano);
+        await using var c = await api.Fuente.OpenConnectionAsync();
+        Task<long> Cambios() => c.ExecuteScalarAsync<long>(
+            "SELECT count(*) FROM auditoria.bitacora WHERE entidad = 'seguridad.usuario' AND entidad_id = @id AND accion = 'UPDATE'",
+            new { id = u.Id.Valor.ToString() });
+        var antes = await Cambios();
+        var intentos = await Task.WhenAll(Enumerable.Range(0, 30).Select(i => Login(u.Correo, $"incorrecta-{i}-xxxx")));
+        Assert.All(intentos, i => Assert.Equal(HttpStatusCode.Unauthorized, i.Estado));
+        Assert.True(await Bloqueada(u.Id));
+        Assert.Equal(0, await c.ExecuteScalarAsync<int>("SELECT intentos_fallidos FROM seguridad.usuario WHERE usuario_id = @id", new { id = u.Id.Valor }));
+        Assert.Equal(5L, await Cambios() - antes); // cada fallo evaluado es un UPDATE en la bitácora
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Login(u.Correo, Clave)).Estado);
     }
 
     /// <summary>CES-5 (#206): una contraseña demasiado corta también cuenta para el bloqueo.</summary>
@@ -363,6 +518,144 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         "UPDATE seguridad.token_un_uso SET expira = expira - interval '2 minutes' WHERE usuario_id = @id AND proposito = 'recuperar_password'",
         new { id = id.Valor });
 
+    /// <summary>#622: restablecer también confirma el correo.</summary>
+    [Fact]
+    public async Task Rf_Cta_04_RestablecerConfirmaElCorreo()
+    {
+        async Task<string> Registrar()
+        {
+            var correo = $"{Guid.CreateVersion7():N}@correo.mx";
+            Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/cuentas", null, Cuerpo(Escenario.CurpUnica().Valor, correo))).Estado);
+            return correo;
+        }
+        // #622: la cuenta que nunca confirmó su correo restablece la contraseña y entra.
+        var pendiente = await Registrar();
+        Assert.Equal(HttpStatusCode.Forbidden, (await Login(pendiente, Clave)).Estado);
+        var token = await EnlaceRecuperacion(pendiente, pendiente);
+        Assert.Equal(HttpStatusCode.NoContent, (await Restablecer(token, await PedirCodigo(token, pendiente), "otra-contrasena-nueva")).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Login(pendiente, "otra-contrasena-nueva")).Estado);
+    }
+
+    private static object Cuerpo(string curp, string correo, string nombre = "ana", string? celular = null, string contrasena = Clave) => new
+    {
+        nombre,
+        primer_apellido = "pérez",
+        curp,
+        correo,
+        celular = celular ?? Escenario.CelularUnico(),
+        contrasena,
+    };
+
+    /// <summary>
+    /// #621: con dos cuentas en uso que declaran la misma CURP no se adivina cuál es: cada quien entra con su correo. Si la
+    /// otra se da de baja, la CURP vuelve a servir.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Cta_10_DosCuentasConLaMismaCurpDeclarada()
+    {
+        var curp = Escenario.CurpUnica().Valor;
+        var (duena, otra) = ($"{Guid.CreateVersion7():N}@correo.mx", $"{Guid.CreateVersion7():N}@correo.mx");
+        foreach (var correo in new[] { duena, otra })
+        {
+            Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/cuentas", null, Cuerpo(curp, correo))).Estado);
+            Assert.Equal(HttpStatusCode.OK, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) })).Estado);
+        }
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Login(curp, Clave)).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Login(duena, Clave)).Estado);
+
+        await Escenario.Sql("UPDATE seguridad.usuario SET estado = 'baja' WHERE correo = @otra::citext", new { otra });
+        Assert.Equal(HttpStatusCode.NoContent, (await Login(curp, Clave)).Estado);
+        Assert.Equal(64, (await EnlaceRecuperacion(curp, duena)).Length);
+    }
+
+    /// <summary>#680: a una cuenta dada de baja, recuperar le manda el enlace de reactivación y no el de contraseña.</summary>
+    [Fact]
+    public async Task Rf_Cta_07_RecuperarUnaCuentaDeBajaMandaLaReactivacion()
+    {
+        var u = await Usuario(Rol.Ciudadano);
+        await Escenario.Sql("UPDATE seguridad.usuario SET estado = 'baja' WHERE usuario_id = @id", new { id = u.Id.Valor });
+        Assert.Equal(HttpStatusCode.Accepted, (await Pedir("POST", "/api/v1/cuentas/recuperar", null, new { correo = u.Correo })).Estado);
+        Assert.Equal(0, await CorreosDeRecuperacion(u.Correo));
+        Assert.Contains("/reactivar-cuenta?token=", await UltimoHtmlPara(u.Correo), StringComparison.Ordinal);
+    }
+
+    /// <summary>#767: muchos registros con el correo o la CURP de otra persona le mandan un solo aviso cada 15 minutos.</summary>
+    [Fact]
+    public async Task Rf_Cta_01_UnAvisoCadaQuinceMinutos()
+    {
+        var curp = Escenario.CurpUnica().Valor;
+        var correo = $"{Guid.CreateVersion7():N}@correo.mx";
+        Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/cuentas", null, Cuerpo(curp, correo))).Estado);
+        Task<long> Correos() => Escalar<long>("SELECT count(*) FROM auditoria.cola_trabajo WHERE payload->>'para' = @correo", correo);
+        var antes = await Correos();
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/cuentas", null, Cuerpo(Escenario.CurpUnica().Valor, correo))).Estado);
+            Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/cuentas", null, Cuerpo(curp, $"{Guid.CreateVersion7():N}@correo.mx"))).Estado);
+        }
+        Assert.Equal(antes + 1, await Correos());
+        await Escenario.Sql("UPDATE seguridad.usuario SET aviso_registro_en = aviso_registro_en - interval '16 minutes' WHERE correo = @correo::citext", new { correo });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/cuentas", null, Cuerpo(Escenario.CurpUnica().Valor, correo))).Estado);
+        Assert.Equal(antes + 2, await Correos());
+    }
+
+    /// <summary>
+    /// #767: los inicios de sesión se limitan por IP. Detrás del proxy cuenta la IP de la persona (X-Forwarded-For), no la de
+    /// Caddy: una que se pasa no detiene a las demás.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Cta_01_LimitePorIp()
+    {
+        await using var conProxy = api.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter, ComoCaddy>()));
+        using var http = conProxy.CreateClient();
+        async Task<HttpResponseMessage> Entra(string ip)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, U("/api/v1/sesiones"))
+            {
+                Content = JsonContent.Create(new { correo = "nadie@correo.mx", contrasena = "corta" }),
+            };
+            req.Headers.Add("X-Forwarded-For", ip);
+            return await http.SendAsync(req);
+        }
+        for (var i = 0; i < LimitePorIp.MaxIngresos; i++)
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await Entra("203.0.113.7")).StatusCode);
+        }
+        var pasada = await Entra("203.0.113.7");
+        Assert.Equal(HttpStatusCode.TooManyRequests, pasada.StatusCode);
+        Assert.Equal("application/problem+json", pasada.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Entra("203.0.113.8")).StatusCode);
+    }
+
+    /// <summary>La petición llega desde la red de Docker, como con Caddy delante.</summary>
+    private sealed class ComoCaddy : Microsoft.AspNetCore.Hosting.IStartupFilter
+    {
+        public Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> Configure(Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> next) => app =>
+        {
+            Microsoft.AspNetCore.Builder.UseExtensions.Use(app, (HttpContext http, RequestDelegate siguiente) =>
+            {
+                http.Connection.RemoteIpAddress = IPAddress.Parse("172.18.0.5");
+                return siguiente(http);
+            });
+            next(app);
+        };
+    }
+
+    /// <summary>#623: nombres ocultos, larguísimos o en dos renglones, un celular con 0 y una contraseña repetida dan 422 en su campo.</summary>
+    [Theory]
+    [InlineData("\u200B", null, null, "nombre")]
+    [InlineData("ana\n<script>", null, null, "nombre")]
+    [InlineData("largo", null, null, "nombre")]
+    [InlineData("ana", "0000000000", null, "celular")]
+    [InlineData("ana", null, "aaaaaaaaaaaa", "contrasena")]
+    public async Task Rf_Cta_01_RechazaDatosQueNoSirven(string nombre, string? celular, string? contrasena, string campo)
+    {
+        var cuerpo = Cuerpo(Escenario.CurpUnica().Valor, $"{Guid.CreateVersion7():N}@correo.mx", nombre == "largo" ? new string('a', 101) : nombre, celular, contrasena ?? Clave);
+        var (estado, r) = await Pedir("POST", "/api/v1/cuentas", null, cuerpo);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, estado);
+        Assert.Equal([campo], r.GetProperty("campos").EnumerateObject().Select(c => c.Name));
+    }
+
     private async Task<long> CorreosDeRecuperacion(string correo) =>
         await Escalar<long>("SELECT count(*) FROM auditoria.cola_trabajo WHERE payload->>'para' = @correo AND payload->>'asunto' LIKE 'Restablece tu contraseña%'", correo);
 
@@ -408,24 +701,95 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.NoContent, (await Login(u.Correo, Clave)).Estado);
     }
 
-    /// <summary>RF-CTA-11: tres envíos por enlace, solo vale el último código y no sirve con otro enlace.</summary>
+    /// <summary>Hace como si el último código del enlace se hubiera mandado hace más de un minuto (#772).</summary>
+    private static Task PasarEsperaDeCodigo(string token) => Escenario.Sql(
+        "UPDATE seguridad.token_un_uso SET codigo_enviado_en = codigo_enviado_en - interval '2 minutes' WHERE token_hash = sha256(convert_to(@token, 'UTF8'))",
+        new { token });
+
+    private async Task<long> CodigosEnviados(string correo) =>
+        await Escalar<long>("SELECT count(*) FROM auditoria.cola_trabajo WHERE payload->>'para' = @correo AND payload->>'asunto' LIKE 'Tu código%'", correo);
+
+    /// <summary>
+    /// RF-CTA-11: tres envíos por enlace con 60 s entre ellos (#772), solo vale el último código y no sirve con otro
+    /// enlace. Pedir un enlace nuevo anula el anterior, con todo y su código.
+    /// </summary>
     [Fact]
     public async Task Rf_Cta_11_TresEnviosYCodigoLigadoASuEnlace()
     {
         var u = await Usuario(Rol.Ciudadano);
         var token = await EnlaceRecuperacion(u.Correo, u.Correo);
-        for (var i = 0; i < 4; i++)
+        await PedirCodigo(token, u.Correo);
+        for (var i = 0; i < 2; i++)
         {
+            await PasarEsperaDeCodigo(token);
             await PedirCodigo(token, u.Correo);
         }
-        Assert.Equal(3, await Escalar<long>("SELECT count(*) FROM auditoria.cola_trabajo WHERE payload->>'para' = @correo AND payload->>'asunto' LIKE 'Tu código%'", u.Correo));
-        var codigo = await PedirCodigo(token, u.Correo);
+        Assert.Equal(3, await CodigosEnviados(u.Correo));
+        var codigo = System.Text.RegularExpressions.Regex.Match(
+            await Escalar<string>("SELECT payload->>'texto' FROM auditoria.cola_trabajo WHERE payload->>'para' = @correo ORDER BY trabajo_id DESC LIMIT 1", u.Correo),
+            @"\b\d{6}\b").Value;
+        // El cuarto ya no sale, y la respuesta lo dice.
+        await PasarEsperaDeCodigo(token);
+        var (agotado, problema) = await Pedir("POST", "/api/v1/cuentas/restablecer/codigo", null, new { token });
+        Assert.Equal(HttpStatusCode.Conflict, agotado);
+        Assert.Contains("Pide un enlace nuevo", problema.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Equal(3, await CodigosEnviados(u.Correo));
+
         await PasarVentanaDeRecuperacion(u.Id);
         var otro = await EnlaceRecuperacion(u.Correo, u.Correo);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Restablecer(otro, codigo, "otra-contrasena-nueva")).Estado);
-        Assert.Equal(HttpStatusCode.NoContent, (await Restablecer(token, codigo, "otra-contrasena-nueva")).Estado);
-        // Un enlace que no existe responde igual y no manda nada.
-        Assert.Equal(HttpStatusCode.Accepted, (await Pedir("POST", "/api/v1/cuentas/restablecer/codigo", null, new { token = "no-existe" })).Estado);
+        // #772: el enlace nuevo anuló el anterior: su código ya no sirve y tampoco manda otro.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Restablecer(token, codigo, "otra-contrasena-nueva")).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/cuentas/restablecer/codigo", null, new { token })).Estado);
+        var nuevo = await PedirCodigo(otro, u.Correo);
+        Assert.Equal(HttpStatusCode.NoContent, (await Restablecer(otro, nuevo, "otra-contrasena-nueva")).Estado);
+        // Un enlace que no existe dice que no sirve y no manda nada.
+        var (noExiste, p) = await Pedir("POST", "/api/v1/cuentas/restablecer/codigo", null, new { token = "no-existe" });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, noExiste);
+        Assert.True(p.GetProperty("campos").TryGetProperty("token", out _), p.ToString());
+    }
+
+    /// <summary>#772: un doble clic (o cinco a la vez) en «Enviar código» manda un solo código y dice cuánto esperar.</summary>
+    [Fact]
+    public async Task Rf_Cta_11_ClicsSeguidosMandanUnSoloCodigo()
+    {
+        var u = await Usuario(Rol.Ciudadano);
+        var token = await EnlaceRecuperacion(u.Correo, u.Correo);
+        var respuestas = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => Pedir("POST", "/api/v1/cuentas/restablecer/codigo", null, new { token })));
+        Assert.All(respuestas, r => Assert.Equal(HttpStatusCode.Accepted, r.Estado));
+        Assert.Equal(1, respuestas.Count(r => r.Cuerpo.GetProperty("enviado").GetBoolean()));
+        Assert.All(respuestas, r => Assert.InRange(r.Cuerpo.GetProperty("espera_segundos").GetInt32(), 1, 60));
+        Assert.Equal(1, await CodigosEnviados(u.Correo));
+
+        // Pasado el minuto, sí sale otro.
+        await PasarEsperaDeCodigo(token);
+        await PedirCodigo(token, u.Correo);
+        Assert.Equal(2, await CodigosEnviados(u.Correo));
+    }
+
+    /// <summary>
+    /// #772: reenviar la verificación anula el enlace anterior. Ya verificada la cuenta, el enlace viejo dice que el correo
+    /// ya está confirmado (#681), sin cambiar nada.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Cta_04_ReenviarAnulaElEnlaceAnterior()
+    {
+        var correo = $"{Guid.CreateVersion7():N}@correo.mx";
+        await Pedir("POST", "/api/v1/cuentas", null, new { nombre = "ana", primer_apellido = "ruiz", curp = Escenario.CurpUnica().Valor, correo, celular = Escenario.CelularUnico(), contrasena = Clave });
+        var viejo = Token(await UltimoHtmlPara(correo));
+        await Escenario.Sql("UPDATE seguridad.token_un_uso SET expira = expira - interval '5 minutes' WHERE usuario_id = (SELECT usuario_id FROM seguridad.usuario WHERE correo = @correo::citext)", new { correo });
+        Assert.Equal(HttpStatusCode.Accepted, (await Pedir("POST", "/api/v1/cuentas/reenviar-verificacion", null, new { correo })).Estado);
+        var nuevo = Token(await UltimoHtmlPara(correo));
+        Assert.NotEqual(viejo, nuevo);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = viejo })).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Login(correo, Clave)).Estado); // sigue sin verificar
+        var (ok, cuerpo) = await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = nuevo });
+        Assert.Equal(HttpStatusCode.OK, ok);
+        Assert.False(cuerpo.GetProperty("ya_verificado").GetBoolean());
+        var (despues, otra) = await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = viejo });
+        Assert.Equal(HttpStatusCode.OK, despues);
+        Assert.True(otra.GetProperty("ya_verificado").GetBoolean());
     }
 
     /// <summary>RF-CTA-10: se entra y se recupera con CURP o RFC; el enlace llega al correo de la cuenta.</summary>
@@ -451,15 +815,15 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             curp = rep,
             rfc,
             correo,
-            celular = "229 123 4567",
+            celular = Escenario.CelularUnico(),
             contrasena = Clave,
         })).Estado);
-        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) })).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) })).Estado);
         Assert.Equal(HttpStatusCode.NoContent, (await Login(rfc, Clave)).Estado);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Login(rep, Clave)).Estado);
     }
 
-    /// <summary>Un RFC ya usado por otra persona es 409, no un error interno, y no cambia a la otra persona.</summary>
+    /// <summary>#606: un RFC que ya tiene otra cuenta detiene el registro (422 en el RFC) y no cambia a la otra persona.</summary>
     [Fact]
     public async Task Rf_Cta_01_RfcRepetidoNoCreaOtraCuenta()
     {
@@ -472,13 +836,15 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             curp = c,
             rfc,
             correo = $"{Guid.CreateVersion7():N}@correo.mx",
-            celular = "229 123 4567",
+            celular = Escenario.CelularUnico(),
             contrasena = Clave,
         };
         Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/cuentas", null, Cuerpo(curp))).Estado);
         // Otra CURP con los mismos 10 primeros: el RFC le corresponde, pero ya es de alguien más.
         var otra = Curp.Completar(curp[..16] + (curp[16] == '0' ? "1" : "0")).Valor;
-        Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/cuentas", null, Cuerpo(otra))).Estado);
+        var (estado, r) = await Pedir("POST", "/api/v1/cuentas", null, Cuerpo(otra));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, estado);
+        Assert.Equal(["rfc"], r.GetProperty("campos").EnumerateObject().Select(x => x.Name));
         await using var c = await api.Fuente.OpenConnectionAsync();
         Assert.Equal(0L, await c.ExecuteScalarAsync<long>("SELECT count(*) FROM padron.persona WHERE curp = @otra", new { otra }));
     }
@@ -488,7 +854,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     public async Task Rf_Cta_13_CuentaDeQuienYaEstaEnElPadron()
     {
         var curp = Escenario.CurpUnica().Valor;
-        var folio = $"F{Guid.CreateVersion7():N}";
+        var folio = $"F{Guid.CreateVersion7():N}".ToUpperInvariant();
         await Escenario.Sql("INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, apellido_materno, curp) VALUES ('fisica', 'JOSÉ', 'PÉREZ', 'LUNA', @curp)", new { curp });
         await using var c = await api.Fuente.OpenConnectionAsync();
         var persona = await c.ExecuteScalarAsync<long>("SELECT persona_id FROM padron.persona WHERE curp = @curp", new { curp });
@@ -502,18 +868,23 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             segundo_apellido = "luna",
             curp,
             correo,
-            celular = "229 123 4567",
+            celular = Escenario.CelularUnico(),
             contrasena = Clave,
         };
 
         // Alguien se adelanta con esos datos y su propio correo: responde igual, recibe el mismo correo y no aparta nada.
         var ajeno = $"{Guid.CreateVersion7():N}@correo.mx";
         Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/cuentas", null, Cuerpo("Pedro", ajeno))).Estado);
-        Assert.Contains("verificar-correo?token=", await UltimoHtmlPara(ajeno), StringComparison.Ordinal);
+        var verificacionAjena = await UltimoHtmlPara(ajeno);
+        Assert.Contains("verificar-correo?token=", verificacionAjena, StringComparison.Ordinal);
         Assert.Equal(0L, await c.ExecuteScalarAsync<long>("SELECT count(*) FROM seguridad.usuario WHERE persona_id = @persona", new { persona }));
 
         var correo = $"{Guid.CreateVersion7():N}@correo.mx";
-        Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/cuentas", null, Cuerpo("Jose", correo))).Estado);
+        // #606: la CURP solo está declarada por el otro: se registra, la pantalla lo señala y al otro le llega un aviso.
+        var (creada, cuerpoJose) = await Pedir("POST", "/api/v1/cuentas", null, Cuerpo("Jose", correo));
+        Assert.Equal(HttpStatusCode.Created, creada);
+        Assert.True(cuerpoJose.GetProperty("curp_en_otra_cuenta").GetBoolean());
+        Assert.Contains("Intentaron crear otra cuenta con tu CURP", await UltimoHtmlPara(ajeno), StringComparison.Ordinal);
         Assert.Equal("JOSÉ", await c.ExecuteScalarAsync<string>("SELECT nombres FROM padron.persona WHERE persona_id = @persona", new { persona }));
         // Otro enlace: hay espera entre dos, y después sí llega uno nuevo. Siempre 202.
         async Task<long> Enlaces() => await c.ExecuteScalarAsync<long>(
@@ -526,7 +897,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await Escenario.Sql("UPDATE seguridad.token_un_uso SET expira = expira - interval '5 minutes' WHERE usuario_id = (SELECT usuario_id FROM seguridad.usuario WHERE correo = @correo::citext)", new { correo });
         await Pedir("POST", "/api/v1/cuentas/reenviar-verificacion", null, new { correo });
         Assert.Equal(2L, await Enlaces());
-        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) })).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) })).Estado);
 
         // Entra, pero no ve su predio hasta dar el folio de su recibo.
         var usuario = new UsuarioId(await c.ExecuteScalarAsync<long>("SELECT usuario_id FROM seguridad.usuario WHERE correo = @correo::citext", new { correo }));
@@ -537,7 +908,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal((true, persona), await c.QuerySingleAsync<(bool, long)>("SELECT identidad_probada, persona_id FROM seguridad.usuario WHERE usuario_id = @u", new { u = usuario.Valor }));
 
         // El que se adelantó, aun con CURP y folio, ya no puede tomar esa identidad ni ve el predio.
-        await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(ajeno)) });
+        await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(verificacionAjena) });
         var otro = new UsuarioId(await c.ExecuteScalarAsync<long>("SELECT usuario_id FROM seguridad.usuario WHERE correo = @ajeno::citext", new { ajeno }));
         var cookieAjena = $"catastro_sesion={await Escenario.Sesion(otro, Rol.Ciudadano)}";
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", "/api/v1/predios/vincular", cookieAjena, new { curp, folio_recibo = folio })).Estado);
@@ -768,7 +1139,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             curp,
             rfc,
             correo = $"{Guid.CreateVersion7():N}@correo.mx",
-            celular = "229 123 4567",
+            celular = Escenario.CelularUnico(),
             contrasena = Clave,
         });
         Assert.Equal(HttpStatusCode.Created, estado);
@@ -1005,7 +1376,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             curp,
             rfc = $"YY{(char)('A' + Random.Shared.Next(26))}990101{Random.Shared.Next(1000):D3}",
             correo = $"{Guid.CreateVersion7():N}@correo.mx",
-            celular = "229 123 4567",
+            celular = Escenario.CelularUnico(),
             contrasena = Clave,
         });
         Assert.Equal(HttpStatusCode.Created, estado);
@@ -1034,7 +1405,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             curp = Escenario.CurpUnica().Valor,
             rfc,
             correo,
-            celular = "229 123 4567",
+            celular = Escenario.CelularUnico(),
             contrasena = Clave,
         })).Estado);
         await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) });
@@ -1103,7 +1474,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     public async Task Rf_Cta_13_ElGestorValidaEnVentanilla()
     {
         var (correo, curp) = ($"{Guid.CreateVersion7():N}@correo.mx", Escenario.CurpUnica().Valor);
-        await Pedir("POST", "/api/v1/cuentas", null, new { nombre = "ana", primer_apellido = "ruiz", curp, correo, celular = "229 123 4567", contrasena = Clave });
+        await Pedir("POST", "/api/v1/cuentas", null, new { nombre = "ana", primer_apellido = "ruiz", curp, correo, celular = Escenario.CelularUnico(), contrasena = Clave });
         await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) });
         var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
         var l = JsonElement.Parse(await ges.GetStringAsync(U($"/api/v1/identidades?buscar={curp}")));
@@ -1113,6 +1484,152 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.OK, (await ges.PostAsJsonAsync(decision, new { decision = "valida", motivo = "INE original en ventanilla", revision = 0 })).StatusCode);
         Assert.Equal(curp, await Escalar<string>("SELECT p.curp::text FROM padron.persona p JOIN seguridad.usuario u USING (persona_id) WHERE u.correo = @correo::citext", correo));
         Assert.Equal(HttpStatusCode.Conflict, (await ges.PostAsJsonAsync(decision, new { decision = "valida", motivo = "otra vez", revision = 0 })).StatusCode);
+    }
+
+    /// <summary>#678: dos Gestores abren la misma identidad; el segundo ya no valida encima de la corrección del primero.</summary>
+    [Fact]
+    public async Task Rf_Cta_13_DosGestoresNoDecidenEncimaUnoDelOtro()
+    {
+        var (correo, curp) = ($"{Guid.CreateVersion7():N}@correo.mx", Escenario.CurpUnica().Valor);
+        await Pedir("POST", "/api/v1/cuentas", null, new { nombre = "ana", primer_apellido = "ruiz", curp, correo, celular = Escenario.CelularUnico(), contrasena = Clave });
+        await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) });
+        var (g1, primero) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (g2, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        async Task<JsonElement> Tarjeta() => JsonElement.Parse(await g2.GetStringAsync(U($"/api/v1/identidades?buscar={curp}")))[0];
+        var id = (await Tarjeta()).GetProperty("usuario_id").GetInt64();
+        // #721: sin decisión, la tarjeta no dice quién.
+        Assert.Equal(JsonValueKind.Null, (await Tarjeta()).GetProperty("decidio").ValueKind);
+        var detalle = U($"/api/v1/identidades/{id}");
+        var decision = U($"/api/v1/identidades/{id}/decision");
+        var vista = JsonElement.Parse(await g2.GetStringAsync(detalle)).GetProperty("revision").GetInt64();
+
+        Assert.Equal(HttpStatusCode.OK, (await g1.PostAsJsonAsync(decision, new { decision = "observa", motivo = "La INE no se lee", revision = vista })).StatusCode);
+        // #721: la lista dice qué Gestor decidió y cuándo.
+        Assert.Equal(
+            await Escenario.Escalar<string>("SELECT concat_ws(' ', p.nombres, p.apellido_paterno, p.apellido_materno) FROM seguridad.usuario u JOIN padron.persona p USING (persona_id) WHERE u.usuario_id = @u", new { u = primero.Valor }),
+            (await Tarjeta()).GetProperty("decidio").GetString());
+        Assert.InRange((await Tarjeta()).GetProperty("decidida_en").GetDateTimeOffset(), DateTimeOffset.UtcNow.AddMinutes(-2), DateTimeOffset.UtcNow.AddMinutes(2));
+        var segunda = await g2.PostAsJsonAsync(decision, new { decision = "valida", motivo = "INE original en ventanilla", revision = vista });
+
+        Assert.Equal(HttpStatusCode.Conflict, segunda.StatusCode);
+        Assert.Contains("Otro Gestor ya decidió", await segunda.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Equal("observada", JsonElement.Parse(await g2.GetStringAsync(detalle)).GetProperty("resumen").GetProperty("estado").GetString());
+        Assert.False(await Escalar<bool>("SELECT identidad_probada FROM seguridad.usuario WHERE correo = @correo::citext", correo));
+        Assert.Equal(1, await Escalar<int>(
+            "SELECT count(*)::int FROM auditoria.cola_trabajo WHERE payload->>'para' = @correo AND (payload->>'asunto' LIKE 'Corrige tus documentos%' OR payload->>'asunto' LIKE 'Validamos tu identidad%')", correo));
+        // Con la revisión nueva ya se puede decidir.
+        var nueva = JsonElement.Parse(await g2.GetStringAsync(detalle)).GetProperty("revision").GetInt64();
+        Assert.NotEqual(vista, nueva);
+        Assert.Equal(HttpStatusCode.OK, (await g2.PostAsJsonAsync(decision, new { decision = "valida", motivo = "INE original en ventanilla", revision = nueva })).StatusCode);
+    }
+
+    /// <summary>
+    /// #763: un rechazo por error tiene salida. El Gestor lo reabre con motivo: pide corrección (la persona vuelve a subir
+    /// sus documentos) o la valida en ventanilla. Rechazar otra vez sigue sin tener sentido.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Cta_13_UnRechazoPorErrorSeReabreConMotivo()
+    {
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        async Task<(string Correo, long Id, string Cookie)> Rechazada()
+        {
+            var (correo, curp) = ($"{Guid.CreateVersion7():N}@correo.mx", Escenario.CurpUnica().Valor);
+            await Pedir("POST", "/api/v1/cuentas", null, new { nombre = "ana", primer_apellido = "ruiz", curp, correo, celular = Escenario.CelularUnico(), contrasena = Clave });
+            await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) });
+            var (_, cookie) = await Login(correo, Clave);
+            var id = await Escalar<long>("SELECT usuario_id FROM seguridad.usuario WHERE correo = @correo::citext", correo);
+            var r = await Decidir(id, "rechaza", "La INE es de otra persona");
+            Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+            return (correo, id, cookie!);
+        }
+        async Task<long> Revision(long id) => JsonElement.Parse(await ges.GetStringAsync(U($"/api/v1/identidades/{id}"))).GetProperty("revision").GetInt64();
+        async Task<HttpResponseMessage> Decidir(long id, string decision, string? motivo) =>
+            await ges.PostAsJsonAsync(U($"/api/v1/identidades/{id}/decision"), new { decision, motivo, revision = await Revision(id) });
+        async Task<HttpStatusCode> Subir(string cookie)
+        {
+            using var http = Cliente(cookie);
+            using var form = new MultipartFormDataContent { { new StringContent("INE"), "tipo" }, { new ByteArrayContent("%PDF-1.4 ine"u8.ToArray()), "archivo", "ine.pdf" } };
+            return (await http.PostAsync(U("/api/v1/cuentas/identidad/documentos"), form)).StatusCode;
+        }
+
+        // Rechazada: la persona no puede subir nada y rechazar otra vez es un conflicto.
+        var (correo, id, cookie) = await Rechazada();
+        Assert.Equal(HttpStatusCode.Conflict, await Subir(cookie));
+        Assert.Equal(HttpStatusCode.Conflict, (await Decidir(id, "rechaza", "Otra vez")).StatusCode);
+
+        // Reabrir pide motivo; con él, la cuenta vuelve a «observada», recibe el correo y puede subir de nuevo.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Decidir(id, "observa", null)).StatusCode);
+        var reabre = await Decidir(id, "observa", "Se rechazó por error; sube tu INE otra vez");
+        Assert.Equal(HttpStatusCode.OK, reabre.StatusCode);
+        Assert.Equal("observada", JsonElement.Parse(await reabre.Content.ReadAsStringAsync()).GetProperty("resumen").GetProperty("estado").GetString());
+        Assert.Equal(1, await Escalar<int>(
+            "SELECT count(*)::int FROM auditoria.cola_trabajo WHERE payload->>'para' = @correo AND payload->>'asunto' LIKE 'Corrige tus documentos%'", correo));
+        Assert.Equal(HttpStatusCode.OK, await Subir(cookie));
+        // Queda en la bitácora: de «rechazada» a «observada», con el motivo nuevo.
+        Assert.Equal(1, await Escenario.Escalar<int>(
+            """
+            SELECT count(*)::int FROM auditoria.bitacora
+             WHERE entidad = 'seguridad.validacion_identidad' AND entidad_id = @id
+               AND valor_anterior ->> 'estado' = 'rechazada' AND valor_nuevo ->> 'estado' = 'observada'
+               AND valor_nuevo ->> 'motivo' = 'Se rechazó por error; sube tu INE otra vez'
+            """, new { id = id.ToString(System.Globalization.CultureInfo.InvariantCulture) }));
+
+        // En ventanilla, otra rechazada se valida directo, también con motivo.
+        var (_, otra, _) = await Rechazada();
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Decidir(otra, "valida", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Decidir(otra, "valida", "INE original revisada en ventanilla")).StatusCode);
+        Assert.True(await Escenario.Escalar<bool>("SELECT identidad_probada FROM seguridad.usuario WHERE usuario_id = @otra", new { otra }));
+    }
+
+    /// <summary>
+    /// #679: en revisión, subir otra vez la INE la reemplaza. Queda una sola fila, el archivo viejo se manda a borrar y
+    /// la persona no baja al final de la fila. Un Gestor que veía la versión anterior recibe 409 (#678).
+    /// </summary>
+    [Fact]
+    public async Task Rf_Cta_13_SubirDeNuevoEnRevisionReemplazaSinPerderElLugar()
+    {
+        var (correo, curp) = ($"{Guid.CreateVersion7():N}@correo.mx", Escenario.CurpUnica().Valor);
+        await Pedir("POST", "/api/v1/cuentas", null, new { nombre = "ana", primer_apellido = "ruiz", curp, correo, celular = Escenario.CelularUnico(), contrasena = Clave });
+        await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) });
+        var (_, cookie) = await Login(correo, Clave);
+        async Task<(HttpStatusCode Estado, JsonElement Cuerpo)> Subir(byte[] archivo)
+        {
+            using var http = Cliente(cookie);
+            using var form = new MultipartFormDataContent { { new StringContent("INE"), "tipo" }, { new ByteArrayContent(archivo), "archivo", "ine.pdf" } };
+            var r = await http.PostAsync(U("/api/v1/cuentas/identidad/documentos"), form);
+            return (r.StatusCode, JsonElement.Parse(await r.Content.ReadAsStringAsync()));
+        }
+        Task<string[]> Llaves() => Escenario.Escalar<string[]>(
+            "SELECT coalesce(array_agg(d.storage_key), '{}') FROM seguridad.documento_identidad d JOIN seguridad.usuario u USING (usuario_id) WHERE u.correo = @correo::citext",
+            new { correo });
+        Task<DateTime> EnviadaEn() => Escalar<DateTime>(
+            "SELECT v.enviada_en FROM seguridad.validacion_identidad v JOIN seguridad.usuario u USING (usuario_id) WHERE u.correo = @correo::citext", correo);
+
+        Assert.Equal("por_revisar", (await Subir("%PDF-1.4 primera"u8.ToArray())).Cuerpo.GetProperty("estado").GetString());
+        var primera = Assert.Single(await Llaves());
+        var enviada = await EnviadaEn();
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var id = await Escalar<long>("SELECT usuario_id FROM seguridad.usuario WHERE correo = @correo::citext", correo);
+        var vista = JsonElement.Parse(await ges.GetStringAsync(U($"/api/v1/identidades/{id}"))).GetProperty("revision").GetInt64();
+
+        var (estado, cuerpo) = await Subir("%PDF-1.4 segunda"u8.ToArray());
+        Assert.Equal(HttpStatusCode.OK, estado);
+        Assert.Equal("por_revisar", cuerpo.GetProperty("estado").GetString());
+        var segunda = Assert.Single(await Llaves());
+        Assert.NotEqual(primera, segunda);
+        Assert.Equal(enviada, await EnviadaEn());
+        Assert.Equal(1, await Escenario.Escalar<int>(
+            "SELECT count(*)::int FROM auditoria.cola_trabajo WHERE tipo = 'limpiar_archivo' AND payload->>'llave' = @llave AND ejecutar_en <= now()",
+            new { llave = primera }));
+        var decision = await ges.PostAsJsonAsync(U($"/api/v1/identidades/{id}/decision"), new { decision = "valida", motivo = "INE original", revision = vista });
+        Assert.Equal(HttpStatusCode.Conflict, decision.StatusCode);
+        Assert.Contains("Los documentos cambiaron", await decision.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+
+        // Un archivo que no es PDF, JPG ni PNG dice por qué y no toca lo que ya estaba.
+        var (rechazo, problema) = await Subir("MZ ejecutable"u8.ToArray());
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, rechazo);
+        Assert.Equal("Solo se aceptan PDF, JPG o PNG", problema.GetProperty("campos").GetProperty("archivo").GetString());
+        Assert.Equal(segunda, Assert.Single(await Llaves()));
     }
 
     /// <summary>Con un rol que no está en la base (falta migrar), el alta falla en vez de decir que la creó.</summary>
@@ -1152,11 +1669,11 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await tx.RegistrarFalloAcceso(id, ahora);
         Assert.Throws<Prohibido>(() => tx.UsuarioPorCorreo(correo).Result!.PuedeIntentar(ahora));
 
-        // Token: se consume una sola vez y no después de expirar.
+        // Token: se consume una sola vez y no después de expirar. #772: el más nuevo anula al anterior.
         var (bueno, viejo) = (Hash.Sha256($"bueno-{id}"), Hash.Sha256($"viejo-{id}"));
         var p = PropositoToken.VerificarCorreo;
-        await tx.CrearToken(id, p, bueno, ahora + p.Vigencia());
         await tx.CrearToken(id, p, viejo, ahora.AddMinutes(-1));
+        await tx.CrearToken(id, p, bueno, ahora + p.Vigencia());
         Assert.Equal(id, await tx.ConsumirToken(p, bueno, ahora));
         Assert.Null(await tx.ConsumirToken(p, bueno, ahora));
         Assert.Null(await tx.ConsumirToken(p, viejo, ahora));

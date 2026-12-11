@@ -96,7 +96,7 @@ public sealed class ServicioVinculaciones(Pg pg, IReloj reloj)
         ArgumentNullException.ThrowIfNull(ctx);
         ArgumentNullException.ThrowIfNull(p);
         var actor = ctx.ExigirActor();
-        var folio = (p.FolioRecibo ?? "").Trim();
+        var folio = (p.FolioRecibo ?? "").Trim().ToUpperInvariant();
         if (folio.Length is 0 or > 40)
         {
             throw new Validacion("folio_recibo", "Escribe el folio del último recibo");

@@ -52,7 +52,8 @@ public sealed record Celular : IValorTexto<Celular>
             12 when digitos.StartsWith("52", StringComparison.Ordinal) => digitos[2..],
             _ => throw new ErrorValor("El celular debe tener 10 dígitos"),
         };
-        return new Celular("+52" + nacional);
+        // #623: ninguna lada de México empieza con 0.
+        return nacional[0] == '0' ? throw new ErrorValor("El celular no puede empezar con 0") : new Celular("+52" + nacional);
     }
 
     public override string ToString() => Valor;
@@ -81,6 +82,17 @@ public sealed class Contrasena
             > Maximo => throw new ErrorValor("La contraseña no puede pasar de 128 caracteres"),
             _ => new Contrasena(texto),
         };
+    }
+
+    /// <summary>
+    /// #623: la que alguien elige para su cuenta. No se usa al iniciar sesión: quien ya tenga una así debe poder entrar.
+    /// </summary>
+    public static Contrasena Elegida(string texto)
+    {
+        var c = Nueva(texto);
+        return texto.EnumerateRunes().Distinct().Count() == 1
+            ? throw new ErrorValor("La contraseña no puede ser un solo carácter repetido")
+            : c;
     }
 
     /// <summary>Solo para el puerto que la hashea.</summary>

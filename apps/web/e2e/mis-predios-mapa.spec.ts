@@ -136,15 +136,17 @@ test('RF-MOV-01 · el alta envía la colonia, el punto, la calle del mapa y la d
       { id: 7, nombre: 'Miguel Hidalgo', tipo_vialidad: 'Calle', distancia_m: 8 },
       { id: 9, nombre: 'Ignacio Zaragoza', tipo_vialidad: 'Calle', distancia_m: 45 },
       { id: 11, nombre: 'Benito Juárez', tipo_vialidad: 'Avenida', distancia_m: 60 },
+      // Otro tramo de la misma calle: no se repite en la lista.
+      { id: 13, nombre: 'Miguel Hidalgo', tipo_vialidad: 'Calle', distancia_m: 90 },
     ],
   }))
+  await page.route('**/api/v1/colonias/en-punto?**', (r) => r.fulfill({ json: { id: 12, nombre: 'Centro', codigo_postal: '96400', bbox: [-94.47, 18.13, -94.45, 18.15] } }))
 
   await page.goto('/mis-predios')
   await page.getByText('Agregar predios', { exact: true }).click()
-  await page.getByRole('button', { name: 'Agregar predio', exact: true }).click()
+  await page.getByRole('button', { name: 'Agregar solicitud de predio', exact: true }).click()
   const dialogo = page.getByRole('dialog', { name: 'Dar de alta un predio' })
   await dialogo.getByLabel(/Superficie según la escritura/).fill('120')
-  await dialogo.getByLabel('Calle y número').fill('Hidalgo 12')
   const colonia = dialogo.getByRole('textbox', { name: 'Colonia' })
   const selector = dialogo.getByRole('region', { name: 'Mapa para marcar tu terreno' })
   await colonia.fill('MARIA')
@@ -167,15 +169,22 @@ test('RF-MOV-01 · el alta envía la colonia, el punto, la calle del mapa y la d
   await expect(marcador).toHaveCount(0)
   await canvas.click({ position: { x: 130, y: 110 } })
   await expect(marcador).toHaveCount(1)
-  // #506: con el punto, la calle sale del catálogo del mapa (o queda como referencia) y se eligen las «entre calles».
-  const calle = dialogo.getByRole('combobox', { name: 'Tu calle, según el mapa' })
-  await expect(calle).toHaveText('No aparece: uso la que escribí')
+  // La colonia sale del punto.
+  await expect(dialogo.getByText('Según el mapa, tu terreno está en Centro.')).toBeVisible()
+  // #506: con el punto, la calle sale del catálogo del mapa (o se escribe) y se eligen las «entre calles».
+  const calle = dialogo.getByRole('combobox', { name: 'Tu calle' })
+  await expect(calle).toHaveText('No aparece: la escribo')
+  await expect(dialogo.getByLabel('Nombre de tu calle')).toBeVisible()
   await calle.click()
   await page.getByRole('option', { name: 'Miguel Hidalgo · a 8 m' }).click()
+  // Elegida del mapa, ya no se escribe: solo el número.
+  await expect(dialogo.getByLabel('Nombre de tu calle')).toHaveCount(0)
+  await dialogo.getByLabel('Número exterior').fill('12')
   await dialogo.getByRole('combobox', { name: 'Entre la calle (opcional)' }).click()
   await page.getByRole('option', { name: 'Miguel Hidalgo · a 8 m' }).click()
   await dialogo.getByRole('combobox', { name: 'Y la calle (opcional)' }).click()
-  await page.getByRole('option', { name: 'Benito Juárez · a 60 m' }).click()
+  await expect(page.getByRole('option', { name: /Miguel Hidalgo/ })).toHaveCount(1)
+  await page.getByRole('option', { name: 'Avenida Benito Juárez · a 60 m' }).click()
   await dialogo.getByRole('button', { name: 'Solicitar alta' }).click()
   await expect(dialogo.getByText('Elige calles distintas')).toBeVisible()
   await dialogo.getByRole('combobox', { name: 'Entre la calle (opcional)' }).click()
@@ -186,21 +195,97 @@ test('RF-MOV-01 · el alta envía la colonia, el punto, la calle del mapa y la d
   await terreno.getByRole('radio', { name: /^Casa de 2 pisos/ }).check()
   await expect(terreno.getByRole('radio', { name: /^Casa de 2 pisos/ })).toBeChecked()
 
+  // #595: la solicitud ya es válida, pero Enter en un campo no dispara el envío.
+  const formulario = dialogo.locator('form')
+  await formulario.evaluate((elemento) => elemento.addEventListener('submit', () => elemento.setAttribute('data-envio', 'si')))
+  await dialogo.getByLabel('Número exterior').press('Enter')
+  await expect(formulario).not.toHaveAttribute('data-envio', 'si')
+  await expect(dialogo).toBeVisible()
+
   const solicitud = page.waitForRequest((r) => r.url().endsWith('/api/v1/tramites/alta') && r.method() === 'POST')
-  await dialogo.getByRole('button', { name: 'Solicitar alta' }).click()
+  await dialogo.getByRole('button', { name: 'Solicitar alta' }).press('Enter')
   const cuerpo = (await solicitud).postDataJSON()
-  expect(cuerpo).toMatchObject({ colonia_id: 12, terreno: 'casa_2', calle_id: 7, entre_calles: [9, 11], punto: [expect.any(Number), expect.any(Number)] })
+  expect(cuerpo).toMatchObject({ colonia_id: 12, domicilio: 'Miguel Hidalgo 12', terreno: 'casa_2', calle_id: 7, entre_calles: [9, 11], punto: [expect.any(Number), expect.any(Number)] })
   expect(cuerpo).not.toHaveProperty('entre_1')
   expect(cuerpo.punto[0]).toBeCloseTo(-94.46, 1)
   expect(cuerpo.punto[1]).toBeCloseTo(18.14, 1)
   await expect(page).toHaveURL(/mis-tramites\/CAT-2026-000315$/)
 })
 
+test('RF-MOV-01 · el alta pide el número con reglas claras y avisa si el punto cae en otra colonia', async ({ page }) => {
+  await simularApi(page)
+  await page.route('**/api/v1/colonias', (r) => r.fulfill({
+    json: [
+      { id: 12, nombre: 'Centro', codigo_postal: '96400', bbox: [-94.47, 18.13, -94.45, 18.15] },
+      { id: 34, nombre: 'María de la Piedad', codigo_postal: '96410', bbox: [-94.49, 18.13, -94.47, 18.15] },
+    ],
+  }))
+  let conColonia = true
+  await page.route('**/api/v1/colonias/en-punto?**', (r) => conColonia
+    ? r.fulfill({ json: { id: 34, nombre: 'María de la Piedad', codigo_postal: '96410', bbox: [-94.49, 18.13, -94.47, 18.15] } })
+    : r.fulfill({ status: 404, contentType: 'application/problem+json', json: { type: 'about:blank', title: 'No encontrado', status: 404 } }))
+  await page.route('**/api/v1/calles/cercanas?**', (r) => r.fulfill({ json: [] }))
+  const tramite = {
+    folio: 'CAT-2026-000316', tipo: 'alta', estado: 'recibido', titular: 'DEMO CIU',
+    fecha_limite: '2026-12-31', fecha_solicitud: '2026-12-10T10:00:00-06:00', eventos: [], requisitos: [],
+  }
+  await page.route('**/api/v1/tramites/alta', (r) => r.fulfill({ status: 201, json: tramite }))
+  await page.route(`**/api/v1/tramites/${tramite.folio}`, (r) => r.fulfill({ json: tramite }))
+
+  await page.goto('/mis-predios')
+  await page.getByText('Agregar predios', { exact: true }).click()
+  await page.getByRole('button', { name: 'Agregar solicitud de predio', exact: true }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Dar de alta un predio' })
+  // La coma decimal se acepta y viaja con punto.
+  await dialogo.getByLabel(/Superficie según la escritura/).fill('120,5')
+
+  // Sin punto, el envío pide marcarlo (o decir que no se puede).
+  await dialogo.getByRole('button', { name: 'Solicitar alta' }).click()
+  await expect(dialogo.getByText(/Toca el mapa donde está tu terreno/)).toBeVisible()
+
+  // Eligió Centro, pero el punto cae en María de la Piedad: se corrige sola y se le dice.
+  await dialogo.getByRole('textbox', { name: 'Colonia' }).fill('centro')
+  await dialogo.getByRole('button', { name: 'Centro', exact: true }).click()
+  const canvas = dialogo.getByRole('region', { name: 'Mapa para marcar tu terreno' }).locator('canvas')
+  await canvas.click({ position: { x: 100, y: 100 } })
+  await expect(dialogo.getByText('Cambiamos la colonia a María de la Piedad: ahí cae el punto que marcaste.')).toBeVisible()
+  await expect(dialogo.getByRole('textbox', { name: 'Colonia' })).toHaveValue('María de la Piedad')
+  // Sin calles cerca, se escribe.
+  await expect(dialogo.getByText('No encontramos calles del mapa cerca de ese punto; escribe la tuya.')).toBeVisible()
+  await dialogo.getByLabel('Calle', { exact: true }).fill('Prolongación Hidalgo')
+
+  // El número lleva al menos un dígito; «Sin número» lo reemplaza.
+  const numero = dialogo.getByLabel('Número exterior')
+  await numero.fill('abc')
+  await numero.blur()
+  await expect(dialogo.getByText(/Escribe el número, p\. ej\. 12, 12-A o Mz 3 Lt 5/)).toBeVisible()
+  await numero.fill('12-A')
+  await numero.blur()
+  await expect(dialogo.getByText(/Escribe el número, p\. ej\./)).toHaveCount(0)
+  await dialogo.getByLabel('Sin número').check()
+  await expect(dialogo.getByLabel('Número exterior')).toHaveCount(0)
+  await dialogo.getByLabel(/Número interior/).fill('B')
+
+  const solicitud = page.waitForRequest((r) => r.url().endsWith('/api/v1/tramites/alta') && r.method() === 'POST')
+  await dialogo.getByRole('button', { name: 'Solicitar alta' }).click()
+  const cuerpo = (await solicitud).postDataJSON()
+  expect(cuerpo).toMatchObject({ colonia_id: 34, superficie_m2: '120.5', domicilio: 'Prolongación Hidalgo S/N int. B', calle_id: null })
+  await expect(page).toHaveURL(/mis-tramites\/CAT-2026-000316$/)
+
+  // Un punto fuera de toda colonia lo dice y deja elegirla.
+  conColonia = false
+  await page.goto('/mis-predios')
+  await page.getByText('Agregar predios', { exact: true }).click()
+  await page.getByRole('button', { name: 'Agregar solicitud de predio', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Dar de alta un predio' }).getByRole('region', { name: 'Mapa para marcar tu terreno' }).locator('canvas').click({ position: { x: 100, y: 100 } })
+  await expect(page.getByText('Ese punto no cae en ninguna colonia del mapa; elige la colonia de la lista.')).toBeVisible()
+})
+
 test('#523 · el mapa del alta abre con los créditos plegados y se ven con la «i»', async ({ page }) => {
   await simularApi(page)
   await page.goto('/mis-predios')
   await page.getByText('Agregar predios', { exact: true }).click()
-  await page.getByRole('button', { name: 'Agregar predio', exact: true }).click()
+  await page.getByRole('button', { name: 'Agregar solicitud de predio', exact: true }).click()
   const selector = page.getByRole('dialog', { name: 'Dar de alta un predio' }).getByRole('region', { name: 'Mapa para marcar tu terreno' })
   const creditos = selector.locator('.maplibregl-ctrl-attrib')
   await expect(creditos).toHaveClass(/maplibregl-compact/)
@@ -371,4 +456,44 @@ test('EVE-8 · el diálogo recuerda la última solicitud por nombre y su motivo 
   await page.getByRole('button', { name: 'Vincular predio' }).click()
   const dialogo = page.getByRole('dialog', { name: 'Vincular un predio' })
   await expect(dialogo.getByText('El Gestor rechazó el predio que termina en 0008: La INE no corresponde al dueño')).toBeVisible()
+})
+
+test('#688 · RF-VIN-01 · al vincular un predio se quita el aviso de identidad sin recargar', async ({ page }) => {
+  await simularApi(page)
+  let probada = false
+  await page.route('**/api/v1/cuentas/identidad', (r) =>
+    r.fulfill({ json: { estado: 'sin_enviar', probada, tipo_persona: 'fisica', motivo: null, documentos: [] } }),
+  )
+  await page.route('**/api/v1/predios/vincular/sugerencias', (r) => r.fulfill({ json: { identificador: null, predios: [] } }))
+  await page.route('**/api/v1/predios/vincular', (r) => {
+    probada = true
+    return r.fulfill({ json: mio(B, '0104000010100100700002', 'Juárez') })
+  })
+  await page.goto('/mis-predios')
+  const aviso = page.getByText('valida tu identidad para verlos', { exact: false })
+  await expect(aviso).toBeVisible({ timeout: 15_000 })
+  await page.getByText('Agregar predios', { exact: true }).click()
+  await page.getByRole('button', { name: 'Vincular predio' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Vincular un predio' })
+  await dialogo.getByRole('textbox', { name: 'CURP o RFC del propietario' }).fill('LOOA531113HTCPBN07')
+  await dialogo.getByRole('textbox', { name: 'Folio del último recibo predial' }).fill('TES-2026-0001234')
+  await dialogo.getByRole('button', { name: 'Vincular', exact: true }).click()
+  await expect(page.getByText('Predio vinculado')).toBeVisible()
+  await expect(aviso).toHaveCount(0)
+})
+
+test('#638 · RF-VIN-01 · con los datos de otra persona se espera a que el dueño acepte', async ({ page }) => {
+  await simularApi(page)
+  await page.route('**/api/v1/predios/vincular/sugerencias', (r) => r.fulfill({ json: { identificador: null, predios: [] } }))
+  await page.route('**/api/v1/predios/vincular', (r) => r.fulfill({ status: 202 }))
+  await page.goto('/mis-predios')
+  await page.getByText('Agregar predios', { exact: true }).click({ timeout: 15_000 })
+  await page.getByRole('button', { name: 'Vincular predio' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Vincular un predio' })
+  await dialogo.getByRole('textbox', { name: 'CURP o RFC del propietario' }).fill('LOOA531113HTCPBN07')
+  await dialogo.getByRole('textbox', { name: 'Folio del último recibo predial' }).fill('TES-2026-0001234')
+  await dialogo.getByRole('button', { name: 'Vincular', exact: true }).click()
+  await expect(page.getByText('Verás el predio cuando el dueño acepte', { exact: false })).toBeVisible()
+  await expect(dialogo).toHaveCount(0)
+  await expect(page.getByText('Predio vinculado')).toHaveCount(0)
 })

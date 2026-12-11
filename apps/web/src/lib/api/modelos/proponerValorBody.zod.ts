@@ -3,13 +3,13 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.0.0
+ * OpenAPI spec version: 1.1.0
  */
 import * as zod from 'zod';
 
 export const ProponerValorBody = zod.object({
   "tipo": zod.string().describe('`suelo`, `construccion`, `zona`, `servicio` o `manzana`.'),
-  "objetivo": zod.int().describe('Id de la colonia (suelo y servicio), de la tipología (construcción) o de la región (zona y manzana).'),
+  "objetivo": zod.int().nullish().describe('Id de la colonia (suelo y servicio), de la tipología (construcción) o de la región (zona y manzana). En una manzana es opcional: sin él, la región se deduce del polígono.'),
   "valor_m2": zod.string().nullish().describe('Valor por m² (suelo y construcción).'),
   "tipo_zona": zod.string().nullish().describe('`urbana`, `suburbana` o `rural` (zona).'),
   "servicio": zod.string().nullish().describe('Servicio de la colonia (servicio).'),

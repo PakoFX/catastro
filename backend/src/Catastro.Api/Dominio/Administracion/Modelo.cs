@@ -220,6 +220,37 @@ public sealed record ConsultaSolicitudes(
     }
 }
 
+/// <param name="Usuario">Id de la cuenta.</param>
+/// <param name="Ip">IP exacta, IPv4 o IPv6.</param>
+/// <param name="Exito"><c>true</c> = solo los que entraron; <c>false</c> = solo los fallidos.</param>
+public sealed record ConsultaAccesos(
+    [property: FromQuery(Name = "usuario")] string? Usuario,
+    [property: FromQuery(Name = "ip")] string? Ip,
+    [property: FromQuery(Name = "exito")] string? Exito,
+    [property: FromQuery(Name = "desde")] string? Desde,
+    [property: FromQuery(Name = "hasta")] string? Hasta,
+    [property: FromQuery(Name = "pagina")] string? Pagina,
+    [property: FromQuery(Name = "por_pagina")] string? PorPagina)
+{
+    internal (long? Usuario, bool? Exito, DateOnly? Desde, DateOnly? Hasta, uint? Pagina, uint? PorPagina) Leer() =>
+        (Query.I64(Usuario, "usuario"), Query.Bool(Exito, "exito"), Query.Fecha(Desde, "desde"), Query.Fecha(Hasta, "hasta"),
+            Query.U32(Pagina, "pagina"), Query.U32(PorPagina, "por_pagina"));
+
+    internal (FiltroAccesos, Paginacion) Validar((long? Usuario, bool? Exito, DateOnly? Desde, DateOnly? Hasta, uint? Pagina, uint? PorPagina) l)
+    {
+        var e = new Errores();
+        System.Net.IPAddress? ip = null;
+        if (Query.NoVacio(Ip) is { } texto && !System.Net.IPAddress.TryParse(texto, out ip))
+        {
+            e.Agregar("ip", "No es una dirección IP válida");
+        }
+        Query.RangoFechas(e, l.Desde, l.Hasta);
+        var p = e.Revisar(() => Query.Pagina(l.Pagina, l.PorPagina));
+        e.Terminar();
+        return (new FiltroAccesos(l.Usuario is { } u ? new UsuarioId(u) : null, ip, l.Exito, l.Desde, l.Hasta), p!.Value);
+    }
+}
+
 /// <param name="TipoTramite">cedula, no_adeudo, alta…</param>
 /// <param name="Vigentes"><c>true</c> = solo las vigentes hoy.</param>
 public sealed record ConsultaTarifas(
@@ -262,6 +293,7 @@ public sealed record UsuarioFila(long Id, string Nombre, string Correo, RolRef R
 /// <param name="BloqueadoHasta">Fin del bloqueo temporal por intentos, si lo hay.</param>
 /// <param name="SesionesActivas">Sesiones vigentes (no revocadas, no expiradas, con uso en los últimos 30 min).</param>
 /// <param name="Permisos">Permisos de su rol.</param>
+/// <param name="TieneLlaveFirma">#703: si el Director puede firmar con su llave; <c>null</c> en los demás roles.</param>
 public sealed record UsuarioDetalleDto(
     UsuarioFila Usuario,
     bool CorreoVerificado,
@@ -269,12 +301,13 @@ public sealed record UsuarioDetalleDto(
     short IntentosFallidos,
     DateTimeOffset? BloqueadoHasta,
     long SesionesActivas,
-    IReadOnlyList<string> Permisos)
+    IReadOnlyList<string> Permisos,
+    bool? TieneLlaveFirma)
 {
-    public static UsuarioDetalleDto De(UsuarioDetalle d)
+    public static UsuarioDetalleDto De(UsuarioDetalle d, bool? tieneLlaveFirma)
     {
         ArgumentNullException.ThrowIfNull(d);
-        return new(UsuarioFila.De(d.Resumen), d.CorreoVerificado, d.CelularVerificado, d.IntentosFallidos, d.BloqueadoHasta, d.SesionesActivas, d.Permisos);
+        return new(UsuarioFila.De(d.Resumen), d.CorreoVerificado, d.CelularVerificado, d.IntentosFallidos, d.BloqueadoHasta, d.SesionesActivas, d.Permisos, tieneLlaveFirma);
     }
 }
 
@@ -285,17 +318,25 @@ public sealed record AltaPersonal(string Nombre, string PrimerApellido, string? 
 public sealed record PersonalCreado(long Id);
 
 /// <summary>MIG-5 (#237): lo que se omite no cambia. El nombre va completo (nombre y primer apellido); el celular, a 10 dígitos.</summary>
-public sealed record EdicionUsuario(string? Nombre, string? PrimerApellido, string? SegundoApellido, string? Celular)
+public sealed partial record EdicionUsuario(string? Nombre, string? PrimerApellido, string? SegundoApellido, string? Celular)
 {
+    // #632: letras con espacios, punto, guion y apóstrofo.
+    [System.Text.RegularExpressions.GeneratedRegex(@"^\p{L}[\p{L}\p{M} .'’\-]*$")]
+    private static partial System.Text.RegularExpressions.Regex DeNombre();
+
+    /// <summary>Mayúsculas y sin espacios de más, como en el alta.</summary>
+    private static string Limpio(string? s) =>
+        string.Join(' ', (s ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
+
     public (NombreEditado? Nombre, string? Celular) Validar()
     {
         var errores = new SortedDictionary<string, string>(StringComparer.Ordinal);
         NombreEditado? nombre = null;
         if (Nombre is not null || PrimerApellido is not null || SegundoApellido is not null)
         {
-            var n = (Nombre ?? "").Trim();
-            var p = (PrimerApellido ?? "").Trim();
-            var m = (SegundoApellido ?? "").Trim();
+            var n = Limpio(Nombre);
+            var p = Limpio(PrimerApellido);
+            var m = Limpio(SegundoApellido);
             if (n.Length is 0 or > 100)
             {
                 errores["nombre"] = "Escribe el nombre (hasta 100 caracteres)";
@@ -307,6 +348,13 @@ public sealed record EdicionUsuario(string? Nombre, string? PrimerApellido, stri
             if (m.Length > 100)
             {
                 errores["segundo_apellido"] = "El segundo apellido tiene hasta 100 caracteres";
+            }
+            foreach (var (campo, valor) in new[] { ("nombre", n), ("primer_apellido", p), ("segundo_apellido", m) })
+            {
+                if (valor.Length > 0 && !DeNombre().IsMatch(valor))
+                {
+                    errores.TryAdd(campo, "Usa solo letras, espacios, punto, guion y apóstrofo");
+                }
             }
             nombre = new NombreEditado(n, p, m.Length == 0 ? null : m);
         }
@@ -335,6 +383,40 @@ public sealed record CambioRol(string Rol);
 
 /// <param name="Motivo">Justificación (5 a 500 caracteres); queda en la bitácora.</param>
 public sealed record SolicitudBloqueo(string Motivo);
+
+/// <summary>#592: una persona pidió que se reactive su cuenta dada de baja.</summary>
+/// <param name="Usuario">Cuenta dada de baja.</param>
+/// <param name="Rol">Clave del rol que tenía.</param>
+/// <param name="Motivo">Por qué la quiere de vuelta, con sus palabras.</param>
+public sealed record SolicitudReactivacionFila(long Id, long Usuario, string Nombre, string Correo, string Rol, string Motivo, DateTimeOffset PedidaEn)
+{
+    public static SolicitudReactivacionFila De(SolicitudReactivacion s) =>
+        new(s.Id, s.Usuario.Valor, s.Nombre, s.Correo, s.Rol, s.Motivo, s.PedidaEn);
+}
+
+/// <summary>#598: lo que se le mandó a una cuenta por correo y sus enlaces de un solo uso.</summary>
+public sealed record CorreosCuenta(IReadOnlyList<CorreoCuentaFila> Correos, IReadOnlyList<EnlaceCuentaFila> Enlaces);
+
+/// <param name="Asunto">Asunto del correo; el cuerpo no se muestra porque lleva enlaces y códigos.</param>
+/// <param name="Tipo">verificacion, intento_registro (alguien quiso registrarse con su correo), acceso, reactivacion, invitacion o tramite.</param>
+/// <param name="Estado">Envío en la cola: pendiente, en_curso, terminado, fallido o descartado.</param>
+public sealed record CorreoCuentaFila(long Id, string Asunto, string Tipo, DateTimeOffset EnviadoEn, string Estado, DateTimeOffset? TerminadoEn, string? Error)
+{
+    public static CorreoCuentaFila De(CorreoEnviado c) =>
+        new(c.Id, c.Asunto, Correos.Tipo(c.Asunto), c.EnviadoEn, c.Estado, c.TerminadoEn, c.Error);
+}
+
+/// <param name="Proposito">verificar_correo, recuperar_password o reactivar_cuenta.</param>
+/// <param name="Estado">usado, vencido o vigente.</param>
+public sealed record EnlaceCuentaFila(string Proposito, DateTimeOffset Expira, DateTimeOffset? UsadoEn, string Estado)
+{
+    public static EnlaceCuentaFila De(EnlaceCuenta e) =>
+        new(e.Proposito, e.Expira, e.UsadoEn, e.UsadoEn is not null ? "usado" : e.Expira <= DateTimeOffset.UtcNow ? "vencido" : "vigente");
+}
+
+/// <param name="Aprobar"><c>true</c> reactiva la cuenta; <c>false</c> rechaza la solicitud.</param>
+/// <param name="Motivo">Justificación (5 a 500 caracteres); le llega a la persona y queda en la bitácora.</param>
+public sealed record DecisionReactivacion(bool Aprobar, string Motivo);
 
 public sealed record PermisoDescritoDto(string Permiso, string Descripcion)
 {
@@ -393,6 +475,29 @@ public sealed record SolicitudHttp(Guid Id, Guid RequestId, string Metodo, strin
     }
 }
 
+/// <summary>#768: un intento de inicio de sesión.</summary>
+/// <param name="Usuario">La cuenta que se intentó; <c>null</c> si el correo, CURP o RFC no tiene cuenta.</param>
+/// <param name="Agente">Navegador (User-Agent), hasta 256 caracteres.</param>
+/// <param name="Motivo">Por qué falló; <c>null</c> si entró. <c>contrasena</c>: incorrecta; <c>bloqueada</c>: la cuenta estaba en su bloqueo temporal y no se revisó; <c>inexistente</c>: no hay cuenta con ese dato; <c>inactiva</c>: la contraseña es correcta, pero la cuenta está pendiente, bloqueada o de baja.</param>
+public sealed record IntentoAccesoDto(long Id, DateTimeOffset Fecha, UsuarioRef? Usuario, string? Ip, string? Agente, bool Exito, string? Motivo)
+{
+    public static IntentoAccesoDto De(IntentoAcceso i)
+    {
+        ArgumentNullException.ThrowIfNull(i);
+        return new(i.Id, i.Fecha, UsuarioRef.De(i.UsuarioId, i.UsuarioCorreo), i.Ip, i.Agente, i.Exito, i.Motivo is { } m ? EnumBd.Texto(m) : null);
+    }
+}
+
+/// <summary>#768: una cuenta o una IP con muchos intentos fallidos en la última hora. Viene <c>usuario</c> o <c>ip</c>, no los dos.</summary>
+public sealed record AccesoSospechosoDto(UsuarioRef? Usuario, string? Ip, long Fallos, DateTimeOffset Primero, DateTimeOffset Ultimo)
+{
+    public static AccesoSospechosoDto De(AccesoSospechoso a)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        return new(UsuarioRef.De(a.UsuarioId, a.UsuarioCorreo), a.Ip, a.Fallos, a.Primero, a.Ultimo);
+    }
+}
+
 // ---------------------------------------------------------------------
 // Tarifas y catálogos
 // ---------------------------------------------------------------------
@@ -421,12 +526,13 @@ public sealed record TarifaVigente(string TipoTramite, string Concepto, Dinero M
     }
 }
 
+/// <summary>#625: el último día que se cobra (inclusivo, como <c>vigencia_hasta</c> en la lista).</summary>
+public sealed record SolicitudFinTarifa(DateOnly UltimoDia);
+
 /// <summary>
 /// Versión nueva de una tarifa. Si ya hay una vigente del mismo concepto, se cierra el día anterior a
 /// <c>vigente_desde</c>; nunca se edita su monto.
 /// </summary>
-/// <param name="Monto">Texto decimal con hasta dos decimales.</param>
-/// <param name="UnidadCobro">Solo MXN (por omisión): una tarifa en UMA no se podría cobrar en línea.</param>
 /// <param name="VigenteDesde">Desde hoy en adelante.</param>
 public sealed record SolicitudTarifa(string TipoTramite, string Concepto, string Monto, string? UnidadCobro, DateOnly VigenteDesde)
 {

@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.0.0
+ * OpenAPI spec version: 1.1.0
  */
 import {
   useQuery
@@ -31,6 +31,7 @@ import type {
   CalleCercanaOutput,
   CallesCercanasParams,
   ColeccionPrediosOutput,
+  ColoniaEnPuntoParams,
   ColoniaMapaOutput,
   GeoPredioOutput,
   Problema,
@@ -315,6 +316,150 @@ export function useColonias<TData = Awaited<ReturnType<typeof colonias>>, TError
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getColoniasQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type coloniaEnPuntoResponse200 = {
+  data: ColoniaMapaOutput
+  status: 200
+}
+
+export type coloniaEnPuntoResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type coloniaEnPuntoResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type coloniaEnPuntoResponseSuccess = (coloniaEnPuntoResponse200) & {
+  headers: Headers;
+};
+export type coloniaEnPuntoResponseError = (coloniaEnPuntoResponse404 | coloniaEnPuntoResponse422) & {
+  headers: Headers;
+};
+
+export const getColoniaEnPuntoUrl = (params: ColoniaEnPuntoParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${entorno.VITE_API_URL}/api/v1/colonias/en-punto?${stringifiedParams}` : `${entorno.VITE_API_URL}/api/v1/colonias/en-punto`
+}
+
+/**
+ * @summary RF-MOV-01: la colonia de un punto (la que lo contiene o la que pasa a 50 m o menos), para llenarla sola al marcar el terreno. Público.
+ */
+export const coloniaEnPunto = async (params: ColoniaEnPuntoParams, options?: RequestInit): Promise<coloniaEnPuntoResponseSuccess> => {
+
+  const res = await fetch(getColoniaEnPuntoUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: coloniaEnPuntoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : coloniaEnPuntoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? ColoniaMapa.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as coloniaEnPuntoResponseSuccess
+}
+
+
+
+
+
+export const getColoniaEnPuntoQueryKey = (params?: ColoniaEnPuntoParams,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/colonias/en-punto`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getColoniaEnPuntoQueryOptions = <TData = Awaited<ReturnType<typeof coloniaEnPunto>>, TError = globalThis.Error & { info?: Problema; status?: number }>(params: ColoniaEnPuntoParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof coloniaEnPunto>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getColoniaEnPuntoQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof coloniaEnPunto>>> = ({ signal }) => coloniaEnPunto(params, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof coloniaEnPunto>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ColoniaEnPuntoQueryResult = NonNullable<Awaited<ReturnType<typeof coloniaEnPunto>>>
+export type ColoniaEnPuntoQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary RF-MOV-01: la colonia de un punto (la que lo contiene o la que pasa a 50 m o menos), para llenarla sola al marcar el terreno. Público. */
+export function useColoniaEnPunto<TData = Awaited<ReturnType<typeof coloniaEnPunto>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: ColoniaEnPuntoParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof coloniaEnPunto>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof coloniaEnPunto>>,
+          TError,
+          Awaited<ReturnType<typeof coloniaEnPunto>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary RF-MOV-01: la colonia de un punto (la que lo contiene o la que pasa a 50 m o menos), para llenarla sola al marcar el terreno. Público. */
+export function useColoniaEnPunto<TData = Awaited<ReturnType<typeof coloniaEnPunto>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: ColoniaEnPuntoParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof coloniaEnPunto>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof coloniaEnPunto>>,
+          TError,
+          Awaited<ReturnType<typeof coloniaEnPunto>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary RF-MOV-01: la colonia de un punto (la que lo contiene o la que pasa a 50 m o menos), para llenarla sola al marcar el terreno. Público. */
+export function useColoniaEnPunto<TData = Awaited<ReturnType<typeof coloniaEnPunto>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: ColoniaEnPuntoParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof coloniaEnPunto>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary RF-MOV-01: la colonia de un punto (la que lo contiene o la que pasa a 50 m o menos), para llenarla sola al marcar el terreno. Público. */
+export function useColoniaEnPunto<TData = Awaited<ReturnType<typeof coloniaEnPunto>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: ColoniaEnPuntoParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof coloniaEnPunto>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getColoniaEnPuntoQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

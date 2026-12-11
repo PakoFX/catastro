@@ -1,10 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { type Control, useForm, useWatch } from 'react-hook-form'
 import { z } from 'zod'
 
 import { Campo } from '@/components/acceso/Campo'
-import { CampoOpciones } from '@/components/acceso/CampoOpciones'
+import { CampoCasilla, CampoOpciones } from '@/components/acceso/CampoOpciones'
 import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
 import { LIMITES } from '@/components/mapa/estilo'
 import { SelectorPunto } from '@/components/mapa/SelectorPunto'
@@ -14,74 +14,179 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { useCallesCercanas, useColonias } from '@/lib/api/endpoints/mapa/mapa'
+import { useCallesCercanas, useColoniaEnPunto, useColonias } from '@/lib/api/endpoints/mapa/mapa'
 import { useSolicitarAlta } from '@/lib/api/endpoints/ordenes/ordenes'
-import { SolicitudAlta } from '@/lib/api/modelos/solicitudAlta.zod'
-import type { DetalleTramiteOutput } from '@/lib/api/modelos'
+import type { CalleCercanaOutput, DetalleTramiteOutput } from '@/lib/api/modelos'
 import { aplicarErrorApi } from '@/lib/formulario'
 import { OPCIONES_TERRENO } from '@/lib/terreno'
 
 const [[oeste, sur], [este, norte]] = LIMITES.maxBounds
 const SIN_DECLARAR = 'sin_declarar'
 const SIN_CALLE = 'sin_calle'
+/** Número exterior: lleva al menos un dígito (12, 12-A, 1200 B, Mz 3 Lt 5). Sin número se marca aparte. */
+const NUMERO = /^(?=.*\d)[\p{L}\d][\p{L}\d .#/-]{0,19}$/u
+const INTERIOR = /^[\p{L}\d][\p{L}\d .#/-]{0,9}$/u
+const letras = (t: string) => [...t].filter((c) => /[\p{L}\p{N}]/u.test(c)).length
 const idCalle = z.number().int().nullable()
-const esquema = SolicitudAlta.extend({
-  colonia_id: SolicitudAlta.shape.colonia_id.refine((id) => id != null, 'Elige la colonia'),
-  punto: z.tuple([
-    z.number().min(oeste, 'Elige un punto dentro del municipio').max(este, 'Elige un punto dentro del municipio'),
-    z.number().min(sur, 'Elige un punto dentro del municipio').max(norte, 'Elige un punto dentro del municipio'),
-  ]).nullable(),
-  terreno: z.enum([SIN_DECLARAR, ...OPCIONES_TERRENO.map(({ valor }) => valor)]),
-  tipo_predio: z.enum(['urbano', 'suburbano', 'rural'], 'Elige el tipo de predio'),
-  superficie_m2: z
-    .string()
-    .trim()
-    .regex(/^\d{1,8}(\.\d{1,2})?$/, 'Escribe los m² de tu escritura, con hasta 2 decimales')
-    .refine((v) => Number(v) > 0, 'La superficie debe ser mayor a cero'),
-  domicilio: z.string().trim().min(5, 'Escribe la calle y el número'),
-  entre_1: idCalle,
-  entre_2: idCalle,
-}).refine(({ calle_id: c, entre_1: a, entre_2: b }) => new Set([c, a, b].filter((x) => x != null)).size === [c, a, b].filter((x) => x != null).length,
-  { path: ['entre_2'], message: 'Elige calles distintas' })
 
-/** RF-MOV-01: el ciudadano pide el alta de un predio que aún no aparece en el padrón. */
+const esquema = z
+  .object({
+    tipo_predio: z.enum(['urbano', 'suburbano', 'rural'], 'Elige el tipo de predio'),
+    // Se acepta la coma decimal («120,5») y se manda con punto, como la espera la API.
+    superficie_m2: z
+      .string()
+      .trim()
+      .transform((v) => v.replace(',', '.'))
+      .pipe(
+        z
+          .string()
+          .regex(/^\d{1,8}(\.\d{1,2})?$/, 'Escribe los m² de tu escritura, solo con números y hasta 2 decimales (p. ej. 120.5)')
+          .refine((v) => Number(v) > 0, 'La superficie debe ser mayor a cero')
+          .refine((v) => Number(v) <= 10_000_000, 'Máximo 10,000,000 m²'),
+      ),
+    terreno: z.enum([SIN_DECLARAR, ...OPCIONES_TERRENO.map(({ valor }) => valor)]),
+    punto: z
+      .tuple([
+        z.number().min(oeste, 'Elige un punto dentro del municipio').max(este, 'Elige un punto dentro del municipio'),
+        z.number().min(sur, 'Elige un punto dentro del municipio').max(norte, 'Elige un punto dentro del municipio'),
+      ])
+      .nullable(),
+    sin_punto: z.boolean(),
+    colonia_id: z.number().int().nullable(),
+    calle_id: idCalle,
+    calle_escrita: z.string().trim().max(120, 'Máximo 120 caracteres'),
+    numero: z.string().trim(),
+    sin_numero: z.boolean(),
+    interior: z.string().trim(),
+    entre_1: idCalle,
+    entre_2: idCalle,
+  })
+  .superRefine((v, ctx) => {
+    const falta = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message })
+    if (!v.sin_punto && v.punto == null) falta('punto', 'Toca el mapa donde está tu terreno, o marca «No puedo marcarlo en el mapa»')
+    if (v.colonia_id == null) falta('colonia_id', v.punto ? 'Ese punto no cae en ninguna colonia; elígela de la lista' : 'Elige la colonia')
+    if (v.calle_id == null && letras(v.calle_escrita) < 3) falta('calle_escrita', 'Escribe el nombre de tu calle')
+    if (!v.sin_numero && !NUMERO.test(v.numero)) falta('numero', 'Escribe el número, p. ej. 12, 12-A o Mz 3 Lt 5; si no tiene, marca «Sin número»')
+    if (v.interior && !INTERIOR.test(v.interior)) falta('interior', 'Hasta 10 letras o números, p. ej. 3 o B')
+    const calles = [v.calle_id, v.entre_1, v.entre_2].filter((x) => x != null)
+    if (new Set(calles).size !== calles.length) falta('entre_2', 'Elige calles distintas')
+  })
+
+type Formulario = z.input<typeof esquema>
+
+function unaPorNombre(calles: CalleCercanaOutput[]) {
+  const vistas = new Set<string>()
+  return calles.filter(({ nombre, tipo_vialidad }) => {
+    const llave = `${tipo_vialidad} ${nombre}`.toLocaleLowerCase('es')
+    if (vistas.has(llave)) return false
+    vistas.add(llave)
+    return true
+  })
+}
+
+/** El domicilio que se guarda: la calle (del mapa o escrita), el número y, si hay, el interior. */
+export function componerDomicilio(calle: string, numero: string, sinNumero: boolean, interior: string) {
+  const exterior = sinNumero ? 'S/N' : numero.trim()
+  return [calle.trim(), exterior, interior.trim() ? `int. ${interior.trim()}` : ''].filter(Boolean).join(' ')
+}
+
+/**
+ * RF-MOV-01: el ciudadano pide el alta de un predio que aún no aparece en el padrón. El mapa va primero: el punto
+ * llena la colonia y ofrece las calles cercanas, así la calle no se escribe dos veces. Quien no sabe ubicarlo lo dice
+ * y escribe la colonia y la calle.
+ */
 export function DialogoAlta({ onSolicitado }: { onSolicitado: (t: DetalleTramiteOutput) => void }) {
   const [abierto, setAbierto] = useState(false)
   const alta = useSolicitarAlta()
   const colonias = useColonias({ query: { enabled: abierto } })
-  const form = useForm({
+  const form = useForm<Formulario>({
     resolver: zodResolver(esquema),
     mode: 'onTouched',
-    defaultValues: { tipo_predio: 'urbano' as const, superficie_m2: '', domicilio: '', colonia_id: null, punto: null, terreno: SIN_DECLARAR, calle_id: null, entre_1: null, entre_2: null },
+    defaultValues: {
+      tipo_predio: 'urbano',
+      superficie_m2: '',
+      terreno: SIN_DECLARAR,
+      punto: null,
+      sin_punto: false,
+      colonia_id: null,
+      calle_id: null,
+      calle_escrita: '',
+      numero: '',
+      sin_numero: false,
+      interior: '',
+      entre_1: null,
+      entre_2: null,
+    },
   })
-  const coloniaId = useWatch({ control: form.control, name: 'colonia_id' })
+  const [coloniaId, punto, sinPunto, calleId, sinNumero] = useWatch({
+    control: form.control,
+    name: ['colonia_id', 'punto', 'sin_punto', 'calle_id', 'sin_numero'],
+  })
   const opciones = colonias.data?.data ?? []
   const colonia = opciones.find(({ id }) => id === coloniaId)
-  const punto = useWatch({ control: form.control, name: 'punto' })
+  // Solo la colonia elegida a mano acerca el mapa: la que llega del punto no debe moverlo bajo el dedo.
+  const [caja, setCaja] = useState<number[]>()
+  const [lng, lat] = punto ?? [0, 0]
+  const delPunto = useColoniaEnPunto({ lng, lat }, { query: { enabled: punto != null, retry: false, staleTime: Infinity } })
+  const calles = useCallesCercanas({ lng, lat }, { query: { enabled: punto != null, staleTime: Infinity } })
+  // Una calle larga tiene varios registros con el mismo nombre: se ofrece una vez, la más cercana (vienen ordenadas).
+  const lista = punto && !calles.isError ? unaPorNombre(calles.data?.data ?? []) : []
+  const [aviso, setAviso] = useState<string>()
 
-  async function enviar({ punto, terreno, entre_1, entre_2, ...datos }: z.output<typeof esquema>) {
-    const entre = [entre_1, entre_2].filter((c) => c != null)
+  const idDelPunto = delPunto.data?.data.id
+  const sinColonia = delPunto.isError
+  useEffect(() => {
+    if (idDelPunto != null) {
+      const antes = form.getValues('colonia_id')
+      form.setValue('colonia_id', idDelPunto, { shouldValidate: true })
+      const nombre = delPunto.data?.data.nombre
+      setAviso(antes != null && antes !== idDelPunto ? `Cambiamos la colonia a ${nombre}: ahí cae el punto que marcaste.` : `Según el mapa, tu terreno está en ${nombre}.`)
+    } else if (sinColonia) {
+      setAviso('Ese punto no cae en ninguna colonia del mapa; elige la colonia de la lista.')
+    }
+  }, [idDelPunto, sinColonia, form, delPunto.data?.data.nombre])
+
+  function cerrar(o: boolean) {
+    setAbierto(o)
+    if (!o) {
+      form.reset()
+      setCaja(undefined)
+      setAviso(undefined)
+    }
+  }
+
+  async function enviar(v: z.output<typeof esquema>) {
+    const nombreCalle = v.calle_id != null ? (lista.find((c) => c.id === v.calle_id)?.nombre ?? v.calle_escrita) : v.calle_escrita
+    const entre = [v.entre_1, v.entre_2].filter((c) => c != null)
     try {
       const { data } = await alta.mutateAsync({
         data: {
-          ...datos,
-          punto: punto ?? undefined,
-          terreno: terreno === SIN_DECLARAR ? undefined : terreno,
+          tipo_predio: v.tipo_predio,
+          superficie_m2: v.superficie_m2,
+          colonia_id: v.colonia_id,
+          domicilio: componerDomicilio(nombreCalle, v.numero, v.sin_numero, v.interior),
+          punto: v.sin_punto ? undefined : (v.punto ?? undefined),
+          terreno: v.terreno === SIN_DECLARAR ? undefined : v.terreno,
+          calle_id: v.calle_id,
           entre_calles: entre.length > 0 ? entre : undefined,
         },
       })
-      setAbierto(false)
-      form.reset()
+      cerrar(false)
       onSolicitado(data)
     } catch (e) {
-      aplicarErrorApi(form, e)
+      const error = aplicarErrorApi(form, e)
+      // El domicilio se arma de la calle y el número: su error va al número, que es lo que la persona escribe.
+      if (error.campos.domicilio) {
+        form.clearErrors('root')
+        form.setError('numero', { message: error.campos.domicilio }, { shouldFocus: true })
+      }
     }
   }
 
   return (
-    <Dialog open={abierto} onOpenChange={setAbierto}>
+    <Dialog open={abierto} onOpenChange={cerrar}>
       <DialogTrigger asChild>
-        <Button variant="outline">Agregar predio</Button>
+        <Button variant="outline">Agregar solicitud de predio</Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
@@ -91,68 +196,109 @@ export function DialogoAlta({ onSolicitado }: { onSolicitado: (t: DetalleTramite
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
-            <ErrorFormulario mensaje={form.formState.errors.root?.message} />
-            <CampoOpciones
-              control={form.control}
-              name="tipo_predio"
-              etiqueta="Tipo de predio"
-              opciones={[
-                { valor: 'urbano', etiqueta: 'Urbano' },
-                { valor: 'suburbano', etiqueta: 'Suburbano' },
-                { valor: 'rural', etiqueta: 'Rural' },
-              ]}
-            />
-            <Campo control={form.control} name="superficie_m2" etiqueta="Superficie según la escritura (m²)" inputMode="decimal" autoComplete="off" />
-            <Campo control={form.control} name="domicilio" etiqueta="Calle y número" autoComplete="street-address" />
-            <FormField
-              control={form.control}
-              name="colonia_id"
-              render={({ field }) => (
-                <SelectorColonia
-                  colonias={opciones}
-                  value={colonia}
-                  onChange={field.onChange}
-                  onBlur={field.onBlur}
-                  ref={field.ref}
-                  estado={colonias.isError ? 'No se pudieron cargar las colonias' : colonias.isPending ? 'Cargando colonias…' : undefined}
+          <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-4">
+            {/* En el diálogo no se reserva lugar: el error raíz aparece arriba y el diálogo ya se desplaza. */}
+            <ErrorFormulario mensaje={form.formState.errors.root?.message} className="min-h-0" />
+
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-1 font-semibold">¿Dónde está tu terreno?</legend>
+              <FormField
+                control={form.control}
+                name="colonia_id"
+                render={({ field }) => (
+                  <SelectorColonia
+                    colonias={opciones}
+                    value={colonia}
+                    onChange={(id) => {
+                      field.onChange(id)
+                      setCaja(opciones.find((c) => c.id === id)?.bbox)
+                      setAviso(undefined)
+                    }}
+                    onBlur={field.onBlur}
+                    ref={field.ref}
+                    estado={colonias.isError ? 'No se pudieron cargar las colonias' : colonias.isPending ? 'Cargando colonias…' : undefined}
+                  />
+                )}
+              />
+              {!sinPunto && (
+                <FormField
+                  control={form.control}
+                  name="punto"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormDescription>Toca el mapa justo donde está tu terreno. La colonia se llena sola y te mostramos las calles cercanas.</FormDescription>
+                      <FormControl>
+                        <SelectorPunto
+                          value={field.value}
+                          onChange={(p) => {
+                            field.onChange(p)
+                            setAviso(undefined)
+                            // Las calles sugeridas dependen del punto: al moverlo se vuelven a elegir.
+                            for (const c of ['calle_id', 'entre_1', 'entre_2'] as const) form.setValue(c, null)
+                          }}
+                          caja={caja}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
                 />
               )}
-            />
-            <FormField
-              control={form.control}
-              name="punto"
-              render={({ field }) => (
-                <FormItem>
-                  <FormDescription>Toca el mapa donde está tu terreno (opcional). Ayuda al Gestor a ubicarlo.</FormDescription>
-                  <FormControl>
-                    <SelectorPunto
-                      value={field.value}
-                      onChange={(p) => {
-                        field.onChange(p)
-                        // Las calles sugeridas dependen del punto: al moverlo se vuelven a elegir.
-                        for (const campo of ['calle_id', 'entre_1', 'entre_2'] as const) form.setValue(campo, null)
-                      }}
-                      caja={colonia?.bbox}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
+              {aviso && !sinPunto && <p role="status" className="text-sd text-muted-foreground">{aviso}</p>}
+              <CampoCasilla control={form.control} name="sin_punto" etiqueta="No puedo marcarlo en el mapa" />
+            </fieldset>
+
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-1 font-semibold">Domicilio</legend>
+              {!sinPunto && punto ? (
+                <CallesDelPunto control={form.control} lista={lista} cargando={calles.isPending}>
+                  {calleId == null && <Campo control={form.control} name="calle_escrita" etiqueta={lista.length > 0 ? 'Nombre de tu calle' : 'Calle'} autoComplete="address-line1" />}
+                </CallesDelPunto>
+              ) : (
+                <Campo
+                  control={form.control}
+                  name="calle_escrita"
+                  etiqueta="Calle"
+                  ayuda={sinPunto ? undefined : 'Si marcas tu terreno en el mapa, puedes elegirla de una lista.'}
+                  autoComplete="address-line1"
+                />
               )}
-            />
-            <CallesDelPunto control={form.control} punto={punto} />
-            <FormField
-              control={form.control}
-              name="terreno"
-              render={({ field }) => (
-                <FormItem>
-                  <OpcionesTerreno ref={field.ref} valor={field.value} onCambiar={field.onChange} sinDeclarar={SIN_DECLARAR} />
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+              <div className="grid gap-2 sm:grid-cols-2">
+                <div className="flex flex-col gap-2">
+                  {!sinNumero && <Campo control={form.control} name="numero" etiqueta="Número exterior" autoComplete="off" />}
+                  <CampoCasilla control={form.control} name="sin_numero" etiqueta="Sin número" />
+                </div>
+                <Campo control={form.control} name="interior" etiqueta="Número interior" opcional autoComplete="off" />
+              </div>
+            </fieldset>
+
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-1 font-semibold">El terreno</legend>
+              <CampoOpciones
+                control={form.control}
+                name="tipo_predio"
+                etiqueta="Tipo de predio"
+                opciones={[
+                  { valor: 'urbano', etiqueta: 'Urbano' },
+                  { valor: 'suburbano', etiqueta: 'Suburbano' },
+                  { valor: 'rural', etiqueta: 'Rural' },
+                ]}
+              />
+              <Campo control={form.control} name="superficie_m2" etiqueta="Superficie según la escritura (m²)" inputMode="decimal" autoComplete="off" />
+              <FormField
+                control={form.control}
+                name="terreno"
+                render={({ field }) => (
+                  <FormItem>
+                    <OpcionesTerreno ref={field.ref} valor={field.value} onCambiar={field.onChange} sinDeclarar={SIN_DECLARAR} />
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </fieldset>
+
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setAbierto(false)}>
+              <Button type="button" variant="outline" onClick={() => cerrar(false)}>
                 Cancelar
               </Button>
               <Button type="submit" disabled={form.formState.isSubmitting}>
@@ -166,27 +312,22 @@ export function DialogoAlta({ onSolicitado }: { onSolicitado: (t: DetalleTramite
   )
 }
 
-type FormularioAlta = z.input<typeof esquema>
-
 /**
- * #506: con el punto marcado, las calles del mapa a 400 m o menos, de la más cercana a la más lejana. La calle es la
- * del catálogo; si no aparece, el domicilio queda como referencia. Las «entre calles» son opcionales.
+ * #506: con el punto marcado, las calles del mapa a 400 m o menos, de la más cercana a la más lejana. Si la suya no
+ * aparece, la escribe. Las «entre calles» son opcionales.
  */
-function CallesDelPunto({ control, punto }: { control: Control<FormularioAlta>; punto: FormularioAlta['punto'] }) {
-  const calles = useCallesCercanas(
-    { lng: punto?.[0] ?? 0, lat: punto?.[1] ?? 0 },
-    { query: { enabled: punto != null, staleTime: Infinity } },
-  )
-  if (punto == null) {
-    return <p className="text-sd text-muted-foreground">Marca tu terreno en el mapa para elegir tu calle y entre qué calles está.</p>
+function CallesDelPunto({ control, lista, cargando, children }: { control: Control<Formulario>; lista: CalleCercanaOutput[]; cargando: boolean; children: ReactNode }) {
+  if (cargando) return <p role="status" className="text-sd text-muted-foreground">Buscando las calles cercanas…</p>
+  if (lista.length === 0) {
+    return (
+      <>
+        <p className="text-sd text-muted-foreground">No encontramos calles del mapa cerca de ese punto; escribe la tuya.</p>
+        {children}
+      </>
+    )
   }
-  if (calles.isPending) return <p role="status" className="text-sd text-muted-foreground">Buscando las calles cercanas…</p>
-  const lista = calles.data?.data ?? []
-  if (calles.isError || lista.length === 0) {
-    return <p className="text-sd text-muted-foreground">No encontramos calles del mapa cerca de ese punto; tu domicilio queda como referencia.</p>
-  }
-  const opciones = lista.map((c) => ({ valor: String(c.id), etiqueta: `${c.nombre} · a ${c.distancia_m} m` }))
-  const campo = (name: 'calle_id' | 'entre_1' | 'entre_2', etiqueta: string, ninguna: string, descripcion?: string) => (
+  const opciones = lista.map((c) => ({ valor: String(c.id), etiqueta: `${c.tipo_vialidad === 'Calle' ? '' : `${c.tipo_vialidad} `}${c.nombre} · a ${c.distancia_m} m` }))
+  const campo = (name: 'calle_id' | 'entre_1' | 'entre_2', etiqueta: string, ninguna: string) => (
     <FormField
       control={control}
       name={name}
@@ -204,7 +345,6 @@ function CallesDelPunto({ control, punto }: { control: Control<FormularioAlta>; 
               {opciones.map(({ valor, etiqueta: e }) => <SelectItem key={valor} value={valor}>{e}</SelectItem>)}
             </SelectContent>
           </Select>
-          {descripcion && <FormDescription>{descripcion}</FormDescription>}
           <FormMessage />
         </FormItem>
       )}
@@ -212,8 +352,9 @@ function CallesDelPunto({ control, punto }: { control: Control<FormularioAlta>; 
   )
   return (
     <>
-      {campo('calle_id', 'Tu calle, según el mapa', 'No aparece: uso la que escribí',
-        'Si tu calle no está en la lista, lo que escribiste en «Calle y número» queda como referencia para el Gestor.')}
+      {campo('calle_id', 'Tu calle', 'No aparece: la escribo')}
+      {/* Si no aparece, se escribe aquí mismo, antes de las «entre calles». */}
+      {children}
       <div className="grid gap-2 sm:grid-cols-2">
         {campo('entre_1', 'Entre la calle (opcional)', 'Sin especificar')}
         {campo('entre_2', 'Y la calle (opcional)', 'Sin especificar')}

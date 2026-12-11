@@ -27,27 +27,32 @@ test('Ayuda está en un botón fijo fuera del encabezado', async ({ page }) => {
   expect((await correo.boundingBox())?.width).toBe((await telefono.boundingBox())?.width)
 })
 
-test('las fichas de Inicio cambian sus colores al activar el tema oscuro', async ({ page }) => {
+test('las fichas de Inicio son tarjetas legibles en tema claro y oscuro, en una cuadrícula de tres columnas', async ({ page }) => {
   await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({ status: 401 }))
   await page.route('https://api.open-meteo.com/v1/forecast?**', (ruta) => ruta.fulfill({ status: 503 }))
+  await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto('/')
 
   const fichas = page.getByRole('region', { name: 'Trámites en línea' })
-  const dorada = fichas.getByRole('article').filter({ hasText: 'Cédula catastral' }).locator(':scope > div').first()
-  const guinda = fichas.getByRole('article').filter({ hasText: 'Constancia de no adeudo' }).locator(':scope > div').first()
-  await expect(dorada).toHaveCSS('background-color', 'rgb(180, 139, 86)')
-  await expect(guinda).toHaveCSS('background-color', 'rgb(120, 22, 54)')
+  await expect(fichas.getByRole('heading', { level: 2, name: 'Trámites en línea' })).toBeVisible()
+  const arriba = await Promise.all(
+    ['Cédula catastral', 'Constancia de no adeudo', 'Recibos del predial'].map(async (nombre) =>
+      (await fichas.getByRole('article').filter({ hasText: nombre }).boundingBox())!.y),
+  )
+  expect(new Set(arriba).size).toBe(1)
   const revisarContraste = () => new AxeBuilder({ page }).include('article').withRules(['color-contrast']).analyze()
   expect((await revisarContraste()).violations).toEqual([])
   await page.getByRole('button', { name: 'Tema oscuro' }).click()
-  await expect(dorada).toHaveClass(/dark:bg-secondary/)
-  await expect(guinda).toHaveClass(/dark:bg-card/)
+  await expect(page.locator('html')).toHaveClass(/dark/)
   expect((await revisarContraste()).violations).toEqual([])
 })
 
 test('las seis fichas de servicios se leen y enlazan desde la portada', async ({ page }) => {
   await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({ status: 401 }))
   await page.route('**/api/v1/tarifas/vigentes', (ruta) => ruta.fulfill({ json: { elementos: [], total: 0 } }))
+  // #636: los documentos de la ficha salen del catálogo.
+  await page.route('**/api/v1/tramites/requisitos?*', (ruta) =>
+    ruta.fulfill({ json: [{ nombre: 'Croquis de localización', obligatorio: true, condicion: null, para: null }] }))
   await page.goto('/')
 
   const fichas = page.getByRole('region', { name: 'Trámites en línea' })

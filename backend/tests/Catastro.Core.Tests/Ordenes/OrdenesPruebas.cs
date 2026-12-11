@@ -113,34 +113,42 @@ public class OrdenesPruebas
         }
     }
 
-    private static Oposicion Oposicion(bool vencido, bool opuesta) => new(
-        new DateOnly(2026, 11, 20),
-        vencido,
-        opuesta ? new Opuesta("ANA", "No vendí", DateTimeOffset.UnixEpoch) : null,
-        null,
-        null);
+    private static OposicionPresentada Presentada(long id = 1) => new(id, "ANA", "No vendí", DateTimeOffset.UnixEpoch);
 
+    private static Oposicion Oposicion(bool vencido, params OposicionPresentada[] presentadas) => new(new DateOnly(2026, 11, 20), vencido, presentadas);
+
+    /// <summary>#639: resolver una oposición no corta el plazo de los demás, y hacen falta todas a favor del comprador.</summary>
     [Fact]
     public void Rf_Mov_02_AutorizarEsperaElPlazoYLaControversia()
     {
-        var e = Assert.Throws<Conflicto>(() => Oposicion(false, false).PermiteAutorizar());
+        var e = Assert.Throws<Conflicto>(Oposicion(false).PermiteAutorizar);
         Assert.Contains("20/11/2026", e.Message, StringComparison.Ordinal);
-        Oposicion(true, false).PermiteAutorizar();
-        Assert.Throws<Conflicto>(() => Oposicion(true, true).PermiteAutorizar()); // oposición sin resolver
+        Oposicion(true).PermiteAutorizar();
+        Assert.Throws<Conflicto>(Oposicion(true, Presentada()).PermiteAutorizar); // oposición sin resolver
 
-        Oposicion(false, true).Resolver(AFavor.Comprador, "Escritura válida").PermiteAutorizar();
-        var o = Oposicion(false, true).Resolver(AFavor.Propietario, "Firma falsa");
-        Assert.Throws<Conflicto>(o.PermiteAutorizar);
+        var comprador = Presentada().Resolver(AFavor.Comprador, "Escritura válida");
+        e = Assert.Throws<Conflicto>(Oposicion(false, comprador).PermiteAutorizar); // el plazo sigue corriendo
+        Assert.Contains("20/11/2026", e.Message, StringComparison.Ordinal);
+        Oposicion(true, comprador).PermiteAutorizar();
+        Assert.Throws<Conflicto>(Oposicion(true, comprador, Presentada(2)).PermiteAutorizar); // falta la otra
+        Assert.Throws<Conflicto>(Oposicion(true, comprador, Presentada(2).Resolver(AFavor.Propietario, "Firma falsa")).PermiteAutorizar);
     }
 
     [Fact]
     public void Rf_Mov_02_SoloSeResuelveUnaOposicionPresentada()
     {
-        Assert.ThrowsAny<ErrorDominio>(() => Oposicion(true, false).Resolver(AFavor.Comprador, "x"));
-        var o = Oposicion(false, true);
+        Assert.Throws<Conflicto>(() => Oposicion(true).PorResolver(null));
+        var o = Presentada();
         Assert.Throws<Validacion>(() => o.Resolver(AFavor.Comprador, "  ")); // sin motivo
-        o = o.Resolver(AFavor.Comprador, "ok");
-        Assert.ThrowsAny<ErrorDominio>(() => o.Resolver(AFavor.Propietario, "otra vez"));
+        var resuelta = o.Resolver(AFavor.Comprador, "ok");
+        Assert.Throws<Conflicto>(() => resuelta.Resolver(AFavor.Propietario, "otra vez"));
+
+        Assert.Equal(1, Oposicion(false, o).PorResolver(null).Id);
+        var dos = Oposicion(false, o, Presentada(2));
+        Assert.Throws<Conflicto>(() => dos.PorResolver(null)); // hay que decir cuál
+        Assert.Equal(2, dos.PorResolver(2).Id);
+        Assert.Throws<Conflicto>(() => dos.PorResolver(99));
+        Assert.Throws<Conflicto>(() => Oposicion(false, resuelta).PorResolver(1));
     }
 
     /// <summary>RF-MOV-04 (EVE-2): el lote de la clave tiene 3 dígitos; 1000 ya no se recorta a «100».</summary>

@@ -13,6 +13,7 @@ import { BarraFiltros, FiltroTexto } from '@/components/datos/Filtro'
 import { Panel } from '@/components/datos/Panel'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { interpretarError } from '@/lib/api/cliente'
 import {
   getIdentidadQueryKey,
   getIdentidadQueryOptions,
@@ -21,10 +22,12 @@ import {
   useDecidirIdentidad,
 } from '@/lib/api/endpoints/cuentas/cuentas'
 import { formatoFecha } from '@/lib/formato'
-import { ESTADOS_IDENTIDAD, renapo } from '@/lib/identidad'
+import { ESTADOS_IDENTIDAD, renapo, ultimaDecision } from '@/lib/identidad'
+import { exigirPermiso } from '@/lib/sesion-guardia'
 
 export const Route = createFileRoute('/personal/identidades')({
   validateSearch: z.object({ buscar: z.string().optional().catch(undefined), cuenta: z.coerce.number().int().optional().catch(undefined) }),
+  beforeLoad: ({ context }) => exigirPermiso(context.sesion, ['identidad:validar:todos']),
   head: () => ({ meta: [{ title: 'Identidades por validar · Backoffice Catastro' }] }),
   component: Identidades,
 })
@@ -58,11 +61,20 @@ function Identidades() {
                   onClick={() => navegar({ search: { buscar, cuenta: f.usuario_id } })}
                   className="flex w-full flex-col gap-1 rounded-lg border bg-card p-4 text-left hover:bg-secondary aria-[current=true]:border-primary"
                 >
-                  <span className="font-semibold">{f.nombre}</span>
+                  {/* #685: el estado y cuándo la mandó, sin abrir la cuenta. */}
+                  <span className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold">{f.nombre}</span>
+                    <Chip tono={(ESTADOS_IDENTIDAD[f.estado] ?? ESTADOS_IDENTIDAD.sin_enviar!).tono} tamano="chico">
+                      {(ESTADOS_IDENTIDAD[f.estado] ?? ESTADOS_IDENTIDAD.sin_enviar!).etiqueta}
+                    </Chip>
+                  </span>
                   <span className="font-mono text-sd">{f.identificador}</span>
                   <span className="text-sd text-muted-foreground">
                     {f.tipo_persona === 'moral' ? 'Persona moral' : 'Persona física'} · {f.correo}
                   </span>
+                  <span className="text-sd text-muted-foreground">{f.enviada_en ? `Enviada el ${formatoFecha(f.enviada_en)}` : 'Sin documentos enviados'}</span>
+                  {/* #721 */}
+                  {f.decidio && <span className="text-sd text-muted-foreground">{ultimaDecision(f.estado)} {f.decidio} · {formatoFecha(f.decidida_en)}</span>}
                 </button>
               </li>
             ))}
@@ -88,6 +100,7 @@ function Cuenta({ id }: { id: number }) {
   if (consulta.isError) return <ErrorConsulta consulta={consulta} />
   if (!d) return <Skeleton className="h-64 w-full" />
   const estado = ESTADOS_IDENTIDAD[d.resumen.estado] ?? ESTADOS_IDENTIDAD.sin_enviar!
+  const rechazada = d.resumen.estado === 'rechazada'
   return (
     <Panel titulo={d.resumen.nombre}>
       <Chip tono={estado.tono} tamano="chico">
@@ -146,9 +159,16 @@ function Cuenta({ id }: { id: number }) {
           </li>
         ))}
       </ul>
-      {!['validada', 'rechazada'].includes(d.resumen.estado) && (
+      {/* #763: un rechazo por error se reabre: pedir corrección o validar en ventanilla, con motivo. */}
+      {rechazada && (
+        <p role="status" className="rounded-md bg-muted p-3 text-sd">
+          Esta solicitud fue rechazada. Si fue un error, puedes reabrirla: pide corrección para que la persona vuelva a subir sus
+          documentos, o valídala aquí si vino a ventanilla. El motivo queda en la bitácora.
+        </p>
+      )}
+      {d.resumen.estado !== 'validada' && (
         <div className="flex flex-wrap gap-3">
-          {DECISIONES.filter((x) => x.decision !== 'valida' || !renapo(d.renapo).bloquea).map((x) => (
+          {DECISIONES.filter((x) => (x.decision !== 'valida' || !renapo(d.renapo).bloquea) && (x.decision !== 'rechaza' || !rechazada)).map((x) => (
             <DialogoMotivo
               key={x.decision}
               disparador={<Button variant={x.variante}>{x.boton}</Button>}
@@ -158,7 +178,11 @@ function Cuenta({ id }: { id: number }) {
               variante={x.decision === 'rechaza' ? 'destructive' : 'default'}
               minimo={5}
               accion={async (motivo) => {
-                const r = await decidir.mutateAsync({ id, data: { decision: x.decision, motivo, revision: d.revision } })
+                // #678: si otro Gestor ya decidió o cambiaron los documentos (409), se recarga para ver lo nuevo.
+                const r = await decidir.mutateAsync({ id, data: { decision: x.decision, motivo, revision: d.revision } }).catch(async (e: unknown) => {
+                  if (interpretarError(e).status === 409) await queryClient.invalidateQueries({ queryKey: getIdentidadQueryKey(id) })
+                  throw e
+                })
                 queryClient.setQueryData(getIdentidadQueryKey(id), { ...consulta.data!, data: r.data })
                 await queryClient.invalidateQueries({ queryKey: [getIdentidadesQueryKey()[0]] })
                 toast.success('Decisión guardada')

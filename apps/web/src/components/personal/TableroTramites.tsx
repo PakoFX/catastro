@@ -1,22 +1,22 @@
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import { Inbox, UserCheck } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
+import { Indicador } from '@/components/datos/Indicador'
 import { Panel } from '@/components/datos/Panel'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getPropuestasValorQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
-import { getCobrosTramiteQueryOptions } from '@/lib/api/endpoints/pagos/pagos'
-import { getBandejaQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
+import { getIdentidadesQueryOptions } from '@/lib/api/endpoints/cuentas/cuentas'
+import { getAvisosCasosQueryOptions, getBandejaQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
 import type { ResumenTramiteOutput } from '@/lib/api/modelos'
-import { formatoDia } from '@/lib/formato'
-import { TIPOS_TRAMITE } from '@/lib/tramites'
+import { formatoDia, formatoFecha } from '@/lib/formato'
+import { TIPOS_TRAMITE, textoPlazo } from '@/lib/tramites'
 
 const TAMANO_BANDEJA = 100
 const CASOS_VISIBLES = 5
-const COBROS_A_CONSULTAR = 8
 const DIAS_PARA_AVISAR = 3
-const TIPOS_CON_COBROS = ['alta', 'fusion', 'subdivision']
 
 const enlace = 'w-fit font-semibold text-primary underline underline-offset-4 focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-ring'
 
@@ -35,13 +35,16 @@ export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR' | 'ADM';
     por_pagina: TAMANO_BANDEJA,
   }))
   const casos = bandeja.data?.data.elementos ?? []
+  // #685: el Gestor ve cuántos casos esperan a alguien y cuántas identidades, sin abrir cada pantalla.
+  const libres = useQuery({ ...getBandejaQueryOptions({ caso: 'libres', abiertos: true, pagina: 1, por_pagina: 1 }), enabled: gestor })
+  const validaIdentidades = gestor && permisos.includes('identidad:validar:todos')
+  const identidades = useQuery({ ...getIdentidadesQueryOptions(), enabled: validaIdentidades })
   const hayMasCasos = (bandeja.data?.data.total ?? 0) > casos.length
-  const candidatos = puedeAutorizarCobro
-    ? casos.filter((t) => TIPOS_CON_COBROS.includes(t.tipo) && ['en_revision', 'por_autorizar'].includes(t.estado))
-    : []
-  // La bandeja no trae el estado del cobro. Solo se consultan los candidatos recientes del resumen.
-  const recientes = candidatos.slice(0, COBROS_A_CONSULTAR)
-  const cobros = useQueries({ queries: recientes.map((t) => getCobrosTramiteQueryOptions(t.folio)) })
+  // #826 (RF-COB-01): una sola consulta trae todos los cobros por autorizar (antes, uno por caso de solo 8 recientes).
+  const cobros = useQuery({
+    ...getBandejaQueryOptions({ caso: 'cobros', abiertos: true, pagina: 1, por_pagina: CASOS_VISIBLES }),
+    enabled: puedeAutorizarCobro,
+  })
 
   if (bandeja.isError) return <ErrorConsulta consulta={bandeja} />
   if (bandeja.isPending) {
@@ -53,14 +56,35 @@ export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR' | 'ADM';
     )
   }
 
+  const porPlazo = [...casos].sort((a, b) => (a.dias_habiles ?? Infinity) - (b.dias_habiles ?? Infinity))
   const porVencer = casos.filter((t) => t.dias_habiles != null && (gestor ? t.dias_habiles <= DIAS_PARA_AVISAR : t.dias_habiles < 0))
     .sort((a, b) => (a.dias_habiles ?? 0) - (b.dias_habiles ?? 0))
-  const pendientesCobro = recientes.filter((_, i) => cobros[i]?.data?.data.propuesta?.estado === 'por_autorizar')
-  const errorCobros = cobros.find((q) => q.isError)
+  const totalCobros = cobros.data?.data.total ?? 0
 
   return (
     <section aria-label="Bandeja de trabajo" className="flex flex-col gap-3">
+      {gestor && (
+        <ul aria-label="Pendientes del equipo" className="grid gap-4 sm:grid-cols-2">
+          <li>
+            <Link to="/personal/bandeja" search={{ caso: 'libres', pagina: 1 }} className="block h-full rounded-xl focus-visible:outline-2 focus-visible:outline-ring">
+              <Indicador titulo="Casos libres" valor={libres.data?.data.total} icono={Inbox} detalle="Nadie los ha tomado" />
+            </Link>
+          </li>
+          {validaIdentidades && (
+            <li>
+              <Link to="/personal/identidades" search={{}} className="block h-full rounded-xl focus-visible:outline-2 focus-visible:outline-ring">
+                <Indicador titulo="Identidades por validar" valor={identidades.data?.data.length} icono={UserCheck} detalle="Cuentas que mandaron sus documentos" />
+              </Link>
+            </li>
+          )}
+        </ul>
+      )}
       <div className="grid items-start gap-4 sm:grid-cols-2">
+        {/* #685: para el Gestor, lo que vence va primero y a todo lo ancho. */}
+        {gestor && (
+          <Bloque titulo="Vencen pronto o ya vencieron" casos={porVencer} className="sm:col-span-2"
+            vacio="No tienes casos próximos a vencer ni vencidos." mostrarPlazo />
+        )}
         {rol === 'ADM' && (
           <Bloque titulo="Casos recientes" casos={casos} vacio="No hay casos abiertos.">
             <div className="flex flex-wrap gap-x-4 gap-y-2">
@@ -71,7 +95,7 @@ export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR' | 'ADM';
         )}
         {gestor && (
           <>
-            <Bloque titulo="Mis casos abiertos" casos={casos} vacio="No tienes casos abiertos asignados.">
+            <Bloque titulo="Mis casos abiertos" casos={porPlazo} vacio="No tienes casos abiertos asignados." mostrarPlazo>
               <Link to="/personal/bandeja" search={{ caso: 'mios', pagina: 1 }} className={enlace}>Mis casos</Link>
             </Bloque>
             {puedeTrazar && (
@@ -80,22 +104,26 @@ export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR' | 'ADM';
                 <Link to="/personal/ordenes" search={{}} className={enlace}>Órdenes de trabajo</Link>
               </Bloque>
             )}
+            <AvisosDeCasos />
             <Bloque titulo="Devueltos por Dirección" casos={casos.filter((t) => t.devolucion)} vacio="No tienes casos devueltos." mostrarMotivo />
           </>
         )}
         {puedeAutorizarCobro && (
-          <Bloque titulo="Cobros por autorizar" casos={pendientesCobro}
-            vacio={cobros.some((q) => q.isPending) || errorCobros ? undefined : 'No hay cobros pendientes en los casos revisados.'}>
-            {cobros.some((q) => q.isPending) && <p role="status" className="text-sd text-muted-foreground">Consultando cobros…</p>}
-            {errorCobros && <ErrorConsulta consulta={errorCobros} />}
-            {candidatos.length > COBROS_A_CONSULTAR && <p className="text-sd text-muted-foreground">Se verificaron hasta {COBROS_A_CONSULTAR} casos recientes.</p>}
-            <Link to="/personal/bandeja" search={{ pagina: 1 }} className={enlace}>Consultar cobros en la bandeja</Link>
+          <Bloque titulo="Cobros por autorizar" casos={cobros.data?.data.elementos ?? []}
+            vacio={cobros.isPending || cobros.isError ? undefined : 'No hay cobros por autorizar.'}>
+            {cobros.isPending && <p role="status" className="text-sd text-muted-foreground">Consultando cobros…</p>}
+            {cobros.isError && <ErrorConsulta consulta={cobros} />}
+            {totalCobros > 0 && (
+              <Link to="/personal/bandeja" search={{ caso: 'cobros', pagina: 1 }} className={enlace}>
+                {totalCobros === 1 ? 'Ver el cobro por autorizar' : `Ver los ${totalCobros.toLocaleString('es-MX')} cobros por autorizar`}
+              </Link>
+            )}
           </Bloque>
         )}
         {puedeAutorizarTrazo && (
-          <Bloque titulo="Trazos por autorizar" casos={casos.filter((t) => t.orden?.estado === 'por_autorizar')}
-            vacio="No hay trazos por autorizar." destino="orden">
-            <Link to="/personal/ordenes" search={{ estado: 'por_autorizar' }} className={enlace}>Ver trazos por autorizar</Link>
+          <Bloque titulo="Órdenes por autorizar" casos={casos.filter((t) => t.orden?.estado === 'por_autorizar')}
+            vacio="No hay órdenes por autorizar." destino="orden">
+            <Link to="/personal/ordenes" search={{ estado: 'por_autorizar' }} className={enlace}>Ver órdenes por autorizar</Link>
           </Bloque>
         )}
         {puedeAutorizarValores && <PropuestasPorAutorizar />}
@@ -105,14 +133,39 @@ export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR' | 'ADM';
             <Link to="/personal/bandeja" search={{ estado: 'por_autorizar', pagina: 1 }} className={enlace}>Ver trámites por autorizar</Link>
           </Bloque>
         )}
-        <Bloque titulo={gestor ? 'Vencen pronto o ya vencieron' : 'Casos vencidos'} casos={porVencer}
-          vacio={gestor ? 'No tienes casos próximos a vencer ni vencidos.' : 'No hay casos vencidos.'} mostrarPlazo />
+        {!gestor && <Bloque titulo="Casos vencidos" casos={porVencer} vacio="No hay casos vencidos." mostrarPlazo />}
       </div>
       {hayMasCasos && (
         <p className="text-sd text-muted-foreground">Resumen de los {casos.length} casos más recientes. <Link to="/personal/bandeja"
           search={{ caso: gestor ? 'mios' : undefined, pagina: 1 }} className={enlace}>Consultar la bandeja completa</Link>.</p>
       )}
     </section>
+  )
+}
+
+/** #683: lo que le asignaron o le quitaron al Gestor en los últimos días, con quién y por qué. */
+function AvisosDeCasos() {
+  const avisos = useQuery(getAvisosCasosQueryOptions())
+  const lista = avisos.data?.data ?? []
+  return (
+    <Panel titulo="Asignaciones recientes" className="min-w-0">
+      {avisos.isError ? <p className="text-sd text-muted-foreground">No se pudieron consultar tus asignaciones.</p>
+        : avisos.isPending ? <p role="status" className="text-sd text-muted-foreground">Consultando asignaciones…</p>
+          : lista.length > 0 ? (
+            <ul className="divide-y divide-border">
+              {lista.map((a) => (
+                <li key={a.folio} className="flex min-w-0 flex-col gap-1 py-2 text-sd">
+                  <Link to="/personal/bandeja/$folio" params={{ folio: a.folio }} className={enlace}>{a.folio}</Link>
+                  <p className="font-semibold">
+                    {a.recibido ? `Te lo asignó ${a.por ?? 'el reparto automático'}` : a.lleva ? `Ahora lo lleva ${a.lleva}` : 'Ya no lo llevas: está libre'}
+                  </p>
+                  {a.motivo && <p className="wrap-anywhere">{a.motivo}</p>}
+                  <p className="text-muted-foreground">{formatoFecha(a.creado_en)}</p>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="text-sd text-muted-foreground">Nadie te ha asignado ni quitado casos en los últimos 3 días.</p>}
+    </Panel>
   )
 }
 
@@ -140,17 +193,18 @@ function PropuestasPorAutorizar() {
   )
 }
 
-function Bloque({ titulo, casos, vacio, destino = 'caso', mostrarMotivo, mostrarPlazo, children }: {
+function Bloque({ titulo, casos, vacio, destino = 'caso', mostrarMotivo, mostrarPlazo, className, children }: {
   titulo: string
   casos: ResumenTramiteOutput[]
   vacio?: string
   destino?: 'caso' | 'orden'
   mostrarMotivo?: boolean
   mostrarPlazo?: boolean
+  className?: string
   children?: ReactNode
 }) {
   return (
-    <Panel titulo={titulo} className="min-w-0">
+    <Panel titulo={titulo} className={className ? `min-w-0 ${className}` : 'min-w-0'}>
       {casos.length > 0 ? (
         <ul className="divide-y divide-border">
           {casos.slice(0, CASOS_VISIBLES).map((t) => (
@@ -159,8 +213,9 @@ function Bloque({ titulo, casos, vacio, destino = 'caso', mostrarMotivo, mostrar
                 <Link to="/personal/ordenes/$id" params={{ id: t.orden.id }} className={enlace}>Abrir orden de {t.folio}</Link>
               ) : <Link to="/personal/bandeja/$folio" params={{ folio: t.folio }} className={enlace}>{t.folio}</Link>}
               <span className="wrap-anywhere text-muted-foreground">{TIPOS_TRAMITE[t.tipo] ?? t.tipo} · {t.titular}</span>
+              {destino === 'orden' && t.orden?.oposicion_hasta && <p>Espera el plazo de oposición, hasta el {formatoDia(t.orden.oposicion_hasta)}</p>}
               {mostrarMotivo && <p className="wrap-anywhere">{t.devolucion}</p>}
-              {mostrarPlazo && <p>Fecha límite: {formatoDia(t.fecha_limite)}</p>}
+              {mostrarPlazo && <p>Fecha límite: {formatoDia(t.fecha_limite)}{t.dias_habiles != null && ` · ${textoPlazo(t.dias_habiles)}`}</p>}
             </li>
           ))}
         </ul>

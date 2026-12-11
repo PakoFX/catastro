@@ -1,5 +1,6 @@
 using System.Globalization;
 using Catastro.Api.Dominio.Cuentas;
+using Catastro.Api.Infra;
 using Catastro.Api.Infra.Postgres;
 using Catastro.Api.Sesiones;
 using Catastro.Core;
@@ -50,14 +51,32 @@ public sealed class AdministracionModulo : IModulo
         g.MapPost("/usuarios/{id:long}/baja", DarDeBaja).WithName("dar_de_baja")
             .WithSummary("MIG-5: baja lógica con motivo. Cierra sus sesiones, conserva su historial y, si es Gestor, sus casos vuelven al reparto. No se deshace.")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapGet("/usuarios/{id:long}/correos", CorreosDeCuenta).WithName("correos_de_usuario")
+            .WithSummary("#598: los correos que se le mandaron a la cuenta (solo el asunto) y sus enlaces de un solo uso, sin el token.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
+        g.MapPost("/usuarios/{id:long}/reactivar", Reactivar).WithName("reactivar_usuario")
+            .WithSummary("#592: reactiva una cuenta dada de baja, con motivo y segundo factor reciente; le avisa por correo y cierra su solicitud pendiente.")
+            .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapGet("/usuarios/reactivaciones", Reactivaciones).WithName("listar_reactivaciones")
+            .WithSummary("#592: solicitudes de reactivación de cuentas dadas de baja, por decidir, de la más antigua a la más nueva.")
+            .ProducesProblem(401).ProducesProblem(403);
+        g.MapPost("/usuarios/reactivaciones/{id:long}/decision", DecidirReactivacion).WithName("decidir_reactivacion")
+            .WithSummary("#592: aprueba (reactiva la cuenta) o rechaza la solicitud, con motivo y segundo factor reciente; le avisa por correo.")
+            .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapPost("/usuarios/{id:long}/desbloquear", Desbloquear).WithName("desbloquear")
             .WithSummary("Quita el bloqueo administrativo y el temporal por intentos fallidos.")
+            .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
+        g.MapDelete("/usuarios/{id:long}/sesiones", CerrarSesiones).WithName("cerrar_sesiones_usuario")
+            .WithSummary("#769: cierra todas las sesiones de la cuenta sin bloquearla; puede volver a entrar. Queda en la bitácora.")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapDelete("/usuarios/{id:long}/totp", ReiniciarTotp).WithName("reiniciar_totp")
             .WithSummary("Quita el segundo factor (TOTP) para que la persona lo vuelva a enrolar; cierra sus sesiones.")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapDelete("/usuarios/{id:long}/efirma", ReiniciarEfirma).WithName("reiniciar_efirma")
             .WithSummary("Quita la e.firma registrada para que la persona la vuelva a confirmar; cierra sus sesiones.")
+            .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
+        g.MapPost("/usuarios/{id:long}/llave-firma", GenerarLlaveFirma).WithName("generar_llave_firma")
+            .WithSummary("#703: genera en el servidor la llave con la que el Director firma documentos. 409 si no es Director o ya tiene una vigente.")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapGet("/roles", ListarRoles).WithName("listar_roles")
             .WithSummary("Los roles (los 8 de sistema y los creados) con sus permisos y cuántas cuentas tiene cada uno.")
@@ -88,6 +107,12 @@ public sealed class AdministracionModulo : IModulo
         g.MapGet("/solicitudes", ListarSolicitudes).WithName("listar_solicitudes")
             .WithSummary("Registro de solicitudes HTTP, del más reciente al más antiguo. Sin cuerpos, query string, IP ni agente.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
+        g.MapGet("/accesos", ListarAccesos).WithName("listar_accesos")
+            .WithSummary("#768: intentos de inicio de sesión, exitosos y fallidos, con su IP y navegador, del más reciente al más antiguo.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
+        g.MapGet("/accesos/sospechosos", AccesosSospechosos).WithName("accesos_sospechosos")
+            .WithSummary("#768: cuentas e IP con 10 o más intentos fallidos en la última hora, las de más fallos primero.")
+            .ProducesProblem(401).ProducesProblem(403);
 
         // Tarifas y catálogos
         g.MapGet("/tarifas", ListarTarifas).WithName("listar_tarifas")
@@ -96,6 +121,12 @@ public sealed class AdministracionModulo : IModulo
         g.MapPost("/tarifas", PublicarTarifa).WithName("publicar_tarifa")
             .WithSummary("Publica una versión nueva de una tarifa (RF-ADM-01). La vigente del mismo concepto se cierra un día antes.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(409).ProducesProblem(422);
+        g.MapDelete("/tarifas/{id:long}", CancelarTarifa).WithName("cancelar_tarifa")
+            .WithSummary("Cancela una versión de tarifa que todavía no entra en vigor; la anterior vuelve a quedar sin fin (#625).")
+            .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
+        g.MapPost("/tarifas/{id:long}/fin", CerrarTarifa).WithName("cerrar_tarifa")
+            .WithSummary("Le pone fecha de fin a una versión sin fin: desde ese día el concepto deja de cobrarse (#625).")
+            .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapGet("/tarifas/vigentes", TarifasVigentes).WithName("tarifas_vigentes")
             .WithSummary("Tarifas vigentes hoy, una por concepto. Público (página de inicio).");
         g.MapGet("/catalogos", ListarCatalogos).WithName("listar_catalogos")
@@ -142,10 +173,11 @@ public sealed class AdministracionModulo : IModulo
         return TypedResults.Ok(new Lista<UsuarioFila>([.. r.Elementos.Select(UsuarioFila.De)], r.Total));
     }
 
-    private static async Task<Ok<UsuarioDetalleDto>> DetalleUsuario(long id, Sesion s, Pg pg, CancellationToken ct)
+    private static async Task<Ok<UsuarioDetalleDto>> DetalleUsuario(long id, Sesion s, Pg pg, Llavero llavero, CancellationToken ct)
     {
         s.Exigir(Usuarios);
-        return TypedResults.Ok(UsuarioDetalleDto.De(await ServicioAdministracion.DetalleUsuario(pg, s.Ctx, new UsuarioId(id), ct)));
+        var (detalle, llave) = await ServicioAdministracion.DetalleUsuario(pg, llavero, s.Ctx, new UsuarioId(id), ct);
+        return TypedResults.Ok(UsuarioDetalleDto.De(detalle, llave));
     }
 
     private static async Task<Created<PersonalCreado>> AltaPersonalRuta(AltaPersonal a, Sesion s, Pg pg, PuertosCuentas puertos, CancellationToken ct)
@@ -167,7 +199,7 @@ public sealed class AdministracionModulo : IModulo
 
     private static async Task<NoContent> Bloquear(long id, SolicitudBloqueo b, Sesion s, Pg pg, CancellationToken ct)
     {
-        s.Exigir(Usuarios);
+        s.ExigirReciente(Usuarios);
         var motivo = Motivo.Nuevo(b.Motivo);
         await ServicioAdministracion.Bloquear(pg, s.Ctx, new UsuarioId(id), motivo, ct);
         return TypedResults.NoContent();
@@ -189,24 +221,68 @@ public sealed class AdministracionModulo : IModulo
         return TypedResults.NoContent();
     }
 
-    private static async Task<NoContent> Desbloquear(long id, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
+    private static async Task<NoContent> Reactivar(long id, SolicitudBloqueo b, Sesion s, Pg pg, Configuracion config, CancellationToken ct)
+    {
+        s.ExigirReciente(Usuarios);
+        var motivo = Motivo.Nuevo(b.Motivo);
+        await ServicioAdministracion.Reactivar(pg, config.UrlPublica, s.Ctx, new UsuarioId(id), motivo, ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<Ok<CorreosCuenta>> CorreosDeCuenta(long id, Sesion s, Pg pg, CancellationToken ct)
     {
         s.Exigir(Usuarios);
+        var (correos, enlaces) = await ServicioAdministracion.CorreosDeCuenta(pg, s.Ctx, new UsuarioId(id), ct);
+        return TypedResults.Ok(new CorreosCuenta([.. correos.Select(CorreoCuentaFila.De)], [.. enlaces.Select(EnlaceCuentaFila.De)]));
+    }
+
+    private static async Task<Ok<Lista<SolicitudReactivacionFila>>> Reactivaciones(Sesion s, Pg pg, CancellationToken ct)
+    {
+        s.Exigir(Usuarios);
+        var r = await ServicioAdministracion.Reactivaciones(pg, s.Ctx, ct);
+        return TypedResults.Ok(new Lista<SolicitudReactivacionFila>([.. r.Select(SolicitudReactivacionFila.De)], r.Count));
+    }
+
+    private static async Task<NoContent> DecidirReactivacion(long id, DecisionReactivacion d, Sesion s, Pg pg, Configuracion config, CancellationToken ct)
+    {
+        s.ExigirReciente(Usuarios);
+        var motivo = Motivo.Nuevo(d.Motivo);
+        await ServicioAdministracion.DecidirReactivacion(pg, config.UrlPublica, s.Ctx, id, d.Aprobar, motivo, ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<NoContent> Desbloquear(long id, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
+    {
+        s.ExigirReciente(Usuarios);
         await ServicioAdministracion.Desbloquear(pg, reloj, s.Ctx, new UsuarioId(id), ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<NoContent> CerrarSesiones(long id, Sesion s, Pg pg, CancellationToken ct)
+    {
+        s.ExigirReciente(Usuarios);
+        await ServicioAdministracion.CerrarSesiones(pg, s.Ctx, new UsuarioId(id), ct);
         return TypedResults.NoContent();
     }
 
     private static async Task<NoContent> ReiniciarTotp(long id, Sesion s, Pg pg, CancellationToken ct)
     {
-        s.Exigir(Usuarios);
+        s.ExigirReciente(Usuarios);
         await ServicioAdministracion.ReiniciarTotp(pg, s.Ctx, new UsuarioId(id), ct);
         return TypedResults.NoContent();
     }
 
     private static async Task<NoContent> ReiniciarEfirma(long id, Sesion s, Pg pg, CancellationToken ct)
     {
-        s.Exigir(Usuarios);
+        s.ExigirReciente(Usuarios);
         await ServicioAdministracion.ReiniciarEfirma(pg, s.Ctx, new UsuarioId(id), ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<NoContent> GenerarLlaveFirma(long id, Sesion s, Pg pg, Llavero llavero, CancellationToken ct)
+    {
+        s.ExigirReciente(Usuarios);
+        await ServicioAdministracion.GenerarLlaveFirma(pg, llavero, s.Ctx, new UsuarioId(id), ct);
         return TypedResults.NoContent();
     }
 
@@ -227,7 +303,7 @@ public sealed class AdministracionModulo : IModulo
 
     private static async Task<NoContent> BorrarRol(string clave, Sesion s, Pg pg, CancellationToken ct)
     {
-        s.Exigir(Usuarios);
+        s.ExigirReciente(Usuarios);
         await ServicioAdministracion.BorrarRol(pg, s.Ctx, clave, ct);
         return TypedResults.NoContent();
     }
@@ -281,6 +357,22 @@ public sealed class AdministracionModulo : IModulo
         return TypedResults.Ok(new Lista<SolicitudHttp>([.. r.Elementos.Select(SolicitudHttp.De)], r.Total));
     }
 
+    private static async Task<Ok<Lista<IntentoAccesoDto>>> ListarAccesos([AsParameters] ConsultaAccesos c, Sesion s, Pg pg, CancellationToken ct)
+    {
+        var l = c.Leer();
+        s.Exigir(BitacoraPermiso);
+        var (filtro, pag) = c.Validar(l);
+        var r = await ServicioAdministracion.Accesos(pg, s.Ctx, filtro, pag, ct);
+        return TypedResults.Ok(new Lista<IntentoAccesoDto>([.. r.Elementos.Select(IntentoAccesoDto.De)], r.Total));
+    }
+
+    private static async Task<Ok<Lista<AccesoSospechosoDto>>> AccesosSospechosos(Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
+    {
+        s.Exigir(BitacoraPermiso);
+        var r = await ServicioAdministracion.AccesosSospechosos(pg, reloj, s.Ctx, ct);
+        return TypedResults.Ok(Listas.Todos<AccesoSospechosoDto>([.. r.Select(AccesoSospechosoDto.De)]));
+    }
+
     // -----------------------------------------------------------------
     // Tarifas y catálogos
     // -----------------------------------------------------------------
@@ -302,6 +394,20 @@ public sealed class AdministracionModulo : IModulo
         var nueva = t.Validar(hoy);
         var creada = await ServicioAdministracion.PublicarTarifa(pg, s.Ctx, nueva, ct);
         return TypedResults.Created((string?)null, TarifaFila.De(creada, hoy));
+    }
+
+    private static async Task<NoContent> CancelarTarifa(long id, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
+    {
+        s.Exigir(Catalogos);
+        await ServicioAdministracion.CancelarTarifa(pg, s.Ctx, id, reloj.Hoy(), ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<NoContent> CerrarTarifa(long id, SolicitudFinTarifa f, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
+    {
+        s.Exigir(Catalogos);
+        await ServicioAdministracion.CerrarTarifa(pg, s.Ctx, id, f.UltimoDia, reloj.Hoy(), ct);
+        return TypedResults.NoContent();
     }
 
     private static async Task<Ok<Lista<TarifaVigente>>> TarifasVigentes(Anonimo a, Pg pg, IReloj reloj, CancellationToken ct)
@@ -328,13 +434,13 @@ public sealed class AdministracionModulo : IModulo
     }
 
     // -----------------------------------------------------------------
-    // Edición de catálogos: como en Rust, el cuerpo se valida ANTES del permiso (editar() exige al final).
+    // Edición de catálogos: primero el permiso y después el cuerpo (#769); quien no administra recibe 403, no 422.
     // -----------------------------------------------------------------
 
-    private static async Task<NoContent> Editar(Sesion s, Pg pg, IReloj reloj, EdicionCatalogo e, CancellationToken ct)
+    private static async Task<NoContent> Editar(Sesion s, Pg pg, IReloj reloj, Func<EdicionCatalogo> armar, CancellationToken ct)
     {
         s.Exigir(Catalogos);
-        await ServicioAdministracion.EditarCatalogo(pg, reloj, s.Ctx, e, ct);
+        await ServicioAdministracion.EditarCatalogo(pg, reloj, s.Ctx, armar(), ct);
         return TypedResults.NoContent();
     }
 
@@ -351,39 +457,31 @@ public sealed class AdministracionModulo : IModulo
             c.VigenciaDias);
 
     private static Task<NoContent> AgregarDia(CuerpoDiaInhabil c, Sesion s, Pg pg, IReloj reloj, CancellationToken ct) =>
-        Editar(s, pg, reloj, new EdicionCatalogo.AgregarDia(DiaInhabil.Nuevo(c.Fecha, c.Motivo, reloj.Hoy())), ct);
+        Editar(s, pg, reloj, () => new EdicionCatalogo.AgregarDia(DiaInhabil.Nuevo(c.Fecha, c.Motivo, reloj.Hoy())), ct);
 
-    private static Task<NoContent> QuitarDia(string fecha, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
-    {
-        // En Rust un `Path<NaiveDate>` inválido era 400 de Axum (texto plano); aquí 422 en `fecha`.
-        var f = DateOnly.TryParseExact(fecha, "yyyy-M-d", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
-            ? d
-            : throw new Validacion("fecha", "Fecha inválida");
-        return Editar(s, pg, reloj, new EdicionCatalogo.QuitarDia(f), ct);
-    }
+    // En Rust un `Path<NaiveDate>` inválido era 400 de Axum (texto plano); aquí 422 en `fecha`.
+    private static Task<NoContent> QuitarDia(string fecha, Sesion s, Pg pg, IReloj reloj, CancellationToken ct) =>
+        Editar(s, pg, reloj, () => new EdicionCatalogo.QuitarDia(
+            DateOnly.TryParseExact(fecha, "yyyy-M-d", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
+                ? d
+                : throw new Validacion("fecha", "Fecha inválida")), ct);
 
     private static Task<NoContent> CrearTipoDocumento(CuerpoTipoDocumento c, Sesion s, Pg pg, IReloj reloj, CancellationToken ct) =>
-        Editar(s, pg, reloj, new EdicionCatalogo.CrearTipoDocumento(TipoDoc(c.Clave ?? "", c)), ct);
+        Editar(s, pg, reloj, () => new EdicionCatalogo.CrearTipoDocumento(TipoDoc(c.Clave ?? "", c)), ct);
 
     private static Task<NoContent> EditarTipoDocumento(string clave, CuerpoTipoDocumento c, Sesion s, Pg pg, IReloj reloj, CancellationToken ct) =>
-        Editar(s, pg, reloj, new EdicionCatalogo.EditarTipoDocumento(TipoDoc(clave, c)), ct);
+        Editar(s, pg, reloj, () => new EdicionCatalogo.EditarTipoDocumento(TipoDoc(clave, c)), ct);
 
-    private static Task<NoContent> GuardarRequisito(CuerpoRequisito c, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
-    {
-        var r = Requisito.Nuevo(
+    private static Task<NoContent> GuardarRequisito(CuerpoRequisito c, Sesion s, Pg pg, IReloj reloj, CancellationToken ct) =>
+        Editar(s, pg, reloj, () => new EdicionCatalogo.GuardarRequisito(Requisito.Nuevo(
             Enumerado<TipoTramite>("tipo_tramite", c.TipoTramite),
             c.Documento,
             c.TipoPersona is { Length: > 0 } t ? Enumerado<AplicaA>("tipo_persona", t) : null,
             c.Obligatorio,
-            c.Condicion);
-        return Editar(s, pg, reloj, new EdicionCatalogo.GuardarRequisito(r), ct);
-    }
+            c.Condicion)), ct);
 
     private static Task<NoContent> QuitarRequisito([Microsoft.AspNetCore.Mvc.FromRoute(Name = "tipo_tramite")] string tipoTramite, string documento, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
-    {
-        var tipo = Enumerado<TipoTramite>("tipo_tramite", tipoTramite);
-        return Editar(s, pg, reloj, new EdicionCatalogo.QuitarRequisito(tipo, documento.ToUpperInvariant()), ct);
-    }
+        => Editar(s, pg, reloj, () => new EdicionCatalogo.QuitarRequisito(Enumerado<TipoTramite>("tipo_tramite", tipoTramite), documento.ToUpperInvariant()), ct);
 
     // -----------------------------------------------------------------
     // Panel

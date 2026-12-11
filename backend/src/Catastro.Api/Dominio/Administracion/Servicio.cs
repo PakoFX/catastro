@@ -1,11 +1,13 @@
 using System.Globalization;
 using System.Text.Json;
+using Catastro.Api.Infra;
 using Catastro.Core;
 using Catastro.Core.Administracion;
 using Catastro.Core.Catalogos;
 using Catastro.Core.Cuentas;
 using Catastro.Core.Puertos;
 using Catastro.Core.Tramites;
+using Catastro.Core.Valores;
 using Requisito = Catastro.Core.Catalogos.Requisito;
 
 namespace Catastro.Api.Dominio.Administracion;
@@ -60,14 +62,16 @@ public static class ServicioAdministracion
         return r;
     }
 
-    public static async Task<UsuarioDetalle> DetalleUsuario<TTx>(IAlmacen<TTx> a, Contexto ctx, UsuarioId id, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoAdministracion
+    public static async Task<(UsuarioDetalle Detalle, bool? TieneLlaveFirma)> DetalleUsuario<TTx>(IAlmacen<TTx> a, Llavero llavero, Contexto ctx, UsuarioId id, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion, IRepoEmision
     {
         ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(llavero);
         await using var tx = await a.Iniciar(ctx, ct);
         var r = await tx.DetalleUsuarioAdmin(id, ct) ?? throw new NoEncontrado("usuario");
+        bool? llave = await tx.EsDirector(id, ct) ? await llavero.De(tx, id, ct) is not null : null;
         await tx.Confirmar(ct);
-        return r;
+        return (r, llave);
     }
 
     /// <summary>RF-ADM-01: cambia el rol y cierra sus sesiones (los permisos viejos no sobreviven).</summary>
@@ -81,10 +85,24 @@ public static class ServicioAdministracion
         var o = await tx.ObjetivoAdmin(id, ct) ?? throw new NoEncontrado("usuario");
         var rol = await RolPorClave(tx, clave, ct);
         ReglasAdministracion.ValidarCambioRol(actor, o, rol.Clave, rol.Base);
+        if (rol.Base != Catastro.Core.Rol.Administrador)
+        {
+            await NoDejarSinAdministrador(tx, id, "quitarle el rol", ct);
+        }
         await tx.AsignarRolUsuario(id, rol.Clave, ct);
         await tx.RevocarSesionesDeUsuario(id, ct);
         await tx.RegistrarEventoBitacora("CAMBIAR_ROL", Usuario, Id(id), Json(new Dictionary<string, string> { ["rol_anterior"] = o.Rol, ["rol_nuevo"] = rol.Clave }), ct);
         await tx.Confirmar(ct);
+    }
+
+    /// <summary>#626: siempre queda al menos un Administrador activo.</summary>
+    private static async Task NoDejarSinAdministrador<TTx>(TTx tx, UsuarioId id, string que, CancellationToken ct)
+        where TTx : IRepoAdministracion
+    {
+        if (await tx.EsUltimoAdministrador(id, ct))
+        {
+            throw new Conflicto($"Es el único Administrador activo; antes de {que}, asigna el rol a otra cuenta");
+        }
     }
 
     /// <summary>RF-ADM-01: bloqueo administrativo con motivo; cierra sus sesiones.</summary>
@@ -98,6 +116,7 @@ public static class ServicioAdministracion
         await using var tx = await a.Iniciar(ctx, ct);
         var o = await tx.ObjetivoAdmin(id, ct) ?? throw new NoEncontrado("usuario");
         ReglasAdministracion.ValidarBloqueo(actor, o);
+        await NoDejarSinAdministrador(tx, id, "bloquearlo", ct);
         await tx.FijarBloqueoUsuario(id, true, ct);
         await tx.RevocarSesionesDeUsuario(id, ct);
         await tx.RegistrarEventoBitacora("BLOQUEAR", Usuario, Id(id), Json(new Dictionary<string, string> { ["motivo"] = motivo.Texto }), ct);
@@ -115,6 +134,7 @@ public static class ServicioAdministracion
         await using var tx = await a.Iniciar(ctx, ct);
         var o = await tx.ObjetivoAdmin(id, ct) ?? throw new NoEncontrado("usuario");
         ReglasAdministracion.ValidarBaja(actor, o);
+        await NoDejarSinAdministrador(tx, id, "darlo de baja", ct);
         await tx.DarDeBajaUsuario(id, ct);
         await tx.RevocarSesionesDeUsuario(id, ct);
         await tx.RegistrarEventoBitacora("BAJA", Usuario, Id(id), Json(new Dictionary<string, string> { ["motivo"] = motivo.Texto }), ct);
@@ -129,7 +149,10 @@ public static class ServicioAdministracion
         await using var tx = await a.Iniciar(ctx, ct);
         var o = await tx.ObjetivoAdmin(id, ct) ?? throw new NoEncontrado("usuario");
         ReglasAdministracion.ValidarEdicion(o, nombre is not null);
-        await tx.EditarDatosUsuario(id, nombre, celular, ct);
+        if (!await tx.EditarDatosUsuario(id, nombre, celular, ct))
+        {
+            return; // #632: no cambió nada, no hay qué registrar
+        }
         var detalle = new Dictionary<string, string>();
         if (nombre is not null)
         {
@@ -153,6 +176,89 @@ public static class ServicioAdministracion
         ReglasAdministracion.ValidarDesbloqueo(o, reloj.Ahora());
         await tx.FijarBloqueoUsuario(id, false, ct);
         await tx.RegistrarEventoBitacora("DESBLOQUEAR", Usuario, Id(id), "{}", ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>#592: solicitudes de reactivación por decidir.</summary>
+    /// <summary>#598: los correos y enlaces de una cuenta, para que el Administrador vea qué se le mandó y si los usó.</summary>
+    public static async Task<(IReadOnlyList<CorreoEnviado> Correos, IReadOnlyList<EnlaceCuenta> Enlaces)> CorreosDeCuenta<TTx>(
+        IAlmacen<TTx> a, Contexto ctx, UsuarioId id, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        _ = await tx.ObjetivoAdmin(id, ct) ?? throw new NoEncontrado("usuario");
+        var correos = await tx.CorreosDeUsuario(id, 50, ct);
+        var enlaces = await tx.EnlacesDeUsuario(id, 20, ct);
+        await tx.Confirmar(ct);
+        return (correos, enlaces);
+    }
+
+    public static async Task<IReadOnlyList<SolicitudReactivacion>> Reactivaciones<TTx>(IAlmacen<TTx> a, Contexto ctx, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        return await tx.ReactivacionesPendientes(ct);
+    }
+
+    /// <summary>
+    /// #592: el Administrador aprueba o rechaza, con motivo, la solicitud de una cuenta dada de baja. Al aprobarla, la
+    /// cuenta vuelve a su estado; en los dos casos se le avisa por correo.
+    /// </summary>
+    public static async Task DecidirReactivacion<TTx>(IAlmacen<TTx> a, string urlPublica, Contexto ctx, long solicitud, bool aprobar, Motivo motivo, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion, IColaTrabajo
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(motivo);
+        var actor = ctx.ExigirActor();
+        await using var tx = await a.Iniciar(ctx, ct);
+        var s = await tx.ReactivacionPendiente(solicitud, ct) ?? throw new NoEncontrado("solicitud");
+        var bloqueada = false;
+        if (aprobar)
+        {
+            var o = await tx.ObjetivoAdmin(s.Usuario, ct) ?? throw new NoEncontrado("usuario");
+            ReglasAdministracion.ValidarReactivacion(actor, o);
+            bloqueada = await tx.ReactivarUsuario(s.Usuario, ct);
+        }
+        await tx.CerrarReactivacion(s.Usuario, aprobar, motivo.Texto, ct);
+        await tx.RegistrarEventoBitacora(aprobar ? "REACTIVAR" : "RECHAZAR_REACTIVACION", Usuario, Id(s.Usuario),
+            Json(new Dictionary<string, string> { ["motivo"] = motivo.Texto, ["solicitud"] = s.Id.ToString(CultureInfo.InvariantCulture) }), ct);
+        await tx.Encolar(Correos.ReactivacionDecidida(Correo.Nuevo(s.Correo), aprobar, motivo.Texto, $"{urlPublica.TrimEnd('/')}/ingreso", bloqueada), null, ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>#592: el Administrador reactiva directo una cuenta dada de baja; cierra como aprobada la solicitud que hubiera.</summary>
+    public static async Task Reactivar<TTx>(IAlmacen<TTx> a, string urlPublica, Contexto ctx, UsuarioId id, Motivo motivo, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion, IColaTrabajo
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(motivo);
+        var actor = ctx.ExigirActor();
+        await using var tx = await a.Iniciar(ctx, ct);
+        var o = await tx.ObjetivoAdmin(id, ct) ?? throw new NoEncontrado("usuario");
+        ReglasAdministracion.ValidarReactivacion(actor, o);
+        var bloqueada = await tx.ReactivarUsuario(id, ct);
+        await tx.CerrarReactivacion(id, true, motivo.Texto, ct);
+        await tx.RegistrarEventoBitacora("REACTIVAR", Usuario, Id(id), Json(new Dictionary<string, string> { ["motivo"] = motivo.Texto }), ct);
+        await tx.Encolar(Correos.ReactivacionDecidida(Correo.Nuevo(await tx.CorreoDeUsuario(id, ct)), true, motivo.Texto, $"{urlPublica.TrimEnd('/')}/ingreso", bloqueada), null, ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>#769: cierra todas las sesiones de una cuenta sin bloquearla; la persona puede volver a entrar.</summary>
+    public static async Task CerrarSesiones<TTx>(IAlmacen<TTx> a, Contexto ctx, UsuarioId id, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion, IRepoSesiones
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirActor();
+        await using var tx = await a.Iniciar(ctx, ct);
+        var o = await tx.ObjetivoAdmin(id, ct) ?? throw new NoEncontrado("usuario");
+        ReglasAdministracion.ValidarCierreSesiones(actor, o);
+        await tx.RevocarSesionesDeUsuario(id, ct);
+        await tx.RegistrarEventoBitacora("CERRAR_SESIONES", Usuario, Id(id), "{}", ct);
         await tx.Confirmar(ct);
     }
 
@@ -182,6 +288,37 @@ public static class ServicioAdministracion
         await tx.RevocarSesionesDeUsuario(id, ct);
         await tx.RegistrarEventoBitacora("REINICIAR_EFIRMA", Usuario, Id(id), "{}", ct);
         await tx.Confirmar(ct);
+    }
+
+    /// <summary>
+    /// #703 (RF-43): la llave con la que un Director firma. La privada queda en un archivo de la carpeta de llaves del
+    /// servidor y nunca entra a la base; aquí se registra la pública.
+    /// </summary>
+    public static async Task GenerarLlaveFirma<TTx>(IAlmacen<TTx> a, Llavero llavero, Contexto ctx, UsuarioId id, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion, IRepoEmision
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(llavero);
+        await using var tx = await a.Iniciar(ctx, ct);
+        // Deja la fila de la cuenta bloqueada: dos clics a la vez no generan dos llaves.
+        var o = await tx.ObjetivoAdmin(id, ct) ?? throw new NoEncontrado("usuario");
+        ReglasAdministracion.ValidarLlaveFirma(o, await tx.EsDirector(id, ct), await llavero.De(tx, id, ct) is not null);
+        var llave = await llavero.Nueva(ct);
+        var guardada = false;
+        try
+        {
+            await tx.RegistrarLlaveFirma(id, llave.Kid, llave.ClavePublica, ct);
+            await tx.RegistrarEventoBitacora("GENERAR_LLAVE_FIRMA", Usuario, Id(id), Json(new Dictionary<string, string> { ["kid"] = llave.Kid }), ct);
+            await tx.Confirmar(ct);
+            guardada = true;
+        }
+        finally
+        {
+            if (!guardada)
+            {
+                llavero.Borrar(llave.Kid);
+            }
+        }
     }
 
     /// <summary>RF-ADM-01: reemplaza los permisos de un rol. Aplica desde el siguiente request (los permisos se leen en cada uno).</summary>
@@ -300,6 +437,32 @@ public static class ServicioAdministracion
         return r;
     }
 
+    /// <summary>#768: intentos de inicio de sesión.</summary>
+    public static async Task<Pagina<IntentoAcceso>> Accesos<TTx>(IAlmacen<TTx> a, Contexto ctx, FiltroAccesos f, Paginacion p, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoBitacora
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var r = await tx.ListarAccesos(f, p, ct);
+        await tx.Confirmar(ct);
+        return r;
+    }
+
+    /// <summary>
+    /// #768: cuentas e IP con <see cref="ReglasAccesos.FallosSospechosos"/> fallos o más en la última hora, para que el
+    /// Administrador vea las ráfagas y bloquee la cuenta si hace falta.
+    /// </summary>
+    public static async Task<IReadOnlyList<AccesoSospechoso>> AccesosSospechosos<TTx>(IAlmacen<TTx> a, IReloj reloj, Contexto ctx, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoBitacora
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(reloj);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var r = await tx.AccesosSospechosos(reloj.Ahora().AddMinutes(-ReglasAccesos.MinutosVentana), ReglasAccesos.FallosSospechosos, ct);
+        await tx.Confirmar(ct);
+        return r;
+    }
+
     public static async Task<Pagina<Tarifa>> Tarifas<TTx>(IAlmacen<TTx> a, Contexto ctx, TipoTramite? tipo, DateOnly? vigentesEn, Paginacion p, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoTarifas
     {
@@ -328,6 +491,10 @@ public static class ServicioAdministracion
         ArgumentNullException.ThrowIfNull(a);
         ArgumentNullException.ThrowIfNull(nueva);
         await using var tx = await a.Iniciar(ctx, ct);
+        if (await tx.ConceptoRegistrado(nueva.TipoTramite, nueva.Concepto, ct) is { } registrado && registrado != nueva.Concepto)
+        {
+            nueva = nueva.ConConcepto(registrado);
+        }
         var traslapadas = await tx.TarifasTraslapadas(nueva.TipoTramite, nueva.Concepto, nueva.Desde, ct);
         if (nueva.VersionACerrar(traslapadas) is { } id)
         {
@@ -336,6 +503,45 @@ public static class ServicioAdministracion
         var t = await tx.CrearTarifa(nueva, ct);
         await tx.Confirmar(ct);
         return t;
+    }
+
+    /// <summary>#625: cancela una versión que todavía no entra en vigor; la anterior vuelve a quedar como estaba.</summary>
+    public static async Task CancelarTarifa<TTx>(IAlmacen<TTx> a, Contexto ctx, long id, DateOnly hoy, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTarifas
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var t = await tx.TarifaParaCambiar(id, ct) ?? throw new NoEncontrado("tarifa");
+        if (t.Desde <= hoy)
+        {
+            throw new Conflicto("Esta versión ya entró en vigor y no se cancela; para dejar de cobrarla, ponle fecha de fin");
+        }
+        await tx.CancelarTarifa(t, ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>#625: le pone fin a una versión sin fecha de fin; después de <paramref name="ultimoDia"/> el concepto deja de cobrarse.</summary>
+    public static async Task CerrarTarifa<TTx>(IAlmacen<TTx> a, Contexto ctx, long id, DateOnly ultimoDia, DateOnly hoy, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTarifas
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        if (ultimoDia < hoy)
+        {
+            throw new Validacion("ultimo_dia", "El último día de cobro es de hoy en adelante");
+        }
+        var hasta = ultimoDia.AddDays(1); // daterange '[)'
+        await using var tx = await a.Iniciar(ctx, ct);
+        var t = await tx.TarifaParaCambiar(id, ct) ?? throw new NoEncontrado("tarifa");
+        if (t.Hasta is not null)
+        {
+            throw new Conflicto("Esta versión ya tiene fecha de fin");
+        }
+        if (ultimoDia < t.Desde)
+        {
+            throw new Validacion("ultimo_dia", "El último día de cobro no puede ser antes del inicio de la vigencia");
+        }
+        await tx.CerrarTarifa(t.Id, hasta, ct);
+        await tx.Confirmar(ct);
     }
 
     public static async Task<IReadOnlyList<(Catalogo Catalogo, long Registros)>> Catalogos<TTx>(IAlmacen<TTx> a, Contexto ctx, CancellationToken ct = default)
@@ -384,6 +590,16 @@ public static class ServicioAdministracion
         ArgumentNullException.ThrowIfNull(a);
         ArgumentNullException.ThrowIfNull(reloj);
         await using var tx = await a.Iniciar(ctx, ct);
+        var tipo = e switch
+        {
+            EdicionCatalogo.CrearTipoDocumento c => c.Tipo,
+            EdicionCatalogo.EditarTipoDocumento ed => ed.Tipo,
+            _ => null,
+        };
+        if (tipo is not null && await tx.NombreDeDocumentoUsado(tipo, ct))
+        {
+            throw new Validacion("nombre", "Ya hay un tipo de documento con ese nombre");
+        }
         var (hecho, siNo) = e switch
         {
             EdicionCatalogo.AgregarDia d => (await tx.AgregarDiaInhabil(d.Dia, ct), (ErrorDominio)new Conflicto("Esa fecha ya es inhábil")),

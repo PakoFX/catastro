@@ -1,7 +1,12 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 
-function Input({ className, type, ...props }: React.ComponentProps<"input">) {
+const TIPOS_CON_ENVIO_IMPLICITO = new Set([
+  "text", "search", "email", "password", "tel", "url", "number",
+  "date", "datetime-local", "month", "week", "time",
+])
+
+function Input({ className, type, onKeyDown, ...props }: React.ComponentProps<"input">) {
   return (
     <input
       type={type}
@@ -14,6 +19,16 @@ function Input({ className, type, ...props }: React.ComponentProps<"input">) {
         className
       )}
       {...props}
+      onKeyDown={(evento) => {
+        onKeyDown?.(evento)
+        if (evento.key !== "Enter" || evento.defaultPrevented || evento.nativeEvent.isComposing) return
+
+        const campo = evento.currentTarget
+        // Los filtros con role="search" usan Enter para aplicar la búsqueda.
+        if (campo.form && !campo.form.matches('[role="search"]') && TIPOS_CON_ENVIO_IMPLICITO.has(campo.type)) {
+          evento.preventDefault()
+        }
+      }}
     />
   )
 }

@@ -10,7 +10,7 @@ import { unirFotos } from '@/lib/unirFotos'
 import { FotoIne } from './FotoIne'
 import { useSubirArchivo } from './useSubirArchivo'
 
-/** DIO-8: la INE se sube por los dos lados. Dos fotos, que se unen en una, o un PDF que ya los trae. */
+/** DIO-8: la INE del expediente de un trámite. */
 export function SubirIne({
   folio,
   clave,
@@ -24,12 +24,25 @@ export function SubirIne({
   reemplazo?: boolean
   onSubido: (t: DetalleTramiteOutput) => void
 }) {
+  const { subir, ocupado } = useSubirArchivo({ folio, clave, nombre, onSubido })
+  return <DialogoIne nombre={nombre} reemplazo={reemplazo} ocupado={ocupado} subir={subir} />
+}
+
+/**
+ * DIO-8: la INE se sube por los dos lados. Dos fotos, que se unen en una, o un PDF que ya los trae. `subir` responde
+ * si se recibió; también lo usa «Mi identidad» (#679).
+ */
+export function DialogoIne({ nombre, reemplazo, ocupado, subir }: {
+  nombre: string
+  reemplazo?: boolean
+  ocupado: boolean
+  subir: (archivo: File) => Promise<boolean>
+}) {
   const [abierto, setAbierto] = useState(false)
   const [frente, setFrente] = useState<File>()
   const [reverso, setReverso] = useState<File>()
   const [uniendo, setUniendo] = useState(false)
   const pdf = useRef<HTMLInputElement>(null)
-  const { subir, ocupado } = useSubirArchivo({ folio, clave, nombre, onSubido })
   const trabajando = uniendo || ocupado
 
   function cambiar(abrir: boolean) {
@@ -57,7 +70,8 @@ export function SubirIne({
   function elegirPdf(archivo?: File) {
     if (pdf.current) pdf.current.value = ''
     if (!archivo) return
-    if (archivo.size > 15 * 1024 * 1024) toast.error('El archivo pasa de 15 MB')
+    if (archivo.size === 0) toast.error('El archivo está vacío; elige otro')
+    else if (archivo.size > 15 * 1024 * 1024) toast.error('El archivo pasa de 15 MB')
     else void enviar(archivo)
   }
 

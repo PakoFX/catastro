@@ -4,6 +4,9 @@ import { defineConfig, devices } from '@playwright/test'
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
+  // El runner del CI tiene 4 CPU y Playwright usa la mitad por omisión. Con 3, cada parte termina antes sin ahogar el
+  // dibujo por software del mapa en teléfono (#484).
+  workers: process.env.CI ? 3 : undefined,
   reporter: 'list',
   use: { baseURL: 'http://localhost:5174', trace: 'retain-on-failure' },
   projects: [
@@ -13,7 +16,14 @@ export default defineConfig({
     { name: 'telefono', use: { ...devices['Pixel 7'] }, expect: { timeout: 15_000 } },
   ],
   webServer: {
-    command: 'bun x vite --port 5174 --strictPort',
+    // En el CI se prueba el build (un archivo por ruta, ya minificado): cada contexto nuevo de Playwright carga unos
+    // cuantos archivos en vez de los cientos de módulos sueltos del servidor de desarrollo. En local se usa el de
+    // desarrollo para no compilar en cada corrida. `vite preview` usa el mismo proxy que `server.proxy`.
+    command: process.env.CI
+      ? 'bun x vite build --logLevel warn && bun x vite preview --port 5174 --strictPort'
+      : 'bun x vite --port 5174 --strictPort',
+    // El build tarda unos segundos más que levantar el de desarrollo.
+    timeout: 180_000,
     url: 'http://localhost:5174',
     reuseExistingServer: !process.env.CI,
     env: {

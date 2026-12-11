@@ -111,42 +111,58 @@ for (const rol of ['GES', 'DIR'] as const) {
     await page.route('**/api/v1/panel/resumen', (peticion) => peticion.fulfill({ json: {} }))
     const base = { fecha_solicitud: '2026-12-01T12:00:00Z', fecha_limite: '2026-12-09', titular: 'Demo Ciudadano' }
     const elementos = rol === 'GES' ? [
-      { ...base, folio: 'CAT-2026-000041', tipo: 'alta', estado: 'por_autorizar', mio: true, dias_habiles: 1, orden: { id: 42, estado: 'abierta' } },
+      { ...base, folio: 'CAT-2026-000041', tipo: 'alta', estado: 'pagado', mio: true, dias_habiles: 1, orden: { id: 42, estado: 'abierta' } },
       { ...base, folio: 'CAT-2026-000042', tipo: 'baja', estado: 'en_revision', mio: true, dias_habiles: 8, devolucion: 'Adjuntar el croquis actualizado' },
     ] : [
       { ...base, folio: 'CAT-2026-000043', tipo: 'alta', estado: 'en_revision', dias_habiles: -1 },
       { ...base, folio: 'CAT-2026-000044', tipo: 'fusion', estado: 'por_autorizar', dias_habiles: 5, orden: { id: 44, estado: 'por_autorizar' } },
+      { ...base, folio: 'CAT-2026-000046', tipo: 'cambio_propietario', estado: 'por_autorizar', dias_habiles: 5, orden: { id: 46, estado: 'por_autorizar', oposicion_hasta: '2026-12-28' } },
       { ...base, folio: 'CAT-2026-000045', tipo: 'cedula', estado: 'por_autorizar', dias_habiles: 3 },
     ]
     await page.route('**/api/v1/tramites?**', (peticion) => {
       const parametros = new URL(peticion.request().url()).searchParams
+      // #685: el Gestor también cuenta los casos libres (solo el total).
+      if (rol === 'GES' && parametros.get('caso') === 'libres') return peticion.fulfill({ json: { elementos: [], total: 3 } })
+      // #826: el Director pide todos los cobros por autorizar en una sola consulta; aquí son 12, más de los 8 de antes.
+      if (rol === 'DIR' && parametros.get('caso') === 'cobros') {
+        const cobros = Array.from({ length: 12 }, (_, i) => ({ ...base, folio: `CAT-2026-0001${String(i).padStart(2, '0')}`, tipo: 'alta', estado: 'en_revision', dias_habiles: 4 }))
+        const pagina = Number(parametros.get('pagina') ?? 1)
+        const cuantos = Number(parametros.get('por_pagina') ?? 20)
+        return peticion.fulfill({ json: { elementos: cobros.slice((pagina - 1) * cuantos, pagina * cuantos), total: cobros.length } })
+      }
       expect(parametros.get('caso')).toBe(rol === 'GES' ? 'mios' : null)
       expect(parametros.get('abiertos')).toBe('true')
       return peticion.fulfill({ json: { elementos, total: elementos.length } })
     })
-    await page.route('**/api/v1/tramites/*/cobros', (peticion) => peticion.fulfill({
-      json: {
-        listo: false, tarifas: [], avisos: [],
-        propuesta: peticion.request().url().includes('000043')
-          ? { estado: 'por_autorizar', monto: '500.00', conceptos: [] }
-          : null,
-      },
-    }))
+    // #826: ya no se consulta el cobro de cada caso.
+    const porCaso: string[] = []
+    await page.route('**/api/v1/tramites/*/cobros', (peticion) => (porCaso.push(peticion.request().url()), peticion.fulfill({ status: 404 })))
     await page.route('**/api/v1/ordenes-trabajo/42', (peticion) => peticion.fulfill({ status: 404 }))
     await page.goto('/personal')
     const tablero = page.getByRole('region', { name: 'Bandeja de trabajo' })
     const bloque = (titulo: RegExp) => tablero.getByRole('heading', { name: titulo }).locator('..')
     if (rol === 'GES') {
+      await expect(tablero.getByRole('link', { name: /Casos libres/ })).toContainText('3')
       await expect(bloque(/Mis casos abiertos/).getByRole('link', { name: 'CAT-2026-000041' })).toBeVisible()
       await expect(bloque(/Devueltos por Direcci.n/)).toContainText('Adjuntar el croquis actualizado')
       await expect(bloque(/Vencen pronto/).getByRole('link', { name: 'CAT-2026-000041' })).toBeVisible()
       await bloque(/rdenes por trazar/).getByRole('link', { name: 'Abrir orden de CAT-2026-000041' }).click()
       await expect(page).toHaveURL(/\/personal\/ordenes\/42$/)
     } else {
-      await expect(bloque(/Cobros por autorizar/).getByRole('link', { name: 'CAT-2026-000043' })).toHaveAttribute('href', '/personal/bandeja/CAT-2026-000043')
-      await expect(bloque(/Trazos por autorizar/).getByRole('link', { name: 'Abrir orden de CAT-2026-000044' })).toHaveAttribute('href', '/personal/ordenes/44')
+      await expect(bloque(/Órdenes por autorizar/).getByRole('link', { name: 'Abrir orden de CAT-2026-000044' })).toHaveAttribute('href', '/personal/ordenes/44')
+      await expect(bloque(/Órdenes por autorizar/).getByText('Espera el plazo de oposición')).toHaveCount(1) // #702: solo el cambio de propietario
       await expect(bloque(/Documentos por firmar/).getByRole('link', { name: 'CAT-2026-000045' })).toBeVisible()
       await expect(bloque(/Casos vencidos/).getByRole('link', { name: 'CAT-2026-000043' })).toBeVisible()
+      const cobros = bloque(/Cobros por autorizar/)
+      await expect(cobros.getByRole('link', { name: 'CAT-2026-000100' })).toHaveAttribute('href', '/personal/bandeja/CAT-2026-000100')
+      await expect(cobros).not.toContainText('Se verificaron')
+      await cobros.getByRole('link', { name: 'Ver los 12 cobros por autorizar' }).click()
+      await expect(page).toHaveURL(/caso=cobros/)
+      await expect(page.getByRole('navigation', { name: 'Casos' }).getByRole('link', { name: 'Cobros por autorizar' })).toHaveAttribute('aria-current', 'page')
+      const tabla = page.getByRole('table', { name: 'Bandeja de trámites' })
+      await expect(tabla.getByRole('link', { name: 'CAT-2026-000111' })).toBeVisible()
+      await expect(tabla.getByRole('row').filter({ hasText: /CAT-2026-0001\d\d/ })).toHaveCount(12)
+      expect(porCaso).toEqual([])
     }
   })
 }

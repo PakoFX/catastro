@@ -101,6 +101,7 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
             ("POST", $"/api/v1/usuarios/{id}/bloquear", new { motivo = "prueba de permisos" }),
             ("POST", $"/api/v1/usuarios/{id}/desbloquear", null),
             ("DELETE", $"/api/v1/usuarios/{id}/totp", null),
+            ("DELETE", $"/api/v1/usuarios/{id}/sesiones", null),
             ("GET", "/api/v1/roles", null),
             ("GET", "/api/v1/bitacora", null),
             ("GET", "/api/v1/bitacora/entidades", null),
@@ -269,6 +270,31 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         Assert.Equal(HttpStatusCode.NoContent, await Login(otro.Correo));
     }
 
+    /// <summary>#769: «Cerrar sesiones» saca a la persona sin bloquearla; nadie cierra las suyas por aquí.</summary>
+    [Fact]
+    public async Task Rf_Adm_01_CerrarSesionesSinBloquear()
+    {
+        var (yo, cookie) = await Adm();
+        var otro = await CrearUsuario(Rol.Ciudadano, await new Argon().Hashear(Contrasena.Nueva(Clave)));
+        var una = await Sesion(otro.Id, false);
+        var dos = await Sesion(otro.Id, false);
+        var ruta = $"/api/v1/usuarios/{otro.Id}/sesiones";
+        Assert.Equal(2, (await Get($"/api/v1/usuarios/{otro.Id}", cookie)).Cuerpo.GetProperty("sesiones_activas").GetInt64());
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("DELETE", ruta, await Sesion(yo.Id, false))).Estado); // sin segundo factor reciente
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("DELETE", $"/api/v1/usuarios/{yo.Id}/sesiones", cookie)).Estado);
+        Assert.Equal(HttpStatusCode.NotFound, (await Pedir("DELETE", "/api/v1/usuarios/999999999/sesiones", cookie)).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("DELETE", ruta, cookie)).Estado);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Get("/api/v1/sesiones/actual", una)).Estado);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Get("/api/v1/sesiones/actual", dos)).Estado);
+        var (_, d) = await Get($"/api/v1/usuarios/{otro.Id}", cookie);
+        Assert.Equal(0, d.GetProperty("sesiones_activas").GetInt64());
+        Assert.NotEqual("bloqueado", d.GetProperty("usuario").GetProperty("estado").GetString());
+        Assert.Equal(HttpStatusCode.NoContent, await Login(otro.Correo)); // puede volver a entrar
+        var (_, b) = await Get($"/api/v1/bitacora?entidad=seguridad.usuario&entidad_id={otro.Id}&accion=cerrar_sesiones", cookie);
+        Assert.Equal(yo.Id, Elementos(b).Single().GetProperty("usuario").GetProperty("id").GetInt64());
+    }
+
     /// <summary>MIG-5 (#237): la baja cierra las sesiones, impide entrar, conserva el historial y devuelve al reparto los casos del Gestor.</summary>
     [Fact]
     public async Task Rf_Adm_01_BajaCierraSesionesConservaHistorialYLiberaCasos()
@@ -326,7 +352,14 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
               FROM seguridad.usuario u JOIN padron.persona p USING (persona_id) WHERE u.usuario_id = @id
             """,
             new { id = otro.Id });
-        Assert.Equal("Ana María|Lara|-|+522295550101|f", datos);
+        Assert.Equal("ANA MARÍA|LARA|-|+522295550101|f", datos);
+        // #632: guardar lo mismo no deja otro evento, y en un nombre no caben HTML ni emoji.
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PATCH", ruta, cookie, new { nombre = "Ana maría", primer_apellido = "Lara", segundo_apellido = "", celular = "229 555 0101" })).Estado);
+        foreach (var malo in new[] { "<b>Ana</b>", "Ana 😀" })
+        {
+            var (em, pm) = await Pedir("PATCH", ruta, cookie, new { nombre = malo, primer_apellido = "Lara" });
+            Assert.True(em == HttpStatusCode.UnprocessableEntity && pm.GetProperty("campos").TryGetProperty("nombre", out _), pm.ToString());
+        }
         var (_, b) = await Get($"/api/v1/bitacora?entidad=seguridad.usuario&entidad_id={otro.Id}&accion=editar_datos", cookie);
         Assert.Equal(1, b.GetProperty("total").GetInt64());
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("PATCH", ruta, await Sesion(otro.Id, true), new { celular = "2295550102" })).Estado);
@@ -455,6 +488,65 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         Assert.Equal(HttpStatusCode.NotFound, (await Get("/api/v1/catalogos/usuario", cookie)).Estado);
     }
 
+    /// <summary>
+    /// #625: una versión que todavía no entra en vigor se cancela y la anterior recupera su vigencia; una sin fin se
+    /// cierra para dejar de cobrarla; el mismo concepto con otras mayúsculas es el mismo; un monto enorme es 422.
+    /// Todo con fechas futuras o pasadas: nada de esto queda vigente hoy para no cambiar el cobro de otras pruebas.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Adm_01_TarifaFuturaSeCancelaYUnConceptoSeCierra()
+    {
+        var (_, cookie) = await Adm();
+        var concepto = $"Revisión de plano {Guid.CreateVersion7():N}";
+        var hoy = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-6));
+        string F(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        async Task<long> Publicar(string texto, string monto, DateOnly desde)
+        {
+            var (e, t) = await Pedir("POST", "/api/v1/tarifas", cookie, new { tipo_tramite = "alta", concepto = texto, monto, vigente_desde = F(desde) });
+            Assert.True(e == HttpStatusCode.Created, t.ToString());
+            Assert.Equal(concepto, t.GetProperty("concepto").GetString()); // con la forma ya registrada
+            return t.GetProperty("id").GetInt64();
+        }
+        async Task<List<(long Id, string? Hasta)>> Versiones() =>
+            [.. Elementos((await Get("/api/v1/tarifas?tipo_tramite=alta&por_pagina=100", cookie)).Cuerpo)
+                .Where(t => t.GetProperty("concepto").GetString() == concepto)
+                .Select(t => (t.GetProperty("id").GetInt64(), t.GetProperty("vigencia_hasta").GetString()))];
+
+        var primera = await Publicar(concepto, "100.00", hoy.AddDays(5));
+        // El mismo concepto con otras mayúsculas y espacios es una versión más, no un renglón nuevo en el cobro.
+        var segunda = await Publicar($"  {concepto.ToUpperInvariant()} ", "120.00", hoy.AddDays(20));
+        Assert.Equal([(segunda, null), (primera, F(hoy.AddDays(19)))], await Versiones());
+
+        // Cancelar la que aún no entra: la primera vuelve a quedar sin fin.
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("DELETE", $"/api/v1/tarifas/{segunda}", cookie)).Estado);
+        Assert.Equal([(primera, (string?)null)], await Versiones());
+        Assert.Equal(HttpStatusCode.NotFound, (await Pedir("DELETE", $"/api/v1/tarifas/{segunda}", cookie)).Estado);
+
+        // Cerrar: después del último día deja de cobrarse; no se cierra dos veces ni antes de que empiece.
+        var fin = $"/api/v1/tarifas/{primera}/fin";
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", fin, cookie, new { ultimo_dia = F(hoy.AddDays(-1)) })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", fin, cookie, new { ultimo_dia = F(hoy.AddDays(4)) })).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", fin, cookie, new { ultimo_dia = F(hoy.AddDays(9)) })).Estado);
+        Assert.Equal([(primera, F(hoy.AddDays(9)))], await Versiones());
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", fin, cookie, new { ultimo_dia = F(hoy.AddDays(12)) })).Estado);
+
+        // Una que ya entró en vigor no se cancela.
+        await using var c = Dueno();
+        var pasada = await c.ExecuteScalarAsync<long>(
+            "INSERT INTO catalogo.tarifa (tipo_tramite, concepto, monto, vigencia) VALUES ('alta', @concepto, 1.00, daterange('2026-01-01', '2026-01-02')) RETURNING tarifa_id",
+            new { concepto = $"{concepto} pasada" });
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("DELETE", $"/api/v1/tarifas/{pasada}", cookie)).Estado);
+
+        // Un monto que no cabe es 422, no 500.
+        var (em, pm) = await Pedir("POST", "/api/v1/tarifas", cookie, new { tipo_tramite = "alta", concepto, monto = "99999999999999999999.99", vigente_desde = F(hoy.AddDays(40)) });
+        Assert.True(em == HttpStatusCode.UnprocessableEntity && pm.GetProperty("campos").TryGetProperty("monto", out _), pm.ToString());
+
+        // Sin el permiso de catálogos, nada.
+        var ges = await Sesion((await CrearUsuario(Rol.Gestor)).Id, true);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("DELETE", $"/api/v1/tarifas/{primera}", ges)).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", fin, ges, new { ultimo_dia = F(hoy.AddDays(9)) })).Estado);
+    }
+
     /// <summary>RF-ADM-01: alta de personal sin contraseña utilizable; el enlace del correo la fija.</summary>
     [Fact]
     public async Task Rf_Adm_01_AltaDePersonalConInvitacion()
@@ -484,6 +576,57 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
             "SELECT count(*) FROM auditoria.cola_trabajo WHERE tipo = 'enviar_correo' AND payload->>'para' = @correo", new { correo }));
     }
 
+    /// <summary>#632: la paginación fuera de rango y un filtro que no es número se señalan en su campo.</summary>
+    [Fact]
+    public async Task Rf_Adm_01_LosFiltrosInvalidosDicenSuCampo()
+    {
+        var (_, c) = await Adm();
+        var ges = await Sesion((await CrearUsuario(Rol.Gestor)).Id, true);
+        foreach (var (ruta, quien, campo) in new[]
+        {
+            ("/api/v1/trabajos?pagina=0", c, "pagina"), ("/api/v1/trabajos?por_pagina=0", c, "por_pagina"), ("/api/v1/tramites?gestor=abc", ges, "gestor"),
+        })
+        {
+            var (e, p) = await Get(ruta, quien);
+            Assert.True(e == HttpStatusCode.UnprocessableEntity && p.GetProperty("campos").TryGetProperty(campo, out _), $"{ruta}: {e} {p}");
+        }
+    }
+
+    /// <summary>#631: bloquear, desbloquear, reiniciar el segundo factor y borrar un rol piden un segundo factor reciente.</summary>
+    [Fact]
+    public async Task Rf_Cta_08_AdministrarCuentasPideSegundoFactorReciente()
+    {
+        var (yo, c) = await Adm();
+        await Escenario.Sql("UPDATE seguridad.sesion SET mfa_en = now() - interval '31 minutes' WHERE usuario_id = @id", new { id = yo.Id });
+        var id = (await CrearUsuario(Rol.Gestor)).Id;
+        foreach (var (metodo, ruta, cuerpo) in new (string, string, object?)[]
+        {
+            ("POST", $"/api/v1/usuarios/{id}/bloquear", new { motivo = "Prueba de bloqueo" }), ("POST", $"/api/v1/usuarios/{id}/desbloquear", null),
+            ("DELETE", $"/api/v1/usuarios/{id}/totp", null), ("DELETE", $"/api/v1/usuarios/{id}/efirma", null), ("DELETE", "/api/v1/roles/GES_X", null),
+        })
+        {
+            var (e, p) = await Pedir(metodo, ruta, c, cuerpo);
+            Assert.True(e == HttpStatusCode.Forbidden && p.GetProperty("type").GetString() == "segundo-factor-reciente", $"{metodo} {ruta}: {e} {p}");
+        }
+    }
+
+    /// <summary>#631: la bitácora no guarda el hash de la contraseña ni el secreto del segundo factor, pero dice que cambiaron.</summary>
+    [Fact]
+    public async Task Rf_Adm_02_LaBitacoraNoGuardaSecretos()
+    {
+        var u = await CrearUsuario(Rol.Ciudadano);
+        await Escenario.Sql("UPDATE seguridad.usuario SET password_hash = 'otro-hash', totp_secreto_cifrado = '\\x01' WHERE usuario_id = @id", new { id = u.Id });
+        var filas = await Escenario.Escalar<string>(
+            """
+            SELECT string_agg(valor_anterior::text || valor_nuevo::text, ' ' ORDER BY bitacora_id DESC) FROM auditoria.bitacora
+             WHERE entidad = 'seguridad.usuario' AND entidad_id = @id::text AND accion = 'UPDATE'
+            """,
+            new { id = u.Id });
+        Assert.DoesNotContain("argon2", filas!, StringComparison.Ordinal);
+        Assert.DoesNotContain("otro-hash", filas!, StringComparison.Ordinal);
+        Assert.Contains("[protegido: cambió]", filas!, StringComparison.Ordinal);
+    }
+
     /// <summary>RF-ADM-01: días inhábiles, tipos de documento y requisitos editables, con bitácora.</summary>
     [Fact]
     public async Task Rf_Adm_01_CatalogosEditables()
@@ -491,9 +634,28 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         var (_, c) = await Adm();
         var ven = await Sesion((await CrearUsuario(Rol.Gestor)).Id, true);
         // Fecha futura única por corrida (la tabla es compartida entre pruebas).
-        var fecha = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(400 + Random.Shared.Next(3000)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var lunes = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(400 + Random.Shared.Next(3000));
+        lunes = lunes.AddDays(1 - (int)lunes.DayOfWeek);
+        var fecha = lunes.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var sabado = lunes.AddDays(5).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var (es, ps) = await Pedir("POST", "/api/v1/catalogos/dia_inhabil", c, new { fecha = sabado, motivo = "Sábado" });
+        Assert.True(es == HttpStatusCode.UnprocessableEntity && ps.GetProperty("campos").TryGetProperty("fecha", out _), ps.ToString());
         var dia = new { fecha, motivo = "Fiesta patronal" };
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", "/api/v1/catalogos/dia_inhabil", ven, dia)).Estado);
+        // #769: primero el permiso y después el cuerpo; un cuerpo inválido no le dice 422 a quien no administra.
+        var malo = new { clave = "X", nombre = "x", aplica_a = "nada", requiere_ambos_lados = false };
+        foreach (var (metodo, ruta, cuerpo) in new (string, string, object?)[]
+        {
+            ("POST", "/api/v1/catalogos/dia_inhabil", new { fecha = sabado, motivo = "" }),
+            ("DELETE", "/api/v1/catalogos/dia_inhabil/no-es-fecha", null),
+            ("POST", "/api/v1/catalogos/tipo_documento", malo),
+            ("PUT", "/api/v1/catalogos/tipo_documento/X", malo),
+            ("PUT", "/api/v1/catalogos/requisito_tramite", new { tipo_tramite = "nada", documento = "", obligatorio = true }),
+            ("DELETE", "/api/v1/catalogos/requisito_tramite/nada/X", null),
+        })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(metodo, ruta, ven, cuerpo)).Estado);
+        }
         var ayer = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/catalogos/dia_inhabil", c, new { fecha = ayer, motivo = "Tarde" })).Estado);
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/catalogos/dia_inhabil", c, dia)).Estado);
@@ -502,13 +664,21 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir("DELETE", $"/api/v1/catalogos/dia_inhabil/{ayer}", c)).Estado);
 
         var clave = $"DOC_{Guid.CreateVersion7():N}"[..16].ToUpperInvariant();
-        var tipo = new { clave, nombre = "Comprobante de domicilio", aplica_a = "ambas", requiere_ambos_lados = false, vigencia_dias = 90 };
+        var (en, pn) = await Pedir("POST", "/api/v1/catalogos/tipo_documento", c, new
+        {
+            clave,
+            nombre = (await Escenario.Escalar<string>("SELECT nombre FROM catalogo.tipo_documento WHERE clave = 'INE'"))!.ToUpperInvariant(),
+            aplica_a = "ambas",
+            requiere_ambos_lados = false,
+        });
+        Assert.True(en == HttpStatusCode.UnprocessableEntity && pn.GetProperty("campos").TryGetProperty("nombre", out _), pn.ToString());
+        var tipo = new { clave, nombre = $"Comprobante {clave}", aplica_a = "ambas", requiere_ambos_lados = false, vigencia_dias = 90 };
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/catalogos/tipo_documento", c, tipo)).Estado);
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", "/api/v1/catalogos/tipo_documento", c, tipo)).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", $"/api/v1/catalogos/tipo_documento/{clave}", c,
-            new { nombre = "Comprobante de domicilio reciente", aplica_a = "fisica", requiere_ambos_lados = false, validador = "nada" })).Estado); // validador desconocido
+            new { nombre = $"Comprobante de domicilio reciente {clave}", aplica_a = "fisica", requiere_ambos_lados = false, validador = "nada" })).Estado); // validador desconocido
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", $"/api/v1/catalogos/tipo_documento/{clave}", c,
-            new { nombre = "Comprobante de domicilio reciente", aplica_a = "fisica", requiere_ambos_lados = false })).Estado);
+            new { nombre = $"Comprobante de domicilio reciente {clave}", aplica_a = "fisica", requiere_ambos_lados = false })).Estado);
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", "/api/v1/catalogos/requisito_tramite", c,
             new { tipo_tramite = "no_adeudo", documento = clave, obligatorio = false, condicion = "Si el domicilio cambió" })).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", "/api/v1/catalogos/requisito_tramite", c,

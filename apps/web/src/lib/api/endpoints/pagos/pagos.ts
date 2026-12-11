@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.0.0
+ * OpenAPI spec version: 1.1.0
  */
 import {
   useMutation,
@@ -1772,7 +1772,7 @@ export const getRecibosTramiteUrl = (folio: string,) => {
 }
 
 /**
- * @summary Lista los recibos oficiales del tr?mite, incluidos los cancelados.
+ * @summary Lista los recibos oficiales del trámite, incluidos los cancelados.
  */
 export const recibosTramite = async (folio: string, options?: RequestInit): Promise<recibosTramiteResponseSuccess> => {
 
@@ -1833,7 +1833,7 @@ export type RecibosTramiteQueryResult = NonNullable<Awaited<ReturnType<typeof re
 export type RecibosTramiteQueryError = globalThis.Error & { info?: Problema; status?: number }
 
 
-/** @summary Lista los recibos oficiales del tr?mite, incluidos los cancelados. */
+/** @summary Lista los recibos oficiales del trámite, incluidos los cancelados. */
 export function useRecibosTramite<TData = Awaited<ReturnType<typeof recibosTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  folio: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof recibosTramite>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -1844,7 +1844,7 @@ export function useRecibosTramite<TData = Awaited<ReturnType<typeof recibosTrami
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Lista los recibos oficiales del tr?mite, incluidos los cancelados. */
+/** @summary Lista los recibos oficiales del trámite, incluidos los cancelados. */
 export function useRecibosTramite<TData = Awaited<ReturnType<typeof recibosTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof recibosTramite>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -1855,12 +1855,12 @@ export function useRecibosTramite<TData = Awaited<ReturnType<typeof recibosTrami
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Lista los recibos oficiales del tr?mite, incluidos los cancelados. */
+/** @summary Lista los recibos oficiales del trámite, incluidos los cancelados. */
 export function useRecibosTramite<TData = Awaited<ReturnType<typeof recibosTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof recibosTramite>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Lista los recibos oficiales del tr?mite, incluidos los cancelados. */
+/** @summary Lista los recibos oficiales del trámite, incluidos los cancelados. */
 export function useRecibosTramite<TData = Awaited<ReturnType<typeof recibosTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof recibosTramite>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
@@ -1915,7 +1915,7 @@ export const getReciboTramitePorFolioUrl = (folio: string,
 }
 
 /**
- * @summary Descarga el PDF original del recibo oficial identificado por su folio dentro del tr?mite.
+ * @summary Descarga el PDF original del recibo oficial identificado por su folio dentro del trámite.
  */
 export const reciboTramitePorFolio = async (folio: string,
     folioRecibo: string, options?: RequestInit): Promise<reciboTramitePorFolioResponseSuccess> => {
@@ -1978,7 +1978,7 @@ export type ReciboTramitePorFolioQueryResult = NonNullable<Awaited<ReturnType<ty
 export type ReciboTramitePorFolioQueryError = globalThis.Error & { info?: Problema; status?: number }
 
 
-/** @summary Descarga el PDF original del recibo oficial identificado por su folio dentro del tr?mite. */
+/** @summary Descarga el PDF original del recibo oficial identificado por su folio dentro del trámite. */
 export function useReciboTramitePorFolio<TData = Awaited<ReturnType<typeof reciboTramitePorFolio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  folio: string,
     folioRecibo: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof reciboTramitePorFolio>>, TError, TData>> & Pick<
@@ -1990,7 +1990,7 @@ export function useReciboTramitePorFolio<TData = Awaited<ReturnType<typeof recib
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Descarga el PDF original del recibo oficial identificado por su folio dentro del tr?mite. */
+/** @summary Descarga el PDF original del recibo oficial identificado por su folio dentro del trámite. */
 export function useReciboTramitePorFolio<TData = Awaited<ReturnType<typeof reciboTramitePorFolio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  folio: string,
     folioRecibo: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof reciboTramitePorFolio>>, TError, TData>> & Pick<
@@ -2002,13 +2002,13 @@ export function useReciboTramitePorFolio<TData = Awaited<ReturnType<typeof recib
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Descarga el PDF original del recibo oficial identificado por su folio dentro del tr?mite. */
+/** @summary Descarga el PDF original del recibo oficial identificado por su folio dentro del trámite. */
 export function useReciboTramitePorFolio<TData = Awaited<ReturnType<typeof reciboTramitePorFolio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  folio: string,
     folioRecibo: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof reciboTramitePorFolio>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Descarga el PDF original del recibo oficial identificado por su folio dentro del tr?mite. */
+/** @summary Descarga el PDF original del recibo oficial identificado por su folio dentro del trámite. */
 export function useReciboTramitePorFolio<TData = Awaited<ReturnType<typeof reciboTramitePorFolio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  folio: string,
     folioRecibo: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof reciboTramitePorFolio>>, TError, TData>>, fetch?: RequestInit}

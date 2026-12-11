@@ -24,7 +24,8 @@ public sealed record CatalogoValores(
     IReadOnlyList<string> Servicios);
 
 /// <param name="Tipo"><c>suelo</c>, <c>construccion</c>, <c>zona</c>, <c>servicio</c> o <c>manzana</c>.</param>
-/// <param name="Objetivo">Id de la colonia (suelo y servicio), de la tipología (construcción) o de la región (zona y manzana).</param>
+/// <param name="Objetivo">Id de la colonia (suelo y servicio), de la tipología (construcción) o de la región (zona y manzana).
+/// En una manzana es opcional: sin él, la región se deduce del polígono (#696).</param>
 /// <param name="ValorM2">Valor por m² (suelo y construcción).</param>
 /// <param name="TipoZona"><c>urbana</c>, <c>suburbana</c> o <c>rural</c> (zona).</param>
 /// <param name="Servicio">Servicio de la colonia (servicio).</param>
@@ -34,7 +35,7 @@ public sealed record CatalogoValores(
 /// <param name="Desde">Desde cuándo vale; hoy o después.</param>
 public sealed record SolicitudValor(
     string Tipo,
-    long Objetivo,
+    long? Objetivo,
     string? ValorM2,
     string? TipoZona,
     string? Servicio,
@@ -45,11 +46,15 @@ public sealed record SolicitudValor(
     string Motivo);
 
 /// <param name="Afectados">Predios que cambian si se aprueba.</param>
-/// <param name="Estado"><c>por_autorizar</c>, <c>aprobada</c>, <c>devuelta</c> o <c>rechazada</c>.</param>
+/// <param name="Estado"><c>por_autorizar</c>, <c>aprobada</c>, <c>devuelta</c>, <c>rechazada</c> o <c>anulada</c>.</param>
+/// <param name="MotivoDecision">Por qué se devolvió, rechazó o anuló.</param>
 /// <param name="Mia">La propuso quien pregunta: no la puede decidir.</param>
 /// <param name="Poligono">Manzana: su contorno <c>[lng, lat]</c>, para verla en el mapa antes de decidir (#490).</param>
 /// <param name="Lote">Manzana propuesta desde una orden de alta: el lote que la originó.</param>
 /// <param name="RegionId">Manzana: la región (id de las teselas) donde quedaría.</param>
+/// <param name="Anulable">Valor de suelo o de construcción aprobado que aún no entra en vigor: el Director lo puede anular (#696).</param>
+/// <param name="Actual">Por autorizar: lo que rige hoy para lo mismo («$1,200.00 por m²», «zona urbana», «44 de 53 tramos con el servicio»).</param>
+/// <param name="PropuestaPor">Quién la propuso.</param>
 public sealed record PropuestaValor(
     long Id,
     string Tipo,
@@ -63,10 +68,16 @@ public sealed record PropuestaValor(
     DateTimeOffset PropuestaEn,
     double[][]? Poligono = null,
     double[][]? Lote = null,
-    long? RegionId = null);
+    long? RegionId = null,
+    bool Anulable = false,
+    string? Actual = null,
+    string? PropuestaPor = null);
 
 /// <param name="Decision"><c>aprueba</c>, <c>devuelve</c> o <c>rechaza</c>.</param>
 public sealed record DecisionValor(string Decision, string? Motivo);
+
+/// <param name="Motivo">Por qué se anula, en 5 a 2000 caracteres.</param>
+public sealed record AnulacionValor(string Motivo);
 
 /// <summary>RF-VAL-01: el Gestor propone zonas, manzanas, servicios y valores; el Director aprueba. Hasta entonces nada cambia.</summary>
 public sealed class ValoresModulo : IModulo
@@ -96,6 +107,9 @@ public sealed class ValoresModulo : IModulo
         g.MapPost("/propuestas/{id:long}/decision", Decidir).WithName("decidir_valor")
             .WithSummary("El Director aprueba (se aplica), devuelve o rechaza. Permiso `valor:autorizar:todos`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapPost("/propuestas/{id:long}/anulacion", Anular).WithName("anular_valor")
+            .WithSummary("El Director anula un valor de suelo o de construcción aprobado que aún no entra en vigor; el anterior sigue. Permiso `valor:autorizar:todos`.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
     }
 
     private static async Task<Ok<CatalogoValores>> Catalogo(Sesion s, ServicioValores valores, CancellationToken ct)
@@ -121,6 +135,12 @@ public sealed class ValoresModulo : IModulo
         s.ExigirReciente(Autorizar);
         return TypedResults.Ok(await valores.Decidir(s.Ctx, id, c.Decision, c.Motivo, ct));
     }
+
+    private static async Task<Ok<PropuestaValor>> Anular(long id, AnulacionValor c, Sesion s, ServicioValores valores, CancellationToken ct)
+    {
+        s.ExigirReciente(Autorizar);
+        return TypedResults.Ok(await valores.Anular(s.Ctx, id, c.Motivo, ct));
+    }
 }
 
 public sealed class ServicioValores(Pg pg, IReloj reloj)
@@ -141,7 +161,7 @@ public sealed class ServicioValores(Pg pg, IReloj reloj)
 
     public async Task<IReadOnlyList<PropuestaValor>> Listar(Contexto ctx, string? estado, CancellationToken ct)
     {
-        if (estado is not (null or "por_autorizar" or "aprobada" or "devuelta" or "rechazada"))
+        if (estado is not (null or "por_autorizar" or "aprobada" or "devuelta" or "rechazada" or "anulada"))
         {
             throw new Validacion("estado", "Estado desconocido");
         }
@@ -200,25 +220,36 @@ public sealed class ServicioValores(Pg pg, IReloj reloj)
         {
             throw new Validacion("desde", "Elige hoy o una fecha posterior");
         }
+        // Los valores se fijan para el ejercicio que corre o el siguiente; una fecha como 31/12/9999 era un error de dedo.
+        var tope = new DateOnly(reloj.Hoy().Year + 1, 12, 31);
+        if (c.Desde > tope)
+        {
+            throw new Validacion("desde", $"Elige una fecha a más tardar el {tope:dd/MM/yyyy}");
+        }
         await using var tx = await pg.Iniciar(ctx, ct);
-        var nombre = await tx.NombreObjetivoValor(c.Tipo, c.Objetivo, ct) ?? throw new Validacion("objetivo", "Elige a qué se aplica");
+        // #696: la región de una manzana nueva sale de su polígono si no se eligió.
+        var objetivo = c.Objetivo
+            ?? (c.Tipo == "manzana" && c.Poligono is { } trazo
+                ? await tx.RegionDePoligono(ServicioOrdenes.Poligono(trazo), ct) ?? throw new Validacion("poligono", "La manzana queda fuera de las regiones del municipio")
+                : throw new Validacion("objetivo", "Elige a qué se aplica"));
+        var nombre = await tx.NombreObjetivoValor(c.Tipo, objetivo, ct) ?? throw new Validacion("objetivo", "Elige a qué se aplica");
         JsonObject datos;
         string descripcion;
         switch (c.Tipo)
         {
             case "suelo":
                 var suelo = Valor(c.ValorM2);
-                datos = new JsonObject { ["colonia_id"] = c.Objetivo, ["valor_m2"] = suelo.ComoDecimal };
+                datos = new JsonObject { ["colonia_id"] = objetivo, ["valor_m2"] = suelo.ComoDecimal };
                 descripcion = $"Suelo en {nombre}: {Pesos(suelo)} por m²";
                 break;
             case "construccion":
                 var construccion = Valor(c.ValorM2);
-                datos = new JsonObject { ["tipologia_id"] = c.Objetivo, ["valor_m2"] = construccion.ComoDecimal };
+                datos = new JsonObject { ["tipologia_id"] = objetivo, ["valor_m2"] = construccion.ComoDecimal };
                 descripcion = $"Construcción {nombre}: {Pesos(construccion)} por m²";
                 break;
             case "zona":
                 var zona = EnumBd.TryParse<TipoZona>(c.TipoZona ?? "", out var z) ? z : throw new Validacion("tipo_zona", "Elige urbana, suburbana o rural");
-                datos = new JsonObject { ["region_id"] = c.Objetivo, ["tipo_zona"] = EnumBd.Texto(zona) };
+                datos = new JsonObject { ["region_id"] = objetivo, ["tipo_zona"] = EnumBd.Texto(zona) };
                 descripcion = $"{nombre}: zona {EnumBd.Texto(zona)}";
                 break;
             case "servicio":
@@ -226,17 +257,31 @@ public sealed class ServicioValores(Pg pg, IReloj reloj)
                 {
                     throw new Validacion("servicio", "Elige un servicio");
                 }
-                datos = new JsonObject { ["colonia_id"] = c.Objetivo, ["servicio"] = c.Servicio, ["disponible"] = c.Disponible ?? true };
-                descripcion = $"{nombre}: {((c.Disponible ?? true) ? "con" : "sin")} {c.Servicio.Replace('_', ' ')}";
+                datos = new JsonObject { ["colonia_id"] = objetivo, ["servicio"] = c.Servicio, ["disponible"] = c.Disponible ?? true };
+                // #654: con acentos, como en Estadísticas («con energía eléctrica», no «con energia electrica»).
+                var servicio = EnumBd.TryParse<Catastro.Core.Estadisticas.Servicio>(c.Servicio, out var sv) ? Catastro.Core.Estadisticas.Servicios.Nombre(sv).ToLowerInvariant() : c.Servicio.Replace('_', ' ');
+                descripcion = $"Servicio en {nombre}: {((c.Disponible ?? true) ? "con" : "sin")} {servicio}";
                 break;
             case "manzana":
-                (datos, descripcion) = await DatosManzana(tx, c.Objetivo, nombre, c.Numero, ServicioOrdenes.Poligono(c.Poligono ?? []), ct);
+                (datos, descripcion) = await DatosManzana(tx, objetivo, nombre, c.Numero, ServicioOrdenes.Poligono(c.Poligono ?? []), ct);
                 break;
             default:
                 throw new Validacion("tipo", "Elige suelo, construccion, zona, servicio o manzana");
         }
         // Zonas, servicios y manzanas valen desde que se aprueban: no hay con qué programarlas.
         var desde = c.Tipo is "suelo" or "construccion" ? c.Desde : reloj.Hoy();
+        // #696: lo mismo que revisa decidir_propuesta al aprobar, ahora al proponer; antes daba 409 hasta aprobar.
+        if (c.Tipo is "suelo" or "construccion" && await tx.UltimoInicioValor(c.Tipo, objetivo, ct) is { } ultimo && ultimo >= desde)
+        {
+            throw new Validacion("desde", ultimo > reloj.Hoy()
+                ? $"Ya hay un valor aprobado desde el {ultimo:dd/MM/yyyy}; elige una fecha posterior o pide al Director que lo anule"
+                : $"Ya hay un valor aprobado desde el {ultimo:dd/MM/yyyy}; elige una fecha posterior");
+        }
+        // Dos clics o dos personas proponiendo lo mismo dejaban dos propuestas idénticas por autorizar.
+        if (await tx.PropuestaIgualPendiente(c.Tipo, datos.ToJsonString(), ct))
+        {
+            throw new Conflicto("Ya hay una propuesta igual esperando al Director");
+        }
         var id = await tx.CrearPropuestaValor(c.Tipo, datos.ToJsonString(), descripcion, motivo, desde, actor.UsuarioId, ct);
         var p = (await tx.PropuestasValor(null, id, ct)).Single();
         await tx.Confirmar(ct);
@@ -274,6 +319,27 @@ public sealed class ServicioValores(Pg pg, IReloj reloj)
         {
             await tx.Encolar(new RefrescarServicios(), null, ct);
         }
+        await tx.Confirmar(ct);
+        return p;
+    }
+
+    /// <summary>#696: anula un valor de suelo o de construcción aprobado que aún no entra en vigor.</summary>
+    public async Task<PropuestaValor> Anular(Contexto ctx, long id, string? motivo, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        ctx.ExigirRol(Rol.Director);
+        var m = MotivoPropuesta(motivo);
+        await using var tx = await pg.Iniciar(ctx, ct);
+        switch (await tx.AnularPropuestaValor(id, m, ct))
+        {
+            case null:
+                break;
+            case "no_encontrado":
+                throw new NoEncontrado("propuesta");
+            case var otro:
+                throw new Conflicto(otro);
+        }
+        var p = (await tx.PropuestasValor(null, id, ct)).Single();
         await tx.Confirmar(ct);
         return p;
     }

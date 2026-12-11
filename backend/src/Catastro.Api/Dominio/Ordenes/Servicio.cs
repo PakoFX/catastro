@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Catastro.Api.Dominio.Catalogos;
@@ -55,11 +56,26 @@ public static class ServicioOrdenes
         ArgumentNullException.ThrowIfNull(s);
         var actor = ctx.ExigirActor();
         ValidarAlta(s);
-        if (s.Colonia is null)
+        if (s.Colonia is null && s.Punto is null)
         {
-            throw new Validacion("colonia_id", "Elige la colonia");
+            throw new Validacion("colonia_id", "Elige la colonia o marca tu terreno en el mapa");
         }
         await using var tx = await almacen.Iniciar(ctx, ct);
+        // La colonia sale del punto; si la persona eligió otra que no le queda cerca, se le dice cuál es.
+        var colonia = s.Colonia;
+        if (s.Punto is [var lng, var lat])
+        {
+            var delPunto = await tx.ColoniaDelPunto(lng, lat, s.Colonia, ct);
+            if (s.Colonia is null)
+            {
+                colonia = delPunto?.Id ?? throw new Validacion("colonia_id", "Ese punto no cae en ninguna colonia; elige la colonia");
+            }
+            else if (delPunto is { } otra && otra.Id != s.Colonia)
+            {
+                throw new Validacion("punto", $"El punto que marcaste está en la colonia {otra.Nombre}; corrige la colonia o el punto");
+            }
+        }
+        s = s with { Colonia = colonia };
         if ((s.CalleId is not null || s.EntreCalles is { Length: > 0 })
             && await tx.ValidarCalles(s.CalleId, s.EntreCalles ?? [], s.Punto, ct) is { } malo)
         {
@@ -70,6 +86,9 @@ public static class ServicioOrdenes
         await tx.Confirmar(ct);
         return d;
     }
+
+    private static bool EsVisible(Rune r) => !Rune.IsWhiteSpace(r)
+        && Rune.GetUnicodeCategory(r) is not (UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.OtherNotAssigned or UnicodeCategory.PrivateUse);
 
     public static void ValidarAlta(DatosAlta s)
     {
@@ -87,10 +106,14 @@ public static class ServicioOrdenes
             throw new Validacion("superficie_m2", "Escribe la superficie de tu escritura en m²");
         }
         var domicilio = (s.Domicilio ?? "").Trim();
-        // Como Rust (`len()`): se cuentan bytes UTF-8, no letras.
-        if (Encoding.UTF8.GetByteCount(domicilio) < 5)
+        // #689: los espacios (también los de ancho cero) no cuentan como letras.
+        if (domicilio.EnumerateRunes().Count(EsVisible) < 5)
         {
             throw new Validacion("domicilio", "Escribe la calle y el número");
+        }
+        if (domicilio.EnumerateRunes().Count() > 200)
+        {
+            throw new Validacion("domicilio", "Máximo 200 caracteres");
         }
         if (s.Punto is { } punto && (punto is not [var lng, var lat]
             || !double.IsFinite(lng) || !double.IsFinite(lat)
@@ -132,9 +155,18 @@ public static class ServicioOrdenes
         await using var tx = await almacen.Iniciar(ctx, ct);
         var ids = new List<PredioId>();
         PersonaId? titular = null;
+        var encontrados = new List<PredioParaTramite>();
         foreach (var uuid in predios)
         {
-            var p = await tx.PredioParaTramite(uuid, ct) ?? throw new NoEncontrado("predio");
+            encontrados.Add(await tx.PredioParaTramite(uuid, ct) ?? throw new NoEncontrado("predio"));
+        }
+        // #637: en orden de id, para que dos fusiones con los mismos predios en distinto orden no se esperen entre sí.
+        foreach (var id in encontrados.Select(e => e.PredioId.Valor).Distinct().Order())
+        {
+            await tx.BloquearPredio($"predio:{id}", ct);
+        }
+        foreach (var p in encontrados)
+        {
             // EVE-1: ver el predio (seguirlo, tenerlo por instrumento o haberlo vinculado) no basta para moverlo.
             if (!await tx.EsDuenoVigente(p.PredioId, ct))
             {
@@ -256,17 +288,55 @@ public static class ServicioOrdenes
         return l;
     }
 
+    /// <summary>
+    /// Lo que falta en el trámite (no en el trazo) para que el plano vaya al Director, o <c>null</c>. Lo usan «Enviar» y el
+    /// detalle de la orden, que lo avisa desde que se abre en vez de esperar al envío.
+    /// </summary>
+    private static async Task<string?> FaltaParaEnviar<TTx>(TTx tx, Tramite t, CancellationToken ct)
+        where TTx : IRepoOrdenes, IRepoTramites
+    {
+        // #628: la fusión y la subdivisión no exigen visita, pero si se hizo y no procedió, el plano no va al Director.
+        if (t.Tipo != TipoTramite.Alta)
+        {
+            return await tx.UltimaVisita(t.Id, ct) == EstadoVisita.Improcedente ? ReglasOrdenes.MotivoVisita(EstadoVisita.Improcedente) : null;
+        }
+        // RF-MOV-08 (EVE-4): el Gestor visita y luego traza; sin visita procedente el plano no va al Director.
+        // El alta de oficio de un bien municipal, ejido o institución (RF-MOV-10) no lleva visita.
+        if (await tx.EsDeOficio(t.Id, ct))
+        {
+            return null;
+        }
+        // MIG-12 (#311): en la visita el Gestor confirma el destino y captura las construcciones; sin eso el plano no va.
+        return ReglasOrdenes.MotivoVisita(await tx.UltimaVisita(t.Id, ct))
+            ?? (tx is PgTx captura ? await Tramites.ServicioCaptura.MotivoSinCaptura(captura, t.Id, ct) : null);
+    }
+
     /// <summary>La orden y, si tiene borrador abierto, cómo valida hoy (otro predio pudo aparecer entretanto).</summary>
     public static async Task<(DetalleOt Detalle, ValidacionOt? Validacion)> Detalle<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoOrdenes
+        where TTx : ITransaccion, IRepoOrdenes, IRepoTramites
+    {
+        var (d, v, _) = await DetalleParaEditar(almacen, ctx, id, conFalta: false, ct);
+        return (d, v);
+    }
+
+    /// <summary>Como <see cref="Detalle"/> y, con la orden en trazo, lo que falta en el trámite para poder enviarla.</summary>
+    public static async Task<(DetalleOt Detalle, ValidacionOt? Validacion, string? Falta)> DetalleParaEditar<TTx>(
+        IAlmacen<TTx> almacen, Contexto ctx, long id, bool conFalta = true, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoOrdenes, IRepoTramites
     {
         ArgumentNullException.ThrowIfNull(almacen);
         await using var tx = await almacen.Iniciar(ctx, ct);
         var d = await tx.DetalleOrdenTrabajo(id, ct) ?? throw SinOrden();
         var abierta = d.Resumen.Estado is not (EstadoOt.Cerrada or EstadoOt.Cancelada);
         var v = abierta && d.Lotes().Count > 0 ? await ValidarEn(tx, d, Poligonos(d.Lotes()), ct) : null;
+        string? falta = null;
+        if (conFalta && d.Resumen.Estado is EstadoOt.Abierta or EstadoOt.EnTrazo && Cobro.SeProponen(d.TipoTramite)
+            && await tx.TramiteParaActualizar(d.Resumen.TramiteFolio, ct) is { } t)
+        {
+            falta = await FaltaParaEnviar(tx, t, ct);
+        }
         await tx.Confirmar(ct);
-        return (d, v);
+        return (d, v, falta);
     }
 
     /// <summary>Validación en vivo mientras el editor dibuja; no guarda nada.</summary>
@@ -308,12 +378,17 @@ public static class ServicioOrdenes
         d.Trazo()?.PredioId ?? throw new Conflicto("La orden no tiene predio que trazar");
 
     /// <summary>RF-EDI-01/03: el editor guarda su borrador (uno o varios lotes); se rechaza si no valida.</summary>
-    public static Task<DetalleOt> Trazar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, IReadOnlyList<double[][]> lotes, CancellationToken ct = default)
+    public static Task<DetalleOt> Trazar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, IReadOnlyList<double[][]> lotes, string? version = null, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoOrdenes, IRepoTramites
     {
         var geo = Poligonos(lotes);
         return ConOt(almacen, ctx, id, new EventoOt.Trazar(), async (tx, d, _) =>
         {
+            // La OT ya está bloqueada (FOR UPDATE): la comparación y el guardado no se cruzan con otro guardado.
+            if (version is not null && version != d.VersionBorrador())
+            {
+                throw new Conflicto("El trazo de esta orden cambió en otra pestaña o por otra persona. Recarga la orden para ver el último antes de guardar");
+            }
             if ((await ValidarEn(tx, d, geo, ct)).Problema is { } p)
             {
                 throw new Validacion("poligonos", p);
@@ -396,26 +471,22 @@ public static class ServicioOrdenes
             {
                 throw new Conflicto(problema);
             }
-            if (d.TipoTramite != TipoTramite.Alta || await tx.TramiteParaActualizar(d.Resumen.TramiteFolio, ct) is not { } t)
+            if (!Cobro.SeProponen(d.TipoTramite) || await tx.TramiteParaActualizar(d.Resumen.TramiteFolio, ct) is not { } t)
             {
                 return;
             }
-            // RF-MOV-08 (EVE-4): el Gestor visita y luego traza; sin visita procedente el plano no va al Director.
-            // El alta de oficio de un bien municipal, ejido o institución (RF-MOV-10) no lleva visita.
-            if (!await tx.EsDeOficio(t.Id, ct))
+            if (await FaltaParaEnviar(tx, t, ct) is { } pendiente)
             {
-                if (ReglasOrdenes.MotivoVisita(await tx.UltimaVisita(t.Id, ct)) is { } sinVisita)
-                {
-                    throw new Conflicto(sinVisita);
-                }
-                // MIG-12 (#311): en la visita el Gestor confirma el destino y captura las construcciones; sin eso el plano no va.
-                if (tx is PgTx captura && await Tramites.ServicioCaptura.MotivoSinCaptura(captura, t.Id, ct) is { } sinCaptura)
-                {
-                    throw new Conflicto(sinCaptura);
-                }
+                throw new Conflicto(pendiente);
+            }
+            // #692 y #702 (ERS §14.3): pasa a «por autorizar» con el trazo, no antes.
+            if (t.Estado == EstadoTramite.Pagado
+                && !await tx.GuardarEstadoTramite(t, t.Transicionar(EventoTramite.EnviarTrazo, actor, null), ct))
+            {
+                throw CambioMientras();
             }
             // RF-MOV-08: si mide más de lo pagado, la diferencia llega al Director como propuesta de cobro.
-            if (await tx.TramiteExento(t.Id, ct))
+            if (t.Tipo != TipoTramite.Alta || await tx.TramiteExento(t.Id, ct))
             {
                 return;
             }
@@ -428,13 +499,18 @@ public static class ServicioOrdenes
 
     public static Task<DetalleOt> Regresar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, string motivo, Action<TipoTramite> exigir, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoOrdenes, IRepoTramites, IRepoDevolucion =>
-        ConOt(almacen, ctx, id, new EventoOt.Regresar(motivo), async (tx, d, _) =>
+        ConOt(almacen, ctx, id, new EventoOt.Regresar(motivo), async (tx, d, actor) =>
         {
             await tx.RegistrarDevolucion(d.Resumen.TramiteFolio, motivo, ct); // MIG-9 (#308): historial del caso
-            // La diferencia sin pagar era de ese trazo: al corregirlo se propone otra.
-            if (d.TipoTramite == TipoTramite.Alta && tx is PgTx pg && await tx.TramiteParaActualizar(d.Resumen.TramiteFolio, ct) is { } t)
+            if (Cobro.SeProponen(d.TipoTramite) && tx is PgTx pg && await tx.TramiteParaActualizar(d.Resumen.TramiteFolio, ct) is { } t)
             {
+                // La diferencia sin pagar era de ese trazo: al corregirlo se propone otra.
                 await pg.ExpirarOrdenes(t.Id, ct);
+                // Lo exento que no es de oficio nunca estuvo en «pagado»: se queda por autorizar.
+                if (await tx.YaPagado(t.Id, ct) && !await tx.GuardarEstadoTramite(t, t.Transicionar(EventoTramite.DevolverTrazo, actor, motivo), ct))
+                {
+                    throw CambioMientras();
+                }
             }
         }, ct, exigir);
 
@@ -482,6 +558,14 @@ public static class ServicioOrdenes
                 }
                 t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
             }
+            // RF-MOV-10 (#692): al bien exento nadie le revisó el documento; al autorizar, el Director lo aprueba.
+            if (d.TipoTramite == TipoTramite.Alta && tx is PgTx expediente && await tx.EsDeOficio(t.Id, ct))
+            {
+                foreach (var doc in (await expediente.Expediente(folio, ct)).Vigentes.Where(x => x.Estado == EstadoDocumento.EnRevisionManual))
+                {
+                    await expediente.GuardarEstadoDocumento(doc.Id, Documentos.Aplicar(doc.Estado, new EventoDocumento.AprobarAlAutorizar(), actor), ct);
+                }
+            }
             if (d.TipoTramite == TipoTramite.Baja)
             {
                 // RF-MOV-05: sin trazo; se revalida que siga sin adeudo.
@@ -510,7 +594,7 @@ public static class ServicioOrdenes
             }
             if (d.TipoTramite == TipoTramite.CambioPropietario)
             {
-                // RF-MOV-02: pasado el plazo sin oposición, o resuelta a favor del comprador.
+                // RF-MOV-02: vencido el plazo y sin oposiciones, o resueltas todas a favor del comprador.
                 (d.Oposicion ?? throw new Conflicto("El trámite no tiene plazo de oposición")).PermiteAutorizar();
                 if (await tx.MotivoNoCambio(t.Id, ct) is { } no)
                 {
@@ -655,6 +739,13 @@ public static class ServicioOrdenes
             throw new Validacion("transmite", "Escribe la CURP o el RFC de quien te transmite su parte");
         }
         await using var tx = await almacen.Iniciar(ctx, ct);
+        // #641: nadie se transmite a sí mismo. Se compara con sus propios datos, así que no revela nada del predio.
+        if (transmite is not null && await tx.EsDeQuienPide(transmite, ct))
+        {
+            throw new Validacion("transmite", "Escribe la CURP o el RFC de quien te transmite su parte, no los tuyos");
+        }
+        // #637: dos solicitudes del mismo cambio a la vez ya no crean dos trámites.
+        await tx.BloquearPredio($"clave:{valida.Valor}", ct);
         var r = await tx.PredioParaCambio(valida.Valor, transmite, ct) switch
         {
             PredioCompra.Recibida ok => ok,
@@ -691,7 +782,7 @@ public static class ServicioOrdenes
         return v;
     }
 
-    /// <summary>El propietario vigente se opone dentro del plazo; el predio pasa a controversia.</summary>
+    /// <summary>El propietario vigente o un vecino se opone dentro del plazo; el predio pasa a controversia.</summary>
     public static async Task Oponerse<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, string motivo, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoPropiedad
     {
@@ -722,10 +813,10 @@ public static class ServicioOrdenes
     }
 
     /// <summary>
-    /// El Director resuelve la controversia. A favor del comprador: el predio vuelve a activo y la orden sigue por
-    /// autorizar. A favor del propietario: la orden se cancela y el trámite se rechaza con el motivo.
+    /// El Director resuelve una oposición. A favor del comprador: la orden sigue por autorizar y, si no queda otra sin
+    /// resolver, el predio vuelve a activo. A favor del propietario: la orden se cancela y el trámite se rechaza con el motivo.
     /// </summary>
-    public static async Task<DetalleOt> Resolver<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, AFavor aFavor, string motivo, CancellationToken ct = default)
+    public static async Task<DetalleOt> Resolver<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, long? oposicionId, AFavor aFavor, string motivo, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoOrdenes, IRepoTramites, IRepoPropiedad
     {
         ArgumentNullException.ThrowIfNull(almacen);
@@ -738,9 +829,13 @@ public static class ServicioOrdenes
             {
                 throw new Conflicto("Solo los cambios de propietario tienen controversia");
             }
-            var o = (d.Oposicion ?? throw new Conflicto("No hay una controversia por resolver")).Resolver(aFavor, motivo);
             var t = await tx.TramiteParaActualizar(d.Resumen.TramiteFolio, ct) ?? throw new NoEncontrado("trámite");
-            await tx.GuardarResolucion(t.Id, o, actor.UsuarioId, ct);
+            var oposicion = await tx.OposicionParaResolver(t.Id, ct) ?? throw new Conflicto("No hay una controversia por resolver");
+            await tx.GuardarResolucion(oposicion.PorResolver(oposicionId).Resolver(aFavor, motivo), actor.UsuarioId, ct);
+            if (aFavor == AFavor.Comprador && oposicion.Presentadas.Count(x => x.AFavor is null) > 1)
+            {
+                return; // #639: queda otra oposición por resolver; el predio sigue en controversia.
+            }
             foreach (var p in d.Predios)
             {
                 var estado = EnumBd.TryParse<EstadoPredio>(p.Estado, out var e) ? e : throw new Validacion("predio", "estado de predio desconocido");

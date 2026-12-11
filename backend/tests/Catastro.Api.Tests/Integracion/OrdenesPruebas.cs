@@ -55,6 +55,21 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         return (http, u, await Escenario.PersonaDe(u));
     }
 
+    /// <summary>#654: un id que no cumple la restricción de la ruta da 404 con <c>problem+json</c>, no un cuerpo vacío.</summary>
+    [Theory]
+    [InlineData("/api/v1/ordenes-trabajo/abc")]
+    [InlineData("/api/v1/ordenes-trabajo/1.5")]
+    [InlineData("/api/v1/no-existe")]
+    public async Task RutaInexistenteDaProblemJson(string ruta)
+    {
+        var (http, _, _) = await Con(api, Rol.Gestor);
+        using var r = await http.GetAsync(U(ruta));
+        Assert.Equal(HttpStatusCode.NotFound, r.StatusCode);
+        Assert.Equal("application/problem+json", r.Content.Headers.ContentType?.MediaType);
+        var cuerpo = JsonElement.Parse(await r.Content.ReadAsStringAsync());
+        Assert.Equal(404, cuerpo.GetProperty("status").GetInt32());
+    }
+
     private static async Task<JsonElement> Subir(HttpClient http, string folio, string tipo)
     {
         using var form = new MultipartFormDataContent("XLIMITEX") { { new StringContent(tipo), "tipo" } };
@@ -420,8 +435,16 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.UnprocessableEntity, e);
         Assert.True(p.GetProperty("campos").TryGetProperty("domicilio", out _), p.ToString());
         var colonia = await Colonia();
+        // #689: ni 20 000 caracteres ni uno hecho de espacios de ancho cero.
+        foreach (var domicilio in new[] { new string('x', 20_000), new string('x', 201), "Ca 1" + new string('​', 20) })
+        {
+            (e, p) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "64", colonia_id = colonia, domicilio });
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, e);
+            Assert.True(p.GetProperty("campos").TryGetProperty("domicilio", out _), p.ToString());
+        }
         var (e2, t) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "64", colonia_id = colonia, domicilio = "Calle Prueba 12", terreno = "casa_2" });
         Assert.True(e2 == HttpStatusCode.Created, t.ToString());
+        Assert.Equal("Calle Prueba 12", Texto(t, "direccion"));
         Assert.Equal("alta", Texto(t, "tipo"));
         var folio = Texto(t, "folio");
         var predioUuid = t.GetProperty("predio_uuid").GetGuid();
@@ -477,7 +500,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(0L, await Ordenes());
         await Pagar(cc, folio);
         (_, t) = await Pedir(cc, "GET", $"/api/v1/tramites/{folio}");
-        Assert.True(Texto(t, "estado") == "por_autorizar", t.ToString());
+        Assert.True(Texto(t, "estado") == "pagado", t.ToString()); // #702: falta la visita y el trazo
         Assert.Equal(1L, await Ordenes());
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"/api/v1/tramites/{folio}/firmar")).Estado); // el alta se autoriza desde su OT
 
@@ -547,6 +570,17 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         (e, d) = await Pedir(ges, "DELETE", Ruta("/trazo"));
         Assert.Equal((HttpStatusCode.OK, "abierta", 0), (e, Texto(d, "estado"), d.GetProperty("lotes").GetArrayLength()));
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "PUT", Ruta("/trazo"), new { poligonos = new[] { libre } })).Estado);
+        // Dos pestañas: las dos cargaron la misma versión; la primera guarda otro trazo y la segunda ya no lo pisa.
+        var version = Texto((await Pedir(ges, "GET", Ruta(""))).Cuerpo, "version_borrador");
+        var otroTrazo = await Rect(mx + 42, my + 20, mx + 50, my + 28);
+        var (ep, dp) = await Pedir(ges, "PUT", Ruta("/trazo"), new { poligonos = new[] { otroTrazo }, version });
+        Assert.True(ep == HttpStatusCode.OK, dp.ToString());
+        Assert.NotEqual(version, Texto(dp, "version_borrador"));
+        var (vieja, pv) = await Pedir(ges, "PUT", Ruta("/trazo"), new { poligonos = new[] { libre }, version });
+        Assert.True(vieja == HttpStatusCode.Conflict, pv.ToString());
+        Assert.Contains("otra pestaña", pv.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        // Con la versión al día sí guarda.
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "PUT", Ruta("/trazo"), new { poligonos = new[] { libre }, version = Texto(dp, "version_borrador") })).Estado);
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(otroEdi, "PUT", Ruta("/trazo"), new { poligonos = new[] { libre } })).Estado); // la OT ya es de otro editor
 
         // EVE-4 (RF-MOV-08): sin visita, con la visita pendiente o improcedente, el plano no va al Director.
@@ -554,12 +588,16 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         {
             var (ev, r) = await Pedir(ges, "POST", Ruta("/enviar"));
             Assert.True(ev == HttpStatusCode.Conflict, r.ToString());
-            return r.GetProperty("detail").GetString()!;
+            var motivo = r.GetProperty("detail").GetString()!;
+            // El detalle de la orden lo dice desde que se abre, igual que el envío.
+            Assert.Equal(motivo, Texto((await Pedir(ges, "GET", Ruta(""))).Cuerpo, "falta_para_enviar"));
+            return motivo;
         }
         Assert.StartsWith("Falta la visita al predio", await EnviarSinVisita(), StringComparison.Ordinal);
         await Visita(ges, folio, procede: null);
         Assert.Equal("La visita al predio aún no tiene resultado", await EnviarSinVisita());
         var pendiente = (await Pedir(ges, "GET", $"/api/v1/tramites/{folio}/caso")).Cuerpo.GetProperty("visitas")[0].GetProperty("id").GetInt64();
+        await Escenario.Sql("UPDATE tramites.visita SET programada = now() - interval '1 hour' WHERE visita_id = @pendiente", new { pendiente });
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", $"/api/v1/tramites/{folio}/visitas/{pendiente}/resultado", new { procede = false, resultado = "No había nadie" })).Estado);
         Assert.StartsWith("La visita al predio resultó improcedente", await EnviarSinVisita(), StringComparison.Ordinal);
         await Visita(ges, folio, procede: true); // otra visita, ahora procedente
@@ -572,10 +610,12 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.OK, (await CapturaAlta(ges, folio, uso: "indefinido")).Estado);
         Assert.StartsWith("Confirma el destino", await EnviarSinVisita(), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, (await CapturaAlta(ges, folio)).Estado);
-        Assert.Equal("en_trazo", Texto((await Pedir(ges, "GET", Ruta(""))).Cuerpo, "estado"));
+        var lista = (await Pedir(ges, "GET", Ruta(""))).Cuerpo;
+        Assert.Equal(("en_trazo", JsonValueKind.Null), (Texto(lista, "estado"), lista.GetProperty("falta_para_enviar").ValueKind));
         (e, d) = await Pedir(ges, "POST", Ruta("/enviar"));
         Assert.True((e, Texto(d, "estado")) == (HttpStatusCode.OK, "por_autorizar"), d.ToString());
         Assert.Equal("por_autorizar", Texto(await OrdenEnBandeja(), "estado")); // plano por autorizar
+        Assert.Equal("por_autorizar", Texto((await Pedir(cc, "GET", $"/api/v1/tramites/{folio}")).Cuerpo, "estado"));
         Assert.Equal(HttpStatusCode.Conflict, (await CapturaAlta(ges, folio)).Estado); // con el plano en manos del Director ya no se captura
 
         // --- El Director regresa y luego autoriza (RF-ROL-02) --------------------
@@ -591,6 +631,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True((e, Texto(d, "estado")) == (HttpStatusCode.OK, "en_trazo"), d.ToString());
         Assert.Equal("Ajusta el frente", Texto(d, "observaciones"));
         Assert.Equal("Ajusta el frente", (await Devuelto(ges, folio)).Devolucion); // MIG-9 (#308)
+        Assert.Equal("pagado", Texto((await Pedir(cc, "GET", $"/api/v1/tramites/{folio}")).Cuerpo, "estado"));
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", Ruta("/enviar"))).Estado);
         Assert.Equal(((string?)null, "devolver: Es un solo plano | reenviar | devolver: Ajusta el frente | reenviar"), await Devuelto(ges, folio));
         (e, d) = await Pedir(dir, "POST", Ruta("/autorizar"));
@@ -622,6 +663,66 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (_, tr) = await Pedir(cc, "GET", $"/api/v1/tramites/{folio}");
         Assert.True(Texto(tr, "estado") == "emitido", tr.ToString());
         Assert.Equal(clave, Texto(tr, "clave"));
+    }
+
+    /// <summary>#700: en la cartografía los vecinos quedan a unos centímetros; la fusión cierra ese hueco y no más.</summary>
+    [Fact]
+    public async Task Rf_Mov_03_LaFusionCierraElHuecoEntreVecinos()
+    {
+        var (cc, _, ciu) = await Con(api, Rol.Ciudadano);
+        var (ven, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        var (manzana, mx, my) = await Manzana();
+        var (cx, cy) = (mx + 25, my + 25);
+        var (_, a) = await PredioEn(manzana, ciu, cx - 10, cy - 5, cx, cy + 5);
+        var (_, b) = await PredioEn(manzana, ciu, cx + 0.03, cy - 5, cx + 10, cy + 5);
+        var (cId, c) = await PredioEn(manzana, ciu, cx + 10.15, cy - 5, cx + 20, cy + 5); // a 15 cm: ya no colinda
+        Task<(HttpStatusCode, JsonElement)> Fusionar(params Guid[] predios) =>
+            Pedir(cc, "POST", "/api/v1/tramites/movimiento", new { tipo = "fusion", predios });
+
+        var (e, t) = await Fusionar(b, c);
+        Assert.True(e == HttpStatusCode.UnprocessableEntity, t.ToString());
+        Assert.Contains("no colindan", t.ToString(), StringComparison.Ordinal);
+        (e, t) = await Fusionar(a, b);
+        Assert.True(e == HttpStatusCode.Created, t.ToString());
+        // #641: «Mis predios» dice cuáles ya están en un movimiento, para no ofrecer otro.
+        var mios = (await Pedir(cc, "GET", "/api/v1/predios/mios")).Cuerpo.EnumerateArray().ToDictionary(x => x.GetProperty("uuid").GetGuid(), x => x.GetProperty("movimiento_folio").GetString());
+        Assert.Equal((Texto(t, "folio"), Texto(t, "folio"), null), (mios[a], mios[b], mios[c]));
+        await ExpedienteAprobado(cc, ven, t);
+        await Cobrar(cc, ven, dir, Texto(t, "folio"));
+
+        // #702: pagada, sigue en «pagado» hasta que se envía el trazo.
+        async Task<string> Estado() => Texto((await Pedir(cc, "GET", $"/api/v1/tramites/{Texto(t, "folio")}")).Cuerpo, "estado");
+        Assert.Equal("pagado", await Estado());
+
+        // La unión propuesta es un solo polígono y se puede autorizar tal cual.
+        var id = await OtDe(ven, Texto(t, "folio"));
+        string Ruta(string s) => $"/api/v1/ordenes-trabajo/{id}{s}";
+        var (_, d) = await Pedir(ven, "GET", Ruta(""));
+        Assert.True(d.GetProperty("lotes").GetArrayLength() == 1, d.ToString());
+        Assert.True(d.GetProperty("validacion").GetProperty("valida").GetBoolean(), d.ToString());
+        (e, d) = await Pedir(ven, "PUT", Ruta("/trazo"), new { poligonos = d.GetProperty("lotes") });
+        Assert.True(e == HttpStatusCode.OK, d.ToString());
+        (e, d) = await Pedir(ven, "POST", Ruta("/enviar"));
+        Assert.True(e == HttpStatusCode.OK, d.ToString());
+        Assert.Equal("por_autorizar", await Estado());
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", Ruta("/regresar"), new { motivo = "Revisa el frente" })).Estado);
+        Assert.Equal("pagado", await Estado());
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(ven, "POST", Ruta("/enviar"))).Estado);
+        (e, d) = await Pedir(dir, "POST", Ruta("/autorizar"));
+        Assert.True(e == HttpStatusCode.OK, d.ToString());
+        await using var dueno = Dueno();
+        var (partes, huecos, area) = await dueno.QuerySingleAsync<(int, int, double)>(
+            """
+            SELECT ST_NumGeometries(p.geom), ST_NumInteriorRings(ST_GeometryN(p.geom, 1)), p.superficie_calc_m2::float8
+              FROM cartografia.predio p JOIN tramites.ot_predio x USING (predio_id)
+             WHERE x.ot_id = @id AND p.estado = 'activo'
+            """,
+            new { id });
+        Assert.Equal((1, 0), (partes, huecos));
+        Assert.Equal(area, await Escalar<double>("SELECT superficie_m2::float8 FROM cartografia.predio p JOIN tramites.ot_predio x USING (predio_id) WHERE x.ot_id = @id AND p.estado = 'activo'", new { id })); // #702
+        Assert.Equal(200.0, area, 0.5); // los 20 m de frente; el trazo viaja redondeado a 1 cm
+        Assert.Equal("activo", await Escalar<string>("SELECT estado::text FROM cartografia.predio WHERE predio_id = @cId", new { cId }));
     }
 
     /// <summary>RF-MOV-03/04, RF-EDI-05 (movimientos.rs): fusión de dos predios y subdivisión del resultado.</summary>
@@ -782,6 +883,35 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         }
         var (_, tr) = await Pedir(cc, "GET", $"/api/v1/tramites/{folio}");
         Assert.True(Texto(tr, "estado") == "emitido", tr.ToString());
+    }
+
+    /// <summary>#633/#637: varias solicitudes iguales a la vez (doble clic) crean un solo trámite; las demás, 409.</summary>
+    [Fact]
+    public async Task SolicitudesSimultaneasCreanUnSoloTramite()
+    {
+        var (cc, _, ciu) = await Con(api, Rol.Ciudadano);
+        var (compradorHttp, _, _) = await Con(api, Rol.Ciudadano);
+        async Task<HttpStatusCode[]> AlMismoTiempo(int n, Func<Task<(HttpStatusCode Estado, JsonElement Cuerpo)>> pedir) =>
+            [.. (await Task.WhenAll(Enumerable.Range(0, n).Select(_ => pedir()))).Select(r => r.Estado)];
+        void UnoYElRestoConflicto(HttpStatusCode[] estados)
+        {
+            Assert.Equal(1, estados.Count(e => e == HttpStatusCode.Created));
+            Assert.All(estados.Where(e => e != HttpStatusCode.Created), e => Assert.Equal(HttpStatusCode.Conflict, e));
+        }
+
+        var (cedulaId, cedula) = await Escenario.Predio(ciu);
+        await Escenario.AsignarClave(cedulaId);
+        UnoYElRestoConflicto(await AlMismoTiempo(6, () => Pedir(cc, "POST", "/api/v1/tramites", new { tipo = "cedula", predio = cedula })));
+
+        var (bajaId, baja) = await Escenario.Predio(ciu);
+        await Escenario.AsignarClave(bajaId);
+        UnoYElRestoConflicto(await AlMismoTiempo(5, () =>
+            Pedir(cc, "POST", "/api/v1/tramites/movimiento", new { tipo = "baja", predios = new[] { baja }, causa = "duplicado" })));
+
+        var (vendidoId, _) = await Escenario.Predio(ciu);
+        await Escenario.AsignarClave(vendidoId);
+        var clave = await Escalar<string>("SELECT clave_catastral::text FROM cartografia.predio WHERE predio_id = @vendidoId", new { vendidoId });
+        UnoYElRestoConflicto(await AlMismoTiempo(4, () => Pedir(compradorHttp, "POST", "/api/v1/tramites/cambio-propietario", new { clave })));
     }
 
     /// <summary>RF-MOV-05 (movimientos.rs): baja sin adeudo y sin trazo; quien abrió la OT no la autoriza.</summary>
@@ -1055,8 +1185,9 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     private sealed record Caso(long Predio, string Folio, long Ot, PersonaId Vendedor, HttpClient VendedorHttp, PersonaId Comprador, HttpClient CompradorHttp);
 
     /// <summary>Predio con clave del vendedor; el comprador pide el cambio y ventanilla aprueba (cambio_propietario.rs::caso).</summary>
-    /// <param name="antesDePagar">Se llama con el predio y su dueño justo antes de pagar, cuando se abre el plazo de oposición.</param>
-    private async Task<Caso> CasoCambio(HttpClient ven, Func<long, PersonaId, Task>? antesDePagar = null)
+    /// <param name="antesDePagar">Se llama con el predio y su dueño justo antes de que se abra el plazo de oposición.</param>
+    /// <param name="exento">El predio no paga: el plazo se abre al aprobar el expediente.</param>
+    private async Task<Caso> CasoCambio(HttpClient ven, Func<long, PersonaId, Task>? antesDePagar = null, bool exento = false)
     {
         var (vc, _, v) = await Con(api, Rol.Ciudadano);
         var (cc, _, c) = await Con(api, Rol.Ciudadano);
@@ -1088,23 +1219,80 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True(claves.Contains("INE") && claves.Contains("ESCRITURA"), t.ToString());
 
         var folio = Texto(t, "folio");
-        t = await ExpedienteAprobado(cc, ven, t);
-        Assert.True(Texto(t, "estado") == "por_pagar", t.ToString());
-        Assert.Equal("Hay un cambio de propietario en curso", await Escalar<string?>("SELECT cartografia.motivo_no_movimiento('baja', ARRAY[@predio]::bigint[])", new { predio }));
-        if (antesDePagar is not null)
+        if (exento)
         {
-            await antesDePagar(predio, v);
+            await Escenario.Sql("UPDATE cartografia.predio SET tipo_registro = 'ejido' WHERE predio_id = @predio", new { predio });
+            if (antesDePagar is not null)
+            {
+                await antesDePagar(predio, v);
+            }
         }
-        await Pagar(cc, folio);
+        t = await ExpedienteAprobado(cc, ven, t);
+        Assert.True(Texto(t, "estado") == (exento ? "por_autorizar" : "por_pagar"), t.ToString());
+        Assert.Equal("Hay un cambio de propietario en curso", await Escalar<string?>("SELECT cartografia.motivo_no_movimiento('baja', ARRAY[@predio]::bigint[])", new { predio }));
+        if (!exento)
+        {
+            if (antesDePagar is not null)
+            {
+                await antesDePagar(predio, v);
+            }
+            await Pagar(cc, folio);
+        }
         Assert.True(await Escalar<int>(
-            "SELECT plazo - current_date FROM tramites.oposicion JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio", new { folio }) >= 19, "15 días hábiles");
+            "SELECT plazo - catalogo.hoy() FROM tramites.oposicion JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio", new { folio }) >= 19, "15 días hábiles");
         var ot = await Escalar<long>(
             """
             SELECT o.ot_id FROM tramites.orden_trabajo o JOIN tramites.tramite t USING (tramite_id)
              WHERE t.folio = @folio AND o.estado = 'por_autorizar'
             """,
             new { folio });
+        // #702: la bandeja dice hasta cuándo se espera la oposición; al solicitante no le llega la orden.
+        (_, t) = await Pedir(ven, "GET", $"/api/v1/tramites/{folio}");
+        Assert.Equal(await Escalar<string>("SELECT max(plazo)::text FROM tramites.oposicion JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio", new { folio }),
+            Texto(t.GetProperty("orden"), "oposicion_hasta"));
         return new Caso(predio, folio, ot, v, vc, c, cc);
+    }
+
+    /// <summary>#701 (RF-MOV-11): con predial pendiente el trámite no se atora; el Gestor lo manda a observaciones con el motivo.</summary>
+    [Fact]
+    public async Task Rf_Mov_11_ConPredialPendienteVaAObservaciones()
+    {
+        var (_, _, v) = await Con(api, Rol.Ciudadano);
+        var (cc, _, _) = await Con(api, Rol.Ciudadano);
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (predio, _) = await Escenario.Predio(v);
+        await Escenario.AsignarClave(predio);
+        var clave = await Escalar<string>("SELECT clave_catastral::text FROM cartografia.predio WHERE predio_id = @predio", new { predio });
+        await Escenario.Sql(
+            "INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base, pagado) VALUES (@predio, 2026, 1, 300, 0)", new { predio });
+
+        // Al pedirlo no se dice si el predio debe: eso es del dueño.
+        var (e, t) = await Pedir(cc, "POST", "/api/v1/tramites/cambio-propietario", new { clave });
+        Assert.True(e == HttpStatusCode.Created, t.ToString());
+        Assert.DoesNotContain("predial pendiente", t.ToString(), StringComparison.OrdinalIgnoreCase);
+
+        var folio = Texto(t, "folio");
+        var claves = t.GetProperty("requisitos").EnumerateArray().Where(r => r.GetProperty("obligatorio").GetBoolean()).Select(r => Texto(r, "clave")).ToList();
+        foreach (var c in claves)
+        {
+            await Subir(cc, folio, c);
+        }
+        t = await Escenario.EnviarARevision(cc, folio);
+        var documentos = t.GetProperty("requisitos").EnumerateArray()
+            .Where(r => r.GetProperty("documento") is { ValueKind: JsonValueKind.Object })
+            .Select(r => r.GetProperty("documento").GetProperty("id").GetInt64()).ToList();
+        string Revision(long d) => $"/api/v1/tramites/{folio}/documentos/{d}/revision";
+        foreach (var d in documentos[..^1])
+        {
+            Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", Revision(d), new { aprobar = true })).Estado);
+        }
+        var (ea, aprobar) = await Pedir(ges, "POST", Revision(documentos[^1]), new { aprobar = true });
+        Assert.True(ea == HttpStatusCode.Conflict, aprobar.ToString());
+        Assert.Contains("Hay predial pendiente: rechaza el documento", aprobar.ToString(), StringComparison.Ordinal);
+        (e, t) = await Pedir(ges, "POST", Revision(documentos[^1]), new { aprobar = false, motivo = "El predio tiene predial pendiente" });
+        Assert.True((e, Texto(t, "estado")) == (HttpStatusCode.OK, "observaciones"), t.ToString());
+        (_, t) = await Pedir(cc, "GET", $"/api/v1/tramites/{folio}");
+        Assert.Contains("El predio tiene predial pendiente", t.ToString(), StringComparison.Ordinal);
     }
 
     private static async Task<(string Estado, long[] Propietarios)> PredioCambio(long id)
@@ -1118,6 +1306,42 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 
     private static Task<(HttpStatusCode Estado, JsonElement Cuerpo)> Oponer(HttpClient http, string folio, string motivo) =>
         Pedir(http, "POST", $"/api/v1/tramites/{folio}/oposicion", new { motivo });
+
+    /// <summary>#640 (RF-MOV-02): el último día para oponerse termina a medianoche de México, no a las 18:00 (medianoche UTC).</summary>
+    [Fact]
+    public async Task Rf_Mov_02_ElPlazoTerminaAMedianocheDeMexico()
+    {
+        // Las 23:00 y las 00:00 de Coatzacoalcos: la base ya va en el 5 de enero en las dos.
+        Assert.Equal("2027-01-04", await Escalar<string>("SELECT catalogo.hoy('2027-01-05 05:00+00')::text"));
+        Assert.Equal("2027-01-05", await Escalar<string>("SELECT catalogo.hoy('2027-01-05 06:00+00')::text"));
+        // Nada en la base usa la fecha UTC: ni funciones, ni vistas, ni valores por omisión.
+        Assert.Equal("", await Escalar<string>(
+            """
+            SELECT coalesce(string_agg(x, ', '), '') FROM (
+                SELECT p.oid::regprocedure::text AS x FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                 WHERE n.nspname IN ('auditoria', 'cartografia', 'catalogo', 'padron', 'pagos', 'seguridad', 'tramites') AND p.prosrc ILIKE '%current_date%'
+                UNION ALL SELECT viewname FROM pg_views WHERE schemaname NOT IN ('pg_catalog', 'information_schema') AND definition ILIKE '%current_date%'
+                UNION ALL SELECT adrelid::regclass::text FROM pg_attrdef WHERE pg_get_expr(adbin, adrelid) ILIKE '%current_date%') y
+            """));
+
+        // El último día, la oposición se acepta y el Director todavía no autoriza.
+        var (ven, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        var k = await CasoCambio(ven);
+        await Escenario.Sql(
+            "UPDATE tramites.oposicion SET plazo = catalogo.hoy() WHERE tramite_id = (SELECT tramite_id FROM tramites.tramite WHERE folio = @folio)", new { folio = k.Folio });
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"/api/v1/ordenes-trabajo/{k.Ot}/autorizar")).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Oponer(k.VendedorHttp, k.Folio, "No firmé esa escritura")).Estado);
+
+        // Al autorizar, el nuevo dueño entra con la fecha de hoy en México.
+        k = await CasoCambio(ven);
+        await Escenario.Sql(
+            "UPDATE tramites.oposicion SET plazo = catalogo.hoy() - 1 WHERE tramite_id = (SELECT tramite_id FROM tramites.tramite WHERE folio = @folio)", new { folio = k.Folio });
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"/api/v1/ordenes-trabajo/{k.Ot}/autorizar")).Estado);
+        Assert.True(await Escalar<bool>(
+            "SELECT lower(vigencia) = catalogo.hoy() FROM padron.propietario_predio WHERE predio_id = @predio AND persona_id = @nuevo AND upper_inf(vigencia)",
+            new { predio = k.Predio, nuevo = k.Comprador.Valor }));
+    }
 
     /// <summary>EVE-9 (RF-MOV-02): la oposición es vecinal. Se opone el dueño de un predio colindante, dentro del plazo; un tercero no. Al vecino no le llega quién compra.</summary>
     [Fact]
@@ -1136,7 +1360,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         async Task<bool> VeElAviso(HttpClient http) =>
             (await Pedir(http, "GET", "/api/v1/predios/mios/oposiciones")).Cuerpo.EnumerateArray().Any(o => Texto(o, "folio") == k.Folio);
         Task Plazo(int dias) => Escenario.Sql(
-            "UPDATE tramites.oposicion SET plazo = current_date + @dias WHERE tramite_id = (SELECT tramite_id FROM tramites.tramite WHERE folio = @folio)",
+            "UPDATE tramites.oposicion SET plazo = catalogo.hoy() + @dias WHERE tramite_id = (SELECT tramite_id FROM tramites.tramite WHERE folio = @folio)",
             new { dias, folio = k.Folio });
 
         // Un tercero no ve el aviso ni se puede oponer; el comprador tampoco.
@@ -1158,22 +1382,85 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.Conflict, (await Oponer(vecino, k.Folio, "El terreno invade mi predio por el lado este")).Estado);
         Assert.Equal("activo", (await PredioCambio(k.Predio)).Estado);
 
-        // Dentro del plazo sí, y el predio pasa a controversia. Después ya no cabe otra oposición, ni la del dueño.
+        // Dentro del plazo sí, y el predio pasa a controversia. Se opone una sola vez; el dueño también puede (#639).
         await Plazo(5);
         var (e, p) = await Oponer(vecino, k.Folio, "El terreno invade mi predio por el lado este");
         Assert.True(e == HttpStatusCode.NoContent, p.ToString());
         Assert.Equal("en_controversia", (await PredioCambio(k.Predio)).Estado);
         Assert.Equal(vecinoId.Valor, await Escalar<long>(
-            "SELECT persona_id FROM tramites.oposicion JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio", new { folio = k.Folio }));
+            "SELECT persona_id FROM tramites.oposicion_presentada JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio", new { folio = k.Folio }));
+        Assert.Equal(HttpStatusCode.Conflict, (await Oponer(vecino, k.Folio, "El terreno invade mi predio por el lado este")).Estado);
+        // La del vecino no le aparece al dueño como suya.
+        Assert.False(Aviso((await Pedir(k.VendedorHttp, "GET", "/api/v1/predios/mios/oposiciones")).Cuerpo).GetProperty("opuesta").GetBoolean());
+        Assert.Equal(HttpStatusCode.NoContent, (await Oponer(k.VendedorHttp, k.Folio, "Nunca vendí este predio a nadie")).Estado);
+    }
+
+    /// <summary>
+    /// #639 (RF-MOV-02, RF-MOV-09): se oponen los dos copropietarios. Resolver la de uno no corta el plazo del otro, y solo
+    /// con las dos a favor del comprador y el plazo vencido se autoriza.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Rf_Mov_02_VariasOposicionesYElPlazoCompleto(bool ganaElComprador)
+    {
+        var (ven, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        var (otra, _, otraId) = await Con(api, Rol.Ciudadano);
+        var k = await CasoCambio(ven, (predio, _) => Escenario.Sql(
+            """
+            UPDATE padron.propietario_predio SET porcentaje = 50, tipo_vinculo = 'copropietario' WHERE predio_id = @predio;
+            INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje) VALUES (@otra, @predio, 'copropietario', 50);
+            """,
+            new { predio, otra = otraId.Valor }));
+        string Ruta(string s) => $"/api/v1/ordenes-trabajo/{k.Ot}{s}";
+        Task<(HttpStatusCode Estado, JsonElement Cuerpo)> Resolver(string aFavor, long? id = null) =>
+            Pedir(dir, "POST", Ruta("/controversia"), new { a_favor = aFavor, motivo = "Revisé la escritura inscrita", oposicion_id = id });
+        async Task<HttpStatusCode> Autorizar() => (await Pedir(dir, "POST", Ruta("/autorizar"))).Estado;
+
+        // Uno se opone y el Director resuelve a favor del comprador: el plazo de la otra sigue corriendo.
+        Assert.Equal(HttpStatusCode.NoContent, (await Oponer(k.VendedorHttp, k.Folio, "Nunca vendí este predio a nadie")).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Resolver("comprador")).Estado);
+        Assert.Equal("activo", (await PredioCambio(k.Predio)).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, await Autorizar());
+        // Quien ya se opuso no lo intenta otra vez; la otra copropietaria sí se opone.
         Assert.Equal(HttpStatusCode.Conflict, (await Oponer(k.VendedorHttp, k.Folio, "Nunca vendí este predio a nadie")).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Oponer(otra, k.Folio, "Yo tampoco firmé esa venta")).Estado);
+        Assert.Equal("en_controversia", (await PredioCambio(k.Predio)).Estado);
+
+        // Con dos sin resolver hay que decir cuál.
+        await Escenario.Sql(
+            "UPDATE tramites.oposicion_presentada SET a_favor = NULL, resuelta_en = NULL WHERE tramite_id = (SELECT tramite_id FROM tramites.tramite WHERE folio = @folio)",
+            new { folio = k.Folio });
+        Assert.Equal(HttpStatusCode.Conflict, (await Resolver("comprador")).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", Ruta("/controversia/espera"), new { tipo = "juez", motivo = "Juicio 12/2026" })).Estado);
+        var (_, d) = await Pedir(dir, "GET", Ruta(""));
+        var ids = d.GetProperty("oposicion").GetProperty("oposiciones").EnumerateArray().Select(o => o.GetProperty("id").GetInt64()).ToArray();
+        Assert.Equal(2, ids.Length);
+        Assert.Equal(HttpStatusCode.Conflict, (await Resolver("comprador", long.MaxValue)).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Resolver("comprador", ids[0])).Estado);
+        // Vencido el plazo, la otra sigue sin resolver: ni el predio sale de controversia ni se autoriza.
+        await Escenario.Sql(
+            "UPDATE tramites.oposicion SET plazo = catalogo.hoy() - 1 WHERE tramite_id = (SELECT tramite_id FROM tramites.tramite WHERE folio = @folio)", new { folio = k.Folio });
+        Assert.Equal("en_controversia", (await PredioCambio(k.Predio)).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, await Autorizar());
+
+        (var e, d) = await Resolver(ganaElComprador ? "comprador" : "propietario", ids[1]);
+        Assert.True((e, Texto(d, "estado")) == (HttpStatusCode.OK, ganaElComprador ? "por_autorizar" : "cancelada"), d.ToString());
+        Assert.Equal("activo", (await PredioCambio(k.Predio)).Estado);
+        Assert.Equal(ganaElComprador ? HttpStatusCode.OK : HttpStatusCode.Conflict, await Autorizar());
+        Assert.Equal(ganaElComprador ? "emitido" : "rechazado", Texto((await Pedir(k.CompradorHttp, "GET", $"/api/v1/tramites/{k.Folio}")).Cuerpo, "estado"));
     }
 
     /// <summary>
     /// EVE-12 (RF-MOV-02): al abrir el plazo se encola un correo para el dueño con cuenta y para el vecino con cuenta;
     /// ninguno para el comprador, para un vecino que no ve sus predios en la web ni para un copropietario sin cuenta.
+    /// #760: igual si el cambio se pagó que si el predio es exento.
     /// </summary>
-    [Fact]
-    public async Task Eve_12_AvisoDeOposicionPorCorreo()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Eve_12_AvisoDeOposicionPorCorreo(bool exento)
     {
         var (ven, _, _) = await Con(api, Rol.Gestor);
         var (_, _, vecinoId) = await Con(api, Rol.Ciudadano);
@@ -1203,7 +1490,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
                 SELECT persona_id, @predio, 'copropietario', 40 FROM p
                 """,
                 new { curp = Escenario.CurpUnica().Valor, predio });
-        });
+        }, exento);
         async Task<string[]> Asuntos(PersonaId persona)
         {
             await using var c = Dueno();
@@ -1261,8 +1548,11 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(ven, "POST", Ruta("/controversia"), Resolucion("comprador"))).Estado); // solo el Director
         (e, d) = await Pedir(dir, "POST", Ruta("/controversia"), Resolucion("comprador"));
         Assert.True(e == HttpStatusCode.OK, d.ToString());
-        Assert.Equal("comprador", Texto(d.GetProperty("oposicion"), "a_favor"));
+        Assert.Equal("comprador", Texto(d.GetProperty("oposicion").GetProperty("oposiciones")[0], "a_favor"));
         Assert.Equal("activo", (await PredioCambio(k.Predio)).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", Ruta("/autorizar"))).Estado); // #639: falta que venza el plazo
+        await Escenario.Sql(
+            "UPDATE tramites.oposicion SET plazo = catalogo.hoy() - 1 WHERE tramite_id = (SELECT tramite_id FROM tramites.tramite WHERE folio = @folio)", new { folio = k.Folio });
         (e, d) = await Pedir(dir, "POST", Ruta("/autorizar"));
         Assert.True((e, Texto(d, "estado")) == (HttpStatusCode.OK, "cerrada"), d.ToString());
         var despues = await PredioCambio(k.Predio);
@@ -1292,7 +1582,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         k = await CasoCambio(ven);
         await Escenario.Sql(
             """
-            UPDATE tramites.oposicion SET plazo = current_date - 1
+            UPDATE tramites.oposicion SET plazo = catalogo.hoy() - 1
              WHERE tramite_id = (SELECT tramite_id FROM tramites.tramite WHERE folio = @folio)
             """,
             new { folio = k.Folio });
@@ -1328,12 +1618,16 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.OK, (await Pedir(vin, "GET", $"/api/v1/predios/{uuid}")).Estado);
         var clave = await Escalar<string>("SELECT clave_catastral::text FROM cartografia.predio WHERE predio_id = @predio", new { predio });
         var curpAna = await Escalar<string>("SELECT curp::text FROM padron.persona WHERE persona_id = @p", new { p = anaId.Valor });
+        // #641: un copropietario no se transmite su parte a sí mismo.
+        var (es, mismo) = await Pedir(ana, "POST", "/api/v1/tramites/cambio-propietario", new { clave, porcentaje = 50, transmite = $" {curpAna.ToLowerInvariant()} " });
+        Assert.True(es == HttpStatusCode.UnprocessableEntity, mismo.ToString());
+        Assert.True(mismo.GetProperty("campos").TryGetProperty("transmite", out _), mismo.ToString());
         var (e, t) = await Pedir(eva, "POST", "/api/v1/tramites/cambio-propietario", new { clave, motivo = "herencia", porcentaje = 50, transmite = curpAna });
         Assert.True(e == HttpStatusCode.Created, t.ToString());
         var folio = Texto(t, "folio");
         await ExpedienteAprobado(eva, ges, t);
         await Pagar(eva, folio);
-        await Escenario.Sql("UPDATE tramites.oposicion SET plazo = current_date - 1 WHERE tramite_id = (SELECT tramite_id FROM tramites.tramite WHERE folio = @folio)", new { folio });
+        await Escenario.Sql("UPDATE tramites.oposicion SET plazo = catalogo.hoy() - 1 WHERE tramite_id = (SELECT tramite_id FROM tramites.tramite WHERE folio = @folio)", new { folio });
         var ot = await Escalar<long>("SELECT ot_id FROM tramites.orden_trabajo JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio", new { folio });
 
         // Con adeudo no se autoriza.
@@ -1400,11 +1694,12 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     private static async Task Visita(HttpClient ges, string folio, bool? procede)
     {
         var r = $"/api/v1/tramites/{folio}";
-        var (e, v) = await Pedir(ges, "POST", $"{r}/visitas", new { fecha = DateTimeOffset.UtcNow.AddDays(1), nota = "Medición en sitio" });
+        var (e, v) = await Pedir(ges, "POST", $"{r}/visitas", new { fecha = Escenario.HoraHabil(1), nota = "Medición en sitio" });
         Assert.True(e == HttpStatusCode.OK, v.ToString());
         if (procede is { } p)
         {
             var id = (await Pedir(ges, "GET", $"{r}/caso")).Cuerpo.GetProperty("visitas").EnumerateArray().Max(x => x.GetProperty("id").GetInt64());
+            await Escenario.Sql("UPDATE tramites.visita SET programada = now() - interval '1 hour' WHERE visita_id = @id", new { id }); // ya llegó el día
             (e, v) = await Pedir(ges, "POST", $"{r}/visitas/{id}/resultado", new { procede = p, resultado = p ? "Coincide con la escritura" : "El terreno no coincide" });
             Assert.True(e == HttpStatusCode.OK, v.ToString());
         }
@@ -1782,6 +2077,76 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         """,
         new { codigo = $"P{Guid.CreateVersion7():N}", nombre, x0, y0, x1, y1 });
 
+    /// <summary>
+    /// RF-MOV-01: la colonia del alta sale del punto que marca el ciudadano. Si elige otra que no le queda cerca, se le
+    /// dice cuál es; en la orilla (50 m o menos) se respeta la que eligió. Las dos colonias van en una franja al oeste
+    /// donde ninguna otra prueba marca puntos.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Mov_01_LaColoniaDelAltaSaleDelPuntoYNoSeContradice()
+    {
+        var sufijo = Guid.CreateVersion7().ToString("N")[^6..];
+        Task<long> ColoniaEn(double x0, double y0, double x1, double y1, string nombre) => Escalar<long>(
+            """
+            INSERT INTO cartografia.colonia (nombre, tipo_asentamiento, codigo_postal, geom)
+            VALUES (@nombre, 'colonia', '96400', ST_Multi(ST_Transform(ST_MakeEnvelope(@x0, @y0, @x1, @y1, 32615), 4326)))
+            RETURNING colonia_id
+            """,
+            new { nombre, x0, y0, x1, y1 });
+        var y = 2001000 + (Random.Shared.Next(0, 60) * 40);
+        var a = await ColoniaEn(329100, y, 329400, y + 30, $"Norte {sufijo}");
+        var b = await ColoniaEn(329500, y, 329800, y + 30, $"Sur {sufijo}");
+        var enA = (await Rect(329250, y + 15, 329251, y + 16))[0];
+        var orillaDeA = (await Rect(329430, y + 15, 329431, y + 16))[0];
+        var lejos = (await Rect(329050, 2003900, 329051, 2003901))[0];
+
+        using var anonimo = api.CreateClient();
+        string EnPunto(double[] p) => string.Create(CultureInfo.InvariantCulture, $"/api/v1/colonias/en-punto?lng={p[0]}&lat={p[1]}");
+        var (estado, colonia) = await Pedir(anonimo, "GET", EnPunto(enA));
+        Assert.Equal(HttpStatusCode.OK, estado);
+        Assert.Equal(a, colonia.GetProperty("id").GetInt64());
+        Assert.Equal($"Norte {sufijo}", Texto(colonia, "nombre"));
+        Assert.Equal(HttpStatusCode.NotFound, (await Pedir(anonimo, "GET", EnPunto(lejos))).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(anonimo, "GET", "/api/v1/colonias/en-punto?lng=0&lat=0")).Estado);
+
+        var (cc, _, _) = await Con(api, Rol.Ciudadano);
+        object Alta(long? coloniaId, double[]? punto) =>
+            new { tipo_predio = "urbano", superficie_m2 = "64", colonia_id = coloniaId, domicilio = $"Calle {sufijo} 12", punto };
+
+        // Sin colonia, sale del punto.
+        var (creada, tramite) = await Pedir(cc, "POST", "/api/v1/tramites/alta", Alta(null, enA));
+        Assert.True(creada == HttpStatusCode.Created, tramite.ToString());
+        Assert.Equal(a, await Escalar<long>(
+            """
+            SELECT p.colonia_id FROM tramites.tramite t JOIN tramites.tramite_predio tp USING (tramite_id)
+              JOIN cartografia.predio p USING (predio_id) WHERE t.folio = @folio
+            """,
+            new { folio = Texto(tramite, "folio") }));
+        // #774: quien lo pidió ve en el detalle lo que declaró.
+        var (vista, detalle) = await Pedir(cc, "GET", $"/api/v1/tramites/{Texto(tramite, "folio")}");
+        Assert.True(vista == HttpStatusCode.OK, detalle.ToString());
+        var alta = detalle.GetProperty("alta");
+        Assert.Equal($"Norte {sufijo}", Texto(alta, "colonia"));
+        Assert.Equal($"Calle {sufijo} 12", Texto(alta, "domicilio"));
+        Assert.Equal("urbano", Texto(alta, "tipo_predio"));
+        Assert.Equal("64.00", Texto(alta, "superficie_m2"));
+        Assert.True(alta.GetProperty("con_punto").GetBoolean());
+
+        // Otra colonia que no le queda cerca: 422 en el punto, con el nombre de la suya.
+        var (otra, error) = await Pedir(cc, "POST", "/api/v1/tramites/alta", Alta(b, enA));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, otra);
+        Assert.Contains($"Norte {sufijo}", Texto(error.GetProperty("campos"), "punto"), StringComparison.Ordinal);
+
+        // En la orilla (30 m fuera de A, 70 m de B) se respeta la que eligió.
+        Assert.Equal(HttpStatusCode.Created, (await Pedir(cc, "POST", "/api/v1/tramites/alta", Alta(a, orillaDeA))).Estado);
+
+        // Ni colonia ni punto: se pide la colonia. Un punto que no cae en ninguna, también.
+        var (sinNada, e1) = await Pedir(cc, "POST", "/api/v1/tramites/alta", Alta(null, null));
+        Assert.True(sinNada == HttpStatusCode.UnprocessableEntity && e1.GetProperty("campos").TryGetProperty("colonia_id", out _), e1.ToString());
+        var (sinColonia, e2) = await Pedir(cc, "POST", "/api/v1/tramites/alta", Alta(null, lejos));
+        Assert.True(sinColonia == HttpStatusCode.UnprocessableEntity && e2.GetProperty("campos").TryGetProperty("colonia_id", out _), e2.ToString());
+    }
+
     /// <summary>#506: la calle del alta sale del catálogo cercano y el Gestor ve si coincide con la del trazo.</summary>
     [Fact]
     public async Task Pak_506_LaCalleDelAltaSaleDelCatalogoYElGestorVeSiCoincide()
@@ -1906,10 +2271,22 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 
         // RF-CAS-03
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "POST", R("/visitas"), new { fecha = DateTimeOffset.UtcNow.AddDays(-1) })).Estado);
-        var (e, v) = await Pedir(ges, "POST", R("/visitas"), new { fecha = DateTimeOffset.UtcNow.AddDays(3), nota = "Por la mañana" });
+        var (e, v) = await Pedir(ges, "POST", R("/visitas"), new { fecha = Escenario.HoraHabil(3), nota = "Por la mañana" });
         Assert.True(e == HttpStatusCode.OK, v.ToString());
-        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", R("/visitas"), new { fecha = DateTimeOffset.UtcNow.AddDays(4) })).Estado);
+        // #628: ni fuera del horario ni en fin de semana; antes de su fecha se mueve, pero no se registra el resultado.
+        var habil = Escenario.HoraHabil(4);
+        foreach (var fuera in new[] { habil.AddHours(-3), habil.AddHours(5), habil.AddDays(6 - (int)habil.DayOfWeek) })
+        {
+            var (ef, vf) = await Pedir(ges, "POST", R("/visitas"), new { fecha = fuera });
+            Assert.True(ef == HttpStatusCode.UnprocessableEntity && vf.GetProperty("campos").TryGetProperty("fecha", out _), $"{fuera}: {vf}");
+        }
+        (e, v) = await Pedir(ges, "POST", R("/visitas"), new { fecha = habil });
+        Assert.True(e == HttpStatusCode.OK, v.ToString());
+        Assert.Equal(habil, Assert.Single(v.GetProperty("visitas").EnumerateArray()).GetProperty("programada").GetDateTimeOffset());
         var id = (await Pedir(cc, "GET", R("/caso"))).Cuerpo.GetProperty("visitas")[0].GetProperty("id").GetInt64();
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", R($"/visitas/{id}/resultado"), new { procede = false, resultado = "No se ha ido" })).Estado);
+        await Escenario.Sql("UPDATE tramites.visita SET programada = now() - interval '1 hour' WHERE visita_id = @id", new { id });
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", R("/visitas"), new { fecha = habil })).Estado); // primero el resultado
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", R($"/visitas/{id}/resultado"), new { procede = true, resultado = "Coincide con la escritura" })).Estado);
         Assert.Equal(HttpStatusCode.NotFound, (await Pedir(ges, "POST", R($"/visitas/{id}/resultado"), new { procede = true, resultado = "Otra vez" })).Estado);
 
@@ -2052,7 +2429,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             """
             UPDATE cartografia.predio SET tipo_registro = @registro::catalogo.tipo_registro WHERE predio_id = @predio;
             INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base, pagado)
-            VALUES (@predio, extract(year FROM current_date)::smallint, 1, 100, @pagado)
+            VALUES (@predio, extract(year FROM catalogo.hoy())::smallint, 1, 100, @pagado)
             """, new { predio, registro, pagado = exento ? 0 : 100 });
         var ruta = $"/api/v1/predios/{uuid}";
         var (estadoFicha, ficha) = await Pedir(ciudadano, "GET", ruta);
@@ -2084,7 +2461,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await Escenario.Sql(
             """
             INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base)
-            VALUES (@predio, extract(year FROM current_date)::smallint, 1, 100)
+            VALUES (@predio, extract(year FROM catalogo.hoy())::smallint, 1, 100)
             """, new { predio });
         var ruta = $"/api/v1/predios/{uuid}/predial";
         var (estado, tramite) = await Pedir(ciudadano, "POST", $"{ruta}/pago", new { cuantos = 1 });
@@ -2132,13 +2509,28 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True(e == HttpStatusCode.Created, t.ToString());
         var folio = Texto(t, "folio");
         Assert.Equal("DOCUMENTO_EXENTO", Texto(Assert.Single(t.GetProperty("requisitos").EnumerateArray()), "clave"));
-        Assert.Equal("por_autorizar", Texto(await Subir(ges, folio, "DOCUMENTO_EXENTO"), "estado"));
+        // #692: con el documento espera el trazo en «pagado»; aún no hay nada que autorizar.
+        Assert.Equal("pagado", Texto(await Subir(ges, folio, "DOCUMENTO_EXENTO"), "estado"));
         var ot = await OtDe(ges, folio);
         var (_, mx, my) = await Manzana();
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "PUT", $"/api/v1/ordenes-trabajo/{ot}/trazo", new { poligonos = new[] { await Rect(mx + 2, my + 2, mx + 10, my + 10) } })).Estado);
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", $"/api/v1/ordenes-trabajo/{ot}/enviar")).Estado);
+        Task<string> Estado() => Escalar<string>("SELECT estado::text FROM tramites.tramite WHERE folio = @folio", new { folio });
+        Assert.Equal("por_autorizar", await Estado());
+        // El Director lo regresa: vuelve con el Gestor, que lo reenvía. Con el trazo enviado ya no se cancela.
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", $"/api/v1/tramites/{folio}/cancelar")).Estado);
+        var (er, regreso) = await Pedir(dir, "POST", $"/api/v1/ordenes-trabajo/{ot}/regresar", new { motivo = "Corrige el lindero norte" });
+        Assert.True(er == HttpStatusCode.OK, regreso.ToString());
+        Assert.Equal("pagado", await Estado());
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", $"/api/v1/ordenes-trabajo/{ot}/enviar")).Estado);
         var (e2, d) = await Pedir(dir, "POST", $"/api/v1/ordenes-trabajo/{ot}/autorizar");
         Assert.True(e2 == HttpStatusCode.OK, d.ToString());
+        // Al autorizar, el Director aprueba el documento; queda en el historial de revisiones.
+        Assert.True(await Escalar<bool>(
+            """
+            SELECT doc.estado = 'aprobado_manual' AND EXISTS (SELECT 1 FROM tramites.documento_revision r WHERE r.documento_id = doc.documento_id)
+              FROM tramites.documento doc JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio
+            """, new { folio }));
         Assert.True(await Escalar<bool>(
             """
             SELECT p.exento AND p.estado = 'activo' AND NOT pe.provisional AND pe.rfc = @rfc
@@ -2148,6 +2540,56 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             """,
             new { folio, rfc }));
         Assert.Equal(0L, await Escalar<long>("SELECT count(*) FROM pagos.orden_pago JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio", new { folio }));
+    }
+
+    /// <summary>#692 (RF-MOV-10): el Gestor que abrió el alta exenta la cancela antes de enviar el trazo; nadie más.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Rf_Mov_10_ElGestorCancelaSuAltaExenta(bool conTrazo)
+    {
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (otro, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        async Task<string> Abrir()
+        {
+            var (e, t) = await Pedir(ges, "POST", "/api/v1/tramites/alta-exenta", new
+            {
+                tipo_predio = "urbano",
+                superficie_m2 = "64",
+                domicilio = "Parque central",
+                tipo_registro = "ejido",
+                titular = new { razon_social = "Ejido de prueba", rfc = Escenario.RfcMoralUnico(), nombre = "Comisaria", primer_apellido = "Ejidal", curp = Escenario.CurpUnica().Valor },
+            });
+            Assert.True(e == HttpStatusCode.Created, t.ToString());
+            return Texto(await Subir(ges, Texto(t, "folio"), "DOCUMENTO_EXENTO"), "folio");
+        }
+        var folio = await Abrir();
+        var ot = await OtDe(ges, folio);
+        if (conTrazo)
+        {
+            var (_, mx, my) = await Manzana();
+            Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "PUT", $"/api/v1/ordenes-trabajo/{ot}/trazo", new { poligonos = new[] { await Rect(mx + 2, my + 2, mx + 10, my + 10) } })).Estado);
+        }
+        // Lo que dice el detalle es lo que hace el servidor.
+        Assert.True((await Pedir(ges, "GET", $"/api/v1/tramites/{folio}")).Cuerpo.GetProperty("cancelacion").GetProperty("puede").GetBoolean());
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(otro, "POST", $"/api/v1/tramites/{folio}/cancelar")).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(dir, "POST", $"/api/v1/tramites/{folio}/cancelar")).Estado);
+        var (c, cancelado) = await Pedir(ges, "POST", $"/api/v1/tramites/{folio}/cancelar");
+        Assert.True(c == HttpStatusCode.OK, cancelado.ToString());
+        Assert.Equal("cancelado", Texto(cancelado, "estado"));
+        Assert.True(await Escalar<bool>(
+            """
+            SELECT o.estado = 'cancelada' AND p.estado = 'baja'
+              FROM tramites.tramite t JOIN tramites.orden_trabajo o USING (tramite_id)
+              JOIN tramites.tramite_predio USING (tramite_id) JOIN cartografia.predio p USING (predio_id)
+             WHERE t.folio = @folio
+            """, new { folio }));
+
+        // El Director todavía puede rechazarla antes de que llegue el trazo.
+        var rechazada = await Abrir();
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir(dir, "POST", $"/api/v1/ordenes-trabajo/{await OtDe(ges, rechazada)}/rechazar", new { motivo = "No es un bien ejidal" })).Estado);
+        Assert.Equal("rechazado", await Escalar<string>("SELECT estado::text FROM tramites.tramite WHERE folio = @folio", new { folio = rechazada }));
     }
 
     /// <summary>RF-MOR-03..05: se sigue un predio solo con permiso del dueño; la cédula de un predio ajeno pide carta poder.</summary>
@@ -2260,7 +2702,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         // Se transmite el predio completo, como lo hace la autorización del cambio de propietario.
         await Escenario.Sql(
             """
-            UPDATE padron.propietario_predio SET vigencia = daterange(lower(vigencia), current_date) WHERE predio_id = @predio AND upper_inf(vigencia);
+            UPDATE padron.propietario_predio SET vigencia = daterange(lower(vigencia), catalogo.hoy()) WHERE predio_id = @predio AND upper_inf(vigencia);
             INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje) VALUES (@nuevo, @predio, 'propietario', 100);
             SELECT padron.quitar_vinculos_de_exduenos(@predio);
             """,
@@ -2279,7 +2721,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         // Si el dueño cambió por otro camino (sin pasar por la transmisión), volver a pedir también destraba.
         await Escenario.Sql(
             """
-            UPDATE padron.propietario_predio SET vigencia = daterange(lower(vigencia), current_date) WHERE predio_id = @predio AND upper_inf(vigencia);
+            UPDATE padron.propietario_predio SET vigencia = daterange(lower(vigencia), catalogo.hoy()) WHERE predio_id = @predio AND upper_inf(vigencia);
             INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje) VALUES (@otro, @predio, 'propietario', 100);
             """,
             new { predio, otro = duenoAnterior.Valor });
@@ -2318,6 +2760,14 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (e, p) = await Pedir(ges, "POST", Ruta, Suelo("250.50", hoy));
         Assert.True(e == HttpStatusCode.Created, p.ToString());
         var id = p.GetProperty("id").GetInt64();
+        // El Director compara contra lo que rige hoy y ve quién la propuso.
+        Assert.Equal("$100.00 por m²", Texto(p, "actual"));
+        Assert.False(string.IsNullOrWhiteSpace(Texto(p, "propuesta_por")), p.ToString());
+        // La misma propuesta otra vez (doble clic, dos personas) no se duplica; una fecha absurda tampoco pasa.
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", Ruta, Suelo("250.50", hoy))).Estado);
+        var (lejana, pl) = await Pedir(ges, "POST", Ruta, Suelo("250.50", new DateOnly(9999, 12, 31)));
+        Assert.True(lejana == HttpStatusCode.UnprocessableEntity, pl.ToString());
+        Assert.Contains($"31/12/{hoy.Year + 1}", pl.GetProperty("campos").GetProperty("desde").GetString(), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(ges, "POST", $"{Ruta}/{id}/decision", new { decision = "aprueba" })).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(dir, "POST", $"{Ruta}/{id}/decision", new { decision = "rechaza" })).Estado);
         Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{Ruta}/{id}/decision", new { decision = "rechaza", motivo = "Sin sustento" })).Estado);
@@ -2326,14 +2776,62 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 
         var manana = hoy.AddDays(1);
         id = (await Pedir(ges, "POST", Ruta, Suelo("250.50", manana))).Cuerpo.GetProperty("id").GetInt64();
+        var deManana = id;
         Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{Ruta}/{id}/decision", new { decision = "aprueba" })).Estado);
         Assert.Equal((100m, 250.50m), (await Valor(hoy), await Valor(manana)));
-        // Otra que empieza antes que una ya aprobada se encimaría.
-        id = (await Pedir(ges, "POST", Ruta, Suelo("300", hoy))).Cuerpo.GetProperty("id").GetInt64();
-        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"{Ruta}/{id}/decision", new { decision = "aprueba" })).Estado);
+        // #696: otra que empieza antes que una ya aprobada se encimaría; se avisa al proponer, no hasta aprobar.
+        var (antes, problema) = await Pedir(ges, "POST", Ruta, Suelo("300", manana));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, antes);
+        Assert.Contains($"{manana:dd/MM/yyyy}", problema.GetProperty("campos").GetProperty("desde").GetString(), StringComparison.Ordinal);
+        Assert.Contains("anule", problema.GetProperty("campos").GetProperty("desde").GetString(), StringComparison.Ordinal);
+        // Si dos están pendientes y se aprueba primero la posterior, la anterior aún da 409 al aprobarse.
+        var primera = (await Pedir(ges, "POST", Ruta, Suelo("300", manana.AddDays(1)))).Cuerpo.GetProperty("id").GetInt64();
+        id = (await Pedir(ges, "POST", Ruta, Suelo("310", manana.AddDays(2)))).Cuerpo.GetProperty("id").GetInt64();
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{Ruta}/{id}/decision", new { decision = "aprueba" })).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"{Ruta}/{primera}/decision", new { decision = "aprueba" })).Estado);
+
+        // #696: el Director anula un valor aprobado que aún no entra en vigor; el anterior vuelve a valer.
+        object Anulacion(string motivo) => new { motivo };
+        var pasado = manana.AddDays(2);
+        Assert.Equal((100m, 250.50m, 310m), (await Valor(hoy), await Valor(manana), await Valor(pasado)));
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(ges, "POST", $"{Ruta}/{id}/anulacion", Anulacion("Se capturó mal"))).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(dir, "POST", $"{Ruta}/{id}/anulacion", Anulacion("no"))).Estado);
+        var (anulada, a) = await Pedir(dir, "POST", $"{Ruta}/{id}/anulacion", Anulacion("Se capturó mal el valor"));
+        Assert.True(anulada == HttpStatusCode.OK, a.ToString());
+        Assert.Equal(("anulada", "Se capturó mal el valor", false), (Texto(a, "estado"), Texto(a, "motivo_decision"), a.GetProperty("anulable").GetBoolean()));
+        Assert.Equal((250.50m, 250.50m), (await Valor(manana), await Valor(pasado)));
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"{Ruta}/{id}/anulacion", Anulacion("Otra vez"))).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"{Ruta}/{primera}/anulacion", Anulacion("No está aprobada"))).Estado);
+        // La de mañana también: vuelve a valer el de hoy, sin huecos, y se puede proponer otra vez esa fecha.
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{Ruta}/{deManana}/anulacion", Anulacion("El estudio cambió"))).Estado);
+        Assert.Equal((100m, 100m), (await Valor(manana), await Valor(pasado)));
+        Assert.Equal(1, await c.ExecuteScalarAsync<int>("SELECT count(*) FROM cartografia.valor_suelo WHERE tramo_id = @tramo", new { tramo }));
+        id = (await Pedir(ges, "POST", Ruta, Suelo("260", manana))).Cuerpo.GetProperty("id").GetInt64();
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{Ruta}/{id}/decision", new { decision = "aprueba" })).Estado);
+        Assert.Equal((100m, 260m), (await Valor(hoy), await Valor(manana)));
+        var (_, lista) = await Pedir(dir, "GET", $"{Ruta}?estado=anulada");
+        Assert.Contains(lista.EnumerateArray(), p => p.GetProperty("id").GetInt64() == deManana);
+        // Construcción: igual, por tipología.
+        var tipologia = await c.ExecuteScalarAsync<short>(
+            "INSERT INTO catalogo.tipologia_construccion (clave, descripcion) VALUES (@clave, 'Prueba de anulación') RETURNING tipologia_id",
+            new { clave = $"ANU-{Guid.CreateVersion7().ToString("N")[^6..]}" });
+        await c.ExecuteAsync("INSERT INTO catalogo.valor_construccion (tipologia_id, valor_m2, vigencia) VALUES (@tipologia, 500, daterange('2026-01-01', NULL))", new { tipologia });
+        async Task<decimal> ValorConstruccion(DateOnly f) =>
+            await c.ExecuteScalarAsync<decimal>("SELECT valor_m2 FROM catalogo.valor_construccion WHERE tipologia_id = @tipologia AND vigencia @> @f", new { tipologia, f });
+        var construccion = (await Pedir(ges, "POST", Ruta, new { tipo = "construccion", objetivo = tipologia, valor_m2 = "600", desde = manana, motivo = "Estudio de costos" })).Cuerpo.GetProperty("id").GetInt64();
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{Ruta}/{construccion}/decision", new { decision = "aprueba" })).Estado);
+        Assert.Equal(600m, await ValorConstruccion(manana));
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{Ruta}/{construccion}/anulacion", Anulacion("Costo mal capturado"))).Estado);
+        Assert.Equal((500m, 1), (await ValorConstruccion(manana), await c.ExecuteScalarAsync<int>("SELECT count(*) FROM catalogo.valor_construccion WHERE tipologia_id = @tipologia", new { tipologia })));
+
+        // Lo que ya está vigente no se anula: hay que proponer otro valor.
+        await c.ExecuteAsync("UPDATE catalogo.propuesta_valor SET desde = @hoy WHERE propuesta_id = @id", new { id, hoy });
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"{Ruta}/{id}/anulacion", Anulacion("Ya está vigente"))).Estado);
 
         // Servicio y manzana.
-        id = (await Pedir(ges, "POST", Ruta, new { tipo = "servicio", objetivo = colonia, servicio = "pavimento", disponible = true, desde = hoy, motivo = "Obra terminada" })).Cuerpo.GetProperty("id").GetInt64();
+        var servicio = (await Pedir(ges, "POST", Ruta, new { tipo = "servicio", objetivo = colonia, servicio = "pavimento", disponible = true, desde = hoy, motivo = "Obra terminada" })).Cuerpo;
+        id = servicio.GetProperty("id").GetInt64();
+        Assert.Equal(("Servicio en la colonia Colonia valores: con pavimento", "0 de 1 tramos con el servicio"), (Texto(servicio, "descripcion"), Texto(servicio, "actual")));
         // Propuesta de días atrás: al aprobarse vale desde la aprobación, no desde que se propuso.
         await c.ExecuteAsync("UPDATE catalogo.propuesta_valor SET desde = desde - 5 WHERE propuesta_id = @id", new { id });
         Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{Ruta}/{id}/decision", new { decision = "aprueba" })).Estado);
@@ -2344,6 +2842,14 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var region = await c.ExecuteScalarAsync<long>("SELECT region_id FROM cartografia.manzana WHERE manzana_id = @manzana", new { manzana });
         var (e2, p2) = await Pedir(ges, "POST", Ruta, new { tipo = "manzana", objetivo = region, numero = 7, poligono = await Rect(mx + 5, my + 5, mx + 20, my + 20), desde = hoy, motivo = "Nueva manzana" });
         Assert.True(e2 == HttpStatusCode.UnprocessableEntity, p2.ToString()); // se encima
+        // #696: sin región, se deduce del polígono (aquí, la misma, y por eso dice que se encima, no que falta la región).
+        var (e3, p3) = await Pedir(ges, "POST", Ruta, new { tipo = "manzana", numero = 7, poligono = await Rect(mx + 5, my + 5, mx + 20, my + 20), desde = hoy, motivo = "Nueva manzana" });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, e3);
+        Assert.Equal(p2.GetProperty("campos").GetProperty("poligono").GetString(), p3.GetProperty("campos").GetProperty("poligono").GetString());
+        var (e4, p4) = await Pedir(ges, "POST", Ruta, new { tipo = "manzana", numero = 7, poligono = await Rect(100, 100, 120, 120), desde = hoy, motivo = "Nueva manzana" });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, e4);
+        Assert.Equal("La manzana queda fuera de las regiones del municipio", p4.GetProperty("campos").GetProperty("poligono").GetString());
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "POST", Ruta, new { tipo = "suelo", valor_m2 = "250", desde = hoy, motivo = "Sin colonia" })).Estado); // solo la manzana deduce
 
         // La base tampoco deja cambiar un valor a mano desde una sesión.
         await using var tx = await api.Pg.Iniciar(new Contexto(new Actor(gestor, new PersonaId(1), Rol.Gestor), Guid.CreateVersion7()));
@@ -2396,6 +2902,19 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(["terminada", "obra_negra", "Completa"], Claves("terminaciones")); // «Completa» es un valor viejo
         Assert.Contains(v.GetProperty("terminaciones").EnumerateArray(), o => o.GetProperty("nombre").GetString() == "Obra negra");
         Assert.Contains(v.GetProperty("coeficientes").EnumerateArray(), o => o.GetProperty("nombre").GetString() == "Topografía: pendiente fuerte");
+
+        // #627: una construcción vacía o un estado o terminación fuera de la lista dan 422 y no cambian lo guardado.
+        var antes = await Escalar<string>("SELECT datos::text FROM tramites.captura_cedula c JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio", new { folio });
+        object Construccion(string estado, string terminacion) => new { tipologia_id = tipologia, estado, terminacion, anio = 2010, area_m2 = 10, niveles = 1 };
+        foreach (var mala in new object?[] { null, Construccion("<script>alert(1)</script>", "terminada"), Construccion("bueno", "a medias") })
+        {
+            var (em, pm) = await Pedir(ges, "PUT", ruta, new { uso = "habitacional", estado_fisico = "construido", coeficientes = Array.Empty<short>(), construcciones = new[] { mala } });
+            Assert.True(em == HttpStatusCode.UnprocessableEntity, pm.ToString());
+        }
+        Assert.Equal(antes, await Escalar<string>("SELECT datos::text FROM tramites.captura_cedula c JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio", new { folio }));
+        // Lo que ya estaba (como «Completa») se puede seguir guardando.
+        var (eg, pr) = await Pedir(ges, "PUT", ruta, Datos("comercial"));
+        Assert.True(eg == HttpStatusCode.OK, pr.ToString());
         Assert.Equal("indefinido", await Escalar<string>("SELECT uso::text FROM cartografia.predio WHERE predio_id = @predio", new { predio }));
 
         await Escenario.Sql("UPDATE tramites.tramite SET estado = 'por_autorizar' WHERE folio = @folio", new { folio });
@@ -2436,6 +2955,38 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(cc, "POST", $"{ruta}/codigo")).Estado);
     }
 
+    /// <summary>#676: dos envíos seguidos del código (doble clic) mandan un solo correo y el primer código sigue sirviendo.</summary>
+    [Fact]
+    public async Task Rf_Tra_12_DobleEnvioDelCodigoNoGastaDosEnvios()
+    {
+        var (cc, u, persona) = await Con(api, Rol.Ciudadano);
+        var (predio, uuid) = await Escenario.Predio(persona);
+        await Escenario.AsignarClave(predio);
+        var (_, t) = await Pedir(cc, "POST", "/api/v1/tramites", new { tipo = "no_adeudo", predio = uuid });
+        var folio = Texto(t, "folio");
+        var ruta = $"/api/v1/tramites/{folio}/aceptacion";
+        const string correos = "SELECT count(*) FROM auditoria.cola_trabajo c JOIN seguridad.usuario x ON x.correo::text = c.payload->>'para' WHERE x.usuario_id = @u";
+
+        // Los dos a la vez, como un doble clic: el trámite se bloquea y el segundo espera al primero.
+        var envios = await Task.WhenAll(Pedir(cc, "POST", $"{ruta}/codigo"), Pedir(cc, "POST", $"{ruta}/codigo"));
+        Assert.Equal([HttpStatusCode.Accepted, HttpStatusCode.Conflict], envios.Select(e => e.Estado).Order());
+        Assert.Equal(1L, await Escalar<long>(correos, new { u = u.Valor }));
+        Assert.Equal(1, await Escalar<int>("SELECT a.envios FROM tramites.aceptacion a JOIN tramites.tramite t ON t.tramite_id = a.tramite_id WHERE t.folio = @folio", new { folio }));
+
+        // Pasado el minuto sí manda otro (cuenta como segundo envío).
+        await Escenario.Sql(
+            "UPDATE tramites.aceptacion a SET vence = vence - interval '61 seconds' FROM tramites.tramite t WHERE t.tramite_id = a.tramite_id AND t.folio = @folio",
+            new { folio });
+        Assert.Equal(HttpStatusCode.Accepted, (await Pedir(cc, "POST", $"{ruta}/codigo")).Estado);
+        Assert.Equal(2L, await Escalar<long>(correos, new { u = u.Valor }));
+
+        // El código del último correo acepta la constancia.
+        var texto = await Escalar<string>("SELECT c.payload->>'texto' FROM auditoria.cola_trabajo c JOIN seguridad.usuario x ON x.correo::text = c.payload->>'para' WHERE x.usuario_id = @u ORDER BY trabajo_id DESC LIMIT 1", new { u = u.Valor });
+        var codigo = System.Text.RegularExpressions.Regex.Match(texto, @"(?m)^\d{6}$").Value;
+        var (e, d) = await Pedir(cc, "POST", ruta, new { codigo });
+        Assert.True(e == HttpStatusCode.OK, d.ToString());
+    }
+
     /// <summary>RF-MOV-09: el dueño se opone en ventanilla y la controversia puede esperar pruebas o a un juez.</summary>
     [Fact]
     public async Task Rf_Mov_09_OposicionEnVentanillaYEspera()
@@ -2454,7 +3005,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(dir, "POST", espera, new { tipo = "pruebas", motivo = "Falta la escritura" })).Estado);
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir(dir, "POST", espera, new { tipo = "juez", motivo = "Juicio 12/2026" })).Estado);
         var (_, d) = await Pedir(dir, "GET", $"/api/v1/ordenes-trabajo/{k.Ot}");
-        Assert.Equal("juez", Texto(d.GetProperty("oposicion"), "espera"));
+        Assert.Equal("juez", Texto(d.GetProperty("oposicion").GetProperty("oposiciones")[0], "espera"));
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"/api/v1/ordenes-trabajo/{k.Ot}/rechazar", new { motivo = "No procede" })).Estado);
     }
 

@@ -41,6 +41,49 @@ test('RF-MAP-04 — el visor busca por filtros sin texto', async ({ page }) => {
   expect(await panel.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
 })
 
+test('#651 — el visor avisa si la búsqueda es corta, la guarda en la URL y muestra más resultados', async ({ page }) => {
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: director }))
+  await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  const busqueda = /\/api\/v1\/predios(?:\?|$)/
+  const pedidos: URLSearchParams[] = []
+  await page.route(busqueda, (r) => {
+    const params = new URL(r.request().url()).searchParams
+    pedidos.push(params)
+    const cuantos = Number(params.get('por_pagina'))
+    const elementos = Array.from({ length: Math.min(cuantos, 12) }, (_, i) => ({
+      uuid: `01a26083-0000-7000-8000-${String(i).padStart(12, '0')}`,
+      clave: `01040000101001007${String(i).padStart(5, '0')}`,
+      colonia: 'Centro', calle_frente: 'Malecón', numero_postal: String(i + 1), titular: 'GARCÍA', uso: 'habitacional', estado: 'activo',
+    }))
+    return r.fulfill({ json: { elementos, total: 12 } })
+  })
+  await page.goto('/personal/visor-catastral')
+  const caja = page.getByRole('searchbox')
+
+  await caja.fill('ab')
+  await page.getByRole('button', { name: 'Buscar', exact: true }).click()
+  await expect(page.getByRole('alert')).toHaveText('Escribe al menos 3 letras o números para buscar.')
+  expect(pedidos).toHaveLength(0)
+
+  await caja.fill('Garcia')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Buscar', exact: true }).click()
+  await expect(page.getByText('Resultados: 5 de 12')).toBeVisible()
+  expect(new URL(page.url()).searchParams.get('q')).toBe('Garcia')
+  expect(pedidos.at(-1)?.get('q')).toBe('Garcia')
+
+  await page.getByRole('button', { name: 'Ver más resultados' }).click()
+  await expect(page.getByText('Resultados (12):')).toBeVisible()
+  expect(pedidos.at(-1)?.get('por_pagina')).toBe('15')
+  await expect(page.getByRole('button', { name: 'Ver más resultados' })).toHaveCount(0)
+
+  // Al recargar, la búsqueda sigue en la caja y en los resultados.
+  await page.reload()
+  await expect(caja).toHaveValue('Garcia')
+  await expect(page.getByText('Resultados: 5 de 12')).toBeVisible()
+})
+
 test('RF-MAP · el mapa del visor llena el área de contenido y el panel flota encima', async ({ page }) => {
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: director }))
   await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
@@ -132,3 +175,82 @@ for (const rol of ['GES', 'DIR'] as const) {
     await expect(page.getByRole('heading', { name: 'Visor cartográfico' })).toBeVisible({ timeout: 15_000 })
   })
 }
+
+// #716: elegir un resultado deja la ficha a la vista; «Buscar» sin nada dice qué escribir; un clic lejos acerca el mapa.
+for (const { ancho, alto } of [{ ancho: 390, alto: 844 }, { ancho: 1280, alto: 800 }]) {
+  test(`#716 · a ${ancho} px, elegir un resultado deja la ficha a la vista`, async ({ page }) => {
+    await page.setViewportSize({ width: ancho, height: alto })
+    const uuid = '01a26083-0000-7000-8000-000000000003'
+    await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: director }))
+    await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
+    await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+    await page.route(/\/api\/v1\/predios(?:\?|$)/, (r) =>
+      r.fulfill({
+        json: {
+          total: 5,
+          elementos: Array.from({ length: 5 }, (_, i) => ({
+            uuid: `01a26083-0000-7000-8000-00000000000${i}`,
+            clave: `0104000010100100700000${i}`,
+            colonia: 'Centro', calle_frente: 'Magnolia', numero_postal: String(110 + i), titular: 'GARCÍA', uso: 'habitacional', estado: 'activo',
+          })),
+        },
+      }),
+    )
+    await page.route(`**/api/v1/predios/${uuid}/geometria`, (r) =>
+      r.fulfill({ json: { type: 'Feature', id: uuid, bbox: [-94.4321, 18.1371, -94.4316, 18.1375], geometry: { type: 'MultiPolygon', coordinates: [] }, properties: {} } }),
+    )
+    await page.route(`**/api/v1/predios/${uuid}`, (r) => r.fulfill({ status: 404, json: { status: 404, title: 'No existe' } }))
+    await page.goto('/personal/visor-catastral?q=Magnolia')
+    await page.getByRole('button', { name: /0104000010100100700000 *3/ }).click()
+    await expect(page.getByText('Predio seleccionado')).toBeInViewport()
+  })
+}
+
+test('#716 · «Buscar» sin texto ni filtros dice qué escribir', async ({ page }) => {
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: director }))
+  await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  await page.goto('/personal/visor-catastral')
+  await page.getByRole('button', { name: 'Buscar', exact: true }).click()
+  await expect(page.getByRole('alert')).toHaveText('Escribe una clave, calle, colonia o titular.')
+  await expect(page.getByRole('searchbox')).toHaveAttribute('aria-invalid', 'true')
+})
+
+test('#716 · un clic lejos acerca el mapa a ese punto y lo avisa', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const teselas: number[] = []
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: director }))
+  await page.route('**/api/v1/tiles/**', (r) => {
+    const m = /tiles\/(?:[a-z]+\/)?(\d+)\//.exec(r.request().url())
+    if (m) teselas.push(Number(m[1]))
+    return r.fulfill({ status: 204 })
+  })
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  await page.goto('/personal/visor-catastral')
+  const mapa = page.getByRole('region', { name: 'Mapa Catastral Municipal' })
+  await expect(mapa.locator('canvas')).toBeVisible()
+  await mapa.click({ position: { x: 900, y: 400 } })
+  await expect(page.getByText(/Ya se ven los lotes/)).toBeVisible()
+  // Las teselas de lotes solo se piden desde z16.5: el mapa sí se acercó.
+  await expect.poll(() => teselas.some((z) => z >= 16), { timeout: 15_000 }).toBe(true)
+})
+
+// #718: cada casilla dice si su capa se ve a este zoom; «Lotes» apaga sus números y hay leyenda de colores.
+test('#718 · las capas fuera de su zoom lo avisan y la leyenda trae las categorías', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: director }))
+  await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  await page.goto('/personal/visor-catastral')
+  const capas = page.getByRole('group', { name: 'Capas visuales' })
+  // Abre en z13: regiones se ve; lo demás, al acercar.
+  await expect(capas.getByText('Regiones / Zonas', { exact: true })).toBeVisible()
+  await expect(capas.locator('label').filter({ hasText: 'Regiones / Zonas' })).not.toContainText('se ve al')
+  for (const capa of ['Colonias', 'Manzanas', 'Nombres de calles', 'Lotes / Casas']) {
+    await expect(capas.locator('label').filter({ hasText: capa })).toContainText('(se ve al acercar)')
+  }
+  await page.getByText('Leyenda', { exact: true }).click()
+  for (const categoria of ['Casa', 'Edificio', 'Comercio', 'Industria', 'Público', 'Escuela', 'En obra', 'Baldío']) {
+    await expect(page.getByRole('listitem').filter({ hasText: new RegExp(`^${categoria}$`) })).toBeVisible()
+  }
+})

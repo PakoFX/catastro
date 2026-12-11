@@ -14,6 +14,12 @@ public static class ReglasCuentas
     /// <summary>RF-CTA-07: un enlace de recuperación por cuenta en este lapso; las demás solicitudes no mandan nada.</summary>
     public const int SegundosEntreRecuperaciones = 60;
     public const int MaxEnviosCodigo = 3;
+
+    /// <summary>#772: espera entre dos envíos de código con el mismo enlace; un doble clic ya no gasta los envíos.</summary>
+    public const int SegundosEntreCodigos = 60;
+
+    /// <summary>#767: un aviso por cuenta en este lapso cuando alguien se registra con su correo o su CURP.</summary>
+    public const int MinutosEntreAvisosRegistro = 15;
     public const int MaxIntentosCodigo = 5;
 }
 
@@ -38,7 +44,8 @@ public sealed record Sesion(
 
 public interface IRepoSesiones
 {
-    Task<Guid> CrearSesion(UsuarioId usuarioId, DateTimeOffset expira, CancellationToken ct = default);
+    /// <summary>Crea la sesión; <paramref name="origen"/> guarda la IP y el navegador (#768).</summary>
+    Task<Guid> CrearSesion(UsuarioId usuarioId, DateTimeOffset expira, OrigenAcceso? origen = null, CancellationToken ct = default);
 
     Task<(Sesion Sesion, Actor Actor)?> BuscarSesion(Guid id, CancellationToken ct = default);
 

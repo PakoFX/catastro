@@ -134,6 +134,57 @@ public sealed record EstadisticasAdeudo(
     }
 }
 
+/// <param name="Grupo"><c>al_corriente</c>, <c>vencidos</c>, <c>un_anio</c>, <c>dos_anios</c> o <c>cinco_anios</c>; vacío = todos.</param>
+public sealed record ConsultaContribuyentesPredial(
+    [property: FromQuery(Name = "grupo")] string? Grupo,
+    [property: FromQuery(Name = "pagina")] int? Pagina,
+    [property: FromQuery(Name = "por_pagina")] int? PorPagina)
+{
+    public GrupoAdeudoPredial? GrupoFiltro()
+    {
+        var v = Grupo?.Trim();
+        if (string.IsNullOrEmpty(v))
+        {
+            return null;
+        }
+        return EnumBd.TryParse<GrupoAdeudoPredial>(v, out var g)
+            ? g
+            : throw new Validacion("grupo", "Grupo de adeudo desconocido");
+    }
+
+    public Pagina Paginado() => Catastro.Core.Pagina.Nueva(Pagina, PorPagina);
+}
+
+public sealed record GrupoContribuyentesPredial(string Grupo, string Etiqueta, long Contribuyentes, long Predios, Dinero MontoAdeudado);
+
+public sealed record ColoniaContribuyentesPredial(long? ColoniaId, string Colonia, long Contribuyentes, long Predios, Dinero MontoAdeudado);
+
+public sealed record ContribuyentePredialDto(
+    string Nombre, string Colonia, long Predios, int BimestresAdeudo, int AntiguedadBimestres, string Grupo, string EtiquetaGrupo, Dinero MontoAdeudado);
+
+public sealed record EstadisticasContribuyentesPredial(
+    string? Grupo,
+    IReadOnlyList<GrupoContribuyentesPredial> Grupos,
+    IReadOnlyList<ColoniaContribuyentesPredial> Colonias,
+    IReadOnlyList<ContribuyentePredialDto> Elementos,
+    long Total)
+{
+    public static EstadisticasContribuyentesPredial De(ReporteContribuyentesPredial r)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        return new(
+            r.Grupo is { } g ? EnumBd.Texto(g) : null,
+            [.. r.Grupos.Select(x => new GrupoContribuyentesPredial(
+                EnumBd.Texto(x.Grupo), x.Grupo.Etiqueta(), x.Contribuyentes, x.Predios, x.MontoAdeudado))],
+            [.. r.Colonias.Select(c => new ColoniaContribuyentesPredial(
+                c.ColoniaId, c.Colonia, c.Contribuyentes, c.Predios, c.MontoAdeudado))],
+            [.. r.Elementos.Select(e => new ContribuyentePredialDto(
+                e.Nombre, e.Colonia, e.Predios, e.BimestresAdeudo, e.AntiguedadBimestres,
+                EnumBd.Texto(e.Grupo), e.Grupo.Etiqueta(), e.MontoAdeudado))],
+            r.Total);
+    }
+}
+
 public sealed record RecaudacionMetodo(string Metodo, long Pagos, Dinero Monto);
 
 public sealed record RecaudacionMes(string Mes, long Pagos, Dinero Monto, IReadOnlyList<RecaudacionMetodo> Metodos);

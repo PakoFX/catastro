@@ -21,12 +21,28 @@ public sealed partial class PgTx
             """
             SELECT t.tipologia_id::bigint AS id, t.descripcion AS nombre, v.valor_m2::text AS detalle
               FROM catalogo.tipologia_construccion t
-              LEFT JOIN catalogo.valor_construccion v ON v.tipologia_id = t.tipologia_id AND v.vigencia @> current_date
+              LEFT JOIN catalogo.valor_construccion v ON v.tipologia_id = t.tipologia_id AND v.vigencia @> catalogo.hoy()
              ORDER BY t.descripcion
             """,
             ct),
         await Opciones("SELECT region_id AS id, 'Región ' || zona || '-' || numero || coalesce(' · ' || nombre, '') AS nombre, tipo_zona::text AS detalle FROM cartografia.region ORDER BY zona, numero", ct),
         servicios);
+
+    /// <summary>
+    /// #696: la fecha de inicio más reciente de un valor de suelo (colonia) o de construcción (tipología) ya aprobado.
+    /// <c>decidir_propuesta</c> rechaza una propuesta que empiece ese día o antes.
+    /// </summary>
+    public Task<DateOnly?> UltimoInicioValor(string tipo, long objetivo, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<DateOnly?>(Cmd(
+            tipo == "suelo"
+                ? """
+                  SELECT max(lower(s.vigencia)) FROM cartografia.valor_suelo s
+                    JOIN cartografia.tramo_calle t ON t.tramo_id = s.tramo_id
+                   WHERE t.colonia_id = @objetivo
+                  """
+                : "SELECT max(lower(vigencia)) FROM catalogo.valor_construccion WHERE tipologia_id = @objetivo",
+            new { objetivo },
+            ct));
 
     public Task<string?> NombreObjetivoValor(string tipo, long objetivo, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<string?>(Cmd(
@@ -48,6 +64,13 @@ public sealed partial class PgTx
             new { ot },
             ct));
 
+    /// <summary>Ya espera al Director una propuesta del mismo tipo con los mismos datos.</summary>
+    public Task<bool> PropuestaIgualPendiente(string tipo, string datos, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT EXISTS (SELECT 1 FROM catalogo.propuesta_valor WHERE tipo = @tipo AND estado = 'por_autorizar' AND datos = @datos::jsonb)",
+            new { tipo, datos },
+            ct));
+
     public Task<long> CrearPropuestaValor(string tipo, string datos, string descripcion, string motivo, DateOnly desde, UsuarioId por, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<long>(Cmd(
             """
@@ -59,30 +82,51 @@ public sealed partial class PgTx
             ct));
 
     private sealed record FilaPropuestaValor(
-        long PropuestaId, string Tipo, string Descripcion, string Motivo, DateOnly Desde, int Afectados, string Estado, string? MotivoDecision, bool Mia, DateTime PropuestaEn,
-        string? Poligono, string? Lote, long? RegionId);
+        long PropuestaId, string Tipo, string Descripcion, string Motivo, DateOnly Desde, int Afectados, string Estado, string? MotivoDecision, bool Anulable, bool Mia, DateTime PropuestaEn,
+        string? Poligono, string? Lote, long? RegionId, string? Actual, string? PropuestaPor);
 
     private static double[][]? Anillo(string? json) => json is null ? null : System.Text.Json.JsonSerializer.Deserialize<double[][]>(json);
 
     public async Task<IReadOnlyList<PropuestaValor>> PropuestasValor(string? estado, long? id, CancellationToken ct = default) =>
         [.. (await Conexion.QueryAsync<FilaPropuestaValor>(Cmd(
             """
-            SELECT v.propuesta_id, v.tipo, v.descripcion, v.motivo, v.desde, v.afectados, v.estado, v.motivo_decision,
+            SELECT v.propuesta_id, v.tipo, v.descripcion, v.motivo, v.desde, v.afectados, v.estado,
+                   coalesce(v.motivo_anulacion, v.motivo_decision) AS motivo_decision,
+                   (v.estado = 'aprobada' AND v.tipo IN ('suelo', 'construccion') AND v.desde > catalogo.hoy()) AS anulable,
                    v.propuesta_por = seguridad.usuario_actual() AS mia, v.propuesta_en,
                    CASE WHEN v.tipo = 'manzana' THEN ((v.datos ->> 'geojson')::jsonb -> 'coordinates' -> 0)::text END AS poligono,
                    (SELECT (ST_AsGeoJSON(op.lotes[1], 7)::jsonb -> 'coordinates' -> 0)::text
                       FROM tramites.ot_predio op
                      WHERE v.tipo = 'manzana' AND op.ot_id = (v.datos ->> 'ot_id')::bigint AND cardinality(op.lotes) > 0
                      ORDER BY op.rol DESC LIMIT 1) AS lote,
-                   CASE WHEN v.tipo = 'manzana' THEN (v.datos ->> 'region_id')::bigint END AS region_id
+                   CASE WHEN v.tipo = 'manzana' THEN (v.datos ->> 'region_id')::bigint END AS region_id,
+                   CASE WHEN v.estado = 'por_autorizar' THEN catalogo.valor_actual_propuesta(v.tipo, v.datos) END AS actual,
+                   coalesce(nullif(concat_ws(' ', pp.nombres, pp.apellido_paterno), ''), pu.correo::text) AS propuesta_por
               FROM catalogo.propuesta_valor v
+              LEFT JOIN seguridad.usuario pu ON pu.usuario_id = v.propuesta_por
+              LEFT JOIN padron.persona pp ON pp.persona_id = pu.persona_id
              WHERE (@estado::text IS NULL OR v.estado = @estado) AND (@id::bigint IS NULL OR v.propuesta_id = @id)
              ORDER BY v.propuesta_id DESC LIMIT 200
             """,
             new { estado, id },
             ct))).Select(f => new PropuestaValor(
                 f.PropuestaId, f.Tipo, f.Descripcion, f.Motivo, f.Desde, f.Afectados, f.Estado, f.MotivoDecision, f.Mia, Utc(f.PropuestaEn),
-                Anillo(f.Poligono), Anillo(f.Lote), f.RegionId))];
+                Anillo(f.Poligono), Anillo(f.Lote), f.RegionId, f.Anulable, f.Actual, f.PropuestaPor))];
+
+    /// <summary>#696: anula un valor futuro aprobado; null si se pudo, si no el motivo.</summary>
+    public Task<string?> AnularPropuestaValor(long id, string motivo, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT catalogo.anular_propuesta(@id, @motivo)", new { id, motivo }, ct));
+
+    /// <summary>#696: la región donde cae una manzana nueva: la que cubre un punto de su polígono.</summary>
+    public Task<long?> RegionDePoligono(string geojson, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<long?>(Cmd(
+            """
+            SELECT r.region_id FROM cartografia.region r
+             WHERE ST_Covers(r.geom, ST_PointOnSurface(ST_SetSRID(ST_GeomFromGeoJSON(@geojson), 4326)))
+             ORDER BY upper_inf(r.vigencia) DESC, r.region_id LIMIT 1
+            """,
+            new { geojson },
+            ct));
 
     public Task<string?> DecidirPropuestaValor(long id, string estado, string? motivo, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT catalogo.decidir_propuesta(@id, @estado, @motivo)", new { id, estado, motivo }, ct));
@@ -159,7 +203,7 @@ public sealed partial class PgTx
             """
             SELECT t.tipologia_id AS id, t.descripcion AS nombre, v.valor_m2
               FROM catalogo.tipologia_construccion t
-              LEFT JOIN catalogo.valor_construccion v ON v.tipologia_id = t.tipologia_id AND v.vigencia @> current_date
+              LEFT JOIN catalogo.valor_construccion v ON v.tipologia_id = t.tipologia_id AND v.vigencia @> catalogo.hoy()
              ORDER BY t.descripcion
             """,
             null,

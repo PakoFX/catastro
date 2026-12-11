@@ -32,7 +32,13 @@ public static partial class Problemas
     [System.Text.RegularExpressions.GeneratedRegex("'([^']+)'")]
     private static partial System.Text.RegularExpressions.Regex CamposFaltantes();
 
+    [System.Text.RegularExpressions.GeneratedRegex("^Failed to bind parameter \".* ([A-Za-z_]+)\" from ")]
+    private static partial System.Text.RegularExpressions.Regex ParametroInvalido();
+
     public const string ContentType = "application/problem+json";
+
+    /// <summary>#691: el texto trae un carácter que la base no guarda (NUL).</summary>
+    public const string CaracteresNoValidos = "Hay caracteres no válidos";
 
     /// <summary>Traduce cualquier excepción al problema que ve el cliente (equivale a <c>IntoResponse for AppError</c>).</summary>
     public static Problema De(Exception e) => e switch
@@ -48,7 +54,8 @@ public static partial class Problemas
         TransicionInvalida t => new("conflicto-estado", "La operación no es posible en el estado actual", 409, t.Message),
         Conflicto c => new("conflicto-estado", "La operación no es posible en el estado actual", 409, c.Motivo),
         DemasiadosIntentos d => new("demasiadas-solicitudes", "Demasiados intentos", 429, d.Motivo),
-        NoDisponible => new("no-disponible", "El servicio no está disponible, intenta en unos minutos", 503),
+        // #779: sin conexiones libres (o la base no contesta a tiempo): es pasajero, no un error de la API.
+        NoDisponible or Npgsql.NpgsqlException { InnerException: TimeoutException } => new("no-disponible", "El servicio no está disponible, intenta en unos minutos", 503),
         _ => new("interno", "Ocurrió un error, intenta de nuevo", 500),
     };
 
@@ -83,8 +90,15 @@ public static partial class Problemas
                     }
                 }
                 var campo = (j.Path ?? "$").TrimStart('$', '.');
-                return new Validacion(campo.Length > 0 ? campo : "cuerpo", "El dato no tiene el formato esperado");
+                return new Validacion(
+                    campo.Length > 0 ? campo : "cuerpo",
+                    j.Message.StartsWith(Infra.TextoSinNul.Mensaje, StringComparison.Ordinal) ? CaracteresNoValidos : "El dato no tiene el formato esperado");
             }
+        }
+        // #632: un dato de la ruta o de la consulta con otro tipo (?gestor=abc): se dice cuál.
+        if (e is BadHttpRequestException { StatusCode: 400 } m && ParametroInvalido().Match(m.Message) is { Success: true } p)
+        {
+            return new Validacion(JsonNamingPolicy.SnakeCaseLower.ConvertName(p.Groups[1].Value), "El dato no tiene el formato esperado");
         }
         return e is BadHttpRequestException b && b.StatusCode is 400 or 415
             ? new Validacion("cuerpo", "La solicitud no tiene el formato esperado")

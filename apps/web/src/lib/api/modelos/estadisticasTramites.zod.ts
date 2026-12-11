@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.0.0
+ * OpenAPI spec version: 1.1.0
  */
 import * as zod from 'zod';
 
@@ -20,9 +20,9 @@ export const estadisticasTramitesDesgloseItemTramitesMin = 0;
 
 export const EstadisticasTramites = zod.object({
   "total_tramites": zod.int().min(estadisticasTramitesTotalTramitesMin),
-  "terminados_con_tiempo": zod.int().min(estadisticasTramitesTerminadosConTiempoMin).describe('Tr?mites en estado final con evento de cierre utilizable para los tiempos de atenci?n.'),
-  "mediana_dias": zod.number().min(estadisticasTramitesMedianaDiasMin).nullable().describe('D?as de 24 horas con dos decimales. Null si no hay cierres con fecha registrada.'),
-  "promedio_dias": zod.number().min(estadisticasTramitesPromedioDiasMin).nullable().describe('D?as de 24 horas con dos decimales. Null si no hay cierres con fecha registrada.'),
+  "terminados_con_tiempo": zod.int().min(estadisticasTramitesTerminadosConTiempoMin).describe('Trámites emitidos, rechazados o vencidos con evento de cierre utilizable para los tiempos de atención. Los cancelados no cuentan.'),
+  "mediana_dias": zod.number().min(estadisticasTramitesMedianaDiasMin).nullable().describe('Días de 24 horas con dos decimales. Null si no hay cierres con fecha registrada.'),
+  "promedio_dias": zod.number().min(estadisticasTramitesPromedioDiasMin).nullable().describe('Días de 24 horas con dos decimales. Null si no hay cierres con fecha registrada.'),
   "desglose": zod.array(zod.object({
   "tipo": zod.string(),
   "estado": zod.string(),

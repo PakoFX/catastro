@@ -7,12 +7,17 @@ import { z } from 'zod'
 import { EsqueletoPago, PaginaPago } from '@/components/pagos/PaginaPago'
 import { PasosTramite } from '@/components/tramites/PasosTramite'
 import { getDetalleQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
-import { exigirSesion } from '@/lib/sesion-guardia'
-import { TIPOS_TRAMITE } from '@/lib/tramites'
+import { PERMISOS_MIS_TRAMITES } from '@/lib/roles'
+import { exigirPermiso, exigirSesion } from '@/lib/sesion-guardia'
+import { estadoTramite, TIPOS_TRAMITE } from '@/lib/tramites'
+
+const TERMINADOS = ['cancelado', 'rechazado', 'vencido']
 
 export const Route = createFileRoute('/_publico/mis-tramites/$folio_/pago')({
-  beforeLoad: ({ context, location }) =>
-    exigirSesion(context.queryClient, location.href, ['tramite:solicitar:propios', 'tramite:solicitar:instrumento']),
+  beforeLoad: async ({ context, location }) => {
+    const { sesion } = await exigirSesion(context.queryClient, location.href, PERMISOS_MIS_TRAMITES)
+    exigirPermiso(sesion, ['pago:pagar:propios'])
+  },
   // `?id=` con el que Openpay regresa del 3D Secure: se verifica una vez al llegar.
   validateSearch: z.object({ id: z.string().regex(/^[a-z0-9]{1,40}$/).optional().catch(undefined) }),
   head: ({ params }) => ({ meta: [{ title: `Pago ${params.folio} · Catastro Coatzacoalcos` }] }),
@@ -36,17 +41,26 @@ function Pago() {
         {/* Renglón reservado: el tipo llega con el detalle sin mover lo de abajo. */}
         <p className="min-h-6 text-muted-foreground">{t && `${TIPOS_TRAMITE[t.tipo] ?? t.tipo} · ${folio}`}</p>
       </div>
-      <PasosTramite alta={t?.tipo === 'alta'} estado={t?.estado} pasoPorPago={t?.tipo !== 'alta' || pasoPorPago} />
+      {/* #650: si el trámite no carga (no existe, no es tuyo o falló), el aviso va en lugar de los pasos y del pago;
+          antes los pasos se quedaban en esqueleto para siempre. */}
       {detalle.isError ? (
         <ErrorConsulta consulta={detalle} />
-      ) : !t ? (
-        <EsqueletoPago />
-      ) : mostrarPago ? (
-        <PaginaPago folio={folio} tipoTramite={t.tipo} cargoRetorno={id} onPagado={() => detalle.refetch()} />
       ) : (
-        <p role="status" className="rounded-md bg-muted p-4">
-          Este trámite todavía no está listo para pagarse: primero se revisan tus documentos.
-        </p>
+        <>
+          <PasosTramite alta={t?.tipo === 'alta'} estado={t?.estado} pasoPorPago={t?.tipo !== 'alta' || pasoPorPago} />
+          {!t ? (
+            <EsqueletoPago />
+          ) : mostrarPago ? (
+            <PaginaPago folio={folio} tipoTramite={t.tipo} cargoRetorno={id} onPagado={() => detalle.refetch()} />
+          ) : (
+            <p role="status" className="rounded-md bg-muted p-4">
+              {/* #762: un trámite que ya terminó (cancelado, rechazado o vencido) no espera revisión: ya no se paga. */}
+              {TERMINADOS.includes(t.estado)
+                ? `Este trámite está «${estadoTramite(t.estado).etiqueta.toLowerCase()}»: ya no hay nada que pagar.`
+                : 'Este trámite todavía no está listo para pagarse: primero se revisan tus documentos.'}
+            </p>
+          )}
+        </>
       )}
     </div>
   )
