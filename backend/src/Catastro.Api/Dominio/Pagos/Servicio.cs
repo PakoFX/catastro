@@ -706,8 +706,9 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
 
     /// <summary>
     /// El Director decide la cancelación que pidió el Gestor (ERS §14.1, RF-PAG-07). Al autorizar, en la misma
-    /// transacción se marcan el recibo y su documento firmado y se encola el aviso al solicitante (outbox). El
-    /// trámite, la cédula y el pago no cambian. Al rechazar, el recibo sigue vigente.
+    /// transacción se marcan el recibo, su documento firmado y la cédula o constancia vigente que se pagó con él
+    /// (RF-PAG-11, #704), y se encola el aviso al solicitante (outbox). El trámite y el pago no cambian. Al rechazar,
+    /// el recibo sigue vigente.
     /// </summary>
     public async Task<ReciboOficialGuardado> CancelarRecibo(Contexto ctx, string folio, bool autoriza, string? motivo, CancellationToken ct)
     {

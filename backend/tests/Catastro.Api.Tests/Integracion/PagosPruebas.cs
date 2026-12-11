@@ -1413,6 +1413,51 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             "SELECT p.estado::text FROM pagos.pago p JOIN pagos.recibo_oficial r ON r.pago_id = p.pago_id WHERE r.folio = @f", new { f = recibo.Folio }));
     }
 
+    /// <summary>
+    /// RF-PAG-11 (#704): cancelar el recibo cancela el documento ligado. La cédula que se pagó con él deja de estar
+    /// vigente y el verificador público la muestra «cancelado»; la de otro trámite no se toca.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Pag_11_CancelarElReciboCancelaLaCedulaQueSePagoConEl()
+    {
+        var (dir, director) = await Escenario.ClienteCon(api, Rol.Director);
+        await Escenario.LlaveDe(director);
+        var gestor = await Escenario.Usuario(Rol.Gestor);
+        var emisor = new Catastro.Api.Dominio.Tramites.EmisorDocumentos(
+            api.Services.GetRequiredService<PgSistema>(), api.Services.GetRequiredService<Llavero>(), api.Services.GetRequiredService<IArchivos>(),
+            new Typst(NullLogger<Typst>.Instance), api.Services.GetRequiredService<Configuracion>(),
+            NullLogger<Catastro.Api.Dominio.Tramites.EmisorDocumentos>.Instance);
+        async Task<(string Folio, ReciboEmitido Recibo, Guid Cedula)> CedulaPagada()
+        {
+            var (_, folio, recibo) = await TramiteConRecibo();
+            var id = await Escenario.Escalar<long>(
+                "UPDATE tramites.tramite SET estado = 'por_autorizar' WHERE folio = @folio RETURNING tramite_id", new { folio });
+            await Escenario.Capturar(folio, gestor);
+            Assert.Equal(HttpStatusCode.OK, (await Post(dir, $"/api/v1/tramites/{folio}/firmar")).Item1);
+            return (folio, recibo, (await emisor.Emitir(new TramiteId(id))).Uuid);
+        }
+        var (folio, recibo, cedula) = await CedulaPagada();
+        var (_, _, otraCedula) = await CedulaPagada();
+        using var anonimo = api.CreateClient();
+        async Task<string?> Verificar(Guid uuid) => (await Get(anonimo, $"/api/v1/verificar/{uuid}")).Item2.GetProperty("resultado").GetString();
+        Assert.Equal("vigente", await Verificar(cedula));
+
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, $"/api/v1/recibos-oficiales/{recibo.Folio}/solicitud-cancelacion", new { motivo = "Cobro aplicado a otro predio" })).Item1);
+        Assert.Equal(HttpStatusCode.OK, (await Post(dir, $"/api/v1/recibos-oficiales/{recibo.Folio}/cancelar", new { autoriza = true, motivo = "Procede" })).Item1);
+
+        Assert.Equal("cancelado", await Verificar(recibo.Uuid));
+        Assert.Equal("cancelado", await Verificar(cedula));
+        Assert.Equal("Cobro aplicado a otro predio · Autorizado: Procede", await Escenario.Escalar<string>(
+            "SELECT motivo_cancelacion FROM tramites.documento_emitido WHERE uuid_publico = @cedula", new { cedula }));
+        Assert.Equal("vigente", await Verificar(otraCedula));
+        Assert.Equal(1, await Escenario.Escalar<int>(
+            """
+            SELECT count(*)::int FROM tramites.documento_emitido d JOIN tramites.tramite t USING (tramite_id)
+             WHERE t.folio = @folio AND d.tipo = 'cedula' AND d.estado = 'cancelado'
+            """, new { folio }));
+    }
+
     [Fact]
     public async Task ElAvisoDeReciboCanceladoNoSeMandaSinCorreoVerificadoNiSiSigueVigente()
     {

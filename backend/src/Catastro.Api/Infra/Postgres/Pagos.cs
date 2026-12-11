@@ -688,14 +688,23 @@ public sealed partial class PgTx
             """,
             new { id = recibo.ReciboId, por = por.Valor, motivo },
             ct)) == 1;
-        if (marcado && recibo.DocumentoEmitidoId is { } documento)
+        if (marcado)
         {
+            // RF-PAG-11 (#704): cancelar el recibo cancela el documento ligado: el PDF del propio recibo y la cédula o
+            // constancia vigente que se emitió con ese pago. El verificador y el QR la muestran «cancelado».
             await Conexion.ExecuteAsync(Cmd(
                 """
-                UPDATE tramites.documento_emitido SET estado = 'cancelado', cancelado_en = now(), motivo_cancelacion = @motivo
-                 WHERE documento_emitido_id = @documento AND estado = 'vigente'
+                UPDATE tramites.documento_emitido d SET estado = 'cancelado', cancelado_en = now(), motivo_cancelacion = @motivo
+                 WHERE d.estado = 'vigente'
+                   AND (d.documento_emitido_id = @documento
+                        OR (d.tipo IN ('cedula', 'no_adeudo')
+                            AND d.tramite_id = (SELECT o.tramite_id
+                                                  FROM pagos.recibo_oficial r
+                                                  JOIN pagos.pago p USING (pago_id)
+                                                  JOIN pagos.orden_pago o USING (orden_pago_id)
+                                                 WHERE r.recibo_id = @recibo)))
                 """,
-                new { documento, motivo },
+                new { documento = recibo.DocumentoEmitidoId, recibo = recibo.ReciboId, motivo },
                 ct));
         }
         return marcado;
