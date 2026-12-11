@@ -356,6 +356,9 @@ public interface IRepoCuentas
 
     Task<Usuario?> UsuarioPorId(UsuarioId id, CancellationToken ct = default);
 
+    /// <summary>#837: elimina la cuenta de quien hace la petición; devuelve por qué no se pudo (trámites abiertos, ya de baja).</summary>
+    Task<string?> EliminarCuenta(UsuarioId id, CancellationToken ct = default);
+
     /// <summary>
     /// #620: el usuario con su fila bloqueada hasta el fin de la transacción. Los inicios de sesión simultáneos de una
     /// cuenta se forman y cada uno ve los fallos y el bloqueo que dejó el anterior.

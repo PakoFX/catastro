@@ -115,6 +115,7 @@ public static class Correos
     private const string AsuntoReactivada = "Tu cuenta está activa otra vez · Catastro de Coatzacoalcos";
     private const string AsuntoReactivacionRechazada = "Sobre tu solicitud · Catastro de Coatzacoalcos";
     private const string AsuntoInvitacion = "Tu cuenta del Catastro de Coatzacoalcos";
+    private const string AsuntoCuentaEliminada = "Eliminamos tu cuenta · Catastro de Coatzacoalcos";
 
     /// <summary>
     /// #598: de qué se trata un correo de la cuenta, por su asunto, para que el Administrador vea de un vistazo los de
@@ -124,7 +125,7 @@ public static class Correos
     {
         AsuntoVerificacion or AsuntoBienvenida => "verificacion",
         AsuntoYaTienesCuenta or AsuntoIntentoConTuCurp => "intento_registro",
-        AsuntoRecuperacion or AsuntoCodigo or AsuntoCuentaBloqueada => "acceso",
+        AsuntoRecuperacion or AsuntoCodigo or AsuntoCuentaBloqueada or AsuntoCuentaEliminada => "acceso",
         AsuntoEnlaceReactivacion or AsuntoReactivacionEnRevision or AsuntoReactivada or AsuntoReactivacionRechazada => "reactivacion",
         AsuntoInvitacion => "invitacion",
         _ => "tramite",
@@ -264,6 +265,17 @@ public static class Correos
     /// #768: la cuenta se bloqueó por intentos fallidos. Solo lo recibe el dueño: el ingreso responde igual a todos y no
     /// dice cuánto falta (RF-CTA-10).
     /// </summary>
+    /// <summary>#837: la persona eliminó su cuenta. Sale al correo que tenía antes de eliminarla.</summary>
+    public static EnviarCorreo CuentaEliminada(Correo para, string enlaceRegistro) => new Plantilla(
+        AsuntoCuentaEliminada,
+        "Eliminamos tu cuenta",
+        [
+            "Tu cuenta del Catastro Municipal de Coatzacoalcos quedó eliminada y se cerraron todas sus sesiones.",
+            "Tus predios, recibos y trámites terminados siguen en el padrón del municipio. Si un día creas otra cuenta y validas tu identidad, los vuelves a ver.",
+        ],
+        ("Crear una cuenta nueva", enlaceRegistro),
+        "Si no fuiste tú, acude al Catastro con tu identificación oficial.").Mensaje(para);
+
     public static EnviarCorreo CuentaBloqueada(Correo para, DateTimeOffset hasta, string enlace) => new Plantilla(
         AsuntoCuentaBloqueada,
         "Bloqueamos tu cuenta por un momento",
