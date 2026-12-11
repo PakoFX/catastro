@@ -46,7 +46,7 @@ public sealed partial class EmisorRecibos(PgSistema pg, IFirmador firmador, IArc
         await archivos.Guardar(pdfLlave, "application/pdf", bytes, ct);
 
         await using var tx2 = await pg.Iniciar(ctx, ct);
-        if (!await tx2.GuardarRecibo(pago, datos.TramiteId, datos.PredioId, uuid, folio, pdfLlave, sha, carga, firma, llave.Id, llave.Titular, ct))
+        if (!await tx2.GuardarRecibo(pago, datos.TramiteId, datos.PredioId, uuid, folio, TipoRecibo(datos.TipoTramite), pdfLlave, sha, carga, firma, llave.Id, llave.Titular, ct))
         {
             // Otra corrida ganó: el PDF subido queda huérfano.
             return await tx2.ReciboDePago(pago, ct) ?? throw new NoEncontrado("recibo");
@@ -56,12 +56,17 @@ public sealed partial class EmisorRecibos(PgSistema pg, IFirmador firmador, IArc
         return new ReciboEmitido(folio, uuid, pdfLlave, false);
     }
 
+    /// <summary>El predial es un impuesto; lo demás que se cobra son derechos (#645).</summary>
+    internal static string TipoRecibo(TipoTramite tipo) =>
+        tipo == TipoTramite.Predial ? "Impuesto predial" : "Derechos catastrales";
+
     internal static JsonObject DatosParaPdf(DatosRecibo datos, string folio, string url, string kid)
     {
         var pagado = datos.PagadoEn.ToOffset(Tramites.EmisorDocumentos.HoraLocal);
         return new JsonObject
         {
             ["folio"] = folio,
+            ["tipo_recibo"] = TipoRecibo(datos.TipoTramite),
             ["ejercicio"] = pagado.ToString("yyyy", CultureInfo.InvariantCulture),
             ["fecha"] = pagado.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture),
             ["tramite"] = datos.TramiteFolio,
