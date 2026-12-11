@@ -50,7 +50,8 @@ for (const ancho of [360, 768, 1280]) {
   test(`#649 · a ${ancho} px el aviso del editor no queda debajo de Plano/Satelital ni de los botones de acercar`, async ({ page }) => {
     await page.setViewportSize({ width: ancho, height: 800 })
     await abrirEditor(page)
-    const aviso = page.getByText('Sin manzana todavía')
+    // La validación (sin manzana) llega después: la cabecera pasa de «Sin manzana todavía» a decir que el trazo no cae en una.
+    const aviso = page.getByText('El trazo no cae dentro de una manzana')
     await expect(aviso).toBeVisible()
     const fondo = await caja(page.getByRole('group', { name: 'Fondo del mapa' }))
     const acercar = await caja(page.getByRole('button', { name: 'Zoom in' }))
