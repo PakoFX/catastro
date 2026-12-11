@@ -12,6 +12,16 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Conciliación y Zonas y valores muestran el estado y los botones sin desplazar la tabla (#695)
+
+- **Qué cambió:**
+  - **Conciliación** (`/personal/conciliacion`): de ocho columnas a cinco. «Trámite y cargo» junta el folio, el cargo de Openpay y el método; «Cobrado» lleva debajo el monto de la orden. «Motivo» tiene ancho mínimo y parte sus renglones, así que «Proponer solución» ya no se le encima. En teléfono cada cobro es una tarjeta con sus etiquetas.
+  - **Zonas y valores** (`/personal/valores`): «Cambio» parte sus renglones y en teléfono cada propuesta es una tarjeta con Desde, Predios que cambian, Estado y los botones del Director.
+- **Por qué:** lo encontró Pako en la segunda revisión de QA (#695). A 390 px solo se veía «Cambio» y quedaban fuera el estado y Aprobar, Devolver y Rechazar; a 1280 px la conciliación cortaba «Motivo» y escondía Aceptar y Devolver.
+- **Pruebas:** e2e `tablas-personal.spec.ts`: a 390 y 1280 px los botones del Director de las dos pantallas caben en la ventana sin desplazar la tabla, «Proponer solución» no se encima sobre el motivo y el «Todo cuadra…» se lee completo en teléfono. Sin el arreglo fallan todas.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-11 · Sin «Reintentar» en 404 y 403, el pago de un folio que no existe avisa y un doble clic pide un solo trámite (#650)
 
 - **Qué cambió:**
@@ -21,7 +31,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Campo de archivo en inglés:** los envíos de archivos del ciudadano (documentos, INE, verificador) ya usan su propio botón en español. Solo quedan nativos el «Importar archivo» del editor y la carga de manzanas en valores, en el backoffice. Su texto lo pone el navegador en el idioma de su interfaz: el Chromium sin interfaz de las pruebas siempre lo muestra en inglés, aun con `--lang=es-MX`.
 - **Por qué:** lo encontró Pako en la revisión de QA.
 - **Pruebas:** e2e `errores-y-envios.spec.ts`: expediente y pago con 404 y 403 sin «Reintentar» y sin esqueletos; un 500 en el pago deja reintentar; un doble clic en «Solicitar cédula catastral» manda una sola petición y el botón espera la respuesta. KAT-6 (`errores-consulta.spec.ts`) ahora va de 500 con reintento a 404 sin él.
-- **Commit:** `pendiente`.
+- **Commit:** `f0d4b69`.
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-11 · En celular y tableta, Ayuda, los créditos del mapa y el aviso del editor ya no tapan contenido (#649)
