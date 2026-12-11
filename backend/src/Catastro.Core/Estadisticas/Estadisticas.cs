@@ -143,6 +143,61 @@ public sealed class ReporteServicios
 
 public sealed record AdeudoColonia(long? ColoniaId, string Colonia, long PrediosConAdeudo, long PrediosTotales, Dinero MontoAdeudado);
 
+/// <summary>
+/// Grupo de cumplimiento predial del contribuyente según la antigüedad del bimestre más viejo no prescrito
+/// (RF-EST-04, RF-PAG-09: solo cuentan los últimos 30 bimestres).
+/// </summary>
+public enum GrupoAdeudoPredial
+{
+    AlCorriente,
+    Vencidos,
+    UnAnio,
+    DosAnios,
+    CincoAnios,
+}
+
+public static class GruposAdeudoPredial
+{
+    /// <summary>Los cinco grupos en el orden fijo del tablero.</summary>
+    public static IReadOnlyList<GrupoAdeudoPredial> Todos { get; } = Enum.GetValues<GrupoAdeudoPredial>();
+
+    /// <summary>
+    /// Clasifica según la antigüedad en bimestres del adeudo más viejo no prescrito (contando el bimestre actual):
+    /// 0 = al corriente, 1..5 = vencidos (&lt; 1 año), 6..11 = 1 año, 12..29 = 2 a 4 años, 30+ = 5 años (tope de prescripción).
+    /// </summary>
+    public static GrupoAdeudoPredial Clasificar(int antiguedadBimestres) => antiguedadBimestres switch
+    {
+        <= 0 => GrupoAdeudoPredial.AlCorriente,
+        < 6 => GrupoAdeudoPredial.Vencidos,
+        < 12 => GrupoAdeudoPredial.UnAnio,
+        < 30 => GrupoAdeudoPredial.DosAnios,
+        _ => GrupoAdeudoPredial.CincoAnios,
+    };
+
+    public static string Etiqueta(this GrupoAdeudoPredial grupo) => grupo switch
+    {
+        GrupoAdeudoPredial.AlCorriente => "Al corriente",
+        GrupoAdeudoPredial.Vencidos => "Vencidos (< 1 año)",
+        GrupoAdeudoPredial.UnAnio => "1 año",
+        GrupoAdeudoPredial.DosAnios => "2 a 4 años",
+        _ => "5 años",
+    };
+}
+
+public sealed record ResumenGrupoPredial(GrupoAdeudoPredial Grupo, long Contribuyentes, long Predios, Dinero MontoAdeudado);
+
+public sealed record ColoniaGrupoPredial(long? ColoniaId, string Colonia, long Contribuyentes, long Predios, Dinero MontoAdeudado);
+
+public sealed record ContribuyenteAdeudoPredial(
+    string Nombre, string Colonia, long Predios, int BimestresAdeudo, int AntiguedadBimestres, GrupoAdeudoPredial Grupo, Dinero MontoAdeudado);
+
+public sealed record ReporteContribuyentesPredial(
+    GrupoAdeudoPredial? Grupo,
+    IReadOnlyList<ResumenGrupoPredial> Grupos,
+    IReadOnlyList<ColoniaGrupoPredial> Colonias,
+    IReadOnlyList<ContribuyenteAdeudoPredial> Elementos,
+    long Total);
+
 /// <summary>Meses locales inclusivos, representados por su primer día.</summary>
 public sealed record PeriodoRecaudacion(DateOnly Desde, DateOnly Hasta);
 
@@ -163,6 +218,9 @@ public interface IRepoEstadisticas
         FiltroServicios filtro, CancellationToken ct = default);
 
     Task<IReadOnlyList<AdeudoColonia>> AdeudoEstadisticas(FiltroServicios filtro, CancellationToken ct = default);
+
+    Task<ReporteContribuyentesPredial> ContribuyentesPredialEstadisticas(
+        GrupoAdeudoPredial? grupo, Pagina? pagina, DateOnly hoy, CancellationToken ct = default);
 
     Task<IReadOnlyList<RecaudacionMesMetodo>> RecaudacionEstadisticas(PeriodoRecaudacion periodo, CancellationToken ct = default);
 
