@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Contribuyentes por estado de pago del predial en Estadísticas (#597)
+
+- **Qué cambió:** agrega `GET /api/v1/estadisticas/contribuyentes-predial` (JSON, `/csv` y `/pdf`) y la pestaña **Contribuyentes** en `/personal/estadisticas` con tarjetas por grupo (*Al corriente*, *Vencidos (< 1 año)*, *1 año*, *2 a 4 años* y *5 años*), mapa temático por colonia y tabla paginada filtrable. El cálculo agrupa por contribuyente titular y aplica la regla de prescripción de 30 bimestres (RF-PAG-09).
+- **Por qué:** petición del profe (RF-EST-04 y RF-PAG-09) para ver cuántos contribuyentes, predios y monto hay en cada nivel de atraso del predial con exportación CSV/PDF y vista en mapa.
+- **Pruebas:** unitarias en `Catastro.Core.Tests` (`Rf_Est_04_ClasificaGrupoPorAntiguedadEnBimestres`), integración en `EstadisticasPruebas` (agrupación, prescripción, CSV, PDF y 422) y e2e en `estadisticas.spec.ts`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>` y `make openapi`. No requiere migración.
+
 ## 2026-12-10 · El Administrador ve los correos de cada cuenta y los intentos de registro con su correo (#598)
 
 - **Qué cambió:**

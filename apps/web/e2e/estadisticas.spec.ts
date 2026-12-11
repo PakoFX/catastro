@@ -127,3 +127,50 @@ test('RF-EST-04 a 06 · pestañas, rango y descargas de reportes a 360 px', asyn
   await expect(page.getByText('5,000')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 })
+
+test('RF-EST-04 · #597 · contribuyentes por estado del predial con filtro, mapa y descargas', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: director }))
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  const grupos = [
+    { grupo: 'al_corriente', etiqueta: 'Al corriente', contribuyentes: 40, predios: 45, monto_adeudado: '0.00' },
+    { grupo: 'vencidos', etiqueta: 'Vencidos (< 1 año)', contribuyentes: 8, predios: 9, monto_adeudado: '1500.00' },
+    { grupo: 'un_anio', etiqueta: '1 año', contribuyentes: 5, predios: 6, monto_adeudado: '3200.50' },
+    { grupo: 'dos_anios', etiqueta: '2 a 4 años', contribuyentes: 3, predios: 4, monto_adeudado: '6400.00' },
+    { grupo: 'cinco_anios', etiqueta: '5 años', contribuyentes: 2, predios: 2, monto_adeudado: '9800.00' },
+  ]
+  const todos = [
+    { nombre: 'Ana Pérez García', colonia: 'Centro', predios: 2, bimestres_adeudo: 7, antiguedad_bimestres: 7, grupo: 'un_anio', etiqueta_grupo: '1 año', monto_adeudado: '1200.50' },
+    { nombre: 'Luis Gómez', colonia: 'Petrolera', predios: 1, bimestres_adeudo: 30, antiguedad_bimestres: 30, grupo: 'cinco_anios', etiqueta_grupo: '5 años', monto_adeudado: '5100.00' },
+  ]
+  await page.route('**/api/v1/estadisticas/contribuyentes-predial**', (r) => {
+    const grupo = new URL(r.request().url()).searchParams.get('grupo')
+    const filtrados = grupo ? todos.filter((e) => e.grupo === grupo) : todos
+    return r.fulfill({
+      json: {
+        grupo,
+        grupos,
+        colonias: [{ colonia_id: 42, colonia: 'Centro', contribuyentes: filtrados.length, predios: 2, monto_adeudado: '1200.50' }],
+        elementos: filtrados,
+        total: filtrados.length,
+      },
+    })
+  })
+
+  await page.goto('/personal/estadisticas?pestana=contribuyentes')
+  await expect(page.getByRole('tab', { name: 'Contribuyentes' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('heading', { name: 'Contribuyentes por estado del predial' })).toBeVisible()
+  await expect(page.getByRole('row', { name: /Ana Pérez García.*Centro.*1 año/ })).toBeVisible()
+  await expect(page.getByRole('row', { name: /Luis Gómez.*Petrolera.*5 años/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Descargar CSV' })).toHaveAttribute('href', /\/contribuyentes-predial\/csv$/)
+  await expect(page.getByRole('link', { name: /Descargar PDF/ })).toHaveAttribute('href', /\/contribuyentes-predial\/pdf$/)
+
+  await page.getByRole('button', { name: /1 año.*5.*6 predios/ }).click()
+  await expect(page).toHaveURL(/grupo=un_anio/)
+  await expect(page.getByRole('heading', { name: 'Mapa por colonia · 1 año' })).toBeVisible()
+  await expect(page.getByRole('row', { name: /Ana Pérez García/ })).toBeVisible()
+  await expect(page.getByRole('row', { name: /Luis Gómez/ })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Descargar CSV' })).toHaveAttribute('href', /\/contribuyentes-predial\/csv\?grupo=un_anio$/)
+  await expect(page.getByRole('link', { name: /Descargar PDF/ })).toHaveAttribute('href', /\/contribuyentes-predial\/pdf\?grupo=un_anio$/)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+})

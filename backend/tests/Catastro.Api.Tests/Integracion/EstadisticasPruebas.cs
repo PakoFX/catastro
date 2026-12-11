@@ -197,6 +197,7 @@ public sealed class EstadisticasPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
 
     [Theory]
     [InlineData("adeudo")]
+    [InlineData("contribuyentes-predial")]
     [InlineData("recaudacion")]
     [InlineData("tramites")]
     public async Task Rf_Est_04_05_06_DirVeReporteCsvYPdfYCiuRecibe403(string reporte)
@@ -264,6 +265,74 @@ public sealed class EstadisticasPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         var (_, comercial) = await Get(dir, $"{Reportes}/adeudo?uso=comercial");
         Assert.Null(Colonia(comercial, nombre));
         var (invalido, _) = await Get(dir, $"{Reportes}/adeudo?uso=hotel");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, invalido);
+    }
+
+    [Fact]
+    public async Task Rf_Est_04_ContribuyentesPredialAgrupaPorAntiguedadYRespetaPrescripcion()
+    {
+        var marca = Guid.CreateVersion7().ToString("N")[..8];
+        var hoy = DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(-6)).DateTime);
+        var bimestreActual = hoy.Year * 6 + (hoy.Month - 1) / 2;
+        static (short Ejercicio, short Periodo) BimestreDe(int indice) => ((short)(indice / 6), (short)(indice % 6 + 1));
+
+        async Task<(long PredioId, string Nombre)> CrearContribuyente(string sufijo, params (int Atraso, decimal Saldo)[] adeudos)
+        {
+            var nombre = $"Contrib {marca} {sufijo}";
+            var persona = await Escenario.Escalar<long>(
+                """
+                INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno)
+                VALUES ('fisica', @nombre, 'Prueba') RETURNING persona_id
+                """, new { nombre });
+            var (predio, _) = await Escenario.Predio(new PersonaId(persona));
+            await Escenario.AsignarClave(predio);
+            foreach (var (atraso, saldo) in adeudos)
+            {
+                var (ej, per) = BimestreDe(bimestreActual - atraso);
+                await Escenario.Sql(
+                    """
+                    INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base, pagado)
+                    VALUES (@predio, @ej, @per, @saldo, 0)
+                    """, new { predio, ej, per, saldo });
+            }
+            return (predio, $"{nombre} Prueba");
+        }
+
+        var (_, alCorriente) = await CrearContribuyente("A", (35, 900m)); // prescrito: cuenta como al corriente
+        var (_, vencido) = await CrearContribuyente("B", (2, 120m));       // antiguedad 3 (< 6): vencidos
+        var (_, unAnio) = await CrearContribuyente("C", (6, 250m));        // antiguedad 7 (6..11): un_anio
+        var (_, dosAnios) = await CrearContribuyente("D", (14, 400m));     // antiguedad 15 (12..29): dos_anios
+        var (_, cincoAnios) = await CrearContribuyente("E", (29, 750m));   // antiguedad 30 (tope): cinco_anios
+
+        var (dir, _) = await Escenario.ClienteCon(api, Rol.Director);
+        var (estado, cuerpo) = await Get(dir, $"{Reportes}/contribuyentes-predial?por_pagina=100");
+        Assert.Equal(HttpStatusCode.OK, estado);
+        var grupos = cuerpo.GetProperty("grupos").EnumerateArray().Select(g => g.GetProperty("grupo").GetString()!).ToArray();
+        Assert.Equal(["al_corriente", "vencidos", "un_anio", "dos_anios", "cinco_anios"], grupos);
+
+        foreach (var (clave, esperadoNombre) in new[]
+                 {
+                     ("al_corriente", alCorriente),
+                     ("vencidos", vencido),
+                     ("un_anio", unAnio),
+                     ("dos_anios", dosAnios),
+                     ("cinco_anios", cincoAnios),
+                 })
+        {
+            var (st, filtrado) = await Get(dir, $"{Reportes}/contribuyentes-predial?grupo={clave}&por_pagina=100");
+            Assert.Equal(HttpStatusCode.OK, st);
+            Assert.Equal(clave, filtrado.GetProperty("grupo").GetString());
+            Assert.Contains(filtrado.GetProperty("elementos").EnumerateArray(),
+                e => e.GetProperty("nombre").GetString() == esperadoNombre && e.GetProperty("grupo").GetString() == clave);
+        }
+
+        using var csv = await dir.GetAsync(U($"{Reportes}/contribuyentes-predial/csv?grupo=un_anio"));
+        Assert.Equal(HttpStatusCode.OK, csv.StatusCode);
+        var textoCsv = System.Text.Encoding.UTF8.GetString(await csv.Content.ReadAsByteArrayAsync());
+        Assert.Contains(unAnio, textoCsv, StringComparison.Ordinal);
+        Assert.DoesNotContain(vencido, textoCsv, StringComparison.Ordinal);
+
+        var (invalido, _) = await Get(dir, $"{Reportes}/contribuyentes-predial?grupo=diez_anios");
         Assert.Equal(HttpStatusCode.UnprocessableEntity, invalido);
     }
 

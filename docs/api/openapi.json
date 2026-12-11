@@ -1236,6 +1236,219 @@
         }
       }
     },
+    "/api/v1/estadisticas/contribuyentes-predial": {
+      "get": {
+        "tags": [
+          "estadisticas"
+        ],
+        "summary": "Contribuyentes por estado de pago del predial: al corriente, vencidos, 1, 2 a 4 y 5 años (RF-EST-04, RF-PAG-09).",
+        "description": "Agrupa a los contribuyentes titulares de predios activos según la antigüedad del bimestre más viejo no prescrito (últimos 30 bimestres). Incluye resumen por grupo, colonias para mapa temático y lista paginada. Permiso estadistica:ver:todos.",
+        "operationId": "estadisticas_contribuyentes_predial",
+        "parameters": [
+          {
+            "name": "grupo",
+            "in": "query",
+            "description": "`al_corriente`, `vencidos`, `un_anio`, `dos_anios` o `cinco_anios`; sin valor, todos.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadisticasContribuyentesPredial"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/estadisticas/contribuyentes-predial/csv": {
+      "get": {
+        "tags": [
+          "estadisticas"
+        ],
+        "summary": "Lista de contribuyentes por estado de pago del predial en CSV (RF-EST-03/04).",
+        "operationId": "estadisticas_contribuyentes_predial_csv",
+        "parameters": [
+          {
+            "name": "grupo",
+            "in": "query",
+            "description": "`al_corriente`, `vencidos`, `un_anio`, `dos_anios` o `cinco_anios`; sin valor, todos.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/estadisticas/contribuyentes-predial/pdf": {
+      "get": {
+        "tags": [
+          "estadisticas"
+        ],
+        "summary": "Reporte de contribuyentes por estado de pago del predial en PDF (RF-EST-03/04).",
+        "operationId": "estadisticas_contribuyentes_predial_pdf",
+        "parameters": [
+          {
+            "name": "grupo",
+            "in": "query",
+            "description": "`al_corriente`, `vencidos`, `un_anio`, `dos_anios` o `cinco_anios`; sin valor, todos.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/estadisticas/recaudacion": {
       "get": {
         "tags": [
@@ -13530,6 +13743,166 @@
             "items": {
               "$ref": "#/components/schemas/ColoniaAdeudo"
             }
+          }
+        }
+      },
+      "GrupoContribuyentesPredial": {
+        "type": "object",
+        "required": [
+          "grupo",
+          "etiqueta",
+          "contribuyentes",
+          "predios",
+          "monto_adeudado"
+        ],
+        "properties": {
+          "grupo": {
+            "type": "string",
+            "example": "al_corriente"
+          },
+          "etiqueta": {
+            "type": "string",
+            "example": "Al corriente"
+          },
+          "contribuyentes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "predios": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "monto_adeudado": {
+            "type": "string",
+            "example": "0.00"
+          }
+        }
+      },
+      "ColoniaContribuyentesPredial": {
+        "type": "object",
+        "required": [
+          "colonia",
+          "contribuyentes",
+          "predios",
+          "monto_adeudado"
+        ],
+        "properties": {
+          "colonia_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "colonia": {
+            "type": "string",
+            "example": "Centro"
+          },
+          "contribuyentes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "predios": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "monto_adeudado": {
+            "type": "string",
+            "example": "1245.50"
+          }
+        }
+      },
+      "ContribuyentePredial": {
+        "type": "object",
+        "required": [
+          "nombre",
+          "colonia",
+          "predios",
+          "bimestres_adeudo",
+          "antiguedad_bimestres",
+          "grupo",
+          "etiqueta_grupo",
+          "monto_adeudado"
+        ],
+        "properties": {
+          "nombre": {
+            "type": "string",
+            "example": "Ana Pérez García"
+          },
+          "colonia": {
+            "type": "string",
+            "example": "Centro"
+          },
+          "predios": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "bimestres_adeudo": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "antiguedad_bimestres": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "grupo": {
+            "type": "string",
+            "example": "un_anio"
+          },
+          "etiqueta_grupo": {
+            "type": "string",
+            "example": "1 año"
+          },
+          "monto_adeudado": {
+            "type": "string",
+            "example": "1245.50"
+          }
+        }
+      },
+      "EstadisticasContribuyentesPredial": {
+        "type": "object",
+        "required": [
+          "grupos",
+          "colonias",
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "grupo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grupos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GrupoContribuyentesPredial"
+            }
+          },
+          "colonias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ColoniaContribuyentesPredial"
+            }
+          },
+          "elementos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContribuyentePredial"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },
