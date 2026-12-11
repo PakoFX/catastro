@@ -193,6 +193,36 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         Assert.Equal("pagado", await Escenario.Escalar<string>("SELECT estado::text FROM tramites.tramite WHERE folio = @folio2", new { folio2 }));
     }
 
+    /// <summary>
+    /// #762: si el trámite por pagar se cancela porque quien lo pidió perdió el acceso al predio, su orden de pago
+    /// expira: la CLABE SPEI o la referencia de tienda que ya tenía deja de cobrarse.
+    /// </summary>
+    [Fact]
+    public async Task Tramite_762_SinAccesoAlPredioExpiraLaOrden()
+    {
+        var (ca, a) = await Ciudadano();
+        var (predio, pa) = await Escenario.Predio(a);
+        var (_, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio = pa });
+        var folio = t.GetProperty("folio").GetString()!;
+        await Escenario.Sql(
+            """
+            UPDATE tramites.tramite SET estado = 'por_pagar' WHERE folio = @folio;
+            INSERT INTO pagos.orden_pago (tramite_id, order_id, monto, fecha_limite, estado)
+            SELECT tramite_id, @orden, 250.00, now() + interval '72 hours', 'pendiente' FROM tramites.tramite WHERE folio = @folio;
+            UPDATE padron.propietario_predio SET vigencia = daterange(catalogo.hoy() - 30, catalogo.hoy()) WHERE predio_id = @predio;
+            """,
+            new { folio, predio, orden = $"CAT-762-{Guid.CreateVersion7():N}" });
+
+        using (var req = new HttpRequestMessage(HttpMethod.Post, U($"/api/v1/tramites/{folio}/pagos")) { Content = JsonContent.Create(new { metodo = "bank_account" }) })
+        {
+            req.Headers.Add("Idempotency-Key", Guid.CreateVersion7().ToString());
+            Assert.Equal(HttpStatusCode.NotFound, (await ca.SendAsync(req)).StatusCode);
+        }
+        Assert.Equal("cancelado", await Escenario.Escalar<string>("SELECT estado::text FROM tramites.tramite WHERE folio = @folio", new { folio }));
+        Assert.Equal("expirada", await Escenario.Escalar<string>(
+            "SELECT o.estado::text FROM pagos.orden_pago o JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio", new { folio }));
+    }
+
     /// <summary>RF-DOC-06: la escritura solo se aprueba si nombra al titular del trámite; si no, se bloquea con el motivo.</summary>
     [Fact]
     public async Task Rf_Doc_06_EscrituraSeCotejaConElTitular()

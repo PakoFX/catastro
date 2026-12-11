@@ -12,6 +12,16 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Un trámite cancelado por perder el acceso al predio expira su orden de pago (#762)
+
+- **Qué cambió:**
+  - **API:** cuando un trámite «por pagar» se cancela porque quien lo pidió ya no ve el predio (`ExigirAccesoAlPredio`, #634), su orden de pago expira en la misma transacción (`ExpirarOrdenes`), como en las demás cancelaciones. `ExpirarOrdenes` pasa a la interfaz `IRepoTramites`.
+  - **Web:** la pantalla de pago de un trámite cancelado, rechazado o vencido dice «Este trámite está «cancelado»: ya no hay nada que pagar.» en lugar de «primero se revisan tus documentos».
+- **Por qué:** la CLABE SPEI o la referencia de tienda seguían vivas; si la persona pagaba, Openpay cobraba, la orden se quedaba «pendiente» y había que devolver el dinero a mano.
+- **Pruebas:** `TramitesPruebas.Tramite_762_SinAccesoAlPredioExpiraLaOrden` (integración) y `e2e/errores-y-envios.spec.ts` («#762 · un trámite cancelado no dice que falta revisar los documentos»).
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. Las órdenes que ya expiraron se quedan expiradas.
+
 ## 2026-12-11 · El Administrador genera la llave de firma de un Director nuevo (#703)
 
 - **Qué cambió:**
@@ -55,7 +65,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Archivos de otros:** no se tocaron los de movimientos; la regla vive en `Catastro.Core/Tramites/Acuse.cs`, que usa la solicitud de todos los trámites.
 - **Por qué:** `GET /tramites/{folio}/acuse/pdf` daba 404 en esos trámites y la ficha no ofrecía el acuse (RF-TRA-03).
 - **Pruebas:** `AcusePruebas.Rf_Tra_03_AltaYSubdivisionTambienLlevanAcuse` (integración: el alta y la subdivisión encolan su acuse, se emite, se descarga y el verificador lo reconoce), `AcuseFormatoPruebas` y `Catastro.Core.Tests/Tramites/AcusePruebas` (unitarias) y `e2e/acuse-recibo.spec.ts`.
-- **Commit:** `pendiente`.
+- **Commit:** `0b60c5b3`.
 - **Cómo revertirlo:** `git revert <hash>`. Los acuses que ya se emitieron se quedan.
 
 ## 2026-12-11 · Pago: al generar una referencia se oculta el selector, se muestra en pantalla y se permite cambiar de método (#690)
