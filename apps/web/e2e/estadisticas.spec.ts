@@ -189,3 +189,31 @@ test('RF-EST-04 · #597 · contribuyentes por estado del predial con filtro, map
   await expect(page.getByRole('link', { name: /Descargar PDF/ })).toHaveAttribute('href', /\/contribuyentes-predial\/pdf\?grupo=un_anio$/)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 })
+
+test('RF-EST-01 · en teléfono la cobertura enseña los cuatro servicios de cada colonia y las primeras 20', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  const muchas = {
+    ...tablero(5000, 1),
+    colonias: Array.from({ length: 30 }, (_, k) => ({ colonia: `Colonia ${k + 1}`, predios: 100, porcentajes: nombres.map((_, i) => 90 - i) })),
+  }
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: director }))
+  await page.route('**/api/v1/estadisticas/servicios**', (r) => r.fulfill({ json: muchas }))
+  await page.goto('/personal/estadisticas')
+  const cobertura = page.getByRole('region', { name: 'Cobertura de servicios por colonia' })
+  const fila = cobertura.getByRole('row', { name: /Colonia 1\b/ })
+  await expect(fila).toBeVisible()
+  // Los cuatro servicios caben a lo ancho, sin desplazar.
+  for (const celda of await fila.getByRole('cell').all()) {
+    const caja = (await celda.boundingBox())!
+    expect(caja.x + caja.width).toBeLessThanOrEqual(360)
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+  await expect(cobertura.getByRole('row', { name: /Colonia 21\b/ })).toHaveCount(0)
+  await cobertura.getByRole('button', { name: 'Ver las 10 colonias restantes' }).click()
+  await expect(cobertura.getByRole('row', { name: /Colonia 30\b/ })).toBeVisible()
+  // La tabla de calles va en tarjetas: los servicios disponibles no se cortan.
+  const servicios = page.getByText('3 de 9').first()
+  await servicios.scrollIntoViewIfNeeded()
+  const caja = (await servicios.boundingBox())!
+  expect(caja.x + caja.width).toBeLessThanOrEqual(360)
+})
