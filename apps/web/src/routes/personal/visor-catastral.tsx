@@ -19,6 +19,11 @@ import { formatoDireccion } from '@/lib/formato'
 import { exigirPermiso } from '@/lib/sesion-guardia'
 import { cn } from '@/lib/utils'
 
+// #651: lo mismo que acepta la API; con menos de 3 letras no se busca y se avisa.
+const MIN_BUSQUEDA = 3
+const MAX_BUSQUEDA = 100
+const POR_PAGINA = 5
+
 const filtros = BuscarParams.pick({ zona: true, uso: true, tipo_registro: true })
 const USOS = [
   { valor: 'habitacional', etiqueta: 'Habitacional' },
@@ -36,6 +41,7 @@ const REGISTROS = [
 export const Route = createFileRoute('/personal/visor-catastral')({
   validateSearch: z.object({
     predio: z.string().optional().catch(undefined),
+    q: z.string().max(MAX_BUSQUEDA).optional().catch(undefined),
     zona: filtros.shape.zona.catch(undefined),
     uso: filtros.shape.uso.catch(undefined),
     tipo_registro: filtros.shape.tipo_registro.catch(undefined),
@@ -46,10 +52,11 @@ export const Route = createFileRoute('/personal/visor-catastral')({
 })
 
 function VisorCatastral() {
-  const { predio, zona, uso, tipo_registro } = Route.useSearch()
+  const { predio, q: consultaActiva = '', zona, uso, tipo_registro } = Route.useSearch()
   const navegar = Route.useNavigate()
-  const [busqueda, setBusqueda] = useState('')
-  const [consultaActiva, setConsultaActiva] = useState('')
+  const [busqueda, setBusqueda] = useState(consultaActiva)
+  const [muyCorta, setMuyCorta] = useState(false)
+  const [cuantos, setCuantos] = useState(POR_PAGINA)
   // El panel se pliega para dejar libre el mapa; elegir un predio lo vuelve a abrir para mostrar su ficha.
   const [abierto, setAbierto] = useState(true)
 
@@ -63,19 +70,29 @@ function VisorCatastral() {
     enabled: !!predio,
   })
 
-  const q = consultaActiva.length >= 3 ? consultaActiva : undefined
+  const q = consultaActiva.length >= MIN_BUSQUEDA ? consultaActiva : undefined
   const hayBusqueda = Boolean(q || zona || uso || tipo_registro)
   const resultadosBusqueda = useQuery({
-    ...getBuscarQueryOptions({ q, zona, uso, tipo_registro, por_pagina: 5 }),
+    ...getBuscarQueryOptions({ q, zona, uso, tipo_registro, por_pagina: cuantos }),
     enabled: hayBusqueda,
+    placeholderData: (previos) => previos,
   })
-  const filtrar = (cambio: z.infer<typeof filtros>) =>
+  const filtrar = (cambio: z.infer<typeof filtros>) => {
+    setCuantos(POR_PAGINA)
     navegar({ search: (s) => ({ ...s, ...cambio }) })
+  }
 
   const ejecutarBusqueda = (e: React.FormEvent) => {
     e.preventDefault()
-    setConsultaActiva(busqueda.trim())
+    const texto = busqueda.trim()
+    const corta = texto.length > 0 && texto.length < MIN_BUSQUEDA
+    setMuyCorta(corta)
+    if (corta) return
+    setCuantos(POR_PAGINA)
+    navegar({ search: (s) => ({ ...s, q: texto || undefined }), replace: true })
   }
+  const total = resultadosBusqueda.data?.data.total ?? 0
+  const mostrados = resultadosBusqueda.data?.data.elementos.length ?? 0
 
   return (
     // Llena el <main> del personal (que es relative): el mapa ocupa todo y el panel flota encima,
@@ -126,7 +143,13 @@ function VisorCatastral() {
                   aria-label="Buscar predio por clave, titular, calle o colonia"
                   placeholder="Clave, titular, calle o colonia"
                   value={busqueda}
-                  onChange={(e) => setBusqueda(e.target.value)}
+                  maxLength={MAX_BUSQUEDA}
+                  onChange={(e) => {
+                    setBusqueda(e.target.value)
+                    setMuyCorta(false)
+                  }}
+                  aria-invalid={muyCorta || undefined}
+                  aria-describedby={muyCorta ? 'visor-busqueda-corta' : undefined}
                   className="pl-8"
                 />
               </div>
@@ -134,6 +157,11 @@ function VisorCatastral() {
                 Buscar
               </Button>
             </form>
+            {muyCorta && (
+              <p id="visor-busqueda-corta" role="alert" className="-mt-2 text-sd text-destructive">
+                Escribe al menos {MIN_BUSQUEDA} letras o números para buscar.
+              </p>
+            )}
 
             <div className="grid grid-cols-2 gap-2">
               <FiltroOpciones
@@ -165,7 +193,7 @@ function VisorCatastral() {
                   ) : resultadosBusqueda.data?.data && (
                     <>
                       <p className="mb-2 text-sd font-semibold text-muted-foreground">
-                        Resultados ({resultadosBusqueda.data.data.total}):
+                        {mostrados < total ? `Resultados: ${mostrados} de ${total}` : `Resultados (${total}):`}
                       </p>
                       <ul className="flex flex-col gap-1.5">
                         {resultadosBusqueda.data.data.elementos.map((item) => (
@@ -188,6 +216,18 @@ function VisorCatastral() {
                           </li>
                         ))}
                       </ul>
+                      {mostrados < total && cuantos < 100 && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="mt-2 w-full"
+                          disabled={resultadosBusqueda.isFetching}
+                          onClick={() => setCuantos((c) => Math.min(c + 10, 100))}
+                        >
+                          {resultadosBusqueda.isFetching ? 'Cargando…' : 'Ver más resultados'}
+                        </Button>
+                      )}
                     </>
                   )}
                 </div>

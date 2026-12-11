@@ -12,6 +12,23 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El buscador de predios no distingue acentos y el visor avisa y pagina (#651)
+
+- **Qué cambió:**
+  - **Sin acentos:** «Garcia», «Hernandez» o «Malecon» encuentran «García», «Hernández» y «Malecón», en titular, calle y colonia. La migración `0099` agrega `cartografia.sin_acentos(text)` con `translate()`, sin la extensión `unaccent`, para no pedir superusuario al migrar.
+  - **Validación de `q`:** hasta 100 caracteres y sin caracteres de control. Antes, `q=%00` daba 500 y 3,000 caracteres tardaban unos 2 s; ahora dan 422 en `campos.q`.
+  - **Visor:**
+    - con menos de 3 letras avisa en vez de no hacer nada;
+    - «Ver más resultados» de 10 en 10, hasta 100;
+    - la búsqueda queda en la URL (`?q=`), así que sobrevive a recargar.
+- **Por qué:** lo encontró la revisión de QA del 10 dic (#651).
+- **Pruebas:**
+  - `PrediosPruebas.Rf_Map_04` busca sin acentos y con acentos de más, y `q=a%00b` da 422.
+  - Unitarias de `FiltroPredios` en `Catastro.Core.Tests`.
+  - e2e `visor-mapa.spec.ts` (búsqueda corta, URL y «Ver más»).
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>` y `make openapi`. La función de la `0099` se queda; no estorba.
+
 ## 2026-12-10 · El registro avisa si el correo, la CURP o el celular ya tienen cuenta (#606)
 
 - **Qué cambió:**

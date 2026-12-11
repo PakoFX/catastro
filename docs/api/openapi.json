@@ -3330,10 +3330,11 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Clave (prefijo, solo dígitos), titular, calle o colonia.",
+            "description": "Clave (prefijo, solo dígitos), titular, calle o colonia, sin importar acentos. Hasta 100 caracteres.",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 100
             }
           },
           {

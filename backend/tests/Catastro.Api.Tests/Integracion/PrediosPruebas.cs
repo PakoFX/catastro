@@ -757,7 +757,7 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     {
         // Tres predios propios en una colonia nueva, sobre una calle con valor de suelo vigente.
         var marca = Guid.CreateVersion7().ToString("N")[^10..];
-        var coloniaNombre = $"Colonia {marca}";
+        var coloniaNombre = $"Colonia Pública {marca}";
         // #572: un cuadro de 10 m lejos de la ciudad. Al activar un predio se le pone la colonia que cubre su trazo; con 5 km
         // en el centro, las altas de otras pruebas en paralelo caían aquí y la búsqueda por nombre daba 4 en vez de 3.
         // Los predios de esta prueba reciben la colonia a mano.
@@ -857,6 +857,12 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(3, porNombre.Json.GetProperty("total").GetInt64());
         var porCalle = await Get(sv, $"/api/v1/predios?q=calle%20{marca}");
         Assert.Equal(3, porCalle.Json.GetProperty("total").GetInt64()); // ILIKE: sin importar mayúsculas
+        // #651: sin importar acentos, ni en lo que se escribe ni en lo guardado.
+        Assert.Equal(3, (await Get(sv, $"/api/v1/predios?q=colonia%20publica%20{marca}")).Json.GetProperty("total").GetInt64());
+        Assert.Equal(3, (await Get(sv, $"/api/v1/predios?q={Uri.EscapeDataString($"cólónia públicá {marca}")}")).Json.GetProperty("total").GetInt64());
+        var nulo = await Get(sv, "/api/v1/predios?q=a%00b");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, nulo.Estado);
+        Assert.True(nulo.Json.GetProperty("campos").TryGetProperty("q", out _));
         // `%` y `_` del usuario se buscan literales.
         Assert.Equal(0, (await Get(sv, $"/api/v1/predios?q=%25{marca}%25%25")).Json.GetProperty("total").GetInt64());
 

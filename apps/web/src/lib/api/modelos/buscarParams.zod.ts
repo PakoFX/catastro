@@ -7,13 +7,15 @@
  */
 import * as zod from 'zod';
 
+export const buscarParamsQMax = 100;
+
 export const buscarParamsPaginaMin = 0;
 
 export const buscarParamsPorPaginaMin = 0;
 
 
 export const BuscarParams = zod.object({
-  "q": zod.string().optional(),
+  "q": zod.string().max(buscarParamsQMax).optional(),
   "colonia": zod.int().optional(),
   "zona": zod.enum(['urbana', 'suburbana', 'rural']).optional(),
   "uso": zod.enum(['habitacional', 'comercial', 'industrial', 'indefinido']).optional(),

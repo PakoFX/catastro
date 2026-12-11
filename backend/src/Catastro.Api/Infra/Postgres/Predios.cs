@@ -209,17 +209,17 @@ public sealed partial class PgTx : IRepoPredios
                   FROM cartografia.calle ca
                   JOIN cartografia.tramo_calle tc ON tc.calle_id = ca.calle_id
                   JOIN cartografia.predio p ON p.tramo_frente_id = tc.tramo_id
-                 WHERE ca.nombre ILIKE @patron
+                 WHERE cartografia.sin_acentos(ca.nombre) ILIKE cartografia.sin_acentos(@patron)
                 UNION
                 SELECT p.predio_id
                   FROM cartografia.colonia c JOIN cartografia.predio p ON p.colonia_id = c.colonia_id
-                 WHERE c.nombre ILIKE @patron
+                 WHERE cartografia.sin_acentos(c.nombre) ILIKE cartografia.sin_acentos(@patron)
                 UNION
                 SELECT pp.predio_id
                   FROM padron.persona pe JOIN padron.propietario_predio pp ON pp.persona_id = pe.persona_id
                  WHERE upper_inf(pp.vigencia)
-                   AND coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno))
-                       ILIKE @patron
+                   AND cartografia.sin_acentos(coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)))
+                       ILIKE cartografia.sin_acentos(@patron)
             )
             """;
         const string filtrados =
