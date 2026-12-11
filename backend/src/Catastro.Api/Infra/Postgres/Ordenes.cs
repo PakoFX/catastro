@@ -710,6 +710,15 @@ public sealed partial class PgTx : IRepoPropiedad
             : new PredioCompra.Recibida(r.PredioId is { } p ? new PredioId(p) : null, r.TransmiteId is { } q ? new PersonaId(q) : null);
     }
 
+    public Task<bool> EsDeQuienPide(string curpORfc, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            """
+            SELECT EXISTS (SELECT 1 FROM padron.persona pe
+                            WHERE pe.persona_id = seguridad.persona_actual() AND (pe.curp = @curpORfc OR pe.rfc = @curpORfc))
+            """,
+            new { curpORfc },
+            ct));
+
     public Task GuardarDatosCambio(string folio, string clave, MotivoCambio motivo, decimal porcentaje, PersonaId? transmite, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
             """

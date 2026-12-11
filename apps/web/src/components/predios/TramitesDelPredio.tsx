@@ -27,7 +27,7 @@ export function TramitesDelPredio({
   const solicitar = useSolicitar()
   const puedeMover = permisos.includes('tramite:solicitar:propios')
   // EVE-1: solo el dueño vigente mueve el predio; quien lo sigue o lo tiene por instrumento solo pide documentos.
-  const propio = predios.find((p) => p.uuid === predio)?.propio ?? false
+  const { propio = false, movimiento_folio: enCurso } = predios.find((p) => p.uuid === predio) ?? {}
   const documentos = tieneAlgunPermiso({ permisos }, PERMISOS_MIS_TRAMITES)
     ? (['cedula', 'no_adeudo'] as const).filter((tipo) => !elegido || elegido === tipo)
     : []
@@ -67,7 +67,13 @@ export function TramitesDelPredio({
       {propio && movimientos.length > 0 && (
         <div className="grid gap-2 border-t pt-3 [&>button]:justify-start">
           {!elegido && <h3 className="text-sm font-semibold">Movimientos del predio</h3>}
-          {movimientos.map((tipo) => (
+          {/* #641: con un movimiento abierto el servidor rechaza otro. */}
+          {enCurso ? (
+            <p className="text-sd text-muted-foreground">
+              Ya hay un movimiento en curso:{' '}
+              <Link to="/mis-tramites/$folio" params={{ folio: enCurso }} className="font-semibold text-primary underline underline-offset-4">{enCurso}</Link>.
+            </p>
+          ) : movimientos.map((tipo) => (
             <DialogoMovimiento key={tipo} tipo={tipo} predio={predio} predios={predios} onSolicitado={onSolicitado} destacado={tipo === elegido} />
           ))}
         </div>

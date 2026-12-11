@@ -606,7 +606,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     public async Task Rf_Cta_13_CuentaDeQuienYaEstaEnElPadron()
     {
         var curp = Escenario.CurpUnica().Valor;
-        var folio = $"F{Guid.CreateVersion7():N}";
+        var folio = $"F{Guid.CreateVersion7():N}".ToUpperInvariant();
         await Escenario.Sql("INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, apellido_materno, curp) VALUES ('fisica', 'JOSÉ', 'PÉREZ', 'LUNA', @curp)", new { curp });
         await using var c = await api.Fuente.OpenConnectionAsync();
         var persona = await c.ExecuteScalarAsync<long>("SELECT persona_id FROM padron.persona WHERE curp = @curp", new { curp });
