@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 
 import { Chip } from '@/components/datos/Chip'
 import { Panel } from '@/components/datos/Panel'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { DetalleTramiteOutput, RequisitoTramiteOutput } from '@/lib/api/modelos'
 import { formatoClave, formatoDia, formatoFecha } from '@/lib/formato'
 import { TIPOS_TRAMITE, estadoTramite } from '@/lib/tramites'
@@ -16,7 +17,10 @@ import { Requisitos } from './Requisitos'
  * Detalle de un trámite. `children` = acciones del trámite según quien lo ve (cancelar…);
  * `accionesDocumento` = lo que puede hacer en cada renglón del expediente (subir, revisar);
  * `ayuda` = texto del aviso de arriba cuando el del estado no basta;
- * `responsables` = renglones extra de la ficha que solo ve el personal (Gestor y quién autorizó).
+ * `responsables` = renglones extra de la ficha que solo ve el personal (quién autorizó).
+ * #685, para el personal: `barra` = estado, plazo, responsable y acciones del caso, fija arriba; `historial` = una sola
+ * línea del tiempo en lugar de la de estados; `captura` = un formulario largo que va en su propia pestaña, junto al
+ * expediente, en vez de debajo de todo.
  */
 export function FichaTramite({
   tramite: t,
@@ -25,6 +29,9 @@ export function FichaTramite({
   revisionesDocumento,
   responsables,
   trabajo,
+  barra,
+  historial,
+  captura,
   audiencia = 'solicitante',
   children,
 }: {
@@ -34,6 +41,9 @@ export function FichaTramite({
   revisionesDocumento?: ReactNode
   responsables?: ReactNode
   trabajo?: ReactNode
+  barra?: ReactNode
+  historial?: ReactNode
+  captura?: { titulo: string; contenido: ReactNode; primero?: boolean }
   audiencia?: 'solicitante' | 'personal'
   children?: ReactNode
 }) {
@@ -41,6 +51,13 @@ export function FichaTramite({
   const estado = ayuda ? { ...delEstado, ayuda } : delEstado
   const direccion = t.direccion?.trim()
   const clave = t.clave?.trim()
+  const expediente = (
+    <Panel titulo="Expediente">
+      <Requisitos folio={t.folio} requisitos={t.requisitos} acciones={accionesDocumento} />
+      <PredialConsultado predial={t.predial} />
+      <p className="mt-3 text-sd text-muted-foreground">PDF, JPG o PNG de hasta 15 MB.</p>
+    </Panel>
+  )
   return (
     <>
       <header className="flex flex-wrap items-start justify-between gap-4">
@@ -61,25 +78,37 @@ export function FichaTramite({
         {estado.ayuda} Fecha límite de atención: <strong>{formatoDia(t.fecha_limite)}</strong>.
       </p>
 
+      {barra}
+
       <div className="grid items-start gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] md:grid-rows-[min-content_1fr]">
         <div className="min-w-0">
-          {t.tipo === 'predial' ? (
+          {captura ? (
+            // forceMount: lo capturado no se pierde al cambiar de pestaña.
+            <Tabs defaultValue={captura.primero ? 'captura' : 'expediente'}>
+              <TabsList aria-label="Expediente y captura">
+                <TabsTrigger value="expediente">Expediente</TabsTrigger>
+                <TabsTrigger value="captura">{captura.titulo}</TabsTrigger>
+              </TabsList>
+              <TabsContent value="expediente" forceMount className="data-[state=inactive]:hidden">
+                {expediente}
+              </TabsContent>
+              <TabsContent value="captura" forceMount className="data-[state=inactive]:hidden">
+                {captura.contenido}
+              </TabsContent>
+            </Tabs>
+          ) : t.tipo === 'predial' ? (
             <Panel titulo="Predial">
               <p>{audiencia === 'personal'
                 ? 'Este pago no requiere documentos. Al confirmarse, se abonan los bimestres y se genera el recibo.'
                 : 'Este pago no lleva documentos. Al confirmarse, los bimestres quedan abonados y sale tu recibo.'}</p>
             </Panel>
           ) : (
-            <Panel titulo="Expediente">
-              <Requisitos folio={t.folio} requisitos={t.requisitos} acciones={accionesDocumento} />
-              <PredialConsultado predial={t.predial} />
-              <p className="mt-3 text-sd text-muted-foreground">PDF, JPG o PNG de hasta 15 MB.</p>
-            </Panel>
+            expediente
           )}
         </div>
         <div className="@container flex min-w-0 flex-col gap-6 md:col-start-2 md:row-span-2 md:row-start-1">
           <Panel titulo="Historial">
-            <Historial eventos={t.eventos} />
+            {historial ?? <Historial eventos={t.eventos} />}
           </Panel>
           {revisionesDocumento}
           <Panel titulo="Datos de la solicitud">

@@ -60,11 +60,18 @@ function Identidades() {
                   onClick={() => navegar({ search: { buscar, cuenta: f.usuario_id } })}
                   className="flex w-full flex-col gap-1 rounded-lg border bg-card p-4 text-left hover:bg-secondary aria-[current=true]:border-primary"
                 >
-                  <span className="font-semibold">{f.nombre}</span>
+                  {/* #685: el estado y cuándo la mandó, sin abrir la cuenta. */}
+                  <span className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold">{f.nombre}</span>
+                    <Chip tono={(ESTADOS_IDENTIDAD[f.estado] ?? ESTADOS_IDENTIDAD.sin_enviar!).tono} tamano="chico">
+                      {(ESTADOS_IDENTIDAD[f.estado] ?? ESTADOS_IDENTIDAD.sin_enviar!).etiqueta}
+                    </Chip>
+                  </span>
                   <span className="font-mono text-sd">{f.identificador}</span>
                   <span className="text-sd text-muted-foreground">
                     {f.tipo_persona === 'moral' ? 'Persona moral' : 'Persona física'} · {f.correo}
                   </span>
+                  <span className="text-sd text-muted-foreground">{f.enviada_en ? `Enviada el ${formatoFecha(f.enviada_en)}` : 'Sin documentos enviados'}</span>
                 </button>
               </li>
             ))}

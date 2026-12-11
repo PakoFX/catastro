@@ -47,7 +47,8 @@ function Inicio() {
 
   return (
     <AnchoPagina tipo="datos" className="gap-8">
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,23rem)] lg:gap-8">
+      {/* #685: la fecha y el clima son un dato al margen: no ocupan media cabecera. */}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-8">
         <div className="self-start">
           <EncabezadoPagina titulo={nombre ? `Bienvenido, ${nombre}` : 'Bienvenido'} descripcion={`${NOMBRE_ROL[sesion.rol] ?? sesion.rol} · resumen de la operación`} />
         </div>

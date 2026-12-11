@@ -27,11 +27,25 @@ export const ESTADOS_TRAMITE: Record<string, { etiqueta: string; tono: Tono; ayu
   cancelado: { etiqueta: 'Cancelado', tono: 'neutro', ayuda: 'Lo cancelaste.' },
 }
 
+/** RF-CAS-01: desde cuántos días hábiles restantes se avisa en rojo que el plazo de 15 vence pronto. */
+export const DIAS_AVISO_PLAZO = 3
+
+/** El plazo en palabras; `dias` = días hábiles que faltan (0 hoy, negativo si ya venció), como los manda la API. */
+export function textoPlazo(dias: number) {
+  if (dias < 0) return `Venció hace ${-dias} ${dias === -1 ? 'día hábil' : 'días hábiles'}`
+  if (dias === 0) return 'Vence hoy'
+  return dias === 1 ? 'Queda 1 día hábil' : `Quedan ${dias} días hábiles`
+}
+
 export const estadoTramite = (e: string) => ESTADOS_TRAMITE[e] ?? { etiqueta: e, tono: 'neutro' as const, ayuda: '' }
 
 /** DIO-11: lo obligatorio está entregado y nada rechazado ni vencido; es la misma regla con la que la API deja enviar a revisión. */
 export const expedienteCompleto = (requisitos: { obligatorio: boolean; documento?: { estado: string } | null }[]) =>
   requisitos.every((r) => (r.documento ? r.documento.estado !== 'rechazado' && !(r.obligatorio && r.documento.estado === 'vencido') : !r.obligatorio))
+
+/** #685: todos los documentos obligatorios ya están aprobados (a mano o solos); lo que sigue es la captura. */
+export const expedienteAprobado = (requisitos: { obligatorio: boolean; documento?: { estado: string } | null }[]) =>
+  requisitos.every((r) => !r.obligatorio || ['aprobado_automatico', 'aprobado_manual'].includes(r.documento?.estado ?? ''))
 
 /** Estados del documento (RF-DOC-02), como los ve quien consulta el expediente. */
 export const ESTADOS_DOCUMENTO: Record<string, { etiqueta: string; tono: Tono }> = {

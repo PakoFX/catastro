@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 
-import { Panel } from '@/components/datos/Panel'
 import { getCasoTramiteQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
-import type { MovimientoCasoOutput } from '@/lib/api/modelos'
-import { formatoFecha } from '@/lib/formato'
+import type { EventoTramiteOutput, MovimientoCasoOutput } from '@/lib/api/modelos'
+
+import { LineaTiempo, pasosDeEventos } from './Historial'
 
 const nadie = 'un Gestor que ya no está'
 
@@ -33,24 +33,14 @@ function frase(m: MovimientoCasoOutput) {
 /**
  * RF-CAS-01, RF-CAS-05 y RF-CAS-06 (ADR-0010): quién tomó, soltó, recibió o reasignó el caso, y por qué.
  * MIG-9 (#308): también cuándo el Director lo devolvió (con su motivo) y cuándo volvió a esperarlo.
- * Solo el personal lo ve (la API manda `movimientos: null` a los demás). No es la línea del tiempo del trámite.
+ * #685: va en la misma línea del tiempo que los estados del trámite, ordenado por fecha (antes eran dos historiales).
+ * Solo el personal recibe los movimientos (la API manda `movimientos: null` a los demás).
  */
-export function HistorialCaso({ folio }: { folio: string }) {
-  const movimientos = useQuery(getCasoTramiteQueryOptions(folio)).data?.data.movimientos
-  if (!movimientos?.length) return null
-  return (
-    <Panel titulo="Historial del caso">
-      <ol className="flex flex-col gap-3">
-        {movimientos.map((m, i) => (
-          <li key={`${m.creado_en}-${i}`} className="flex flex-col gap-0.5 border-l-2 border-border pl-3">
-            <span className="text-b1">{frase(m)}</span>
-            {m.motivo && <span className="text-sd text-muted-foreground">Motivo: {m.motivo}</span>}
-            <time dateTime={m.creado_en} className="text-sd text-muted-foreground">
-              {formatoFecha(m.creado_en)}
-            </time>
-          </li>
-        ))}
-      </ol>
-    </Panel>
-  )
+export function HistorialConCaso({ folio, eventos }: { folio: string; eventos: EventoTramiteOutput[] }) {
+  const movimientos = useQuery(getCasoTramiteQueryOptions(folio)).data?.data.movimientos ?? []
+  const pasos = [
+    ...pasosDeEventos(eventos),
+    ...movimientos.map((m, i) => ({ clave: `m-${m.creado_en}-${i}`, titulo: frase(m), fecha: m.creado_en, quien: null, motivo: m.motivo && `Motivo: ${m.motivo}` })),
+  ].sort((a, b) => Date.parse(a.fecha) - Date.parse(b.fecha))
+  return <LineaTiempo pasos={pasos} />
 }
