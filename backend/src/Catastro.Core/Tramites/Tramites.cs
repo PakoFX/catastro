@@ -74,6 +74,9 @@ public enum EventoTramite
 
     /// <summary>D2: el trámite ya pagado que regresó a corregir vuelve a firma sin cobrarse otra vez.</summary>
     AprobarPagado,
+
+    /// <summary>#766: el Gestor retira el documento que pidió por error y no queda nada que corregir: vuelve a revisión.</summary>
+    RetirarPeticion,
 }
 
 /// <summary>Quién puede disparar un evento: el sistema, el solicitante o un rol.</summary>
@@ -119,6 +122,7 @@ public static class Eventos
         EventoTramite.EnviarAFirma => "enviar a firma",
         EventoTramite.DevolverAlGestor or EventoTramite.DevolverAlGestorExento => "devolver al gestor",
         EventoTramite.AprobarPagado => "aprobar ya pagado",
+        EventoTramite.RetirarPeticion => "retirar la petición",
         EventoTramite.VencerDocumento => "venció un documento",
         EventoTramite.PerderAcceso => "sin acceso al predio",
         _ => "de oficio",
@@ -135,7 +139,7 @@ public static class Eventos
             or EventoTramite.AbrirExento or EventoTramite.CancelarExento => new Quien.Solicitante(),
         EventoTramite.Observar or EventoTramite.AprobarExpediente or EventoTramite.AprobarExento
             or EventoTramite.Rechazar or EventoTramite.DeOficio or EventoTramite.EnviarAFirma
-            or EventoTramite.AprobarPagado or EventoTramite.EnviarTrazo => new Quien.DelRol(Rol.Gestor),
+            or EventoTramite.AprobarPagado or EventoTramite.EnviarTrazo or EventoTramite.RetirarPeticion => new Quien.DelRol(Rol.Gestor),
         _ => new Quien.DelRol(Rol.Director),
     };
 
@@ -162,6 +166,7 @@ public static class MaquinaTramite
         (EstadoTramite.EnRevision, EventoTramite.AutorizarCobros) => EstadoTramite.PorPagar,
         (EstadoTramite.EnRevision, EventoTramite.Denegar) => EstadoTramite.Rechazado,
         (EstadoTramite.Observaciones, EventoTramite.Corregir) => EstadoTramite.EnRevision,
+        (EstadoTramite.Observaciones, EventoTramite.RetirarPeticion) => EstadoTramite.EnRevision,
         (EstadoTramite.Observaciones, EventoTramite.VencerPlazo) => EstadoTramite.Vencido,
         // #764 (ERS §8.1): pasado el plazo de cancelación lo resuelve el Gestor con un rechazo con motivo, también aquí.
         (EstadoTramite.Observaciones or EstadoTramite.PorPagar, EventoTramite.Rechazar) => EstadoTramite.Rechazado,
@@ -274,7 +279,7 @@ public sealed class Tramite
                 AtendidoPor = usuario;
                 break;
             case EventoTramite.AprobarExpediente or EventoTramite.AprobarExento or EventoTramite.Observar
-                or EventoTramite.EnviarAFirma or EventoTramite.AprobarPagado:
+                or EventoTramite.EnviarAFirma or EventoTramite.AprobarPagado or EventoTramite.RetirarPeticion:
                 if (usuario == SolicitanteId)
                 {
                     throw new SeparacionFunciones("nadie revisa su propio trámite");
@@ -555,4 +560,7 @@ public interface IRepoAperturaMovimientos
     /// el expediente no abre otra orden: el Gestor la reenvía.
     /// </summary>
     Task<long?> OrdenDevuelta(TramiteId tramite, CancellationToken ct = default);
+
+    /// <summary>RF-COB-01: los cobros propuestos esperan la decisión del Director; el expediente ya no se reabre.</summary>
+    Task<bool> CobrosConElDirector(TramiteId tramite, CancellationToken ct = default);
 }

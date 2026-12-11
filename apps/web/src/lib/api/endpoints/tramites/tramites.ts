@@ -3970,6 +3970,131 @@ export const usePedirDocumento = <TError = globalThis.Error & { info?: Problema;
       > => {
       return useMutation(getPedirDocumentoMutationOptions(options), queryClient);
     }
+    export type retirarDocumentoResponse200 = {
+  data: CasoTramiteOutput
+  status: 200
+}
+
+export type retirarDocumentoResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type retirarDocumentoResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type retirarDocumentoResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type retirarDocumentoResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type retirarDocumentoResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type retirarDocumentoResponseSuccess = (retirarDocumentoResponse200) & {
+  headers: Headers;
+};
+export type retirarDocumentoResponseError = (retirarDocumentoResponse401 | retirarDocumentoResponse403 | retirarDocumentoResponse404 | retirarDocumentoResponse409 | retirarDocumentoResponse422) & {
+  headers: Headers;
+};
+
+export const getRetirarDocumentoUrl = (folio: string,
+    clave: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/documentos-solicitados/${clave}`
+}
+
+/**
+ * @summary #766: el Gestor retira un documento que pidió por error, mientras el solicitante no haya subido nada. Sin otra observación pendiente, el trámite vuelve a revisión.
+ */
+export const retirarDocumento = async (folio: string,
+    clave: string, options?: RequestInit): Promise<retirarDocumentoResponseSuccess> => {
+
+  const res = await fetch(getRetirarDocumentoUrl(folio,clave),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: retirarDocumentoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : retirarDocumentoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? CasoTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as retirarDocumentoResponseSuccess
+}
+
+
+
+
+
+export const getRetirarDocumentoMutationKey = () => ['retirarDocumento'] as const;
+
+export const getRetirarDocumentoMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof retirarDocumento>>, TError,RetirarDocumentoMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof retirarDocumento>>, TError,RetirarDocumentoMutationVariables, TContext> => {
+
+const mutationKey = getRetirarDocumentoMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof retirarDocumento>>, RetirarDocumentoMutationVariables> = (props) => {
+          const {folio,clave} = props ?? {};
+
+          return  retirarDocumento(folio,clave,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RetirarDocumentoMutationResult = NonNullable<Awaited<ReturnType<typeof retirarDocumento>>>
+
+    export type RetirarDocumentoMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type RetirarDocumentoMutationVariables = {folio: string;clave: string}
+
+    /** @summary #766: el Gestor retira un documento que pidió por error, mientras el solicitante no haya subido nada. Sin otra observación pendiente, el trámite vuelve a revisión. */
+export const useRetirarDocumento = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof retirarDocumento>>, TError,RetirarDocumentoMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof retirarDocumento>>,
+        TError,
+        RetirarDocumentoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRetirarDocumentoMutationOptions(options), queryClient);
+    }
     export type programarVisitaResponse200 = {
   data: CasoTramiteOutput
   status: 200

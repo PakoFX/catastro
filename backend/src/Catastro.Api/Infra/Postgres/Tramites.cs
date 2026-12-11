@@ -564,6 +564,9 @@ public sealed partial class PgTx : IRepoAperturaMovimientos
             new { id = tramite.Valor },
             ct));
 
+    public async Task<bool> CobrosConElDirector(TramiteId tramite, CancellationToken ct = default) =>
+        await PropuestaCobro(tramite, bloquear: false, ct) is { Orden.Estado: Catastro.Core.Pagos.EstadoOrdenPago.PorAutorizar };
+
     public Task<string?> MotivoNoCambio(TramiteId tramite, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT tramites.motivo_no_cambio(@id)", new { id = tramite.Valor }, ct));
 

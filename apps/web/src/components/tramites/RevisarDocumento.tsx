@@ -10,12 +10,16 @@ import type { DetalleTramiteOutput } from '@/lib/api/modelos'
 /** RF-DOC-06: la escritura de una cédula o constancia se aprueba cotejando el titular (la regla vive en el servidor). */
 const pideCotejo = (tipo: string, clave: string) => clave === 'ESCRITURA' && (tipo === 'cedula' || tipo === 'no_adeudo')
 
-/** RF-DOC-05: ventanilla aprueba o rechaza (con motivo) un documento en revisión. */
+/**
+ * RF-DOC-05: ventanilla aprueba o rechaza (con motivo) un documento en revisión. Aprobar se confirma (#766), y lo ya
+ * aprobado se puede rechazar con su motivo mientras el trámite siga en revisión.
+ */
 export function RevisarDocumento({
   folio,
   id,
   nombre,
   clave,
+  aprobado = false,
   tramite,
   onRevisado,
   onConflicto,
@@ -24,6 +28,8 @@ export function RevisarDocumento({
   id: number
   nombre: string
   clave: string
+  /** #766: ya aprobado; solo queda rechazarlo si fue un error. */
+  aprobado?: boolean
   /** Tipo y titular, para el cotejo de la escritura; y quién lleva el caso (#684). */
   tramite: Pick<DetalleTramiteOutput, 'tipo' | 'titular' | 'asignado' | 'mio'>
   onRevisado: (t: DetalleTramiteOutput) => void
@@ -47,7 +53,7 @@ export function RevisarDocumento({
 
   return (
     <>
-      {pideCotejo(tramite.tipo, clave) ? (
+      {aprobado ? null : pideCotejo(tramite.tipo, clave) ? (
         <DialogoMotivo
           disparador={
             <Button variant="outline" disabled={revisar.isPending}>
@@ -64,17 +70,18 @@ export function RevisarDocumento({
           accion={(titular) => enviar(true, undefined, titular).catch(conflicto)}
         />
       ) : (
-        <Button
-          variant="outline"
-          disabled={revisar.isPending}
-          onClick={() =>
-            void enviar(true)
-              .catch(conflicto)
-              .catch((e) => toast.error(textoError(e)))
+        <DialogoMotivo
+          disparador={
+            <Button variant="outline" disabled={revisar.isPending}>
+              <Check aria-hidden /> Aprobar<span className="sr-only"> {nombre}</span>
+            </Button>
           }
-        >
-          <Check aria-hidden /> Aprobar<span className="sr-only"> {nombre}</span>
-        </Button>
+          titulo={`Aprobar ${nombre}`}
+          descripcion="Confirma que el documento es correcto. Si te equivocas, puedes rechazarlo con su motivo mientras el trámite siga en revisión."
+          confirmar="Aprobar"
+          variante="default"
+          accion={() => enviar(true).catch(conflicto)}
+        />
       )}
       <DialogoMotivo
         disparador={
@@ -83,7 +90,7 @@ export function RevisarDocumento({
           </Button>
         }
         titulo={`Rechazar ${nombre}`}
-        descripcion="El solicitante verá este motivo y tendrá que subirlo de nuevo."
+        descripcion={`${aprobado ? 'Ya estaba aprobado. ' : ''}El solicitante verá este motivo y tendrá que subirlo de nuevo.`}
         confirmar="Rechazar"
         minimo={5}
         accion={(motivo) => enviar(false, motivo).catch(conflicto)}

@@ -36,7 +36,11 @@ export const CasoTramite = zod.object({
   "motivo": zod.string().nullish(),
   "creado_en": zod.iso.datetime({"offset":true})
 })).nullish().describe('Historial del caso, del más viejo al más nuevo (ADR-0010). Solo para el personal; `null` para los demás.'),
-  "devolucion": zod.string().nullish().describe('RF-CAS-04 (#236) y MIG-9 (#308): motivo de la última devolución del Director (cobros, trazo, cédula, constancia o movimiento) mientras el caso no vuelva a él; solo para el personal.')
+  "devolucion": zod.string().nullish().describe('RF-CAS-04 (#236) y MIG-9 (#308): motivo de la última devolución del Director (cobros, trazo, cédula, constancia o movimiento) mientras el caso no vuelva a él; solo para el personal.'),
+  "retirables": zod.array(zod.object({
+  "clave": zod.string(),
+  "nombre": zod.string()
+})).nullish().describe('#766: lo que pidió el Gestor y el solicitante aún no sube; se puede retirar si se pidió por error. Solo para el personal.')
 })
 
 export type CasoTramite = zod.input<typeof CasoTramite>;
