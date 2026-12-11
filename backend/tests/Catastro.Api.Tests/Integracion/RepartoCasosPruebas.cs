@@ -33,9 +33,17 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
     private static async Task<(HttpStatusCode Estado, JsonElement Cuerpo)> Post(HttpClient h, string ruta, object? c = null) =>
         await Leer(await h.PostAsync(U(ruta), c is null ? null : JsonContent.Create(c)));
 
-    /// <summary>El personal nace «pendiente» y queda activo («verificada») al confirmar su correo.</summary>
+    /// <summary>
+    /// El personal nace «pendiente» y queda activo («verificada») al confirmar su correo. #624: para recibir casos,
+    /// además, ya inició sesión alguna vez.
+    /// </summary>
     private static Task Activos(params UsuarioId[] gestores) =>
-        Escenario.Sql("UPDATE seguridad.usuario SET estado = 'verificada' WHERE usuario_id = ANY(@ids)", new { ids = gestores.Select(g => g.Valor).ToArray() });
+        Escenario.Sql(
+            """
+            UPDATE seguridad.usuario SET estado = 'verificada' WHERE usuario_id = ANY(@ids);
+            INSERT INTO seguridad.sesion (usuario_id, expira) SELECT unnest(@ids), now() + interval '1 hour';
+            """,
+            new { ids = gestores.Select(g => g.Valor).ToArray() });
 
     private static async Task<(string Folio, long Id)> Cedula(HttpClient ciudadano, UsuarioId dueno)
     {
@@ -135,6 +143,60 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         Assert.Equal(HttpStatusCode.OK, eg);
         Assert.Contains(gestores.EnumerateArray(), g => g.GetProperty("id").GetInt64() == otro.Valor && g.GetProperty("abiertos").GetInt32() >= 1);
         Assert.DoesNotContain(gestores.EnumerateArray(), g => g.GetProperty("id").GetInt64() == ciu.Valor);
+    }
+
+    /// <summary>
+    /// #624: los casos van solo a quien puede atenderlos. Un Gestor que nunca ha entrado (recién dado de alta, con su
+    /// invitación pendiente) y uno con un rol de base GES sin <c>documento:revisar:todos</c> no salen en la lista, no se
+    /// les puede reasignar (422) ni les llega nada del reparto.
+    /// </summary>
+    [Fact]
+    public async Task SoloRecibeCasosQuienYaEntroYPuedeRevisar()
+    {
+        var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (cDir, _) = await Escenario.ClienteCon(api, Rol.Director);
+        var nuevo = await Escenario.Usuario(Rol.Gestor);
+        await Escenario.Sql("UPDATE seguridad.usuario SET estado = 'verificada' WHERE usuario_id = @id", new { id = nuevo.Valor });
+        var clave = "Q" + string.Concat(Enumerable.Range(0, 2).Select(_ => (char)('A' + Random.Shared.Next(26)))); // ^[A-Z]{3}$
+        var sinPermiso = await Escenario.Usuario(Rol.Gestor);
+        await Escenario.Sql(
+            """
+            INSERT INTO seguridad.rol (clave, nombre, base) VALUES (@clave, 'Gestor sin revisar ' || @clave, 'GES') ON CONFLICT (clave) DO NOTHING;
+            DELETE FROM seguridad.rol_permiso WHERE rol_id = (SELECT rol_id FROM seguridad.rol WHERE clave = @clave);
+            INSERT INTO seguridad.rol_permiso (rol_id, permiso) SELECT rol_id, 'tramite:ver:todos' FROM seguridad.rol WHERE clave = @clave;
+            UPDATE seguridad.usuario SET rol_id = (SELECT rol_id FROM seguridad.rol WHERE clave = @clave) WHERE usuario_id = @id;
+            """,
+            new { clave, id = sinPermiso.Valor });
+        await Activos(sinPermiso);
+        var (folio, id) = await Cedula(cCiu, ciu);
+        await Escenario.Sql("UPDATE tramites.tramite SET estado = 'en_revision' WHERE tramite_id = @id", new { id });
+
+        var (_, gestores) = await Leer(await cDir.GetAsync(U($"/api/v1/casos/gestores?folio={folio}")));
+        Assert.DoesNotContain(gestores.EnumerateArray(), g => g.GetProperty("id").GetInt64() == nuevo.Valor);
+        Assert.DoesNotContain(gestores.EnumerateArray(), g => g.GetProperty("id").GetInt64() == sinPermiso.Valor);
+        var ruta = $"/api/v1/tramites/{folio}/caso/reasignar";
+        foreach (var g in new[] { nuevo, sinPermiso })
+        {
+            var (e, p) = await Post(cDir, ruta, new { gestor = g.Valor, motivo = "Que lo revise alguien más" });
+            Assert.True(e == HttpStatusCode.UnprocessableEntity && p.GetProperty("campos").TryGetProperty("gestor", out _), p.ToString());
+        }
+
+        // El reparto, solo entre estos dos: no le da el caso a ninguno.
+        await using var c = new NpgsqlConnection(Dueno);
+        await c.OpenAsync();
+        await using var tx = await c.BeginTransactionAsync();
+        await c.ExecuteAsync(
+            """
+            UPDATE seguridad.usuario u SET estado = 'baja' FROM seguridad.rol r
+             WHERE r.rol_id = u.rol_id AND r.base = 'GES' AND u.estado = 'verificada' AND u.usuario_id NOT IN (@nuevo, @sinPermiso);
+            UPDATE tramites.tramite_evento SET creado_en = now() - interval '8 days' WHERE tramite_id = @id;
+            SELECT set_config('app.rol', '', true);
+            """,
+            new { nuevo = nuevo.Valor, sinPermiso = sinPermiso.Valor, id },
+            tx);
+        await c.ExecuteScalarAsync<int>("SELECT tramites.repartir_casos()", transaction: tx);
+        Assert.Null(await c.ExecuteScalarAsync<long?>("SELECT asignado_a FROM tramites.tramite WHERE tramite_id = @id", new { id }, tx));
+        await tx.RollbackAsync();
     }
 
     /// <summary>
