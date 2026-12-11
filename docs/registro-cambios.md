@@ -12,6 +12,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · El alta muestra el domicilio que se declaró y le pone límites (#689)
+
+- **Qué cambió:**
+  - mientras el predio no tenga calle oficial, `direccion` del trámite (detalle, «Mis trámites» y bandeja) es el domicilio que declaró quien pidió el alta;
+  - `domicilio` lleva al menos 5 caracteres visibles y a lo más 200 (422);
+  - en la fusión, la lista se llama «Tus otros predios»: son todos los del ciudadano, y si colindan lo comprueba el servidor al solicitar.
+- **Por qué:** las altas salían como «— —» y no se distinguían; la API aceptaba 20 000 caracteres o puros espacios de ancho cero; y la lista llamaba colindantes a predios de otras colonias.
+- **Pruebas:** la prueba del alta en `OrdenesPruebas` y `movimiento.spec.ts` (e2e).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
 ## 2026-12-11 · Movimientos: nadie se transmite a sí mismo, el folio acepta minúsculas y no se ofrecen acciones que se rechazan (#641)
 
 - **Qué cambió:**

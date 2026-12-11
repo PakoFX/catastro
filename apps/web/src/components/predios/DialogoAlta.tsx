@@ -38,7 +38,7 @@ const esquema = SolicitudAlta.extend({
     .trim()
     .regex(/^\d{1,8}(\.\d{1,2})?$/, 'Escribe los m² de tu escritura, con hasta 2 decimales')
     .refine((v) => Number(v) > 0, 'La superficie debe ser mayor a cero'),
-  domicilio: z.string().trim().min(5, 'Escribe la calle y el número'),
+  domicilio: z.string().trim().min(5, 'Escribe la calle y el número').max(200, 'Máximo 200 caracteres'),
   entre_1: idCalle,
   entre_2: idCalle,
 }).refine(({ calle_id: c, entre_1: a, entre_2: b }) => new Set([c, a, b].filter((x) => x != null)).size === [c, a, b].filter((x) => x != null).length,

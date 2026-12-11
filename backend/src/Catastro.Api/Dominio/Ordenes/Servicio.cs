@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Catastro.Api.Dominio.Catalogos;
@@ -71,6 +72,9 @@ public static class ServicioOrdenes
         return d;
     }
 
+    private static bool EsVisible(Rune r) => !Rune.IsWhiteSpace(r)
+        && Rune.GetUnicodeCategory(r) is not (UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.OtherNotAssigned or UnicodeCategory.PrivateUse);
+
     public static void ValidarAlta(DatosAlta s)
     {
         ArgumentNullException.ThrowIfNull(s);
@@ -87,10 +91,14 @@ public static class ServicioOrdenes
             throw new Validacion("superficie_m2", "Escribe la superficie de tu escritura en m²");
         }
         var domicilio = (s.Domicilio ?? "").Trim();
-        // Como Rust (`len()`): se cuentan bytes UTF-8, no letras.
-        if (Encoding.UTF8.GetByteCount(domicilio) < 5)
+        // #689: los espacios (también los de ancho cero) no cuentan como letras.
+        if (domicilio.EnumerateRunes().Count(EsVisible) < 5)
         {
             throw new Validacion("domicilio", "Escribe la calle y el número");
+        }
+        if (domicilio.EnumerateRunes().Count() > 200)
+        {
+            throw new Validacion("domicilio", "Máximo 200 caracteres");
         }
         if (s.Punto is { } punto && (punto is not [var lng, var lat]
             || !double.IsFinite(lng) || !double.IsFinite(lat)
