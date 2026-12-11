@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Cancelar el recibo de una cédula también cancela la cédula (#704)
+
+- **Qué cambió:** al autorizar la cancelación de un recibo oficial (`CancelarReciboOficial`, `Infra/Postgres/Pagos.cs`), en la misma transacción se cancela, además del PDF del recibo, la cédula o constancia vigente del trámite que se pagó con él, con el mismo motivo. El verificador público y el QR la muestran «cancelado». El trámite y el pago no cambian.
+- **Por qué:** lo encontró Pako en la segunda revisión de QA (#704, RF-PAG-11): el recibo quedaba cancelado, pero la cédula seguía «vigente» en el verificador. La ERS dice que cancelar el recibo cancela el documento ligado.
+- **Pruebas:** `PagosPruebas.Rf_Pag_11_CancelarElReciboCancelaLaCedulaQueSePagoConEl`: la cédula pagada con ese recibo sale «cancelado» y la de otro trámite sigue «vigente».
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. Las cédulas que ya se cancelaron se quedan canceladas.
+
 ## 2026-12-11 · La base cuida quién ve y quién cambia a los dueños de los predios (#813)
 
 - **Qué cambió:** la migración 0130 activa RLS en `padron.propietario_predio`.
@@ -19,7 +27,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Cambiar:** solo el Director, que es quien autoriza los movimientos. Nadie borra.
 - **Por qué:** solo la protegían los filtros de la API; si a una consulta le faltaba uno, la base no la detenía.
 - **Pruebas:** `PrediosPruebas.Rls_DuenosDePredios`.
-- **Commit:** `pendiente`
+- **Commit:** `d8de76f`
 - **Cómo revertirlo:** una migración nueva con `ALTER TABLE padron.propietario_predio DISABLE ROW LEVEL SECURITY`.
 
 ## 2026-12-11 · Un trámite cancelado por perder el acceso al predio expira su orden de pago (#762)
