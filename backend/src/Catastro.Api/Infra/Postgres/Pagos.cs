@@ -65,13 +65,15 @@ public sealed partial class PgTx
         return f is null ? null : new PagoRegistrado(new PagoId(f.PagoId), new OrdenPagoId(f.OrdenPagoId), EnumBd.Parse<EstadoCargo>(f.Estado));
     }
 
-    /// <summary>Guarda lo que confirmó Openpay; <c>completado_en</c> al pasar a <c>completed</c>.</summary>
     /// <summary>
-    /// #643: un cargo completado que Openpay reporta devuelto. Su recibo y su documento se cancelan, y si la orden ya
-    /// había abonado el predial, los bimestres vuelven a deber (y el folio del recibo deja de servir para vincular).
+    /// #643 y #761: un cargo completado que Openpay reporta devuelto. Cancela su recibo y su documento (y limpia
+    /// <c>folio_recibo</c> si apuntaba a ese recibo). Solo revierte el abono del predial cuando no queda otro pago
+    /// completado por el monto de la orden ni un recibo vigente; si otro pago completado sigue cubriendo la orden sin
+    /// recibo vigente, lo devuelve para encolar su recibo sustituto.
     /// </summary>
-    public Task AnularPorReembolso(PagoId pago, CancellationToken ct = default) =>
-        Conexion.ExecuteAsync(Cmd(
+    public async Task<(bool PredialRevertido, PagoId? PagoSustituto)> AnularPorReembolso(PagoId pago, CancellationToken ct = default)
+    {
+        await Conexion.ExecuteAsync(Cmd(
             """
             WITH r AS (UPDATE pagos.recibo_oficial
                           SET cancelado_en = now(), motivo_cancelacion = 'Cargo devuelto en Openpay'
@@ -81,15 +83,71 @@ public sealed partial class PgTx
                           SET estado = 'cancelado', cancelado_en = now(), motivo_cancelacion = r.motivo_cancelacion
                          FROM r WHERE d.documento_emitido_id = r.documento_emitido_id AND d.estado = 'vigente')
             UPDATE padron.historial_predial h
-               SET pagado = h.pagado - c.monto,
-                   fecha_pago = CASE WHEN h.pagado - c.monto = 0 THEN NULL ELSE h.fecha_pago END,
-                   folio_recibo = CASE WHEN h.folio_recibo IN (SELECT folio FROM r) THEN NULL ELSE h.folio_recibo END
-              FROM pagos.pago p JOIN pagos.orden_pago o USING (orden_pago_id)
-              JOIN pagos.orden_pago_concepto c USING (orden_pago_id)
-             WHERE p.pago_id = @pago AND o.estado = 'pagada' AND c.historial_id = h.historial_id AND h.pagado >= c.monto
+               SET folio_recibo = NULL
+              WHERE h.folio_recibo IN (SELECT folio FROM r)
             """,
             new { pago = pago.Valor },
             ct));
+
+        var revertido = await Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE padron.historial_predial h
+               SET pagado = h.pagado - c.monto,
+                   fecha_pago = CASE WHEN h.pagado - c.monto = 0 THEN NULL ELSE h.fecha_pago END
+              FROM pagos.pago p
+              JOIN pagos.orden_pago o USING (orden_pago_id)
+              JOIN pagos.orden_pago_concepto c USING (orden_pago_id)
+             WHERE p.pago_id = @pago
+               AND o.estado = 'pagada'
+               AND p.monto = o.monto
+               AND c.historial_id = h.historial_id
+               AND h.pagado >= c.monto
+               AND NOT EXISTS (
+                   SELECT 1 FROM pagos.pago p2
+                    WHERE p2.orden_pago_id = o.orden_pago_id
+                      AND p2.pago_id <> p.pago_id
+                      AND p2.estado = 'completed'
+                      AND p2.monto = o.monto)
+               AND NOT EXISTS (
+                   SELECT 1 FROM pagos.recibo_oficial r2
+                     JOIN pagos.pago p2 USING (pago_id)
+                    WHERE p2.orden_pago_id = o.orden_pago_id
+                      AND r2.cancelado_en IS NULL)
+            """,
+            new { pago = pago.Valor },
+            ct)) > 0;
+
+        if (revertido)
+        {
+            return (true, null);
+        }
+
+        var sustituto = await Conexion.QuerySingleOrDefaultAsync<long?>(Cmd(
+            """
+            SELECT p2.pago_id
+              FROM pagos.pago p
+              JOIN pagos.orden_pago o USING (orden_pago_id)
+              JOIN pagos.pago p2 ON p2.orden_pago_id = o.orden_pago_id
+             WHERE p.pago_id = @pago
+               AND o.estado = 'pagada'
+               AND p2.pago_id <> p.pago_id
+               AND p2.estado = 'completed'
+               AND p2.monto = o.monto
+               AND NOT EXISTS (
+                   SELECT 1 FROM pagos.recibo_oficial r2
+                     JOIN pagos.pago p3 USING (pago_id)
+                    WHERE p3.orden_pago_id = o.orden_pago_id
+                      AND r2.cancelado_en IS NULL)
+             ORDER BY p2.completado_en, p2.pago_id
+             LIMIT 1
+            """,
+            new { pago = pago.Valor },
+            ct));
+
+        return (false, sustituto is { } id ? new PagoId(id) : null);
+    }
+
+    /// <summary>Guarda lo que confirmó Openpay; <c>completado_en</c> al pasar a <c>completed</c>.</summary>
 
     public Task ActualizarPago(PagoId id, CargoPasarela cargo, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(

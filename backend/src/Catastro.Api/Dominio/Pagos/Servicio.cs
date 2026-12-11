@@ -143,8 +143,17 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             }
             else if (pago.Estado == EstadoCargo.Completed && cargo.Estado == EstadoCargo.Refunded)
             {
-                // #643: devuelto desde Openpay: el recibo deja de valer y lo abonado vuelve a deberse.
-                await tx.AnularPorReembolso(pago.Id, ct);
+                // #643 y #761: bloquea la orden para serializar reembolsos simultáneos de la misma orden.
+                await tx.OrdenParaActualizar(pago.OrdenId, ct);
+                var (predialRevertido, pagoSustituto) = await tx.AnularPorReembolso(pago.Id, ct);
+                if (predialRevertido)
+                {
+                    await tx.Encolar(new RefrescarAdeudos(), null, ct);
+                }
+                if (pagoSustituto is { } sustituto)
+                {
+                    await tx.Encolar(new EmitirRecibo(sustituto), null, ct);
+                }
             }
             resultado = new Conciliacion.Avanzo(cargo.Estado);
         }
