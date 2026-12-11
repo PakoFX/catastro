@@ -78,21 +78,26 @@ public sealed partial class PgTx
             ct));
 
     private sealed record FilaIdentidadResumen(
-        long UsuarioId, string TipoPersona, string Nombre, string? Identificador, string Correo, string Estado, DateTime? EnviadaEn);
+        long UsuarioId, string TipoPersona, string Nombre, string? Identificador, string Correo, string Estado, DateTime? EnviadaEn, string? Decidio, DateTime? DecididaEn);
 
     private static IdentidadResumen AIdentidad(FilaIdentidadResumen f) => new(
-        f.UsuarioId, f.TipoPersona, f.Nombre, f.Identificador, f.Correo, f.Estado, f.EnviadaEn is { } e ? Utc(e) : null);
+        f.UsuarioId, f.TipoPersona, f.Nombre, f.Identificador, f.Correo, f.Estado, f.EnviadaEn is { } e ? Utc(e) : null, f.Decidio, f.DecididaEn is { } d ? Utc(d) : null);
 
     private static readonly string SelectIdentidad =
         $"""
         SELECT u.usuario_id, p.tipo_persona::text AS tipo_persona, {NombreDe("p")} AS nombre,
                CASE WHEN p.tipo_persona = 'moral' THEN coalesce(p.rfc, p.rfc_declarado)
                     ELSE coalesce(p.curp, p.curp_declarada)::text END AS identificador,
-               u.correo::text AS correo, CASE WHEN u.identidad_probada THEN 'validada' ELSE coalesce(v.estado, 'sin_enviar') END AS estado, v.enviada_en
+               u.correo::text AS correo, CASE WHEN u.identidad_probada THEN 'validada' ELSE coalesce(v.estado, 'sin_enviar') END AS estado, v.enviada_en,
+               CASE WHEN rev.usuario_id IS NOT NULL THEN {NombreDe("gp")} END AS decidio,
+               CASE WHEN rev.usuario_id IS NOT NULL THEN v.revisada_en END AS decidida_en
           FROM seguridad.usuario u
           JOIN seguridad.rol r ON r.rol_id = u.rol_id AND r.base IN ('CIU', 'MOR')
           JOIN padron.persona p USING (persona_id)
           LEFT JOIN seguridad.validacion_identidad v ON v.usuario_id = u.usuario_id
+          -- #721: quién decidió. Si la probó otro camino (un trámite, el folio de un recibo), lo último del Gestor ya no vale.
+          LEFT JOIN seguridad.usuario rev ON rev.usuario_id = v.revisada_por AND (v.estado = 'validada' OR NOT u.identidad_probada)
+          LEFT JOIN padron.persona gp ON gp.persona_id = rev.persona_id
         """;
 
     public async Task<IReadOnlyList<IdentidadResumen>> IdentidadesPorValidar(string? buscar, CancellationToken ct = default) =>
