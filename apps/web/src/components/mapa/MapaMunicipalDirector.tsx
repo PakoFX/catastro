@@ -157,7 +157,7 @@ export function MapaMunicipalDirector({
     }
     pintarCartografia(mapa, base)
     mapa.setPaintProperty('lotes-relleno', 'fill-color', colorPorCategoria(colorDeToken('--mapa-baldio')))
-    mapa.setPaintProperty('lotes-linea', 'line-color', colorDeToken(base === 'plano' ? '--primary' : '--background'))
+    mapa.setPaintProperty('lotes-linea', 'line-color', colorDeToken(base === 'plano' ? '--primary' : '--snd-neutro-100'))
     mapa.setPaintProperty('lote-seleccionado', 'line-color', colorDeToken('--progress'))
     pintarVolumen(mapa)
   }, [mapa, base, capas, oscuro])
@@ -199,7 +199,8 @@ export function MapaMunicipalDirector({
 
   return (
     <div className={cn('relative overflow-hidden rounded-md border border-border bg-card', className)}>
-      <div ref={nodo} className="size-full" role="region" aria-label="Mapa Catastral Municipal" />
+      {/* #773: los créditos (abajo a la derecha) suben por encima del botón flotante de Ayuda, que tapaba la ⓘ. */}
+      <div ref={nodo} className="size-full [&_.maplibregl-ctrl-bottom-right]:mb-10" role="region" aria-label="Mapa Catastral Municipal" />
       
       {/* Junto a los botones de acercar (arriba a la derecha): a la izquierda flota el panel del visor. */}
       <div className="absolute right-12 top-2.5 z-10 flex max-h-[calc(50%-1rem)] flex-col items-end gap-2 overflow-y-auto lg:max-h-none lg:overflow-visible">
@@ -212,7 +213,7 @@ export function MapaMunicipalDirector({
                 type="button"
                 aria-pressed={base === b}
                 onClick={() => setBase(b)}
-                className="px-3 py-1.5 text-sd font-semibold aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+                className="px-3 py-1.5 text-sd font-semibold text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground"
               >
                 {b === 'plano' ? 'Plano' : 'Satelital'}
               </button>
@@ -246,8 +247,8 @@ export function MapaMunicipalDirector({
         </details>
       </div>
 
-      {/* #718: arriba de los créditos (abajo a la derecha), que la tapaban en escritorio. */}
-      <div className="pointer-events-none absolute right-3 bottom-10 hidden rounded-sm border border-border bg-background/90 px-3 py-1.5 text-xs text-muted-foreground shadow-sm backdrop-blur-xs lg:block">
+      {/* #718 y #773: arriba de los créditos, que a su vez van arriba del botón de Ayuda; sin encimarse con ellos. */}
+      <div className="pointer-events-none absolute right-3 bottom-24 hidden max-w-md rounded-sm border border-border bg-background/90 px-3 py-1.5 text-xs text-muted-foreground shadow-sm backdrop-blur-xs lg:block">
         Inclina el mapa para ver los volúmenes. Acércate a los lotes y haz clic para ver su información y dueño.
       </div>
     </div>

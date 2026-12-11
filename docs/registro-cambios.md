@@ -12,6 +12,20 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · El visor cabe con el teléfono acostado, sus controles toman el tema oscuro y nada tapa los créditos (#719, #773)
+
+- **Qué cambió:**
+  - **Menú del personal:** pasa a la izquierda desde 1024 px (`lg`) y no desde 768 px. Con el teléfono acostado (844×390) el menú va arriba y la página ya no se desplaza: antes medía 622 px y el panel del visor empezaba en y=336.
+  - **Visor en horizontal:** el panel ya iba a la izquierda (`max-lg:landscape:`, de un cambio anterior); con el menú arriba ahora cabe completo y «Ocultar» queda libre del botón de Ayuda.
+  - **Créditos del mapa (#773, punto 4):** suben 40 px para que el botón flotante de Ayuda no tape la ⓘ, y el aviso «Inclina el mapa…» va arriba de ellos sin encimarse.
+  - **Controles de MapLibre en oscuro:** los +/−, la brújula y los créditos toman `--card`, `--border` y `--foreground` (reglas `.dark .maplibregl-…` en `theme.css`, fuera de `@layer` para ganarle a `maplibre-gl.css`).
+  - **Plano/Satelital:** el botón no elegido va en `--muted-foreground` y se resalta al pasar el ratón; el elegido sigue en `--primary`.
+  - **Líneas sobre satelital:** límites, bordes de lote y nombres van en blanco fijo (`--snd-neutro-100`) con halo oscuro (`--snd-neutro-800`) en los dos temas. Antes usaban `--background`, que en oscuro es verde casi negro (`components/mapa/estilo.ts`, `MapaPredios`, `MapaMunicipalDirector` y `MapaEditor`).
+- **Por qué:** lo encontró Pako en la segunda revisión de QA (#719) y en su auditoría en vivo (#773; los puntos 1 a 3 ya entraron en `df4cd94`).
+- **Pruebas:** e2e `visor-horizontal.spec.ts` (a 844×390 no hay desplazamiento, el panel cabe a la izquierda y la Ayuda no tapa «Ocultar»; en oscuro los controles no son blancos y Plano/Satelital se distinguen; a 1280 y 390 px ni el aviso ni la Ayuda tapan los créditos, que a 1280 fallaba sin el cambio). Las e2e de las pantallas del personal y del mapa pasan (559).
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-11 · Devolver un cobro duplicado del predial ya no revierte el abono y emitir recibo sustituto si se devuelve el primero (#761)
 
 - **Qué cambió:**
@@ -19,7 +33,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - `ActualizarCargo` (`Dominio/Pagos/Servicio.cs`) bloquea `pagos.orden_pago` (`OrdenParaActualizar`) antes de anular por reembolso para serializar devoluciones simultáneas sobre la misma orden, encola `RefrescarAdeudos` cuando el predial sí se revierte y encola `EmitirRecibo` cuando queda un pago sustituto sin recibo.
 - **Por qué:** regresión detectada tras #643 (#761, RF-PAG-11): al devolver en Openpay un cobro duplicado del predial, los bimestres volvían a aparecer con adeudo aunque el primer pago y su recibo seguían vigentes.
 - **Pruebas:** `PagosPruebas` (3 nuevas contra PostGIS): devolución de cobro duplicado sin revertir predial ni cancelar recibo vigente; secuencia completa devolviendo el primer pago, emitiendo el recibo sustituto del segundo y devolviendo después el segundo; y conciliaciones simultáneas de ambos reembolsos sobre la misma orden.
-- **Commit:** `pendiente`.
+- **Commit:** `a6e98cb`.
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-11 · Una identidad rechazada por error ya tiene salida: el Gestor la reabre con motivo (#763)

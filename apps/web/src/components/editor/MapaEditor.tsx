@@ -317,7 +317,7 @@ export function MapaEditor({
     mapa.setPaintProperty('plano-manzanas', 'fill-opacity', base === 'plano' ? 1 : 0)
     pintarCartografia(mapa, base)
     // Sobre la foto, los predios existentes van en claro, como las manzanas.
-    mapa.setPaintProperty('existentes', 'line-color', colorDeToken(base === 'plano' ? '--muted-foreground' : '--background'))
+    mapa.setPaintProperty('existentes', 'line-color', colorDeToken(base === 'plano' ? '--muted-foreground' : '--snd-neutro-100'))
     // En el editor el contorno de la manzana manda sobre los lotes: más grueso y desde antes.
     mapa.setPaintProperty('manzanas', 'line-width', ['interpolate', ['linear'], ['zoom'], 15, 1.5, 18, 3])
     mapa.setPaintProperty('manzanas', 'line-opacity', 1)
@@ -375,7 +375,7 @@ export function MapaEditor({
                 type="button"
                 aria-pressed={base === b}
                 onClick={() => setBase(b)}
-                className="px-3 py-1.5 text-sd font-semibold aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+                className="px-3 py-1.5 text-sd font-semibold text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground"
               >
                 {b === 'plano' ? 'Plano' : 'Satelital'}
               </button>
