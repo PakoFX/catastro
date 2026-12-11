@@ -104,8 +104,17 @@ test('#649 · en teléfono Ayuda es un círculo de 48 px y deja ver lo último d
   expect(seEncima(await caja(pie), await caja(ayuda))).toBe(false)
 })
 
-test('#649 · desde 640 px Ayuda conserva su texto', async ({ page }) => {
+test('#649 · desde 640 px Ayuda conserva su texto fuera del backoffice', async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 900 })
-  await abrirEditor(page)
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
+  await page.goto('/')
   await expect(page.getByRole('link', { name: 'Ayuda', exact: true })).toContainText('Ayuda')
+})
+
+test('#686 · en el backoffice Ayuda es un círculo de 48 px también a 1280 px', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await abrirEditor(page)
+  const boton = await caja(page.getByRole('link', { name: 'Ayuda', exact: true }))
+  expect(Math.round(boton.width)).toBe(48)
+  expect(Math.round(boton.height)).toBe(48)
 })
