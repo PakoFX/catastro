@@ -8,7 +8,7 @@ import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { Panel } from '@/components/datos/Panel'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { interpretarError } from '@/lib/api/cliente'
+import { interpretarError, textoError } from '@/lib/api/cliente'
 import {
   getCasoTramiteQueryKey,
   getCasoTramiteQueryOptions,
@@ -99,8 +99,24 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
   const directo = (p: Promise<{ data: CasoTramiteOutput }>, mensaje: string) =>
     void p.then(
       (r) => listo(r.data, mensaje),
-      (e) => toast.error(interpretarError(e).message),
+      fallo,
     )
+  // #682: con un 409 el caso ya cambió (otro Gestor lo tomó, el Director lo reasignó…): se dice por qué y se vuelve a cargar.
+  async function fallo(e: unknown) {
+    toast.error(textoError(e))
+    if (interpretarError(e).status === 409) await Promise.all([consulta.refetch(), onCambio()])
+  }
+  // En un diálogo, el 409 lo cierra: los botones que quedan son los del estado nuevo. Lo demás se pinta en el diálogo.
+  const conConflicto =
+    <A extends unknown[]>(accion: (...a: A) => Promise<unknown>) =>
+    async (...a: A) => {
+      try {
+        await accion(...a)
+      } catch (e) {
+        if (interpretarError(e).status !== 409) throw e
+        await fallo(e)
+      }
+    }
 
   // RF-MOV-10: quien abrió el alta de un bien exento la traza, pero nadie atiende su propio trámite: la API daría 403.
   const propio = gestor && t.cancelacion != null
@@ -134,7 +150,7 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
             confirmar="Soltar caso"
             variante="default"
             regla={motivoCaso}
-            accion={async (motivo) => listo((await soltar.mutateAsync({ folio, data: { motivo } })).data, 'Caso libre')}
+            accion={conConflicto(async (motivo: string) => listo((await soltar.mutateAsync({ folio, data: { motivo } })).data, 'Caso libre'))}
           />
         ) : (
           !propio && !c.asignado && (
@@ -174,7 +190,7 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
               { nombre: 'clave', etiqueta: 'Documento', tipo: 'opciones', opciones: c.tipos_documento.map((d) => ({ valor: d.clave, etiqueta: d.nombre })) },
               { nombre: 'motivo', etiqueta: 'Para qué se necesita', tipo: 'area', minimo: 5 },
             ]}
-            accion={async (v) => listo((await pedir.mutateAsync({ folio, data: { clave: v.clave!, motivo: v.motivo! } })).data, 'Documento pedido')}
+            accion={conConflicto(async (v: Record<string, string>) => listo((await pedir.mutateAsync({ folio, data: { clave: v.clave!, motivo: v.motivo! } })).data, 'Documento pedido'))}
           />
         )}
         {trabajable && llevaVisita && !pendiente && (
@@ -187,9 +203,9 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
               { nombre: 'fecha', etiqueta: 'Fecha y hora', tipo: 'datetime-local' },
               { nombre: 'nota', etiqueta: 'Indicaciones', tipo: 'area', opcional: true },
             ]}
-            accion={async (v) =>
-              listo((await programar.mutateAsync({ folio, data: { fecha: new Date(v.fecha!).toISOString(), nota: v.nota || null } })).data, 'Visita programada')
-            }
+            accion={conConflicto(async (v: Record<string, string>) =>
+              listo((await programar.mutateAsync({ folio, data: { fecha: new Date(v.fecha!).toISOString(), nota: v.nota || null } })).data, 'Visita programada'),
+            )}
           />
         )}
         {trabajable && pendiente && (
@@ -210,9 +226,9 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
               },
               { nombre: 'resultado', etiqueta: 'Qué se encontró', tipo: 'area', minimo: 5 },
             ]}
-            accion={async (v) =>
-              listo((await registrar.mutateAsync({ folio, id: pendiente.id, data: { procede: v.procede === 'si', resultado: v.resultado! } })).data, 'Visita registrada')
-            }
+            accion={conConflicto(async (v: Record<string, string>) =>
+              listo((await registrar.mutateAsync({ folio, id: pendiente.id, data: { procede: v.procede === 'si', resultado: v.resultado! } })).data, 'Visita registrada'),
+            )}
           />
         )}
         {gestor && t.tipo === 'cambio_propietario' && (t.estado === 'por_autorizar' || devuelto) && (
@@ -242,10 +258,10 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
             descripcion="El trámite termina y el solicitante ve el motivo. No se puede reabrir."
             confirmar="Rechazar"
             regla={motivoCaso}
-            accion={async (motivo) => {
+            accion={conConflicto(async (motivo: string) => {
               await rechazar.mutateAsync({ folio, data: { motivo } })
               await listo(null, 'Trámite rechazado')
-            }}
+            })}
           />
         )}
       </div>

@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Dos personas sobre el mismo trámite: se dice qué pasó y la pantalla se actualiza (#682, #684, #706)
+
+- **Qué cambió:**
+  - al tomar, soltar o trabajar un caso y al revisar un documento, un 409 muestra el detalle del servidor (antes, «La operación no es posible en el estado actual»), cierra el diálogo y vuelve a cargar el trámite;
+  - si dos Directores deciden a la vez, el segundo lee «Otro Director ya firmó este trámite» y el botón desaparece;
+  - al revisar un documento de un caso libre, sale «El caso estaba libre: ahora lo llevas tú»;
+  - los conflictos de documentos se dicen sin nombres internos («Ese documento ya está aprobado»).
+- **Por qué:** el aviso no decía qué había pasado y la pantalla seguía con datos viejos y botones que ya no servían.
+- **Pruebas:** `casos-conflictos.spec.ts` (e2e).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
 ## 2026-12-10 · Dos Gestores ya no deciden uno encima del otro sobre la misma identidad (#678)
 
 - **Qué cambió:**

@@ -20,6 +20,7 @@ import { RevisionesDocumento } from '@/components/tramites/RevisionesDocumento'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   getBandejaQueryKey,
+  getCasoTramiteQueryKey,
   getDetalleQueryKey,
   getDetalleQueryOptions,
   getRevisionesDocumentosQueryKey,
@@ -73,10 +74,21 @@ function TramiteBandeja() {
 
   async function actualizar(nuevo: DetalleTramiteOutput) {
     queryClient.setQueryData(getDetalleQueryKey(folio), { ...detalle.data, data: nuevo })
-    await Promise.all([
+    await refrescar()
+  }
+
+  /** Lo que depende del trámite: la bandeja, quién lleva el caso (revisar un documento lo asigna, #684) y las revisiones. */
+  const refrescar = () =>
+    Promise.all([
       queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(getBandejaQueryKey()[0]) }),
+      queryClient.invalidateQueries({ queryKey: getCasoTramiteQueryKey(folio) }),
       queryClient.invalidateQueries({ queryKey: getRevisionesDocumentosQueryKey(folio) }),
     ])
+
+  /** #682, #706: otra persona se adelantó (409). */
+  async function recargar() {
+    const [r] = await Promise.all([detalle.refetch(), refrescar()])
+    return r.data?.data
   }
 
   return (
@@ -106,7 +118,7 @@ function TramiteBandeja() {
                 {exento && r.clave === 'DOCUMENTO_EXENTO' && t.estado === 'recibido' ? (
                   <SubirDocumento folio={folio} clave={r.clave} nombre={r.nombre} onSubido={actualizar} />
                 ) : enRevision && r.documento ? (
-                  <RevisarDocumento folio={folio} id={r.documento.id} nombre={r.nombre} clave={r.clave} tramite={t} onRevisado={actualizar} />
+                  <RevisarDocumento folio={folio} id={r.documento.id} nombre={r.nombre} clave={r.clave} tramite={t} onRevisado={actualizar} onConflicto={recargar} />
                 ) : null}
                 {puedeVerTodo && r.clave === 'INE' && r.documento && <ConsultaIne folio={folio} documento={r.documento} consulta={enRevision} />}
               </>
@@ -129,7 +141,7 @@ function TramiteBandeja() {
               {(propone || autoriza) && !deOficio && ['alta', 'fusion', 'subdivision'].includes(t.tipo) && (
                 <CobrosMovimiento key={`cobros-${t.estado}`} folio={folio} propone={propone} autoriza={autoriza} onCambio={() => detalle.refetch()} />
               )}
-              {puedeFirmar && t.estado === 'por_autorizar' && ['cedula', 'no_adeudo'].includes(t.tipo) && <FirmaDirector tramite={t} onCambio={actualizar} />}
+              {puedeFirmar && t.estado === 'por_autorizar' && ['cedula', 'no_adeudo'].includes(t.tipo) && <FirmaDirector tramite={t} onCambio={actualizar} onConflicto={recargar} />}
               <DatosCaso folio={folio} />
             </>
           )}
