@@ -12,6 +12,21 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Administración: catálogos piden permiso antes que datos, «Cerrar sesiones», «Actualizar» que se nota y la ERS al día con ADR-0011 (#769)
+
+- **Qué cambió:**
+  - Catálogos: `POST`/`PUT`/`DELETE` de días inhábiles, tipos de documento y requisitos revisan el permiso antes de validar el cuerpo. Quien no administra recibe 403, no 422.
+  - Ficha del usuario: ya no dice «Celular verificado», que siempre decía «No» (el celular no se verifica desde RF-CTA-11). El dato sigue en la API.
+  - «Cerrar sesiones» en la ficha del usuario (`DELETE /usuarios/{id}/sesiones`, con segundo factor reciente): saca a la persona de todos lados sin bloquearla y queda en la bitácora como `CERRAR_SESIONES`. Nadie cierra las suyas por aquí (409).
+  - Trabajos en cola: «Actualizar» se deshabilita mientras consulta, dice «Actualizando…» y luego «Actualizado a las hh:mm:ss».
+  - ERS §14.1: el Administrador ve el expediente completo, con la INE y sus consultas, solo para leer (ADR-0011 manda).
+  - La prueba de catálogos ya se puede correr dos veces sobre la misma base (el nombre del tipo de documento es único).
+- **Por qué:** auditoría de permisos de Pako (#769).
+- **Lo que no entra aquí:** la lista de permisos que la web no ofrece y los permisos de ciudadano en roles del personal son de César (roles y permisos): #815. El menú «Órdenes de trabajo» del Administrador es de Kat: #816. La RLS de la bitácora espera a que César ajuste una prueba suya: #817.
+- **Pruebas:** `AdministracionPruebas.Rf_Adm_01_CatalogosEditables` (403 antes que 422), `Rf_Adm_01_CerrarSesionesSinBloquear` y la lista de 403 del ciudadano; e2e `usuario-baja.spec.ts` y `trabajos-actualizar.spec.ts`.
+- **Commit:** `pendiente` (6 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. No escribe datos.
+
 ## 2026-12-11 · El Administrador genera la llave de firma de un Director nuevo (#703)
 
 - **Qué cambió:**
@@ -20,7 +35,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** un Director dado de alta desde la app no podía firmar (409) y la llave solo se creaba con `make llave` en el servidor.
 - **Ojo en producción:** la llave privada va en un archivo del servidor, nunca en la base. Ahí la carpeta de secretos se monta de **solo lectura**, así que el botón responde «El servidor no puede guardar llaves de firma» hasta que Pako le dé una carpeta con escritura (`FIRMA_LLAVES_DIR`).
 - **Pruebas:** `EmisionPruebas.Rf_43_ElAdministradorGeneraLaLlaveDelDirector` y `Rf_43_SinCarpetaDeLlavesNoSeGenera`; e2e en `emision.spec.ts` y `usuario-baja.spec.ts`.
-- **Commit:** `pendiente`
+- **Commit:** `b0596f46`
 - **Cómo revertirlo:** `git revert <hash>`. Las llaves ya generadas siguen sirviendo.
 
 ## 2026-12-11 · Identidades por validar: la tarjeta dice qué Gestor decidió la última vez y cuándo (#721)
@@ -29,7 +44,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** faltaba para el #685; la API no lo mandaba.
 - **Detalle:** si la identidad se probó por otro camino (un trámite o el folio de un recibo), no se muestra la última decisión del Gestor, porque ya no es la que cuenta.
 - **Pruebas:** `CuentasPruebas.Rf_Cta_13_DosGestoresNoDecidenEncimaUnoDelOtro` y e2e `identidad-reabrir.spec.ts`.
-- **Commit:** `pendiente`
+- **Commit:** `5883f80d`
 
 ## 2026-12-11 · Registro e inicio de sesión: límites de avisos e intentos y salidas para quien no podía entrar (#621, #622, #623, #680, #767, #779)
 
@@ -43,7 +58,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** auditorías de Pako del 10 y 11 dic y una prueba que fallaba a veces en el CI.
 - **Qué no entra:** cuando la CURP es ambigua no se prueba la contraseña contra cada cuenta: habría que decidir a cuál se le cuenta el fallo. El límite por IP vive en memoria: se reinicia con la API.
 - **Pruebas:** `CuentasPruebas` (nuevas para cada ticket), `ValoresPruebas` y e2e en `acceso.spec.ts`.
-- **Commit:** `pendiente`
+- **Commit:** `67c13578`
 - **Cómo revertirlo:** `git revert <hash>`. La columna de la migración 0129 se queda, sin uso.
 
 ## 2026-12-11 · Acuse de recibo también en alta, cambio de propietario, fusión, subdivisión y baja (#677)
@@ -55,7 +70,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Archivos de otros:** no se tocaron los de movimientos; la regla vive en `Catastro.Core/Tramites/Acuse.cs`, que usa la solicitud de todos los trámites.
 - **Por qué:** `GET /tramites/{folio}/acuse/pdf` daba 404 en esos trámites y la ficha no ofrecía el acuse (RF-TRA-03).
 - **Pruebas:** `AcusePruebas.Rf_Tra_03_AltaYSubdivisionTambienLlevanAcuse` (integración: el alta y la subdivisión encolan su acuse, se emite, se descarga y el verificador lo reconoce), `AcuseFormatoPruebas` y `Catastro.Core.Tests/Tramites/AcusePruebas` (unitarias) y `e2e/acuse-recibo.spec.ts`.
-- **Commit:** `pendiente`.
+- **Commit:** `0b60c5b3`.
 - **Cómo revertirlo:** `git revert <hash>`. Los acuses que ya se emitieron se quedan.
 
 ## 2026-12-11 · Pago: al generar una referencia se oculta el selector, se muestra en pantalla y se permite cambiar de método (#690)
@@ -67,7 +82,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - `FormularioTarjeta.tsx` y `PaginaPago.tsx`: `onPagado()` solo se dispara cuando el backend confirma `orden.estado === 'pagada'`; si la tarjeta queda en `charge_pending`, se muestra «Pago en curso» sin recargar prematuramente el trámite ni mostrar «Pago confirmado».
 - **Por qué:** lo encontró Pako en QA (#690, RF-PAG-02, RF-PAG-03): la referencia SPEI aparecía al final fuera de la vista y el botón «Pagar» seguía activo, permitiendo abrir hasta tres formas de pago vivas a la vez.
 - **Pruebas:** `e2e/pago.spec.ts` y `e2e/recuadro-pago.spec.ts` en escritorio y teléfono (42/42): generación de SPEI y tienda en pantalla (incluyendo móvil), cambio/regreso y reutilización de referencias sin POST extra, selección determinista con varios cargos abiertos, cambio a tarjeta con confirmación y tarjeta en `charge_pending`. `tsc --noEmit` en 0 (`tsc -b` local no completó por dependencias `tesseract.js` y `zxing-wasm` ausentes en `node_modules` local; se valida completo en CI).
-- **Commit:** `pendiente`.
+- **Commit:** `251f80cb`.
 - **Cómo revertirlo:** `git revert <hash>`. Solo web.
 
 ## 2026-12-11 · Código de la constancia: no se da por enviado y un doble clic no gasta dos envíos (#676)
