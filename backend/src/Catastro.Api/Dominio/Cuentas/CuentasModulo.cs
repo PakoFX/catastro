@@ -30,7 +30,7 @@ public sealed class CuentasModulo : IModulo
 
         g.MapPost("/cuentas", RegistrarCuenta).WithName("registrar")
             .WithSummary("Registro de cuenta; queda pendiente hasta verificar el correo. Responde lo mismo si la persona ya tenía cuenta.")
-            .ProducesProblem(409).ProducesProblem(422);
+            .ProducesProblem(409).ProducesProblem(422).ProducesProblem(429).RequireRateLimiting(LimitePorIp.Registro);
         g.MapPost("/cuentas/verificar-correo", VerificarCorreo).WithName("verificar_correo")
             .WithSummary("Verifica el correo con el token del enlace (24 h, un solo uso).")
             .ProducesProblem(422);
@@ -38,7 +38,7 @@ public sealed class CuentasModulo : IModulo
             .WithSummary("Pide otro enlace de verificación. Siempre 202: no revela si la cuenta existe.");
         g.MapPost("/sesiones", IniciarSesion).WithName("iniciar_sesion")
             .WithSummary("Inicia sesión con correo, CURP o RFC: cookie HttpOnly + SameSite=Strict. 5 fallos bloquean 15 min.")
-            .ProducesProblem(401).ProducesProblem(403);
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(429).RequireRateLimiting(LimitePorIp.Ingreso);
         g.MapGet("/sesiones/actual", SesionActual).WithName("sesion_actual")
             .WithSummary("Rol y permisos de quien está en sesión (la web arma su menú con esto).")
             .ProducesProblem(401);
@@ -209,7 +209,7 @@ public sealed class CuentasModulo : IModulo
         Contrasena contrasena;
         try
         {
-            contrasena = Contrasena.Nueva(s.Contrasena ?? "");
+            contrasena = Contrasena.Elegida(s.Contrasena ?? "");
         }
         catch (ErrorValor e)
         {

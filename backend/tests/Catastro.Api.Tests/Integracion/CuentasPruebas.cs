@@ -518,6 +518,144 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         "UPDATE seguridad.token_un_uso SET expira = expira - interval '2 minutes' WHERE usuario_id = @id AND proposito = 'recuperar_password'",
         new { id = id.Valor });
 
+    /// <summary>#622: restablecer también confirma el correo.</summary>
+    [Fact]
+    public async Task Rf_Cta_04_RestablecerConfirmaElCorreo()
+    {
+        async Task<string> Registrar()
+        {
+            var correo = $"{Guid.CreateVersion7():N}@correo.mx";
+            Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/cuentas", null, Cuerpo(Escenario.CurpUnica().Valor, correo))).Estado);
+            return correo;
+        }
+        // #622: la cuenta que nunca confirmó su correo restablece la contraseña y entra.
+        var pendiente = await Registrar();
+        Assert.Equal(HttpStatusCode.Forbidden, (await Login(pendiente, Clave)).Estado);
+        var token = await EnlaceRecuperacion(pendiente, pendiente);
+        Assert.Equal(HttpStatusCode.NoContent, (await Restablecer(token, await PedirCodigo(token, pendiente), "otra-contrasena-nueva")).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Login(pendiente, "otra-contrasena-nueva")).Estado);
+    }
+
+    private static object Cuerpo(string curp, string correo, string nombre = "ana", string? celular = null, string contrasena = Clave) => new
+    {
+        nombre,
+        primer_apellido = "pérez",
+        curp,
+        correo,
+        celular = celular ?? Escenario.CelularUnico(),
+        contrasena,
+    };
+
+    /// <summary>
+    /// #621: con dos cuentas en uso que declaran la misma CURP no se adivina cuál es: cada quien entra con su correo. Si la
+    /// otra se da de baja, la CURP vuelve a servir.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Cta_10_DosCuentasConLaMismaCurpDeclarada()
+    {
+        var curp = Escenario.CurpUnica().Valor;
+        var (duena, otra) = ($"{Guid.CreateVersion7():N}@correo.mx", $"{Guid.CreateVersion7():N}@correo.mx");
+        foreach (var correo in new[] { duena, otra })
+        {
+            Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/cuentas", null, Cuerpo(curp, correo))).Estado);
+            Assert.Equal(HttpStatusCode.OK, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) })).Estado);
+        }
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Login(curp, Clave)).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Login(duena, Clave)).Estado);
+
+        await Escenario.Sql("UPDATE seguridad.usuario SET estado = 'baja' WHERE correo = @otra::citext", new { otra });
+        Assert.Equal(HttpStatusCode.NoContent, (await Login(curp, Clave)).Estado);
+        Assert.Equal(64, (await EnlaceRecuperacion(curp, duena)).Length);
+    }
+
+    /// <summary>#680: a una cuenta dada de baja, recuperar le manda el enlace de reactivación y no el de contraseña.</summary>
+    [Fact]
+    public async Task Rf_Cta_07_RecuperarUnaCuentaDeBajaMandaLaReactivacion()
+    {
+        var u = await Usuario(Rol.Ciudadano);
+        await Escenario.Sql("UPDATE seguridad.usuario SET estado = 'baja' WHERE usuario_id = @id", new { id = u.Id.Valor });
+        Assert.Equal(HttpStatusCode.Accepted, (await Pedir("POST", "/api/v1/cuentas/recuperar", null, new { correo = u.Correo })).Estado);
+        Assert.Equal(0, await CorreosDeRecuperacion(u.Correo));
+        Assert.Contains("/reactivar-cuenta?token=", await UltimoHtmlPara(u.Correo), StringComparison.Ordinal);
+    }
+
+    /// <summary>#767: muchos registros con el correo o la CURP de otra persona le mandan un solo aviso cada 15 minutos.</summary>
+    [Fact]
+    public async Task Rf_Cta_01_UnAvisoCadaQuinceMinutos()
+    {
+        var curp = Escenario.CurpUnica().Valor;
+        var correo = $"{Guid.CreateVersion7():N}@correo.mx";
+        Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/cuentas", null, Cuerpo(curp, correo))).Estado);
+        Task<long> Correos() => Escalar<long>("SELECT count(*) FROM auditoria.cola_trabajo WHERE payload->>'para' = @correo", correo);
+        var antes = await Correos();
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/cuentas", null, Cuerpo(Escenario.CurpUnica().Valor, correo))).Estado);
+            Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/cuentas", null, Cuerpo(curp, $"{Guid.CreateVersion7():N}@correo.mx"))).Estado);
+        }
+        Assert.Equal(antes + 1, await Correos());
+        await Escenario.Sql("UPDATE seguridad.usuario SET aviso_registro_en = aviso_registro_en - interval '16 minutes' WHERE correo = @correo::citext", new { correo });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/cuentas", null, Cuerpo(Escenario.CurpUnica().Valor, correo))).Estado);
+        Assert.Equal(antes + 2, await Correos());
+    }
+
+    /// <summary>
+    /// #767: los inicios de sesión se limitan por IP. Detrás del proxy cuenta la IP de la persona (X-Forwarded-For), no la de
+    /// Caddy: una que se pasa no detiene a las demás.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Cta_01_LimitePorIp()
+    {
+        await using var conProxy = api.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter, ComoCaddy>()));
+        using var http = conProxy.CreateClient();
+        async Task<HttpResponseMessage> Entra(string ip)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, U("/api/v1/sesiones"))
+            {
+                Content = JsonContent.Create(new { correo = "nadie@correo.mx", contrasena = "corta" }),
+            };
+            req.Headers.Add("X-Forwarded-For", ip);
+            return await http.SendAsync(req);
+        }
+        for (var i = 0; i < LimitePorIp.MaxIngresos; i++)
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await Entra("203.0.113.7")).StatusCode);
+        }
+        var pasada = await Entra("203.0.113.7");
+        Assert.Equal(HttpStatusCode.TooManyRequests, pasada.StatusCode);
+        Assert.Equal("application/problem+json", pasada.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Entra("203.0.113.8")).StatusCode);
+    }
+
+    /// <summary>La petición llega desde la red de Docker, como con Caddy delante.</summary>
+    private sealed class ComoCaddy : Microsoft.AspNetCore.Hosting.IStartupFilter
+    {
+        public Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> Configure(Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> next) => app =>
+        {
+            Microsoft.AspNetCore.Builder.UseExtensions.Use(app, (HttpContext http, RequestDelegate siguiente) =>
+            {
+                http.Connection.RemoteIpAddress = IPAddress.Parse("172.18.0.5");
+                return siguiente(http);
+            });
+            next(app);
+        };
+    }
+
+    /// <summary>#623: nombres ocultos, larguísimos o en dos renglones, un celular con 0 y una contraseña repetida dan 422 en su campo.</summary>
+    [Theory]
+    [InlineData("\u200B", null, null, "nombre")]
+    [InlineData("ana\n<script>", null, null, "nombre")]
+    [InlineData("largo", null, null, "nombre")]
+    [InlineData("ana", "0000000000", null, "celular")]
+    [InlineData("ana", null, "aaaaaaaaaaaa", "contrasena")]
+    public async Task Rf_Cta_01_RechazaDatosQueNoSirven(string nombre, string? celular, string? contrasena, string campo)
+    {
+        var cuerpo = Cuerpo(Escenario.CurpUnica().Valor, $"{Guid.CreateVersion7():N}@correo.mx", nombre == "largo" ? new string('a', 101) : nombre, celular, contrasena ?? Clave);
+        var (estado, r) = await Pedir("POST", "/api/v1/cuentas", null, cuerpo);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, estado);
+        Assert.Equal([campo], r.GetProperty("campos").EnumerateObject().Select(c => c.Name));
+    }
+
     private async Task<long> CorreosDeRecuperacion(string correo) =>
         await Escalar<long>("SELECT count(*) FROM auditoria.cola_trabajo WHERE payload->>'para' = @correo AND payload->>'asunto' LIKE 'Restablece tu contraseña%'", correo);
 

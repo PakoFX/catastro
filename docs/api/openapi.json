@@ -1053,6 +1053,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Demasiados intentos desde la misma IP (#767)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
           }
         }
       }
@@ -5168,6 +5178,16 @@
           },
           "403": {
             "description": "Cuenta bloqueada o sin verificar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiados intentos desde la misma IP (#767)",
             "content": {
               "application/problem+json": {
                 "schema": {

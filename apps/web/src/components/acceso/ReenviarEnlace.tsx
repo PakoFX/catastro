@@ -15,13 +15,18 @@ const ESPERA_MS = 120_000
 const normalizar = (correo: string) => correo.trim().toLowerCase()
 
 /** RF-CTA-04: pide otro enlace de verificación. La respuesta es la misma exista o no la cuenta. */
-export function ReenviarEnlace({ correoEnviado }: { correoEnviado?: string }) {
+export function ReenviarEnlace({ correoEnviado, correoInicial }: {
+  /** Al que se le acaba de mandar uno: empieza con la espera. */
+  correoEnviado?: string
+  /** Solo llena el campo. */
+  correoInicial?: string
+}) {
   const relojId = useId()
   const [ahora, setAhora] = useState(Date.now)
   const [esperas, setEsperas] = useState(() => new Map(
     correoEnviado ? [[normalizar(correoEnviado), ahora + ESPERA_MS]] : [],
   ))
-  const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { correo: correoEnviado ?? '' } })
+  const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { correo: correoEnviado ?? correoInicial ?? '' } })
   const correoActual = normalizar(form.watch('correo'))
   const limite = esperas.get(correoActual) ?? 0
   const segundos = Math.max(0, Math.ceil((limite - ahora) / 1000))

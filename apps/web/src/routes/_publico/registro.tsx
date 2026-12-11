@@ -15,7 +15,7 @@ import { useRevalidarConfirmacion } from '@/components/acceso/useRevalidarConfir
 import { Button } from '@/components/ui/button'
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { useRegistrar } from '@/lib/api/endpoints/cuentas/cuentas'
-import { celular, correo, curp, rfc } from '@/lib/esquemas/comunes'
+import { celular, contrasenaNueva, correo, curp, nombre, rfc } from '@/lib/esquemas/comunes'
 import { aplicarErrorApi } from '@/lib/formulario'
 import { saltarSiHaySesion } from '@/lib/sesion-guardia'
 import { cn } from '@/lib/utils'
@@ -27,7 +27,7 @@ export const Route = createFileRoute('/_publico/registro')({
   component: Registro,
 })
 
-const obligatorio = (campo: string) => z.string().trim().min(1, `Escribe tu ${campo}`)
+const obligatorio = (campo: string) => nombre(100).min(1, `Escribe tu ${campo}`)
 
 const rfcMoral = z
   .string()
@@ -38,7 +38,7 @@ const rfcMoral = z
 const baseCampos = {
   correo,
   celular,
-  contrasena: z.string().min(12, 'Usa al menos 12 caracteres').max(128, 'Máximo 128 caracteres'),
+  contrasena: contrasenaNueva,
   confirmar_contrasena: z.string().min(1, 'Confirma tu contraseña'),
   aviso: z.literal(true, 'Necesitamos que aceptes la declaratoria legal'),
 }
@@ -48,7 +48,7 @@ const esquemaFisica = z.object({
   razon_social: z.string().nullish(),
   nombre: obligatorio('nombre'),
   primer_apellido: obligatorio('primer apellido'),
-  segundo_apellido: z.string().trim().optional(),
+  segundo_apellido: nombre(100).optional(),
   curp,
   rfc: rfc.or(z.literal('')).optional(),
   ...baseCampos,
@@ -56,11 +56,11 @@ const esquemaFisica = z.object({
 
 const esquemaMoral = z.object({
   tipo_persona: z.literal('moral'),
-  razon_social: z.string().trim().min(1, 'Escribe la razón social'),
+  razon_social: nombre(200).min(1, 'Escribe la razón social'),
   rfc: rfcMoral,
   nombre: obligatorio('nombre del representante legal'),
   primer_apellido: obligatorio('primer apellido del representante legal'),
-  segundo_apellido: z.string().trim().optional(),
+  segundo_apellido: nombre(100).optional(),
   curp,
   ...baseCampos,
 })

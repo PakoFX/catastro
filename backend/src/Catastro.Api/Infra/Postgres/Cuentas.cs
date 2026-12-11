@@ -199,13 +199,16 @@ public sealed partial class PgTx : IRepoCuentas
         var (columna, declarada, valor) = id.Curp is { } c
             ? ("curp = @valor::char(18)", "curp_declarada = @valor::char(18)", c.Valor)
             : ("rfc = @valor", "rfc_declarado = @valor", id.Rfc!.Valor);
-        // Manda la cuenta que ya probó esa identidad. Sin ella, la que la declaró, pero solo si es una.
+        // Manda la cuenta que ya probó esa identidad. Sin ella, la que la declaró, pero solo si es una. #621: las dadas de
+        // baja solo cuentan si no hay otra; con dos en uso no se adivina cuál es y cada quien entra con su correo.
         var filas = (await Conexion.QueryAsync<FilaUsuario>(Cmd(
             SelectUsuario + $" WHERE u.persona_id = (SELECT persona_id FROM padron.persona WHERE {columna})", new { valor }, ct))).ToList();
         if (filas.Count == 0)
         {
             filas = [.. await Conexion.QueryAsync<FilaUsuario>(Cmd(
-                SelectUsuario + $" WHERE u.estado <> 'pendiente' AND u.persona_id IN (SELECT persona_id FROM padron.persona WHERE provisional AND {declarada}) LIMIT 2",
+                SelectUsuario + $" WHERE u.estado <> 'pendiente' AND u.persona_id IN (SELECT persona_id FROM padron.persona WHERE provisional AND {declarada})"
+                + " AND (u.estado <> 'baja' OR NOT EXISTS (SELECT 1 FROM seguridad.usuario o JOIN padron.persona q USING (persona_id)"
+                + $" WHERE o.estado NOT IN ('pendiente', 'baja') AND q.provisional AND q.{declarada})) LIMIT 2",
                 new { valor },
                 ct))];
         }
@@ -227,6 +230,15 @@ public sealed partial class PgTx : IRepoCuentas
             ct));
         return correo is null ? null : Correo.Nuevo(correo);
     }
+
+    public async Task<bool> ApartarAvisoRegistro(UsuarioId id, DateTimeOffset ahora, DateTimeOffset desde, CancellationToken ct = default) =>
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE seguridad.usuario SET aviso_registro_en = @ahora
+             WHERE usuario_id = @id AND (aviso_registro_en IS NULL OR aviso_registro_en <= @desde)
+            """,
+            new { id = id.Valor, ahora, desde },
+            ct)) == 1;
 
     private sealed record FilaCodigo(long UsuarioId, bool Coincide);
 

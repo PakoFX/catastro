@@ -35,19 +35,29 @@ public static class ServicioCuentas
 
         await using var tx = await almacen.Iniciar(ctx, ct);
         var campos = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        // #767: a cada cuenta le llega un aviso cada 15 minutos, por muchos registros que alguien intente con sus datos.
+        async Task Avisar(Usuario u, Trabajo aviso)
+        {
+            var ahora = p.Reloj.Ahora();
+            if (!await tx.ApartarAvisoRegistro(u.Id, ahora, ahora.AddMinutes(-ReglasCuentas.MinutosEntreAvisosRegistro), ct))
+            {
+                return;
+            }
+            // #592: si la cuenta está dada de baja, en vez de recuperar la contraseña se le ofrece pedir que la reactiven.
+            if (u.Estado == EstadoUsuario.Baja)
+            {
+                await AvisarReactivacion(tx, p, u, ct);
+            }
+            else
+            {
+                await tx.Encolar(aviso, null, ct);
+            }
+        }
         var porCorreo = await tx.UsuarioPorCorreo(r.Correo, ct);
         if (porCorreo is not null)
         {
             campos["correo"] = "Este correo ya está registrado en otra cuenta. Si es tuyo, inicia sesión o recupera tu contraseña.";
-            // #592: si la cuenta está dada de baja, en vez de recuperar la contraseña se le ofrece pedir que la reactiven.
-            if (porCorreo.Estado == EstadoUsuario.Baja)
-            {
-                await AvisarReactivacion(tx, p, porCorreo, ct);
-            }
-            else
-            {
-                await tx.Encolar(Correos.YaTienesCuenta(r.Correo, $"{p.UrlPublica}/recuperar"), null, ct);
-            }
+            await Avisar(porCorreo, Correos.YaTienesCuenta(r.Correo, $"{p.UrlPublica}/recuperar"));
         }
         var curpRepetida = false;
         if (!r.EsPersonaMoral)
@@ -65,13 +75,9 @@ public static class ServicioCuentas
                 campos["curp"] = "Esta CURP ya está registrada en otra cuenta. Si es tuya, inicia sesión o recupera tu contraseña.";
             }
             curpRepetida = porCurp is not null;
-            if (porCurp is { Estado: EstadoUsuario.Baja } && porCurp.Id != porCorreo?.Id)
+            if (porCurp is not null && porCurp.Id != porCorreo?.Id)
             {
-                await AvisarReactivacion(tx, p, porCurp, ct);
-            }
-            else if (porCurp is not null && porCurp.Id != porCorreo?.Id)
-            {
-                await tx.Encolar(Correos.IntentoConTuCurp(porCurp.Correo, $"{p.UrlPublica}/recuperar"), null, ct);
+                await Avisar(porCurp, Correos.IntentoConTuCurp(porCurp.Correo, $"{p.UrlPublica}/recuperar"));
             }
         }
         if (await tx.ExisteCelular(r.Celular, ct))
@@ -204,24 +210,42 @@ public static class ServicioCuentas
         ArgumentNullException.ThrowIfNull(p);
         ArgumentNullException.ThrowIfNull(origen);
         var ahora = p.Reloj.Ahora();
-        await using var tx = await almacen.Iniciar(ctx, ct);
-        var usuario = quien is null ? null : await tx.UsuarioPorIdentificador(quien, ct);
-        if (usuario is not null)
+        Usuario? usuario = null;
+        if (quien is not null)
         {
-            // #620: se vuelve a leer con la fila bloqueada; sin esto, una ráfaga evaluaba decenas de contraseñas con la misma foto.
-            usuario = await tx.UsuarioParaAcceso(usuario.Id, ct);
+            await using var lectura = await almacen.Iniciar(ctx, ct);
+            usuario = await lectura.UsuarioPorIdentificador(quien, ct);
         }
-        // Durante el bloqueo temporal no se revisa la contraseña: si se revisara, el bloqueo no frenaría a quien adivina.
+        // #779: Argon2 corre sin transacción abierta. Antes se calculaba con la fila de la cuenta bloqueada y una ráfaga
+        // contra una sola cuenta se quedaba con todas las conexiones de la API.
+        var evaluado = usuario?.PasswordHash;
+        var correcta = false;
         if (usuario is null || contrasena is null || usuario.BloqueadoTemporalmente(ahora))
         {
             await p.Hash.Hashear(contrasena ?? Relleno);
+        }
+        else
+        {
+            correcta = await p.Hash.Verificar(contrasena, usuario.PasswordHash);
+        }
+
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        if (usuario is not null)
+        {
+            // #620: se vuelve a leer con la fila bloqueada y lo que cuenta es este estado: si otro intento de la ráfaga ya
+            // bloqueó la cuenta, este no entra ni suma, aunque su contraseña sea la buena.
+            usuario = await tx.UsuarioParaAcceso(usuario.Id, ct);
+        }
+        if (usuario is null || contrasena is null || usuario.BloqueadoTemporalmente(ahora))
+        {
             var motivo = usuario is null ? MotivoFalloAcceso.Inexistente
                 : usuario.BloqueadoTemporalmente(ahora) ? MotivoFalloAcceso.Bloqueada
                 : MotivoFalloAcceso.Contrasena;
             await Fallo(tx, p, usuario, motivo, origen, ahora, ct);
             throw new NoAutenticado();
         }
-        if (!await p.Hash.Verificar(contrasena, usuario.PasswordHash))
+        // Si la contraseña se cambió mientras se revisaba, la que se comparó ya no vale.
+        if (!correcta || usuario.PasswordHash != evaluado)
         {
             await Fallo(tx, p, usuario, MotivoFalloAcceso.Contrasena, origen, ahora, ct); // el fallo cuenta aunque se responda error
             throw new NoAutenticado();
@@ -288,6 +312,13 @@ public static class ServicioCuentas
         var usuario = await tx.UsuarioPorIdentificador(quien, ct);
         if (usuario is null)
         {
+            return;
+        }
+        // #680: con la cuenta dada de baja, cambiar la contraseña no sirve: le llega el enlace para pedir que la reactiven.
+        if (usuario.Estado == EstadoUsuario.Baja)
+        {
+            await AvisarReactivacion(tx, p, usuario, ct);
+            await tx.Confirmar(ct);
             return;
         }
         var token = p.Azar.Token();
@@ -382,7 +413,7 @@ public static class ServicioCuentas
 
     /// <summary>Cambia la contraseña con el token y su código, desbloquea y revoca todas las sesiones.</summary>
     public static async Task Restablecer<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, string token, string codigo, Contrasena contrasena, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoCuentas, IRepoSesiones
+        where TTx : ITransaccion, IRepoCuentas, IRepoSesiones, IColaTrabajo
     {
         ArgumentNullException.ThrowIfNull(almacen);
         ArgumentNullException.ThrowIfNull(p);
@@ -398,6 +429,11 @@ public static class ServicioCuentas
         var id = uso is UsoCodigo.Correcto c ? c.Usuario : throw new Validacion("token", "El enlace no es válido o ya venció; pide uno nuevo");
         await tx.CambiarPassword(id, hash, ct);
         await tx.RevocarSesionesDeUsuario(id, ct);
+        // #622: el enlace y el código solo llegan a su correo, así que también lo confirman.
+        if (await tx.MarcarCorreoVerificado(id, ct) is { } activada)
+        {
+            await tx.Encolar(Correos.Bienvenida(activada.Correo, activada.Moral, $"{p.UrlPublica}/identidad"), null, ct);
+        }
         await tx.Confirmar(ct);
     }
 

@@ -99,10 +99,15 @@ export type registrarResponse422 = {
   status: 422
 }
 
+export type registrarResponse429 = {
+  data: Problema
+  status: 429
+}
+
 export type registrarResponseSuccess = (registrarResponse201) & {
   headers: Headers;
 };
-export type registrarResponseError = (registrarResponse409 | registrarResponse422) & {
+export type registrarResponseError = (registrarResponse409 | registrarResponse422 | registrarResponse429) & {
   headers: Headers;
 };
 
@@ -902,10 +907,15 @@ export type iniciarSesionResponse403 = {
   status: 403
 }
 
+export type iniciarSesionResponse429 = {
+  data: Problema
+  status: 429
+}
+
 export type iniciarSesionResponseSuccess = (iniciarSesionResponse204) & {
   headers: Headers;
 };
-export type iniciarSesionResponseError = (iniciarSesionResponse401 | iniciarSesionResponse403) & {
+export type iniciarSesionResponseError = (iniciarSesionResponse401 | iniciarSesionResponse403 | iniciarSesionResponse429) & {
   headers: Headers;
 };
 
