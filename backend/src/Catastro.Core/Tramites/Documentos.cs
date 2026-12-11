@@ -79,7 +79,20 @@ public sealed record Situacion(IReadOnlyList<string> Faltan, int PorRevisar, IRe
     /// <summary>Ventanilla ya revisó todo: <c>true</c> aprobado, <c>false</c> con observaciones, <c>null</c> falta revisar.</summary>
     public bool? Dictamen => PorRevisar == 0 ? Completo : null;
 
-    public string Observaciones => string.Join('\n', Rechazados.Select(r => $"{r.Clave}: {r.Motivo}"));
+    /// <summary>Nombre de cada clave, para que el motivo se lea; sin él se usa la clave.</summary>
+    public IReadOnlyDictionary<string, string> Nombres { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>
+    /// El motivo de «con observaciones»: lo rechazado con su motivo y lo obligatorio que falta (#675). Sin lo que falta,
+    /// un expediente revisado sin rechazos pero incompleto (el Administrador agregó un requisito, la carta poder se
+    /// volvió obligatoria) daba un motivo vacío y el trámite no podía pasar.
+    /// </summary>
+    public string Observaciones => string.Join('\n',
+        Rechazados.Select(r => $"{Nombre(r.Clave)}: {r.Motivo}")
+            // Lo rechazado también cuenta como faltante: ya va arriba con su motivo.
+            .Concat(Faltan.Except(Rechazados.Select(r => r.Clave)).Select(c => $"{Nombre(c)}: falta entregarlo")));
+
+    private string Nombre(string clave) => Nombres.GetValueOrDefault(clave, clave);
 }
 
 public static class Documentos
@@ -192,7 +205,10 @@ public static class Documentos
         return new Situacion(
             [.. requisitos.Where(r => r.Obligatorio && !(De(r.Clave) is { } d && d.Estado.Entregado())).Select(r => r.Clave)],
             pedidos.Count(d => d.Estado is EstadoDocumento.Pendiente or EstadoDocumento.Validando or EstadoDocumento.EnRevisionManual),
-            [.. pedidos.Where(d => d.Estado == EstadoDocumento.Rechazado).Select(d => (d.Clave, d.MotivoRechazo ?? ""))]);
+            [.. pedidos.Where(d => d.Estado == EstadoDocumento.Rechazado).Select(d => (d.Clave, d.MotivoRechazo ?? ""))])
+        {
+            Nombres = requisitos.GroupBy(r => r.Clave).ToDictionary(g => g.Key, g => g.First().Nombre),
+        };
     }
 
     /// <summary>

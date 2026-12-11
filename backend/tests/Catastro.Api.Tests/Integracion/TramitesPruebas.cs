@@ -236,6 +236,45 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         }
     }
 
+    /// <summary>
+    /// #675: aprobado todo con el nombre correcto, pero falta un obligatorio que se pidió después del envío: el trámite
+    /// pasa a «con observaciones» con el faltante en el motivo, en lugar de trabarse en «El motivo es obligatorio».
+    /// </summary>
+    [Fact]
+    public async Task Doc_675_SinRechazosPeroConFaltanteVaAObservaciones()
+    {
+        var (ca, a) = await Ciudadano();
+        var (ven, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (_, predio) = await Escenario.Predio(a);
+        var (e, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio });
+        Assert.Equal(HttpStatusCode.Created, e);
+        var folio = t.GetProperty("folio").GetString()!;
+        foreach (var clave in new[] { "INE", "ESCRITURA" })
+        {
+            Assert.Equal(HttpStatusCode.OK, (await Subir(ca, folio, clave, Pdf)).Item1);
+        }
+        t = await Escenario.EnviarARevision(ca, folio);
+        // Ya enviado, el expediente pide otro obligatorio (como cuando el Administrador agrega un requisito).
+        await Escenario.Sql(
+            """
+            INSERT INTO tramites.documento_solicitado (tramite_id, tipo_documento_id, motivo, pedido_por)
+            SELECT t.tramite_id, d.tipo_documento_id, 'Requisito agregado después', t.solicitante_id
+              FROM tramites.tramite t, catalogo.tipo_documento d
+             WHERE t.folio = @folio AND d.clave = 'CARTA_PODER'
+            """,
+            new { folio });
+        string Revision(string clave) => $"/api/v1/tramites/{folio}/documentos/{Documento(t, clave).GetProperty("id").GetInt64()}/revision";
+
+        Assert.Equal(HttpStatusCode.OK, (await Post(ven, Revision("INE"), new { aprobar = true })).Item1);
+        var (er, r) = await Post(ven, Revision("ESCRITURA"), new { aprobar = true, titular_documento = Texto(t, "titular") });
+        Assert.True(er == HttpStatusCode.OK, r.ToString());
+        Assert.Equal("observaciones", r.GetProperty("estado").GetString());
+        var motivo = Texto(r.GetProperty("eventos").EnumerateArray().Last(), "motivo");
+        Assert.NotNull(motivo);
+        Assert.Contains("falta entregarlo", motivo, StringComparison.Ordinal);
+        Assert.DoesNotContain("CARTA_PODER", motivo, StringComparison.Ordinal);
+    }
+
     /// <summary>RF-DOC-04: la cédula y la constancia no piden el recibo predial; el sistema ya consulta el predial.</summary>
     [Fact]
     public async Task Rf_Doc_04_ExpedienteNoPideReciboPredial()

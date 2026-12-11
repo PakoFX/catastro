@@ -45,6 +45,7 @@ export function RevisarDocumento({
           titulo={`Cotejar ${nombre}`}
           descripcion={`Escribe el nombre del titular tal como aparece en el documento. Debe coincidir con el titular del trámite: ${tramite.titular}.`}
           etiqueta="Titular en la escritura"
+          campo="titular_documento"
           confirmar="Cotejar y aprobar"
           variante="default"
           minimo={3}

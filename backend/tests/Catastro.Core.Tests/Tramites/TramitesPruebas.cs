@@ -281,6 +281,25 @@ public class DocumentosPruebas
         Assert.Equal(EstadoDocumento.EnRevisionManual, Documentos.AlEnviar(EstadoDocumento.Pendiente).Estado);
     }
 
+    /// <summary>
+    /// #675: revisado todo sin rechazos pero con un obligatorio sin entregar (se agregó después del envío): el trámite
+    /// pasa a observaciones con un motivo que dice qué falta, con el nombre del documento.
+    /// </summary>
+    [Fact]
+    public void Doc_675_LoQueFaltaVaEnElMotivo()
+    {
+        static DocumentoExpediente Doc(string clave, EstadoDocumento estado, string? motivo = null) =>
+            new(new DocumentoId(1), clave, estado, "application/pdf", 10, motivo, DateTimeOffset.MinValue);
+        Requisito[] r = [new("INE", "Identificación oficial (INE)", true, null), new("CARTA_PODER", "Carta poder", true, null), new("ESCRITURA", "Escritura", true, null)];
+
+        var s = Documentos.Situacion(r, [Doc("INE", EstadoDocumento.AprobadoManual), Doc("ESCRITURA", EstadoDocumento.AprobadoManual)]);
+        Assert.False(s.Dictamen);
+        Assert.Equal("Carta poder: falta entregarlo", s.Observaciones);
+
+        s = Documentos.Situacion(r, [Doc("INE", EstadoDocumento.Rechazado, "Ilegible"), Doc("ESCRITURA", EstadoDocumento.AprobadoManual)]);
+        Assert.Equal("Identificación oficial (INE): Ilegible\nCarta poder: falta entregarlo", s.Observaciones);
+    }
+
     /// <summary>RF-DOC-04: un documento que el trámite ya no pide (se quitó del catálogo) no lo detiene.</summary>
     [Fact]
     public void Rf_Doc_04_DocumentoQueYaNoSePideNoDetieneElTramite()
