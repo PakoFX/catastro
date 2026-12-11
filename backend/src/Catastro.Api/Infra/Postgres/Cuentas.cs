@@ -161,14 +161,15 @@ public sealed partial class PgTx : IRepoCuentas
     // #606: `curp` en el padrón es la probada; `curp_declarada` de una persona provisional, la que solo se escribió.
     public async Task<Usuario?> UsuarioConCurpProbada(Curp curp, CancellationToken ct = default) =>
         AUsuario(await Conexion.QueryFirstOrDefaultAsync<FilaUsuario>(Cmd(
-            SelectUsuario + " WHERE u.persona_id = (SELECT persona_id FROM padron.persona WHERE tipo_persona = 'fisica' AND curp = @curp::char(18))",
+            SelectUsuario + " WHERE u.eliminada_en IS NULL AND u.persona_id = (SELECT persona_id FROM padron.persona WHERE tipo_persona = 'fisica' AND curp = @curp::char(18))",
             new { curp = curp.Valor },
             ct)));
 
     public async Task<Usuario?> UsuarioConCurpDeclarada(Curp curp, CancellationToken ct = default) =>
         AUsuario(await Conexion.QueryFirstOrDefaultAsync<FilaUsuario>(Cmd(
             SelectUsuario + """
-             WHERE u.persona_id IN (SELECT persona_id FROM padron.persona
+             WHERE u.eliminada_en IS NULL
+               AND u.persona_id IN (SELECT persona_id FROM padron.persona
                                      WHERE provisional AND tipo_persona = 'fisica' AND curp_declarada = @curp::char(18))
              ORDER BY (u.estado = 'pendiente'), u.usuario_id
              LIMIT 1
@@ -178,13 +179,13 @@ public sealed partial class PgTx : IRepoCuentas
 
     public Task<bool> ExisteCelular(Celular celular, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<bool>(Cmd(
-            "SELECT EXISTS (SELECT 1 FROM seguridad.usuario WHERE celular = @celular)", new { celular = celular.Valor }, ct));
+            "SELECT EXISTS (SELECT 1 FROM seguridad.usuario WHERE celular = @celular AND eliminada_en IS NULL)", new { celular = celular.Valor }, ct));
 
     public Task<bool> RfcEnOtraCuenta(Rfc rfc, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<bool>(Cmd(
             """
             SELECT EXISTS (SELECT 1 FROM seguridad.usuario u JOIN padron.persona p USING (persona_id)
-                            WHERE p.rfc = @rfc OR p.rfc_declarado = @rfc)
+                            WHERE u.eliminada_en IS NULL AND (p.rfc = @rfc OR p.rfc_declarado = @rfc))
             """,
             new { rfc = rfc.Valor },
             ct));
@@ -202,11 +203,11 @@ public sealed partial class PgTx : IRepoCuentas
         // Manda la cuenta que ya probó esa identidad. Sin ella, la que la declaró, pero solo si es una. #621: las dadas de
         // baja solo cuentan si no hay otra; con dos en uso no se adivina cuál es y cada quien entra con su correo.
         var filas = (await Conexion.QueryAsync<FilaUsuario>(Cmd(
-            SelectUsuario + $" WHERE u.persona_id = (SELECT persona_id FROM padron.persona WHERE {columna})", new { valor }, ct))).ToList();
+            SelectUsuario + $" WHERE u.eliminada_en IS NULL AND u.persona_id = (SELECT persona_id FROM padron.persona WHERE {columna})", new { valor }, ct))).ToList();
         if (filas.Count == 0)
         {
             filas = [.. await Conexion.QueryAsync<FilaUsuario>(Cmd(
-                SelectUsuario + $" WHERE u.estado <> 'pendiente' AND u.persona_id IN (SELECT persona_id FROM padron.persona WHERE provisional AND {declarada})"
+                SelectUsuario + $" WHERE u.estado <> 'pendiente' AND u.eliminada_en IS NULL AND u.persona_id IN (SELECT persona_id FROM padron.persona WHERE provisional AND {declarada})"
                 + " AND (u.estado <> 'baja' OR NOT EXISTS (SELECT 1 FROM seguridad.usuario o JOIN padron.persona q USING (persona_id)"
                 + $" WHERE o.estado NOT IN ('pendiente', 'baja') AND q.provisional AND q.{declarada})) LIMIT 2",
                 new { valor },
@@ -284,6 +285,10 @@ public sealed partial class PgTx : IRepoCuentas
             _ => new UsoCodigo.CodigoMalo(),
         };
     }
+
+    /// <summary>#837: elimina la cuenta de quien hace la petición (<c>seguridad.eliminar_cuenta</c>); devuelve por qué no se pudo.</summary>
+    public Task<string?> EliminarCuenta(UsuarioId id, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT seguridad.eliminar_cuenta(@id)", new { id = id.Valor }, ct));
 
     public async Task<Usuario?> UsuarioPorId(UsuarioId id, CancellationToken ct = default) =>
         AUsuario(await Conexion.QuerySingleOrDefaultAsync<FilaUsuario>(Cmd(

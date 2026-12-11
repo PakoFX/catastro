@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using Catastro.Api.Infra;
 using Catastro.Core;
+using Catastro.Core.Administracion;
 using Catastro.Core.Cuentas;
 using Catastro.Core.Puertos;
 using Catastro.Core.Tramites;
@@ -287,6 +289,50 @@ public static class ServicioCuentas
             await tx.Encolar(Correos.CuentaBloqueada(usuario.Correo, hasta, $"{p.UrlPublica}/recuperar"), null, ct);
         }
         await tx.RegistrarIntentoAcceso(usuario?.Id, origen, motivo, ahora, ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>
+    /// #837: el ciudadano o la persona moral elimina su cuenta con su contraseña. Una contraseña incorrecta cuenta como un
+    /// intento fallido (RF-CTA-06). La base revisa que no tenga trámites abiertos, suelta el correo y la identidad y deja
+    /// la cuenta de baja sin reactivación; aquí se cierran sus sesiones, queda en la bitácora y le llega un correo.
+    /// </summary>
+    /// <param name="elevada">La sesión confirmó su segundo factor hace poco; se exige si la cuenta tiene TOTP.</param>
+    public static async Task EliminarCuenta<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, Contrasena? contrasena, bool elevada, OrigenAcceso origen, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas, IRepoSesiones, IColaTrabajo, IRepoAdministracion
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(p);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirActor();
+        if (actor.Rol.EsPersonal())
+        {
+            throw new Prohibido("las cuentas del personal las da de baja el Administrador");
+        }
+        Usuario usuario;
+        await using (var lectura = await almacen.Iniciar(ctx, ct))
+        {
+            usuario = await lectura.UsuarioPorId(actor.UsuarioId, ct) ?? throw new NoAutenticado();
+        }
+        if (usuario.TieneTotp && !elevada)
+        {
+            throw new SegundoFactorVencido();
+        }
+        // #779: Argon2 sin transacción abierta.
+        var correcta = contrasena is not null && await p.Hash.Verificar(contrasena, usuario.PasswordHash);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        if (!correcta)
+        {
+            await Fallo(tx, p, usuario, MotivoFalloAcceso.Contrasena, origen, p.Reloj.Ahora(), ct);
+            throw new Validacion("contrasena", "La contraseña no es correcta");
+        }
+        if (await tx.EliminarCuenta(usuario.Id, ct) is { } porQue)
+        {
+            throw new Conflicto(porQue);
+        }
+        await tx.RevocarSesionesDeUsuario(usuario.Id, ct);
+        await tx.RegistrarEventoBitacora("ELIMINAR_CUENTA", "seguridad.usuario", usuario.Id.Valor.ToString(CultureInfo.InvariantCulture), "{}", ct);
+        await tx.Encolar(Correos.CuentaEliminada(usuario.Correo, $"{p.UrlPublica}/registro"), null, ct);
         await tx.Confirmar(ct);
     }
 
