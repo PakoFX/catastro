@@ -193,17 +193,19 @@ public static class ServicioCuentas
 
     /// <summary>
     /// Login (RF-CTA-03/06/10). Con datos incorrectos responde lo mismo exista o no la cuenta, y esté o no bloqueada.
-    /// <paramref name="contrasena"/> es <c>null</c> si no tiene forma de contraseña: cuenta como un fallo más.
+    /// <paramref name="quien"/> es <c>null</c> si no tiene forma de correo, CURP o RFC, y <paramref name="contrasena"/>,
+    /// si no tiene forma de contraseña: los dos cuentan como un fallo más. #768: cada intento queda en
+    /// <c>seguridad.intento_acceso</c> con su IP, y el dueño recibe un correo cuando su cuenta se bloquea.
     /// </summary>
-    public static async Task<Guid> IniciarSesion<TTx>(IAlmacen<TTx> almacen, IHashContrasenas hash, IReloj reloj, Contexto ctx, IdentificadorAcceso quien, Contrasena? contrasena, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoCuentas, IRepoSesiones
+    public static async Task<Guid> IniciarSesion<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, IdentificadorAcceso? quien, Contrasena? contrasena, OrigenAcceso origen, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas, IRepoSesiones, IColaTrabajo
     {
         ArgumentNullException.ThrowIfNull(almacen);
-        ArgumentNullException.ThrowIfNull(hash);
-        ArgumentNullException.ThrowIfNull(reloj);
-        var ahora = reloj.Ahora();
+        ArgumentNullException.ThrowIfNull(p);
+        ArgumentNullException.ThrowIfNull(origen);
+        var ahora = p.Reloj.Ahora();
         await using var tx = await almacen.Iniciar(ctx, ct);
-        var usuario = await tx.UsuarioPorIdentificador(quien, ct);
+        var usuario = quien is null ? null : await tx.UsuarioPorIdentificador(quien, ct);
         if (usuario is not null)
         {
             // #620: se vuelve a leer con la fila bloqueada; sin esto, una ráfaga evaluaba decenas de contraseñas con la misma foto.
@@ -212,31 +214,55 @@ public static class ServicioCuentas
         // Durante el bloqueo temporal no se revisa la contraseña: si se revisara, el bloqueo no frenaría a quien adivina.
         if (usuario is null || contrasena is null || usuario.BloqueadoTemporalmente(ahora))
         {
-            await hash.Hashear(contrasena ?? Relleno);
-            if (usuario is not null && !usuario.BloqueadoTemporalmente(ahora))
-            {
-                await tx.RegistrarFalloAcceso(usuario.Id, ahora, ct);
-                await tx.Confirmar(ct);
-            }
+            await p.Hash.Hashear(contrasena ?? Relleno);
+            var motivo = usuario is null ? MotivoFalloAcceso.Inexistente
+                : usuario.BloqueadoTemporalmente(ahora) ? MotivoFalloAcceso.Bloqueada
+                : MotivoFalloAcceso.Contrasena;
+            await Fallo(tx, p, usuario, motivo, origen, ahora, ct);
             throw new NoAutenticado();
         }
-        if (!await hash.Verificar(contrasena, usuario.PasswordHash))
+        if (!await p.Hash.Verificar(contrasena, usuario.PasswordHash))
         {
-            await tx.RegistrarFalloAcceso(usuario.Id, ahora, ct);
-            await tx.Confirmar(ct); // el fallo cuenta aunque se responda error
+            await Fallo(tx, p, usuario, MotivoFalloAcceso.Contrasena, origen, ahora, ct); // el fallo cuenta aunque se responda error
             throw new NoAutenticado();
         }
         // Baja o bloqueo del administrador: solo se dice a quien ya probó la contraseña.
-        usuario.PuedeIntentar(ahora);
-        if (usuario.Estado == EstadoUsuario.Pendiente)
+        try
         {
-            throw new Prohibido("verifica tu correo antes de iniciar sesión");
+            usuario.PuedeIntentar(ahora);
+            if (usuario.Estado == EstadoUsuario.Pendiente)
+            {
+                throw new Prohibido("verifica tu correo antes de iniciar sesión");
+            }
+        }
+        catch (Prohibido)
+        {
+            await Fallo(tx, p, usuario, MotivoFalloAcceso.Inactiva, origen, ahora, ct);
+            throw;
         }
         usuario.RegistrarExito();
         await tx.GuardarAcceso(usuario, ct);
-        var sesion = await tx.CrearSesion(usuario.Id, ahora.AddHours(HorasSesion), ct);
+        await tx.RegistrarIntentoAcceso(usuario.Id, origen, null, ahora, ct);
+        var sesion = await tx.CrearSesion(usuario.Id, ahora.AddHours(HorasSesion), origen, ct);
         await tx.Confirmar(ct);
         return sesion;
+    }
+
+    /// <summary>
+    /// Anota el intento fallido y lo confirma. Solo una contraseña incorrecta suma al contador (RF-CTA-06); si con ella
+    /// la cuenta se bloquea, se le avisa al dueño por correo con la hora en que podrá volver a entrar (#768).
+    /// </summary>
+    private static async Task Fallo<TTx>(TTx tx, PuertosCuentas p, Usuario? usuario, MotivoFalloAcceso motivo, OrigenAcceso origen, DateTimeOffset ahora, CancellationToken ct)
+        where TTx : ITransaccion, IRepoCuentas, IColaTrabajo
+    {
+        if (usuario is not null && motivo == MotivoFalloAcceso.Contrasena
+            && await tx.RegistrarFalloAcceso(usuario.Id, ahora, ct) is { } hasta
+            && usuario.Estado is EstadoUsuario.Verificada or EstadoUsuario.Pendiente)
+        {
+            await tx.Encolar(Correos.CuentaBloqueada(usuario.Correo, hasta, $"{p.UrlPublica}/recuperar"), null, ct);
+        }
+        await tx.RegistrarIntentoAcceso(usuario?.Id, origen, motivo, ahora, ct);
+        await tx.Confirmar(ct);
     }
 
     public static async Task CerrarSesion<TTx>(IAlmacen<TTx> almacen, Contexto ctx, Guid sesion, CancellationToken ct = default)

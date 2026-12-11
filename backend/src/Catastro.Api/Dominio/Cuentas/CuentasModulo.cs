@@ -110,17 +110,17 @@ public sealed class CuentasModulo : IModulo
         http.Response.Headers.SetCookie = $"{Sesion.Cookie}={valor}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age={maxAge}";
 
     private static async Task<NoContent> IniciarSesion(
-        SolicitudSesion s, Anonimo anonimo, Pg pg, IHashContrasenas hash, IReloj reloj, HttpContext http, CancellationToken ct)
+        SolicitudSesion s, Anonimo anonimo, Pg pg, PuertosCuentas p, HttpContext http, CancellationToken ct)
     {
         // Un formato inválido es un intento fallido más, sin pistas. Una contraseña sin forma también cuenta para el bloqueo.
-        IdentificadorAcceso quien;
+        IdentificadorAcceso? quien;
         try
         {
             quien = IdentificadorAcceso.Nuevo(s.Correo);
         }
         catch (ErrorValor)
         {
-            throw new NoAutenticado();
+            quien = null;
         }
         Contrasena? contrasena;
         try
@@ -131,7 +131,9 @@ public sealed class CuentasModulo : IModulo
         {
             contrasena = null;
         }
-        var id = await ServicioCuentas.IniciarSesion(pg, hash, reloj, anonimo.Ctx, quien, contrasena, ct);
+        var agente = http.Request.Headers.UserAgent.ToString() is { Length: > 0 } a ? a[..Math.Min(a.Length, 256)] : null;
+        var origen = new Catastro.Core.Cuentas.OrigenAcceso(http.Connection.RemoteIpAddress, agente);
+        var id = await ServicioCuentas.IniciarSesion(pg, p, anonimo.Ctx, quien, contrasena, origen, ct);
         Cookie(http, id.ToString(), ServicioCuentas.HorasSesion * 3600L);
         return TypedResults.NoContent();
     }

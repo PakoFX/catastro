@@ -60,7 +60,7 @@ function Ingreso() {
         // La API no distingue una cuenta bloqueada de datos incorrectos (RF-CTA-10): el aviso cubre los dos casos.
         form.setError(
           'contrasena',
-          { message: 'Los datos de acceso no coinciden. Tras 5 intentos fallidos, la cuenta se bloquea 15 minutos.' },
+          { message: 'Los datos de acceso no coinciden. Tras 5 intentos fallidos, la cuenta se bloquea 15 minutos y a su correo le llega un aviso.' },
           { shouldFocus: true },
         )
       }

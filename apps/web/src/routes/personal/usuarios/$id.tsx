@@ -12,6 +12,7 @@ import { PaginaError } from '@/components/errores/PaginaError'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { UltimosAccesos } from '@/components/accesos/UltimosAccesos'
 import { CorreosDeLaCuenta } from '@/components/usuarios/CorreosDeLaCuenta'
 import { DialogoEditarUsuario } from '@/components/usuarios/DialogoEditarUsuario'
 import {
@@ -42,6 +43,7 @@ export const Route = createFileRoute('/personal/usuarios/$id')({
 
 function DetalleUsuario() {
   const { id } = Route.useParams()
+  const { sesion } = Route.useRouteContext()
   const queryClient = useQueryClient()
   const detalle = useQuery(getDetalleUsuarioQueryOptions(id))
   const refrescar = () =>
@@ -207,6 +209,8 @@ function DetalleUsuario() {
           </div>
         </Panel>
       )}
+
+      {sesion.permisos.includes('bitacora:leer:todos') && <UltimosAccesos id={id} />}
 
       <CorreosDeLaCuenta id={id} />
 

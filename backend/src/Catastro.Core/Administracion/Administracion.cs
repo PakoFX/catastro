@@ -217,6 +217,46 @@ public sealed record Solicitud(
     string? Rol,
     DateTimeOffset Fecha);
 
+/// <summary>#768: filtros de los intentos de inicio de sesión. <paramref name="Ip"/> exacta.</summary>
+public sealed record FiltroAccesos(
+    UsuarioId? Usuario = null,
+    System.Net.IPAddress? Ip = null,
+    bool? Exito = null,
+    DateOnly? Desde = null,
+    DateOnly? Hasta = null);
+
+/// <summary>#768: un intento de inicio de sesión. <paramref name="Motivo"/> es <c>null</c> si entró.</summary>
+public sealed record IntentoAcceso(
+    long Id,
+    UsuarioId? UsuarioId,
+    string? UsuarioCorreo,
+    string? Ip,
+    string? Agente,
+    MotivoFalloAcceso? Motivo,
+    DateTimeOffset Fecha)
+{
+    public bool Exito => Motivo is null;
+}
+
+/// <summary>#768: una cuenta o una IP con muchos fallos en poco tiempo. Solo una de las dos viene llena.</summary>
+public sealed record AccesoSospechoso(
+    UsuarioId? UsuarioId,
+    string? UsuarioCorreo,
+    string? Ip,
+    long Fallos,
+    DateTimeOffset Primero,
+    DateTimeOffset Ultimo);
+
+/// <summary>#768: cuándo una ráfaga de fallos se considera sospechosa.</summary>
+public static class ReglasAccesos
+{
+    /// <summary>Fallos de una misma cuenta o IP en la ventana para marcarla.</summary>
+    public const int FallosSospechosos = 10;
+
+    /// <summary>Ventana en minutos.</summary>
+    public const int MinutosVentana = 60;
+}
+
 /// <summary>Resultado de recalcular la cadena de hashes (RF-ADM-02).</summary>
 /// <param name="Rotos">Filas cuyo hash no corresponde a su contenido o no apunta a la anterior.</param>
 public sealed record VerificacionBitacora(long Total, long Rotos, long? PrimerRoto);
@@ -662,6 +702,12 @@ public interface IRepoBitacora
     Task<VerificacionBitacora> VerificarBitacora(CancellationToken ct = default);
 
     Task<Pagina<Solicitud>> ListarSolicitudes(FiltroSolicitudes filtro, Paginacion pag, CancellationToken ct = default);
+
+    /// <summary>#768: intentos de inicio de sesión, del más reciente al más antiguo.</summary>
+    Task<Pagina<IntentoAcceso>> ListarAccesos(FiltroAccesos filtro, Paginacion pag, CancellationToken ct = default);
+
+    /// <summary>#768: cuentas e IP con al menos <paramref name="minimo"/> fallos desde <paramref name="desde"/>, las de más fallos primero.</summary>
+    Task<IReadOnlyList<AccesoSospechoso>> AccesosSospechosos(DateTimeOffset desde, int minimo, CancellationToken ct = default);
 }
 
 public interface IRepoTarifas

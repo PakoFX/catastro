@@ -27,6 +27,8 @@ import type {
 import {
   CatalogoValores,
   CorreosCuenta,
+  ListaAccesos,
+  ListaAccesosSospechosos,
   ListaBitacora,
   ListaCatalogos,
   ListaEntidades,
@@ -59,6 +61,8 @@ import type {
   DecisionReactivacion,
   DecisionValor,
   EdicionUsuario,
+  ListaAccesosOutput,
+  ListaAccesosSospechososOutput,
   ListaBitacoraOutput,
   ListaCatalogosOutput,
   ListaEntidadesOutput,
@@ -69,6 +73,7 @@ import type {
   ListaTarifasOutput,
   ListaTarifasVigentesOutput,
   ListaUsuariosOutput,
+  ListarAccesosParams,
   ListarBitacoraParams,
   ListarSolicitudesParams,
   ListarTarifasParams,
@@ -113,6 +118,318 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export type listarAccesosResponse200 = {
+  data: ListaAccesosOutput
+  status: 200
+}
+
+export type listarAccesosResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type listarAccesosResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type listarAccesosResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type listarAccesosResponseSuccess = (listarAccesosResponse200) & {
+  headers: Headers;
+};
+export type listarAccesosResponseError = (listarAccesosResponse401 | listarAccesosResponse403 | listarAccesosResponse422) & {
+  headers: Headers;
+};
+
+export const getListarAccesosUrl = (params?: ListarAccesosParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${entorno.VITE_API_URL}/api/v1/accesos?${stringifiedParams}` : `${entorno.VITE_API_URL}/api/v1/accesos`
+}
+
+/**
+ * @summary #768: intentos de inicio de sesión, exitosos y fallidos, con su IP y navegador, del más reciente al más antiguo.
+Permiso `bitacora:leer:todos`.
+ */
+export const listarAccesos = async (params?: ListarAccesosParams, options?: RequestInit): Promise<listarAccesosResponseSuccess> => {
+
+  const res = await fetch(getListarAccesosUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: listarAccesosResponseError['data'], status?: number} = new globalThis.Error();
+    const data : listarAccesosResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? ListaAccesos.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as listarAccesosResponseSuccess
+}
+
+
+
+
+
+export const getListarAccesosQueryKey = (params?: ListarAccesosParams,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/accesos`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListarAccesosQueryOptions = <TData = Awaited<ReturnType<typeof listarAccesos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(params?: ListarAccesosParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarAccesos>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListarAccesosQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listarAccesos>>> = ({ signal }) => listarAccesos(params, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listarAccesos>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListarAccesosQueryResult = NonNullable<Awaited<ReturnType<typeof listarAccesos>>>
+export type ListarAccesosQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/**
+ * @summary #768: intentos de inicio de sesión, exitosos y fallidos, con su IP y navegador, del más reciente al más antiguo.
+Permiso `bitacora:leer:todos`.
+ */
+export function useListarAccesos<TData = Awaited<ReturnType<typeof listarAccesos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: undefined |  ListarAccesosParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarAccesos>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listarAccesos>>,
+          TError,
+          Awaited<ReturnType<typeof listarAccesos>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary #768: intentos de inicio de sesión, exitosos y fallidos, con su IP y navegador, del más reciente al más antiguo.
+Permiso `bitacora:leer:todos`.
+ */
+export function useListarAccesos<TData = Awaited<ReturnType<typeof listarAccesos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: ListarAccesosParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarAccesos>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listarAccesos>>,
+          TError,
+          Awaited<ReturnType<typeof listarAccesos>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary #768: intentos de inicio de sesión, exitosos y fallidos, con su IP y navegador, del más reciente al más antiguo.
+Permiso `bitacora:leer:todos`.
+ */
+export function useListarAccesos<TData = Awaited<ReturnType<typeof listarAccesos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: ListarAccesosParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarAccesos>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary #768: intentos de inicio de sesión, exitosos y fallidos, con su IP y navegador, del más reciente al más antiguo.
+Permiso `bitacora:leer:todos`.
+ */
+export function useListarAccesos<TData = Awaited<ReturnType<typeof listarAccesos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: ListarAccesosParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarAccesos>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListarAccesosQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type accesosSospechososResponse200 = {
+  data: ListaAccesosSospechososOutput
+  status: 200
+}
+
+export type accesosSospechososResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type accesosSospechososResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type accesosSospechososResponseSuccess = (accesosSospechososResponse200) & {
+  headers: Headers;
+};
+export type accesosSospechososResponseError = (accesosSospechososResponse401 | accesosSospechososResponse403) & {
+  headers: Headers;
+};
+
+export const getAccesosSospechososUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/accesos/sospechosos`
+}
+
+/**
+ * @summary #768: cuentas e IP con 10 o más intentos fallidos en la última hora, las de más fallos primero (hasta 50).
+Permiso `bitacora:leer:todos`.
+ */
+export const accesosSospechosos = async ( options?: RequestInit): Promise<accesosSospechososResponseSuccess> => {
+
+  const res = await fetch(getAccesosSospechososUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: accesosSospechososResponseError['data'], status?: number} = new globalThis.Error();
+    const data : accesosSospechososResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? ListaAccesosSospechosos.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as accesosSospechososResponseSuccess
+}
+
+
+
+
+
+export const getAccesosSospechososQueryKey = () => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/accesos/sospechosos`
+    ] as const;
+    }
+
+
+export const getAccesosSospechososQueryOptions = <TData = Awaited<ReturnType<typeof accesosSospechosos>>, TError = globalThis.Error & { info?: Problema; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof accesosSospechosos>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getAccesosSospechososQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof accesosSospechosos>>> = ({ signal }) => accesosSospechosos({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof accesosSospechosos>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type AccesosSospechososQueryResult = NonNullable<Awaited<ReturnType<typeof accesosSospechosos>>>
+export type AccesosSospechososQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/**
+ * @summary #768: cuentas e IP con 10 o más intentos fallidos en la última hora, las de más fallos primero (hasta 50).
+Permiso `bitacora:leer:todos`.
+ */
+export function useAccesosSospechosos<TData = Awaited<ReturnType<typeof accesosSospechosos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof accesosSospechosos>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof accesosSospechosos>>,
+          TError,
+          Awaited<ReturnType<typeof accesosSospechosos>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary #768: cuentas e IP con 10 o más intentos fallidos en la última hora, las de más fallos primero (hasta 50).
+Permiso `bitacora:leer:todos`.
+ */
+export function useAccesosSospechosos<TData = Awaited<ReturnType<typeof accesosSospechosos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof accesosSospechosos>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof accesosSospechosos>>,
+          TError,
+          Awaited<ReturnType<typeof accesosSospechosos>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary #768: cuentas e IP con 10 o más intentos fallidos en la última hora, las de más fallos primero (hasta 50).
+Permiso `bitacora:leer:todos`.
+ */
+export function useAccesosSospechosos<TData = Awaited<ReturnType<typeof accesosSospechosos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof accesosSospechosos>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary #768: cuentas e IP con 10 o más intentos fallidos en la última hora, las de más fallos primero (hasta 50).
+Permiso `bitacora:leer:todos`.
+ */
+export function useAccesosSospechosos<TData = Awaited<ReturnType<typeof accesosSospechosos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof accesosSospechosos>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getAccesosSospechososQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
 
 export type listarBitacoraResponse200 = {
   data: ListaBitacoraOutput

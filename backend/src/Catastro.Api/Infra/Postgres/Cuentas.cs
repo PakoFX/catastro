@@ -386,17 +386,31 @@ public sealed partial class PgTx : IRepoCuentas
             ct));
     }
 
-    public Task RegistrarFalloAcceso(UsuarioId id, DateTimeOffset ahora, CancellationToken ct = default) =>
+    public async Task<DateTimeOffset?> RegistrarFalloAcceso(UsuarioId id, DateTimeOffset ahora, CancellationToken ct = default) =>
         // En el SET, intentos_fallidos es el valor anterior; el candado de la fila ordena los intentos simultáneos.
-        Conexion.ExecuteAsync(Cmd(
+        // Después del UPDATE, el contador solo queda en 0 si este fallo bloqueó la cuenta.
+        await Conexion.QuerySingleOrDefaultAsync<DateTime?>(Cmd(
             """
             UPDATE seguridad.usuario
                SET intentos_fallidos = CASE WHEN intentos_fallidos + 1 >= @max THEN 0 ELSE intentos_fallidos + 1 END,
                    bloqueado_hasta = CASE WHEN intentos_fallidos + 1 >= @max THEN @hasta ELSE bloqueado_hasta END
              WHERE usuario_id = @id
+            RETURNING CASE WHEN intentos_fallidos = 0 THEN bloqueado_hasta END
             """,
             new { id = id.Valor, max = (int)ReglasCuentas.MaxIntentos, hasta = ahora.AddMinutes(ReglasCuentas.MinutosBloqueo) },
+            ct)) is { } h ? Utc(h) : null;
+
+    public Task RegistrarIntentoAcceso(UsuarioId? id, OrigenAcceso origen, MotivoFalloAcceso? motivo, DateTimeOffset ahora, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(origen);
+        return Conexion.ExecuteAsync(Cmd(
+            """
+            INSERT INTO seguridad.intento_acceso (usuario_id, ip, user_agent, exito, motivo, ocurrido_en)
+            VALUES (@u, @ip::inet, @agente, @exito, @motivo, @ahora)
+            """,
+            new { u = id?.Valor, ip = origen.Ip?.ToString(), agente = origen.Agente, exito = motivo is null, motivo = motivo is { } m ? EnumBd.Texto(m) : null, ahora },
             ct));
+    }
 
     public Task CrearToken(UsuarioId usuarioId, PropositoToken proposito, byte[] tokenHash, DateTimeOffset expira, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(

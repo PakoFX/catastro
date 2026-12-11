@@ -13,6 +13,28 @@ public enum EstadoUsuario
     Baja,
 }
 
+/// <summary>#768: desde dónde llegó un inicio de sesión. El agente se recorta a 256 caracteres.</summary>
+public sealed record OrigenAcceso(System.Net.IPAddress? Ip, string? Agente)
+{
+    public static readonly OrigenAcceso Desconocido = new(null, null);
+}
+
+/// <summary>#768: por qué falló un inicio de sesión (<c>seguridad.intento_acceso.motivo</c>).</summary>
+public enum MotivoFalloAcceso
+{
+    /// <summary>La contraseña no coincide (o no tiene forma de contraseña).</summary>
+    Contrasena,
+
+    /// <summary>La cuenta estaba en su bloqueo temporal: la contraseña no se revisó.</summary>
+    Bloqueada,
+
+    /// <summary>El correo, CURP o RFC no tiene cuenta.</summary>
+    Inexistente,
+
+    /// <summary>La contraseña es correcta, pero la cuenta está pendiente, bloqueada por la administración o de baja.</summary>
+    Inactiva,
+}
+
 /// <summary>Lo que el login necesita del usuario. El hash solo viaja al puerto <c>IHashContrasenas</c>.</summary>
 public sealed class Usuario
 {
@@ -316,8 +338,12 @@ public interface IRepoCuentas
     /// <summary>
     /// RF-CTA-06: suma un fallo en la base, en un solo UPDATE (dos intentos al mismo tiempo no se pisan).
     /// Al llegar a <see cref="ReglasCuentas.MaxIntentos"/> bloquea <see cref="ReglasCuentas.MinutosBloqueo"/> minutos y reinicia el contador.
+    /// Devuelve hasta cuándo quedó bloqueada si este fallo la bloqueó; <c>null</c> si no.
     /// </summary>
-    Task RegistrarFalloAcceso(UsuarioId id, DateTimeOffset ahora, CancellationToken ct = default);
+    Task<DateTimeOffset?> RegistrarFalloAcceso(UsuarioId id, DateTimeOffset ahora, CancellationToken ct = default);
+
+    /// <summary>#768: anota un intento de inicio de sesión. <paramref name="motivo"/> es <c>null</c> si entró.</summary>
+    Task RegistrarIntentoAcceso(UsuarioId? id, OrigenAcceso origen, MotivoFalloAcceso? motivo, DateTimeOffset ahora, CancellationToken ct = default);
 
     /// <summary>Guarda SOLO el sha256 del token.</summary>
     Task CrearToken(UsuarioId usuarioId, PropositoToken proposito, byte[] tokenHash, DateTimeOffset expira, CancellationToken ct = default);

@@ -7,6 +7,7 @@
  */
 
 export * from './abrirAltaExentaBody.zod';
+export * from './accesoSospechoso.zod';
 export * from './aceptarConstanciaBody.zod';
 export * from './adeudoPredial.zod';
 export * from './agregarDiaBody.zod';
@@ -151,7 +152,10 @@ export * from './identidadResumen.zod';
 export * from './identidadesParams.zod';
 export * from './impuestoPago.zod';
 export * from './iniciarSesionBody.zod';
+export * from './intentoAcceso.zod';
 export * from './lista.zod';
+export * from './listaAccesos.zod';
+export * from './listaAccesosSospechosos.zod';
 export * from './listaBitacora.zod';
 export * from './listaCatalogos.zod';
 export * from './listaEntidades.zod';
@@ -162,6 +166,7 @@ export * from './listaSolicitudes.zod';
 export * from './listaTarifas.zod';
 export * from './listaTarifasVigentes.zod';
 export * from './listaUsuarios.zod';
+export * from './listarAccesosParams.zod';
 export * from './listarBitacoraParams.zod';
 export * from './listarOrdenesParams.zod';
 export * from './listarSolicitudesParams.zod';

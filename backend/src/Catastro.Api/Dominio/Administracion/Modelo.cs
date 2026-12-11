@@ -220,6 +220,37 @@ public sealed record ConsultaSolicitudes(
     }
 }
 
+/// <param name="Usuario">Id de la cuenta.</param>
+/// <param name="Ip">IP exacta, IPv4 o IPv6.</param>
+/// <param name="Exito"><c>true</c> = solo los que entraron; <c>false</c> = solo los fallidos.</param>
+public sealed record ConsultaAccesos(
+    [property: FromQuery(Name = "usuario")] string? Usuario,
+    [property: FromQuery(Name = "ip")] string? Ip,
+    [property: FromQuery(Name = "exito")] string? Exito,
+    [property: FromQuery(Name = "desde")] string? Desde,
+    [property: FromQuery(Name = "hasta")] string? Hasta,
+    [property: FromQuery(Name = "pagina")] string? Pagina,
+    [property: FromQuery(Name = "por_pagina")] string? PorPagina)
+{
+    internal (long? Usuario, bool? Exito, DateOnly? Desde, DateOnly? Hasta, uint? Pagina, uint? PorPagina) Leer() =>
+        (Query.I64(Usuario, "usuario"), Query.Bool(Exito, "exito"), Query.Fecha(Desde, "desde"), Query.Fecha(Hasta, "hasta"),
+            Query.U32(Pagina, "pagina"), Query.U32(PorPagina, "por_pagina"));
+
+    internal (FiltroAccesos, Paginacion) Validar((long? Usuario, bool? Exito, DateOnly? Desde, DateOnly? Hasta, uint? Pagina, uint? PorPagina) l)
+    {
+        var e = new Errores();
+        System.Net.IPAddress? ip = null;
+        if (Query.NoVacio(Ip) is { } texto && !System.Net.IPAddress.TryParse(texto, out ip))
+        {
+            e.Agregar("ip", "No es una dirección IP válida");
+        }
+        Query.RangoFechas(e, l.Desde, l.Hasta);
+        var p = e.Revisar(() => Query.Pagina(l.Pagina, l.PorPagina));
+        e.Terminar();
+        return (new FiltroAccesos(l.Usuario is { } u ? new UsuarioId(u) : null, ip, l.Exito, l.Desde, l.Hasta), p!.Value);
+    }
+}
+
 /// <param name="TipoTramite">cedula, no_adeudo, alta…</param>
 /// <param name="Vigentes"><c>true</c> = solo las vigentes hoy.</param>
 public sealed record ConsultaTarifas(
@@ -439,6 +470,29 @@ public sealed record SolicitudHttp(Guid Id, Guid RequestId, string Metodo, strin
     {
         ArgumentNullException.ThrowIfNull(s);
         return new(s.Id, s.RequestId, s.Metodo, s.Ruta, s.EstadoHttp, s.DuracionMs, UsuarioRef.De(s.UsuarioId, s.UsuarioCorreo), s.Rol, s.Fecha);
+    }
+}
+
+/// <summary>#768: un intento de inicio de sesión.</summary>
+/// <param name="Usuario">La cuenta que se intentó; <c>null</c> si el correo, CURP o RFC no tiene cuenta.</param>
+/// <param name="Agente">Navegador (User-Agent), hasta 256 caracteres.</param>
+/// <param name="Motivo">Por qué falló; <c>null</c> si entró. <c>contrasena</c>: incorrecta; <c>bloqueada</c>: la cuenta estaba en su bloqueo temporal y no se revisó; <c>inexistente</c>: no hay cuenta con ese dato; <c>inactiva</c>: la contraseña es correcta, pero la cuenta está pendiente, bloqueada o de baja.</param>
+public sealed record IntentoAccesoDto(long Id, DateTimeOffset Fecha, UsuarioRef? Usuario, string? Ip, string? Agente, bool Exito, string? Motivo)
+{
+    public static IntentoAccesoDto De(IntentoAcceso i)
+    {
+        ArgumentNullException.ThrowIfNull(i);
+        return new(i.Id, i.Fecha, UsuarioRef.De(i.UsuarioId, i.UsuarioCorreo), i.Ip, i.Agente, i.Exito, i.Motivo is { } m ? EnumBd.Texto(m) : null);
+    }
+}
+
+/// <summary>#768: una cuenta o una IP con muchos intentos fallidos en la última hora. Viene <c>usuario</c> o <c>ip</c>, no los dos.</summary>
+public sealed record AccesoSospechosoDto(UsuarioRef? Usuario, string? Ip, long Fallos, DateTimeOffset Primero, DateTimeOffset Ultimo)
+{
+    public static AccesoSospechosoDto De(AccesoSospechoso a)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        return new(UsuarioRef.De(a.UsuarioId, a.UsuarioCorreo), a.Ip, a.Fallos, a.Primero, a.Ultimo);
     }
 }
 
