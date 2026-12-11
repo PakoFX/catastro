@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · La captura de la cédula no acepta construcciones más grandes que el terreno
+
+- **Qué cambió:** al guardar la captura, la planta de las construcciones (el área de cada una entre sus niveles, sumada) no puede pasar la superficie del terreno, con 1 % de margen por redondeo (`Catastro.Core/Tramites/PlantaConstruida.cs`). Si se pasa, la API responde 422 en `campos.construcciones` con las dos cifras («Las construcciones ocupan 99,999.00 m² de planta… y el terreno mide 49.93 m²…»), y la pantalla lo muestra como ya mostraba los demás errores de la captura.
+- **Por qué:** en el recorrido de hoy, la captura aceptó 99,999 m² de construcción en un lote de 49.93 m² y el avalúo de construcción salió en $485 millones. De los 171,159 predios con construcciones de la base local, solo uno se pasa de su terreno, por 0.3 %.
+- **Pruebas:** unitarias `PlantaConstruidaPruebas`; integración `CedulaG7Pruebas` (99,999 m² → 422 con el mensaje). En `OrdenesPruebas.Rf_Tra_11_CapturaDeLaCedula`, la segunda construcción pasa de 80.5 a 40.5 m² en dos niveles, porque la de antes no cabía en el lote de prueba de 64 m².
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
 ## 2026-12-11 · La bitácora tiene RLS (#769)
 
 - **Qué cambió:** migración 0137: `auditoria.bitacora` tiene RLS.
@@ -20,7 +28,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Lo que no cambia:** los disparadores de auditoría son del dueño de la tabla y no pasan por la RLS, así que la cadena de hashes sigue completa. UPDATE y DELETE siguen prohibidos.
 - **Por qué:** la bitácora solo la protegían los filtros de la API; la ERS pide RLS en las tablas con datos de personas (#769). La prueba que la leía sin usuario ya la corrigió Eve en #817.
 - **Pruebas:** `AdministracionPruebas.Rf_Adm_02_BitacoraConRls` (el ADM la lee, el Gestor no, y nadie inserta a nombre de otro) y la verificación íntegra de la bitácora.
-- **Commit:** `pendiente`.
+- **Commit:** `7392dca`.
 - **Cómo revertirlo:** `git revert <primero>^..<último>` (2 commits) y una migración nueva con `ALTER TABLE auditoria.bitacora DISABLE ROW LEVEL SECURITY`. La 0137 no se edita.
 
 ## 2026-12-11 · El ingreso dice cuántos intentos quedan y, bloqueada la cuenta, cuenta los minutos en el botón

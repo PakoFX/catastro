@@ -2882,7 +2882,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             estado_fisico = "construido",
             tipo_suelo = suelo,
             coeficientes = new[] { coeficiente },
-            construcciones = new object[] { new { id = construccion, tipologia_id = tipologia, estado = "Bueno", terminacion = "Completa", anio = 1990, area_m2 = 40, niveles = 1 }, new { tipologia_id = tipologia, estado = "Bueno", terminacion = "Completa", anio = 2010, area_m2 = 80.5, niveles = 2 } },
+            construcciones = new object[] { new { id = construccion, tipologia_id = tipologia, estado = "Bueno", terminacion = "Completa", anio = 1990, area_m2 = 40, niveles = 1 }, new { tipologia_id = tipologia, estado = "Bueno", terminacion = "Completa", anio = 2010, area_m2 = 40.5, niveles = 2 } },
         };
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "PUT", ruta, Datos("comercial"))).Estado); // sin expediente
         foreach (var k in t.GetProperty("requisitos").EnumerateArray().Where(r => r.GetProperty("obligatorio").GetBoolean()).Select(r => Texto(r, "clave")).ToList())
@@ -2923,7 +2923,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (e2, f) = await Pedir(dir, "POST", $"/api/v1/tramites/{folio}/firmar");
         Assert.True(e2 == HttpStatusCode.OK, f.ToString());
         Assert.Equal("comercial", await Escalar<string>("SELECT uso::text FROM cartografia.predio WHERE predio_id = @predio", new { predio }));
-        Assert.Equal((1L, 1L), (await Escalar<long>("SELECT count(*) FROM cartografia.construccion WHERE predio_id = @predio AND vigente AND area_m2 = 80.5", new { predio }),
+        Assert.Equal((1L, 1L), (await Escalar<long>("SELECT count(*) FROM cartografia.construccion WHERE predio_id = @predio AND vigente AND area_m2 = 40.5", new { predio }),
             await Escalar<long>("SELECT count(*) FROM cartografia.predio_coeficiente WHERE predio_id = @predio", new { predio })));
         Assert.True(await Escalar<bool>("SELECT vigente FROM cartografia.construccion WHERE construccion_id = @construccion", new { construccion })); // la que no cambió sigue igual
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "PUT", ruta, Datos("industrial"))).Estado);
