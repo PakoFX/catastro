@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Estadísticas en teléfono: la cobertura enseña los cuatro servicios y no hace una página de 9,000 px
+
+- **Qué cambió:**
+  - **Cobertura por colonia:**
+    - En teléfono, cada colonia va en su renglón con sus cuatro servicios abajo, cada uno con su nombre. Antes había que desplazar a lo ancho y solo se veían dos.
+    - Se muestran las primeras 20 colonias y «Ver las N colonias restantes» trae las demás. Antes salían las ~200, una página de unos 9,000 px.
+  - **«Calles con menos servicios»:** en teléfono, cada calle es una tarjeta y la columna de servicios ya no se corta.
+- **Por qué:** lo encontró la auditoría en vivo del módulo de Pako.
+- **Pruebas:** e2e nueva a 360 px. Revisa que los cuatro servicios quepan sin desplazar, que no haya desbordamiento horizontal, que «Ver las 10 colonias restantes» funcione y que la tarjeta de la calle quepa. `estadisticas.spec.ts`, `estados-personal.spec.ts`, `accesibilidad-mapa.spec.ts` y `tablas-personal.spec.ts`: 59 de 59.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Solo web.
+
 ## 2026-12-11 · Editor de trazo: dos pestañas sobre la misma orden ya no se pisan el borrador
 
 - **Qué cambió:**

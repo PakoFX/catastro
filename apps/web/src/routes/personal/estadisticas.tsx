@@ -136,7 +136,8 @@ function Servicios() {
           Calles con menos servicios
         </h2>
         <MarcoTabla>
-          <Table aria-label="Predios por filtro">
+          {/* En teléfono cada calle es una tarjeta: la columna de servicios ya no se corta. */}
+          <Table aria-label="Predios por filtro" movil="filas">
             <TableHeader>
               <TableRow>
                 <TableHead className="w-12">#</TableHead>
@@ -155,10 +156,10 @@ function Servicios() {
               ) : (
                 e.calles.map((c, i) => (
                   <TableRow key={`${c.calle}·${c.colonia}`}>
-                    <TableCell className="tabular-nums">{i + 1}</TableCell>
-                    <TableCell>{c.calle}</TableCell>
-                    <TableCell>{c.colonia}</TableCell>
-                    <TableCell className="text-right tabular-nums">
+                    <TableCell etiquetaMovil="#" className="tabular-nums">{i + 1}</TableCell>
+                    <TableCell etiquetaMovil="Calle">{c.calle}</TableCell>
+                    <TableCell etiquetaMovil="Colonia">{c.colonia}</TableCell>
+                    <TableCell etiquetaMovil="Servicios disponibles" className="tabular-nums sm:text-right">
                       {c.servicios} de {e.total_servicios}
                     </TableCell>
                   </TableRow>
