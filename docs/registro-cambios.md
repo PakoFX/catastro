@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · El trámite dice «Pagado» hasta que se envía el trazo, y el Director ve qué espera oposición (#702)
+
+- **Qué cambió:**
+  - el alta, la fusión y la subdivisión se quedan en `pagado` al pagarse y pasan a `por_autorizar` cuando el Gestor envía el trazo; si el Director lo regresa, vuelven a `pagado`;
+  - en el tablero del Director, «Trazos por autorizar» se llama «Órdenes por autorizar» y dice hasta cuándo se espera la oposición de un cambio de propietario (campo `orden.oposicion_hasta`);
+  - al autorizar una fusión, la superficie del predio (`superficie_m2`) pasa a ser la del trazo.
+- **Por qué:** el ciudadano leía «Por autorizar» antes de la visita y del trazo; el Director intentaba autorizar cambios que aún no se podían; y «Mis predios» mostraba la superficie del lote original.
+- **Migración:** `0115_movimientos_por_trazar.sql` regresa a `pagado` lo que ya estaba pagado y sin trazo enviado, y deja que envíe su trazo el Gestor que lo hizo aunque otro lleve el caso (en la fusión y la subdivisión ya podía trazarlo).
+- **Pruebas:** `OrdenesPruebas` (alta, fusión y cambio de propietario) e `inicio-personal.spec.ts` (e2e).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Los trámites que la migración regresó a `pagado` se quedan así; con el código anterior habría que pasarlos a `por_autorizar` a mano.
+
 ## 2026-12-11 · El alta muestra el domicilio que se declaró y le pone límites (#689)
 
 - **Qué cambió:**

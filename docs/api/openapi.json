@@ -15242,6 +15242,14 @@
           "estado": {
             "type": "string",
             "description": "`abierta`, `en_trazo`, `por_autorizar`, `devuelta`, `cerrada` o `cancelada`."
+          },
+          "oposicion_hasta": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Cambio de propietario: último día para oponerse, mientras no venza; antes no se autoriza."
           }
         }
       },

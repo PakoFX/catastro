@@ -111,11 +111,12 @@ for (const rol of ['GES', 'DIR'] as const) {
     await page.route('**/api/v1/panel/resumen', (peticion) => peticion.fulfill({ json: {} }))
     const base = { fecha_solicitud: '2026-12-01T12:00:00Z', fecha_limite: '2026-12-09', titular: 'Demo Ciudadano' }
     const elementos = rol === 'GES' ? [
-      { ...base, folio: 'CAT-2026-000041', tipo: 'alta', estado: 'por_autorizar', mio: true, dias_habiles: 1, orden: { id: 42, estado: 'abierta' } },
+      { ...base, folio: 'CAT-2026-000041', tipo: 'alta', estado: 'pagado', mio: true, dias_habiles: 1, orden: { id: 42, estado: 'abierta' } },
       { ...base, folio: 'CAT-2026-000042', tipo: 'baja', estado: 'en_revision', mio: true, dias_habiles: 8, devolucion: 'Adjuntar el croquis actualizado' },
     ] : [
       { ...base, folio: 'CAT-2026-000043', tipo: 'alta', estado: 'en_revision', dias_habiles: -1 },
       { ...base, folio: 'CAT-2026-000044', tipo: 'fusion', estado: 'por_autorizar', dias_habiles: 5, orden: { id: 44, estado: 'por_autorizar' } },
+      { ...base, folio: 'CAT-2026-000046', tipo: 'cambio_propietario', estado: 'por_autorizar', dias_habiles: 5, orden: { id: 46, estado: 'por_autorizar', oposicion_hasta: '2026-12-28' } },
       { ...base, folio: 'CAT-2026-000045', tipo: 'cedula', estado: 'por_autorizar', dias_habiles: 3 },
     ]
     await page.route('**/api/v1/tramites?**', (peticion) => {
@@ -147,7 +148,8 @@ for (const rol of ['GES', 'DIR'] as const) {
       await expect(page).toHaveURL(/\/personal\/ordenes\/42$/)
     } else {
       await expect(bloque(/Cobros por autorizar/).getByRole('link', { name: 'CAT-2026-000043' })).toHaveAttribute('href', '/personal/bandeja/CAT-2026-000043')
-      await expect(bloque(/Trazos por autorizar/).getByRole('link', { name: 'Abrir orden de CAT-2026-000044' })).toHaveAttribute('href', '/personal/ordenes/44')
+      await expect(bloque(/Órdenes por autorizar/).getByRole('link', { name: 'Abrir orden de CAT-2026-000044' })).toHaveAttribute('href', '/personal/ordenes/44')
+      await expect(bloque(/Órdenes por autorizar/).getByText('Espera el plazo de oposición')).toHaveCount(1) // #702: solo el cambio de propietario
       await expect(bloque(/Documentos por firmar/).getByRole('link', { name: 'CAT-2026-000045' })).toBeVisible()
       await expect(bloque(/Casos vencidos/).getByRole('link', { name: 'CAT-2026-000043' })).toBeVisible()
     }

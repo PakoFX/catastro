@@ -45,14 +45,14 @@ public enum EventoTramite
     /// <summary>RF-MOV-10: con su documento, el bien exento pasa a «pagado» (sin cobro) para que el Gestor lo trace.</summary>
     AbrirExento,
 
-    /// <summary>RF-MOV-10: el Gestor envía al Director el trazo del bien exento.</summary>
+    /// <summary>#702: el Gestor envía al Director el trazo del alta (también la exenta), la fusión o la subdivisión.</summary>
     EnviarTrazo,
 
-    /// <summary>RF-MOV-10: el Director regresa el trazo del bien exento; vuelve con el Gestor.</summary>
+    /// <summary>#702: el Director regresa ese trazo; vuelve con el Gestor.</summary>
     DevolverTrazo,
 
-    /// <summary>RF-MOV-10: el Director rechaza el bien exento antes de que le envíen el trazo.</summary>
-    DenegarExento,
+    /// <summary>#702: el Director rechaza el alta, la fusión o la subdivisión antes de que le envíen el trazo.</summary>
+    DenegarSinTrazo,
 
     /// <summary>RF-MOV-10: el Gestor que abrió el bien exento lo cancela antes de enviar el trazo.</summary>
     CancelarExento,
@@ -114,7 +114,7 @@ public static class Eventos
         EventoTramite.AbrirExento => "abrir exento",
         EventoTramite.EnviarTrazo => "enviar el trazo",
         EventoTramite.DevolverTrazo => "regresar el trazo",
-        EventoTramite.DenegarExento => "denegar",
+        EventoTramite.DenegarSinTrazo => "denegar",
         EventoTramite.CancelarExento => "cancelar",
         EventoTramite.EnviarAFirma => "enviar a firma",
         EventoTramite.DevolverAlGestor or EventoTramite.DevolverAlGestorExento => "devolver al gestor",
@@ -142,7 +142,7 @@ public static class Eventos
     public static bool ExigeMotivo(this EventoTramite e) =>
         e is EventoTramite.Observar or EventoTramite.Regresar or EventoTramite.Rechazar or EventoTramite.Denegar
             or EventoTramite.DevolverAlGestor or EventoTramite.DevolverAlGestorExento
-            or EventoTramite.DevolverTrazo or EventoTramite.DenegarExento;
+            or EventoTramite.DevolverTrazo or EventoTramite.DenegarSinTrazo;
 }
 
 public static class MaquinaTramite
@@ -178,10 +178,10 @@ public static class MaquinaTramite
         (EstadoTramite.Recibido, EventoTramite.AbrirPago) => EstadoTramite.PorPagar,
         (EstadoTramite.Pagado, EventoTramite.AplicarPredial) => EstadoTramite.Emitido,
         (EstadoTramite.EnRevision, EventoTramite.AbrirExento) => EstadoTramite.Pagado,
-        // RF-MOV-10 (#692): solo el alta de oficio; lo comprueban los servicios.
+        // #692 y #702: lo que se traza espera en «pagado» hasta que el Gestor envía el trazo. CancelarExento, solo el alta de oficio.
         (EstadoTramite.Pagado, EventoTramite.EnviarTrazo) => EstadoTramite.PorAutorizar,
         (EstadoTramite.PorAutorizar, EventoTramite.DevolverTrazo) => EstadoTramite.Pagado,
-        (EstadoTramite.Pagado, EventoTramite.DenegarExento) => EstadoTramite.Rechazado,
+        (EstadoTramite.Pagado, EventoTramite.DenegarSinTrazo) => EstadoTramite.Rechazado,
         (EstadoTramite.Pagado, EventoTramite.CancelarExento) => EstadoTramite.Cancelado,
         (EstadoTramite.Pagado, EventoTramite.EnviarAFirma) => EstadoTramite.PorAutorizar,
         (EstadoTramite.EnRevision, EventoTramite.EnviarAFirma) => EstadoTramite.PorAutorizar,
@@ -234,10 +234,14 @@ public sealed class Tramite
         {
             throw new Conflicto("Solo el cambio de zona se abre de oficio");
         }
-        if (evento is (EventoTramite.AbrirExento or EventoTramite.EnviarTrazo or EventoTramite.DevolverTrazo
-            or EventoTramite.DenegarExento or EventoTramite.CancelarExento) && Tipo != TipoTramite.Alta)
+        if (evento is (EventoTramite.AbrirExento or EventoTramite.CancelarExento) && Tipo != TipoTramite.Alta)
         {
             throw new Conflicto("Solo el alta de un bien exento sigue este paso");
+        }
+        if (evento is (EventoTramite.EnviarTrazo or EventoTramite.DevolverTrazo or EventoTramite.DenegarSinTrazo)
+            && Tipo is not (TipoTramite.Alta or TipoTramite.Fusion or TipoTramite.Subdivision))
+        {
+            throw new Conflicto("Solo el alta, la fusión y la subdivisión llevan trazo");
         }
         // La cédula (BPMN G7) y, desde RF-CAS-04 (#236), la baja y el cambio de propietario que el Director devuelve.
         if (evento is EventoTramite.EnviarAFirma or EventoTramite.DevolverAlGestor or EventoTramite.DevolverAlGestorExento
@@ -385,7 +389,8 @@ public sealed record ResumenTramite(
 
 /// <summary>MIG-11 (#310): la orden de trabajo de un movimiento, para saber su paso real (por trazar, plano por autorizar…).</summary>
 /// <param name="Estado"><c>abierta</c>, <c>en_trazo</c>, <c>por_autorizar</c>, <c>devuelta</c>, <c>cerrada</c> o <c>cancelada</c>.</param>
-public sealed record OrdenDelTramite(long Id, string Estado);
+/// <param name="OposicionHasta">Cambio de propietario: último día para oponerse, mientras no venza (#702); antes no se autoriza.</param>
+public sealed record OrdenDelTramite(long Id, string Estado, DateOnly? OposicionHasta = null);
 
 /// <summary>Un cambio de estado tal como lo ve el historial.</summary>
 /// <param name="Actor">Quién lo hizo (<see cref="ReglasActores.Quien"/>); <c>null</c> si no se consultó.</param>

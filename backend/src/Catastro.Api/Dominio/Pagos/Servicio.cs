@@ -231,8 +231,9 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             return null;
         }
         // Pagado y con expediente aprobado: pasa solo a la firma del Director (§8.1). La cédula no: se queda
-        // pagada con el Gestor, que la captura y la envía a firma (BPMN G7).
-        if (t.Tipo != TipoTramite.Cedula)
+        // pagada con el Gestor, que la captura y la envía a firma (BPMN G7). Lo que se traza tampoco (#702): espera
+        // pagado hasta que el Gestor envía el trazo.
+        if (t.Tipo != TipoTramite.Cedula && !Cobro.SeProponen(t.Tipo))
         {
             var siguiente = Siguiente(t);
             var c2 = siguiente.Transicionar(EventoTramite.PasarAAutorizacion, null, null);
