@@ -15782,9 +15782,10 @@
               "bloqueada",
               "inexistente",
               "inactiva",
+              "se_bloqueo",
               null
             ],
-            "description": "Por qué falló; `null` si entró. `contrasena`: incorrecta; `bloqueada`: la cuenta estaba en su bloqueo temporal y no se revisó; `inexistente`: no hay cuenta con ese dato; `inactiva`: la contraseña es correcta, pero la cuenta está pendiente, bloqueada o de baja."
+            "description": "Por qué falló; `null` si entró. `contrasena`: incorrecta; `bloqueada`: la cuenta estaba en su bloqueo temporal y no se revisó; `inexistente`: no hay cuenta con ese dato; `inactiva`: la contraseña es correcta, pero la cuenta está pendiente, bloqueada o de baja; `se_bloqueo`: contraseña o código del segundo factor equivocado con el que la cuenta quedó en su bloqueo temporal."
           },
           "usuario": {
             "oneOf": [

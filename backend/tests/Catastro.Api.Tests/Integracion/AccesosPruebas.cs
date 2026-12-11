@@ -89,14 +89,15 @@ public sealed class AccesosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         {
             Assert.Equal(HttpStatusCode.Unauthorized, (await Login(correo, $"mala-{i}-xxxxxxxx")).Estado);
         }
-        // Bloqueada: ni la correcta entra, y el intento queda como «bloqueada», sin revisar la contraseña.
+        // El quinto fallo seguido bloquea la cuenta y queda como «se_bloqueo». Bloqueada, ni la correcta entra, y el
+        // intento queda como «bloqueada», sin revisar la contraseña.
         Assert.Equal(HttpStatusCode.Unauthorized, (await Login(correo, Clave)).Estado);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Login(correo, "otra-mas-durante-el-bloqueo")).Estado);
 
         var todos = await Accesos(adm, $"usuario={id}");
         Assert.Equal(9, todos.GetProperty("total").GetInt64());
         Assert.Equal(
-            ["bloqueada", "bloqueada", "contrasena", "contrasena", "contrasena", "contrasena", "contrasena", "exito", "contrasena"],
+            ["bloqueada", "bloqueada", "se_bloqueo", "contrasena", "contrasena", "contrasena", "contrasena", "exito", "contrasena"],
             Motivos(todos));
         var primero = todos.GetProperty("elementos")[0];
         Assert.Equal(id, primero.GetProperty("usuario").GetProperty("id").GetInt64());

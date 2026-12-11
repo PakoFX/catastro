@@ -13,7 +13,7 @@ export const IntentoAcceso = zod.object({
   "fecha": zod.iso.datetime({"offset":true}),
   "id": zod.int(),
   "ip": zod.string().nullish(),
-  "motivo": zod.union([zod.literal('contrasena'),zod.literal('bloqueada'),zod.literal('inexistente'),zod.literal('inactiva'),zod.literal(null)]).nullish().describe('Por qué falló; `null` si entró. `contrasena`: incorrecta; `bloqueada`: la cuenta estaba en su bloqueo temporal y no se revisó; `inexistente`: no hay cuenta con ese dato; `inactiva`: la contraseña es correcta, pero la cuenta está pendiente, bloqueada o de baja.'),
+  "motivo": zod.union([zod.literal('contrasena'),zod.literal('bloqueada'),zod.literal('inexistente'),zod.literal('inactiva'),zod.literal('se_bloqueo'),zod.literal(null)]).nullish().describe('Por qué falló; `null` si entró. `contrasena`: incorrecta; `bloqueada`: la cuenta estaba en su bloqueo temporal y no se revisó; `inexistente`: no hay cuenta con ese dato; `inactiva`: la contraseña es correcta, pero la cuenta está pendiente, bloqueada o de baja; `se_bloqueo`: contraseña o código del segundo factor equivocado con el que la cuenta quedó en su bloqueo temporal.'),
   "usuario": zod.union([zod.null(),zod.object({
   "correo": zod.string().nullish().describe('`null` si la cuenta ya no existe.'),
   "id": zod.int()

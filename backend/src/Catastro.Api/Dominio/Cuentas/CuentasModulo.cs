@@ -135,9 +135,7 @@ public sealed class CuentasModulo : IModulo
         {
             contrasena = null;
         }
-        var agente = http.Request.Headers.UserAgent.ToString() is { Length: > 0 } a ? a[..Math.Min(a.Length, 256)] : null;
-        var origen = new Catastro.Core.Cuentas.OrigenAcceso(http.Connection.RemoteIpAddress, agente);
-        var id = await ServicioCuentas.IniciarSesion(pg, p, anonimo.Ctx, quien, contrasena, origen, ct);
+        var id = await ServicioCuentas.IniciarSesion(pg, p, anonimo.Ctx, quien, contrasena, Origen(http), ct);
         Cookie(http, id.ToString(), ServicioCuentas.HorasSesion * 3600L);
         return TypedResults.NoContent();
     }
@@ -159,8 +157,7 @@ public sealed class CuentasModulo : IModulo
         {
             contrasena = null; // una contraseña sin forma también es incorrecta y cuenta como intento
         }
-        var agente = http.Request.Headers.UserAgent.ToString() is { Length: > 0 } a ? a[..Math.Min(a.Length, 256)] : null;
-        await ServicioCuentas.EliminarCuenta(pg, p, s.Ctx, contrasena, s.Elevada, new Catastro.Core.Cuentas.OrigenAcceso(http.Connection.RemoteIpAddress, agente), ct);
+        await ServicioCuentas.EliminarCuenta(pg, p, s.Ctx, contrasena, s.Elevada, Origen(http), ct);
         Cookie(http, "", 0);
         return TypedResults.NoContent();
     }
@@ -246,17 +243,24 @@ public sealed class CuentasModulo : IModulo
         return TypedResults.Ok(new NuevoTotp(secreto, uri, Totp.GenerarQr(uri)));
     }
 
-    private static async Task<NoContent> ConfirmarTotp(
-        Sesion s, ConfirmarTotp c, Pg pg, Totp totp, IReloj reloj, CancellationToken ct)
+    /// <summary>IP y navegador (hasta 256 caracteres) del intento de acceso, para el historial del Administrador (#768).</summary>
+    private static Catastro.Core.Cuentas.OrigenAcceso Origen(HttpContext http)
     {
-        await ServicioCuentas.ConfirmarTotp(pg, totp, reloj, s.Ctx, s.Id, c.Secreto, c.Codigo, ct);
+        var agente = http.Request.Headers.UserAgent.ToString() is { Length: > 0 } a ? a[..Math.Min(a.Length, 256)] : null;
+        return new Catastro.Core.Cuentas.OrigenAcceso(http.Connection.RemoteIpAddress, agente);
+    }
+
+    private static async Task<NoContent> ConfirmarTotp(
+        Sesion s, ConfirmarTotp c, Pg pg, Totp totp, IReloj reloj, HttpContext http, CancellationToken ct)
+    {
+        await ServicioCuentas.ConfirmarTotp(pg, totp, reloj, s.Ctx, s.Id, c.Secreto, c.Codigo, Origen(http), ct);
         return TypedResults.NoContent();
     }
 
     private static async Task<NoContent> SegundoFactor(
-        Sesion s, CodigoTotp c, Pg pg, Totp totp, IReloj reloj, CancellationToken ct)
+        Sesion s, CodigoTotp c, Pg pg, Totp totp, IReloj reloj, HttpContext http, CancellationToken ct)
     {
-        await ServicioCuentas.VerificarSegundoFactor(pg, totp, reloj, s.Ctx, s.Id, c.Codigo, ct);
+        await ServicioCuentas.VerificarSegundoFactor(pg, totp, reloj, s.Ctx, s.Id, c.Codigo, Origen(http), ct);
         return TypedResults.NoContent();
     }
 
@@ -266,7 +270,7 @@ public sealed class CuentasModulo : IModulo
         return TypedResults.Ok(new RetoEfirmaRespuesta(reto.RetoId.ToString(), Convert.ToBase64String(reto.Reto), reto.ExpiraEn));
     }
 
-    private static async Task<NoContent> ConfirmarEfirma(Sesion s, ConfirmarEfirmaSolicitud c, Pg pg, IReloj reloj, CancellationToken ct)
+    private static async Task<NoContent> ConfirmarEfirma(Sesion s, ConfirmarEfirmaSolicitud c, Pg pg, IReloj reloj, HttpContext http, CancellationToken ct)
     {
         if (!Guid.TryParse(c.RetoId, out var retoId))
         {
@@ -283,7 +287,7 @@ public sealed class CuentasModulo : IModulo
         {
             throw new Validacion("certificado_der", "El certificado o la firma no tienen un formato valido.");
         }
-        await ServicioCuentas.ConfirmarEfirma(pg, reloj, s.Ctx, s.Id, retoId, cert, firma, s.SegundoFactor, ct);
+        await ServicioCuentas.ConfirmarEfirma(pg, reloj, s.Ctx, s.Id, retoId, cert, firma, s.SegundoFactor, Origen(http), ct);
         return TypedResults.NoContent();
     }
 }

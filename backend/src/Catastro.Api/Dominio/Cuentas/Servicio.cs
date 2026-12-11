@@ -277,19 +277,36 @@ public static class ServicioCuentas
 
     /// <summary>
     /// Anota el intento fallido y lo confirma. Solo una contraseña incorrecta suma al contador (RF-CTA-06); si con ella
-    /// la cuenta se bloquea, se le avisa al dueño por correo con la hora en que podrá volver a entrar (#768).
+    /// la cuenta se bloquea, el intento queda como «se bloqueó» para el Administrador y se le avisa al dueño por correo
+    /// con la hora en que podrá volver a entrar (#768).
     /// </summary>
     private static async Task Fallo<TTx>(TTx tx, PuertosCuentas p, Usuario? usuario, MotivoFalloAcceso motivo, OrigenAcceso origen, DateTimeOffset ahora, CancellationToken ct)
         where TTx : ITransaccion, IRepoCuentas, IColaTrabajo
     {
         if (usuario is not null && motivo == MotivoFalloAcceso.Contrasena
-            && await tx.RegistrarFalloAcceso(usuario.Id, ahora, ct) is { } hasta
-            && usuario.Estado is EstadoUsuario.Verificada or EstadoUsuario.Pendiente)
+            && await tx.RegistrarFalloAcceso(usuario.Id, ahora, ct) is { } hasta)
         {
-            await tx.Encolar(Correos.CuentaBloqueada(usuario.Correo, hasta, $"{p.UrlPublica}/recuperar"), null, ct);
+            motivo = MotivoFalloAcceso.SeBloqueo;
+            if (usuario.Estado is EstadoUsuario.Verificada or EstadoUsuario.Pendiente)
+            {
+                await tx.Encolar(Correos.CuentaBloqueada(usuario.Correo, hasta, $"{p.UrlPublica}/recuperar"), null, ct);
+            }
         }
         await tx.RegistrarIntentoAcceso(usuario?.Id, origen, motivo, ahora, ct);
         await tx.Confirmar(ct);
+    }
+
+    /// <summary>
+    /// Un código del segundo factor (TOTP o e.firma) equivocado suma al mismo contador que la contraseña (RF-CTA-06).
+    /// Solo el que bloquea la cuenta queda entre los intentos de acceso, como «se bloqueó», con la IP y el navegador.
+    /// </summary>
+    private static async Task FalloSegundoFactor<TTx>(TTx tx, Usuario u, OrigenAcceso origen, DateTimeOffset ahora, CancellationToken ct)
+        where TTx : ITransaccion, IRepoCuentas
+    {
+        if (await tx.RegistrarFalloAcceso(u.Id, ahora, ct) is not null)
+        {
+            await tx.RegistrarIntentoAcceso(u.Id, origen, MotivoFalloAcceso.SeBloqueo, ahora, ct);
+        }
     }
 
     /// <summary>
@@ -517,7 +534,7 @@ public static class ServicioCuentas
     /// RF-CTA-08 paso 2: el primer código válido guarda el secreto (cifrado) y eleva la sesión. Los fallos
     /// cuentan para el bloqueo de 5, igual que en el ingreso, y el código usado ya no vale para verificar.
     /// </summary>
-    public static async Task ConfirmarTotp<TTx>(IAlmacen<TTx> almacen, Totp totp, IReloj reloj, Contexto ctx, Guid sesionId, string secreto, string codigo, CancellationToken ct = default)
+    public static async Task ConfirmarTotp<TTx>(IAlmacen<TTx> almacen, Totp totp, IReloj reloj, Contexto ctx, Guid sesionId, string secreto, string codigo, OrigenAcceso origen, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoCuentas, IRepoSesiones
     {
         ArgumentNullException.ThrowIfNull(almacen);
@@ -544,7 +561,7 @@ public static class ServicioCuentas
         }
         if (paso is null)
         {
-            await tx.RegistrarFalloAcceso(u.Id, ahora, ct);
+            await FalloSegundoFactor(tx, u, origen, ahora, ct);
             await tx.Confirmar(ct); // el intento cuenta aunque se responda error
             throw new Validacion("codigo", "El código no es correcto");
         }
@@ -577,7 +594,7 @@ public static class ServicioCuentas
     /// Código de la app autenticadora: eleva la sesión. Los fallos cuentan para el bloqueo de 5.
     /// Cada código vale una sola vez (RF-CTA-08): uno ya usado, o de un paso anterior, cuenta como fallo.
     /// </summary>
-    public static async Task VerificarSegundoFactor<TTx>(IAlmacen<TTx> almacen, Totp totp, IReloj reloj, Contexto ctx, Guid sesionId, string codigo, CancellationToken ct = default)
+    public static async Task VerificarSegundoFactor<TTx>(IAlmacen<TTx> almacen, Totp totp, IReloj reloj, Contexto ctx, Guid sesionId, string codigo, OrigenAcceso origen, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoCuentas, IRepoSesiones
     {
         ArgumentNullException.ThrowIfNull(almacen);
@@ -602,7 +619,7 @@ public static class ServicioCuentas
         if (Totp.Paso(secreto, (codigo ?? "").Trim(), ahora.ToUnixTimeSeconds()) is not { } paso
             || !await tx.UsarPasoTotp(u.Id, paso, ct))
         {
-            await tx.RegistrarFalloAcceso(u.Id, ahora, ct);
+            await FalloSegundoFactor(tx, u, origen, ahora, ct);
             await tx.Confirmar(ct);
             throw new Validacion("codigo", "El código no es correcto");
         }
@@ -631,7 +648,7 @@ public static class ServicioCuentas
     }
 
     /// <summary>RF-46: verifica la firma del reto con el certificado y eleva la sesion (medio de autenticacion del personal).</summary>
-    public static async Task ConfirmarEfirma<TTx>(IAlmacen<TTx> almacen, IReloj reloj, Contexto ctx, Guid sesionId, Guid retoId, byte[] certificadoDer, byte[] firma, bool segundoFactor, CancellationToken ct = default)
+    public static async Task ConfirmarEfirma<TTx>(IAlmacen<TTx> almacen, IReloj reloj, Contexto ctx, Guid sesionId, Guid retoId, byte[] certificadoDer, byte[] firma, bool segundoFactor, OrigenAcceso origen, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoCuentas, IRepoSesiones
     {
         ArgumentNullException.ThrowIfNull(almacen);
@@ -675,13 +692,13 @@ public static class ServicioCuentas
         }
         catch (Validacion)
         {
-            await FalloEfirma(tx, u, retoId, ahora, ct);
+            await FalloEfirma(tx, u, retoId, origen, ahora, ct);
             throw;
         }
 
         if (!Efirma.VerificarFirma(cert.Der, reto.Reto, firma))
         {
-            await FalloEfirma(tx, u, retoId, ahora, ct);
+            await FalloEfirma(tx, u, retoId, origen, ahora, ct);
             throw new Validacion("firma", "La firma no corresponde al certificado o al reto.");
         }
 
@@ -699,7 +716,7 @@ public static class ServicioCuentas
             && (string.IsNullOrWhiteSpace(cert.Rfc)
                 || !string.Equals(rfcCuenta.Trim(), cert.Rfc, StringComparison.OrdinalIgnoreCase)))
         {
-            await FalloEfirma(tx, u, retoId, ahora, ct);
+            await FalloEfirma(tx, u, retoId, origen, ahora, ct);
             throw new Validacion("certificado_der", "El certificado no corresponde al RFC de la cuenta.");
         }
 
@@ -714,10 +731,10 @@ public static class ServicioCuentas
         await tx.Confirmar(ct);
     }
 
-    private static async Task FalloEfirma<TTx>(TTx tx, Usuario u, Guid retoId, DateTimeOffset ahora, CancellationToken ct)
+    private static async Task FalloEfirma<TTx>(TTx tx, Usuario u, Guid retoId, OrigenAcceso origen, DateTimeOffset ahora, CancellationToken ct)
         where TTx : ITransaccion, IRepoCuentas, IRepoSesiones
     {
-        await tx.RegistrarFalloAcceso(u.Id, ahora, ct);
+        await FalloSegundoFactor(tx, u, origen, ahora, ct);
         await tx.ConsumirRetoEfirma(retoId, ahora, ct);
         await tx.Confirmar(ct);
     }
