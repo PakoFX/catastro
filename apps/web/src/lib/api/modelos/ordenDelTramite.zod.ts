@@ -9,7 +9,8 @@ import * as zod from 'zod';
 
 export const OrdenDelTramite = zod.object({
   "id": zod.int(),
-  "estado": zod.string().describe('`abierta`, `en_trazo`, `por_autorizar`, `devuelta`, `cerrada` o `cancelada`.')
+  "estado": zod.string().describe('`abierta`, `en_trazo`, `por_autorizar`, `devuelta`, `cerrada` o `cancelada`.'),
+  "oposicion_hasta": zod.iso.date().nullish().describe('Cambio de propietario: último día para oponerse, mientras no venza; antes no se autoriza.')
 }).describe('MIG-11 (#310): la orden de trabajo de un movimiento, para saber su paso real (por trazar, plano por autorizar…).')
 
 export type OrdenDelTramite = zod.input<typeof OrdenDelTramite>;

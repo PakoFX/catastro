@@ -27,6 +27,7 @@ public sealed partial class PgTx : IRepoTramites
         string? Devolucion,
         long? OrdenId,
         string? OrdenEstado,
+        DateOnly? OposicionHasta,
         bool? Mio);
 
     private static ResumenTramite AResumen(FilaResumen f) => new(
@@ -42,7 +43,7 @@ public sealed partial class PgTx : IRepoTramites
         f.Asignado,
         f.DiasHabiles,
         f.Devolucion,
-        f.OrdenId is { } o ? new OrdenDelTramite(o, f.OrdenEstado!) : null,
+        f.OrdenId is { } o ? new OrdenDelTramite(o, f.OrdenEstado!, f.OposicionHasta) : null,
         f.Mio);
 
     /// <remarks>#689: el predio de un alta aún no tiene calle oficial; su dirección es el domicilio que declaró quien la pidió.</remarks>
@@ -71,7 +72,7 @@ public sealed partial class PgTx : IRepoTramites
     /// <summary>MIG-11 (#310): la orden de trabajo más reciente (de <c>JoinsResumen</c>) y si el caso es de quien consulta.</summary>
     private const string OrdenYMio =
         """
-        ow.ot_id AS orden_id, ow.estado AS orden_estado,
+        ow.ot_id AS orden_id, ow.estado AS orden_estado, ow.oposicion_hasta,
         CASE WHEN seguridad.rol_actual() IN ('GES', 'DIR', 'ADM') THEN coalesce(t.asignado_a = seguridad.usuario_actual(), false) END AS mio
         """;
 
@@ -100,7 +101,9 @@ public sealed partial class PgTx : IRepoTramites
         LEFT JOIN LATERAL (SELECT predio_id FROM tramites.tramite_predio
                             WHERE tramite_id = t.tramite_id ORDER BY predio_id LIMIT 1) tp ON true
         LEFT JOIN cartografia.v_predio_ficha pf ON pf.predio_id = tp.predio_id
-        LEFT JOIN LATERAL (SELECT w.ot_id, w.estado::text AS estado FROM tramites.orden_trabajo w
+        LEFT JOIN LATERAL (SELECT w.ot_id, w.estado::text AS estado,
+                                  (SELECT max(o.plazo) FROM tramites.oposicion o
+                                    WHERE o.tramite_id = t.tramite_id AND o.plazo >= catalogo.hoy()) AS oposicion_hasta FROM tramites.orden_trabajo w
                             WHERE w.tramite_id = t.tramite_id ORDER BY w.ot_id DESC LIMIT 1) ow
                ON seguridad.rol_actual() IN ('GES', 'DIR', 'ADM')
         """;
@@ -387,6 +390,7 @@ public sealed partial class PgTx : IRepoTramites
         string? Devolucion,
         long? OrdenId,
         string? OrdenEstado,
+        DateOnly? OposicionHasta,
         bool? Mio,
         bool EsMio,
         bool Tomado,
@@ -453,7 +457,7 @@ public sealed partial class PgTx : IRepoTramites
             "SELECT gestor, director FROM tramites.responsables_tramite(@id)", new { id = f.TramiteId }, ct));
         var (requisitos, documentos) = await Expediente(folio, ct);
         var resumen = AResumen(new FilaResumen(
-            f.Folio, f.Tipo, f.Estado, f.FechaSolicitud, f.FechaLimite, f.Titular, f.PredioUuid, f.Clave, f.Direccion, f.Asignado, f.DiasHabiles, f.Devolucion, f.OrdenId, f.OrdenEstado, f.Mio));
+            f.Folio, f.Tipo, f.Estado, f.FechaSolicitud, f.FechaLimite, f.Titular, f.PredioUuid, f.Clave, f.Direccion, f.Asignado, f.DiasHabiles, f.Devolucion, f.OrdenId, f.OrdenEstado, f.OposicionHasta, f.Mio));
         // DIO-12: la hora es la de la base, la misma que fecha los eventos.
         var cancelacion = !f.EsMio ? null
             : f.DeOficio ? Cancelacion.EvaluarExento(resumen.Estado)

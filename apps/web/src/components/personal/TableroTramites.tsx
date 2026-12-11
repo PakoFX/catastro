@@ -122,9 +122,9 @@ export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR' | 'ADM';
           </Bloque>
         )}
         {puedeAutorizarTrazo && (
-          <Bloque titulo="Trazos por autorizar" casos={casos.filter((t) => t.orden?.estado === 'por_autorizar')}
-            vacio="No hay trazos por autorizar." destino="orden">
-            <Link to="/personal/ordenes" search={{ estado: 'por_autorizar' }} className={enlace}>Ver trazos por autorizar</Link>
+          <Bloque titulo="Órdenes por autorizar" casos={casos.filter((t) => t.orden?.estado === 'por_autorizar')}
+            vacio="No hay órdenes por autorizar." destino="orden">
+            <Link to="/personal/ordenes" search={{ estado: 'por_autorizar' }} className={enlace}>Ver órdenes por autorizar</Link>
           </Bloque>
         )}
         {puedeAutorizarValores && <PropuestasPorAutorizar />}
@@ -188,6 +188,7 @@ function Bloque({ titulo, casos, vacio, destino = 'caso', mostrarMotivo, mostrar
                 <Link to="/personal/ordenes/$id" params={{ id: t.orden.id }} className={enlace}>Abrir orden de {t.folio}</Link>
               ) : <Link to="/personal/bandeja/$folio" params={{ folio: t.folio }} className={enlace}>{t.folio}</Link>}
               <span className="wrap-anywhere text-muted-foreground">{TIPOS_TRAMITE[t.tipo] ?? t.tipo} · {t.titular}</span>
+              {destino === 'orden' && t.orden?.oposicion_hasta && <p>Espera el plazo de oposición, hasta el {formatoDia(t.orden.oposicion_hasta)}</p>}
               {mostrarMotivo && <p className="wrap-anywhere">{t.devolucion}</p>}
               {mostrarPlazo && <p>Fecha límite: {formatoDia(t.fecha_limite)}{t.dias_habiles != null && ` · ${textoPlazo(t.dias_habiles)}`}</p>}
             </li>
