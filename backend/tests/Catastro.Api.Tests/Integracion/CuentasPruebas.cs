@@ -366,6 +366,27 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True(await Bloqueada(u.Id));
     }
 
+    /// <summary>
+    /// #620: una ráfaga de 30 contraseñas malas evalúa solo 5; las demás ya ven la cuenta bloqueada.
+    /// Antes se evaluaban con una lectura vieja: el contador daba varias vueltas y la buena podía entrar en la ráfaga.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Cta_06_RafagaEnParaleloEvaluaSoloCinco()
+    {
+        var u = await Usuario(Rol.Ciudadano);
+        await using var c = await api.Fuente.OpenConnectionAsync();
+        Task<long> Cambios() => c.ExecuteScalarAsync<long>(
+            "SELECT count(*) FROM auditoria.bitacora WHERE entidad = 'seguridad.usuario' AND entidad_id = @id AND accion = 'UPDATE'",
+            new { id = u.Id.Valor.ToString() });
+        var antes = await Cambios();
+        var intentos = await Task.WhenAll(Enumerable.Range(0, 30).Select(i => Login(u.Correo, $"incorrecta-{i}-xxxx")));
+        Assert.All(intentos, i => Assert.Equal(HttpStatusCode.Unauthorized, i.Estado));
+        Assert.True(await Bloqueada(u.Id));
+        Assert.Equal(0, await c.ExecuteScalarAsync<int>("SELECT intentos_fallidos FROM seguridad.usuario WHERE usuario_id = @id", new { id = u.Id.Valor }));
+        Assert.Equal(5L, await Cambios() - antes); // cada fallo evaluado es un UPDATE en la bitácora
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Login(u.Correo, Clave)).Estado);
+    }
+
     /// <summary>CES-5 (#206): una contraseña demasiado corta también cuenta para el bloqueo.</summary>
     [Fact]
     public async Task Rf_Cta_06_ContrasenaCortaCuentaComoFallo()

@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Una ráfaga de contraseñas ya no brinca el bloqueo de cuenta (#620)
+
+- **Qué cambió:** al iniciar sesión, el usuario se vuelve a leer con su fila bloqueada (`FOR UPDATE`) antes de revisar el bloqueo y la contraseña. Los intentos simultáneos de una cuenta se forman, y cada uno ve los fallos y el bloqueo que dejó el anterior.
+- **Por qué:** lo encontró la revisión de QA del 10 dic (#620). Con 60 contraseñas en paralelo se evaluaban 23, y en una ráfaga de 12 malas y la buena, la buena entraba (RF-CTA-06). #206 había arreglado que se perdieran fallos, pero el bloqueo se seguía revisando sobre una lectura vieja.
+- **Pruebas:** `CuentasPruebas.Rf_Cta_06_RafagaEnParaleloEvaluaSoloCinco`: 30 malas a la vez evalúan exactamente 5 y luego la buena da 401. Sin el arreglo, falla.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración.
 ## 2026-12-11 · Las pantallas del personal sin permiso mandan a «Sin permiso» (#647)
 
 - **Qué cambió:**

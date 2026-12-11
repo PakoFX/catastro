@@ -256,6 +256,10 @@ public sealed partial class PgTx : IRepoCuentas
         AUsuario(await Conexion.QuerySingleOrDefaultAsync<FilaUsuario>(Cmd(
             SelectUsuario + " WHERE u.usuario_id = @id", new { id = id.Valor }, ct)));
 
+    public async Task<Usuario?> UsuarioParaAcceso(UsuarioId id, CancellationToken ct = default) =>
+        AUsuario(await Conexion.QuerySingleOrDefaultAsync<FilaUsuario>(Cmd(
+            SelectUsuario + " WHERE u.usuario_id = @id FOR UPDATE OF u", new { id = id.Valor }, ct)));
+
     public Task GuardarTotp(UsuarioId id, byte[] cifrado, long paso, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
             "UPDATE seguridad.usuario SET totp_secreto_cifrado = @cifrado, totp_ultimo_paso = @paso WHERE usuario_id = @id",
