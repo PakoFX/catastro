@@ -816,6 +816,18 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var porClave = await Get(sv, $"/api/v1/predios?q={claves[0]}");
         Assert.Equal(1, porClave.Json.GetProperty("total").GetInt64());
         Assert.Equal(claves[0], porClave.Json.GetProperty("elementos")[0].GetProperty("clave").GetString());
+        // #717: con espacios (como la muestra la ficha) o con guiones, también.
+        var c0 = claves[0];
+        foreach (var escrita in new[] { $"{c0[..2]} {c0[2..5]} {c0[5..9]} {c0[9..]}", $"{c0[..2]}-{c0[2..5]}-{c0[5..]}" })
+        {
+            var separada = await Get(sv, $"/api/v1/predios?q={Uri.EscapeDataString(escrita)}");
+            Assert.Equal(1, separada.Json.GetProperty("total").GetInt64());
+            Assert.Equal(c0, separada.Json.GetProperty("elementos")[0].GetProperty("clave").GetString());
+        }
+        // #717: «calle + número» encuentra el predio con ese número en esa calle.
+        await Escenario.Sql("UPDATE cartografia.predio SET numero_postal = '114' WHERE clave_catastral = @clave", new { clave = claves[1] });
+        var calleNumero = await Get(sv, $"/api/v1/predios?q={Uri.EscapeDataString($"calle {marca} 114")}");
+        Assert.Equal(claves[1], Assert.Single(calleNumero.Json.GetProperty("elementos").EnumerateArray()).GetProperty("clave").GetString());
         var prefijo = await Get(sv, $"{rutaColonia}&q={claves[0][..14]}");
         Assert.Contains(prefijo.Json.GetProperty("elementos").EnumerateArray(), e => e.GetProperty("clave").GetString() == claves[0]);
         Assert.All(prefijo.Json.GetProperty("elementos").EnumerateArray(), e => Assert.StartsWith(claves[0][..14], e.GetProperty("clave").GetString(), StringComparison.Ordinal));

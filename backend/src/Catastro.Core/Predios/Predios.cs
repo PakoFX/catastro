@@ -252,6 +252,38 @@ public sealed record FiltroPredios
     }
 
     public long Desplazamiento => (long)(Pagina - 1) * PorPagina;
+
+    /// <summary>
+    /// #717: la clave a buscar como prefijo, sin separadores. La ficha la muestra con espacios
+    /// (<c>01 040 0001 65 …</c>) y hay quien la escribe con guiones; solo vale si el texto no trae más que dígitos,
+    /// espacios y guiones.
+    /// </summary>
+    public string? PrefijoClave =>
+        Texto is { } t && t.Any(char.IsAsciiDigit) && t.All(c => char.IsAsciiDigit(c) || c is ' ' or '-')
+            ? string.Concat(t.Where(char.IsAsciiDigit))
+            : null;
+
+    /// <summary>
+    /// #717: «Magnolia 114» es la calle «Magnolia» con el número 114. Solo si el texto termina en un número (con letra
+    /// opcional, como 114B) y antes trae alguna letra.
+    /// </summary>
+    public (string Calle, string Numero)? CalleYNumero
+    {
+        get
+        {
+            var t = Texto;
+            var i = t?.LastIndexOf(' ') ?? -1;
+            if (t is null || i < 1)
+            {
+                return null;
+            }
+            var (calle, numero) = (t[..i].Trim(), t[(i + 1)..]);
+            var digitos = numero.TakeWhile(char.IsAsciiDigit).Count();
+            return digitos > 0 && numero.Length - digitos <= 1 && (digitos == numero.Length || char.IsLetter(numero[^1])) && calle.Any(char.IsLetter)
+                ? (calle, numero)
+                : null;
+        }
+    }
 }
 
 /// <summary>Tesela XYZ (Web Mercator). Los predios se dibujan desde z15 (ERS §10.1).</summary>

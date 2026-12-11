@@ -192,7 +192,9 @@ public sealed partial class PgTx : IRepoPredios
         var args = new
         {
             patron = texto is null ? null : PatronPredios(texto),
-            prefijo = texto is not null && texto.All(char.IsAsciiDigit) ? texto + "%" : null,
+            prefijo = filtro.PrefijoClave is { } clave ? clave + "%" : null,
+            patronCalle = filtro.CalleYNumero is { } cn ? PatronPredios(cn.Calle) : null,
+            numero = filtro.CalleYNumero?.Numero,
             colonia = filtro.ColoniaId,
             zona = filtro.Zona is { } zona ? EnumBd.Texto(zona) : null,
             uso = filtro.Uso is { } uso ? EnumBd.Texto(uso) : null,
@@ -214,6 +216,15 @@ public sealed partial class PgTx : IRepoPredios
                   JOIN cartografia.tramo_calle tc ON tc.calle_id = ca.calle_id
                   JOIN cartografia.predio p ON p.tramo_frente_id = tc.tramo_id
                  WHERE cartografia.sin_acentos(ca.nombre) ILIKE cartografia.sin_acentos(@patron)
+                UNION
+                -- #717: «Magnolia 114»: la calle con el resto del texto y el número de la casa.
+                SELECT p.predio_id
+                  FROM cartografia.calle ca
+                  JOIN cartografia.tramo_calle tc ON tc.calle_id = ca.calle_id
+                  JOIN cartografia.predio p ON p.tramo_frente_id = tc.tramo_id
+                 WHERE @patronCalle::text IS NOT NULL
+                   AND cartografia.sin_acentos(ca.nombre) ILIKE cartografia.sin_acentos(@patronCalle)
+                   AND upper(p.numero_postal) = upper(@numero)
                 UNION
                 SELECT p.predio_id
                   FROM cartografia.colonia c JOIN cartografia.predio p ON p.colonia_id = c.colonia_id
