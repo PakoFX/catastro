@@ -886,6 +886,55 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.OK, (await Get(adm, "/api/v1/predios")).Estado); // ADR-0011 (MIG-19): el Administrador ve, como el Director
     }
 
+    /// <summary>
+    /// #688 (RF-VIN-01): «Mis predios» busca por llave primaria los candidatos de <c>mis_predios_ids()</c>. Deben ser
+    /// los mismos que deja ver RLS: si una política nueva no se agrega a la función, un predio desaparecería de la lista.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Vin_01_MisPrediosSonLosQueDejaVerRls()
+    {
+        var (vinculado, instrumento) = (await PredioActivo(null), await PredioActivo(null));
+        foreach (var rol in new[] { Rol.Ciudadano, Rol.Moral })
+        {
+            var (http, usuario) = await Escenario.ClienteCon(api, rol);
+            var persona = await Escenario.PersonaDe(usuario);
+            var (_, dueno) = await Con(Rol.Ciudadano);
+            var (idPropio, _) = await PredioActivo(persona);
+            var (idSeguido, _) = await PredioActivo(dueno);
+            var (idBorrador, _) = await Escenario.Predio(null);
+            await Escenario.Sql(
+                """
+                INSERT INTO padron.predio_vinculado (persona_id, predio_id, propietario_id, medio) VALUES (@p, @vinculado, @dueno, 'curp');
+                UPDATE cartografia.predio SET estado = 'en_tramite', solicitado_por = @u WHERE predio_id = @idBorrador;
+                WITH n AS (INSERT INTO padron.notaria (numero, entidad, titular_id) VALUES (@numero, 'Pruebas', @p) RETURNING notaria_id),
+                     u AS (UPDATE seguridad.usuario SET notaria_id = (SELECT notaria_id FROM n) WHERE usuario_id = @u),
+                     i AS (INSERT INTO padron.instrumento_publico (notaria_id, numero, fecha) SELECT notaria_id, '1', current_date FROM n RETURNING instrumento_id)
+                INSERT INTO padron.instrumento_predio (instrumento_id, predio_id) SELECT instrumento_id, @instrumento FROM i;
+                INSERT INTO padron.seguimiento (usuario_id, clave, predio_id, motivo, estado, decidido_por, decidido_en)
+                SELECT @u, 'CLAVE-688', @idSeguido, 'Prueba', 'aceptado', usuario_id, now() FROM seguridad.usuario WHERE persona_id = @dueno;
+                """,
+                new { p = persona.Valor, u = usuario.Valor, dueno = dueno.Valor, vinculado = vinculado.Id, instrumento = instrumento.Id, idBorrador, idSeguido, numero = (int)(idPropio + 50_000) });
+
+            await using var c = new NpgsqlConnection(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL")!));
+            await c.OpenAsync();
+            await using var tx = await c.BeginTransactionAsync();
+            await c.ExecuteAsync(
+                "SELECT set_config('app.usuario_id', @u, true), set_config('app.rol', @rol, true)",
+                new { u = usuario.Valor.ToString(System.Globalization.CultureInfo.InvariantCulture), rol = EnumBd.Texto(rol) }, tx);
+            var visibles = (await c.QueryAsync<Guid>("SELECT uuid_publico FROM cartografia.predio", transaction: tx)).Order().ToList();
+            Assert.Equal(rol == Rol.Ciudadano ? 3 : 5, visibles.Count);
+
+            var mios = await Get(http, "/api/v1/predios/mios");
+            Assert.Equal(visibles, mios.Json.EnumerateArray().Select(p => p.GetProperty("uuid").GetGuid()).Order());
+
+            // Con los recorridos completos penalizados, el plan solo los usa si no hay índice que sirva.
+            await c.ExecuteAsync("SET LOCAL enable_seqscan = off", transaction: tx);
+            var plan = string.Join('\n', await c.QueryAsync<string>(
+                "EXPLAIN SELECT * FROM cartografia.v_mis_predios m WHERE m.predio_id = ANY (ARRAY(SELECT cartografia.mis_predios_ids()))", transaction: tx));
+            Assert.DoesNotContain("Seq Scan on predio p", plan, StringComparison.Ordinal);
+        }
+    }
+
     /// <summary>La notaría ve los predios de sus instrumentos y nada más.</summary>
     [Fact]
     public async Task NotariaVePrediosDeSuInstrumento()

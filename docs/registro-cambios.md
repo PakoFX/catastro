@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · «Mis predios» carga en milisegundos (#688)
+
+- **Qué cambió:**
+  - **Consulta:** «Mis predios» y su mapa buscan por llave primaria los predios de la cuenta (`cartografia.mis_predios_ids()`, migración 0103). Antes las políticas RLS obligaban a recorrer los 184 mil. RLS sigue decidiendo qué se ve: la función solo da candidatos. En local, `EXPLAIN ANALYZE` como ciudadano con 3 predios bajó de 4,454 ms a 8 ms.
+  - **Sugerencias de vinculación:** la CURP se compara en su tipo y usa su índice (1,303 ms → 20 ms).
+  - **Aviso «valida tu identidad»:** al vincular un predio se vuelve a consultar; antes se quedaba hasta recargar.
+- **Ojo:** si cambia o se agrega una política de lectura de `cartografia.predio` para CIU o MOR, se cambia también `mis_predios_ids()`. Una prueba compara las dos.
+- **Por qué:** lo encontró Pako en la segunda revisión de QA.
+- **Pruebas:** integración `Rf_Vin_01_MisPrediosSonLosQueDejaVerRls`; e2e en `mis-predios-mapa.spec.ts`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`; la migración 0103 se queda aplicada y no estorba.
+
 ## 2026-12-11 · Sin «Reintentar» en 404 y 403, el pago de un folio que no existe avisa y un doble clic pide un solo trámite (#650)
 
 - **Qué cambió:**

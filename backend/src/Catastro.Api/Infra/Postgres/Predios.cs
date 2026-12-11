@@ -111,26 +111,30 @@ public sealed partial class PgTx : IRepoPredios
         "%" + texto.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal)
             .Replace("_", "\\_", StringComparison.Ordinal) + "%";
 
+    /// <summary>#688: busca por llave primaria. Solo con RLS, PostgreSQL recorre todos los predios.</summary>
+    private const string SoloMisPredios = "predio_id = ANY (ARRAY(SELECT cartografia.mis_predios_ids()))";
+
     private const string SelectPredioMio =
         """
         SELECT m.uuid_publico AS uuid, m.clave_catastral::text AS clave, m.colonia, m.calle_frente, m.numero_postal,
                m.superficie_m2, m.estado::text AS estado, m.al_corriente, m.cedula_folio, m.cedula_vence,
-               EXISTS (SELECT 1 FROM cartografia.predio cp JOIN padron.propietario_predio pp USING (predio_id)
-                        WHERE cp.uuid_publico = m.uuid_publico AND pp.persona_id = seguridad.dueno_actual()
+               EXISTS (SELECT 1 FROM padron.propietario_predio pp
+                        WHERE pp.predio_id = m.predio_id AND pp.persona_id = seguridad.dueno_actual()
                           AND upper_inf(pp.vigencia)) AS propio
           FROM cartografia.v_mis_predios m
         """;
 
     public async Task<IReadOnlyList<PredioMio>> MisPredios(CancellationToken ct = default)
     {
-        var filas = await Conexion.QueryAsync<FilaPredioMio>(Cmd(SelectPredioMio + " ORDER BY m.clave_catastral", null, ct));
+        var filas = await Conexion.QueryAsync<FilaPredioMio>(Cmd(
+            SelectPredioMio + " WHERE m." + SoloMisPredios + " ORDER BY m.clave_catastral", null, ct));
         return [.. filas.Select(f => f.Dominio())];
     }
 
     public async Task<PredioMio?> MiPredio(PredioId predioId, CancellationToken ct = default)
     {
         var f = await Conexion.QuerySingleOrDefaultAsync<FilaPredioMio>(Cmd(
-            SelectPredioMio + " WHERE m.uuid_publico = (SELECT uuid_publico FROM cartografia.predio WHERE predio_id = @id)",
+            SelectPredioMio + " WHERE m.predio_id = @id",
             new { id = predioId.Valor },
             ct));
         return f?.Dominio();
@@ -271,14 +275,16 @@ public sealed partial class PgTx : IRepoPredios
 
     public async Task<IReadOnlyList<GeometriaPredio>> GeometriasPredios(Guid? uuid, CancellationToken ct = default)
     {
+        // Sin uuid son «mis predios» (ciudadano y notaría); con uuid también lo pide el personal.
+        var cuales = uuid is null ? "p." + SoloMisPredios : "p.uuid_publico = @uuid";
         var filas = await Conexion.QueryAsync<FilaPredioGeo>(Cmd(
-            """
+            $"""
             SELECT p.uuid_publico AS uuid, p.clave_catastral::text AS clave, p.uso::text AS uso,
                    ST_AsGeoJSON(p.geom, 7) AS geojson, v.categoria, v.niveles, v.variante,
                    ST_XMin(p.geom) AS x0, ST_YMin(p.geom) AS y0, ST_XMax(p.geom) AS x1, ST_YMax(p.geom) AS y1
               FROM cartografia.predio p
              CROSS JOIN LATERAL cartografia.volumen_3d(p) v
-             WHERE p.geom IS NOT NULL AND p.estado <> 'baja' AND (@uuid::uuid IS NULL OR p.uuid_publico = @uuid)
+             WHERE p.geom IS NOT NULL AND p.estado <> 'baja' AND {cuales}
              ORDER BY p.clave_catastral NULLS LAST, p.predio_id
             """,
             new { uuid },
