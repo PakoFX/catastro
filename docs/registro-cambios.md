@@ -18,7 +18,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Se libera la 1.1.0 (`release/1.1.0` → `main`) con todo lo que entró a `develop` desde la 1.0.0: 116 commits y las migraciones `0097` a `0130`.
   - Notas en [versiones/v1.1.0.md](versiones/v1.1.0.md).
   - La versión sube en los `.csproj`, `package.json`, `openapi.json` y el cliente generado.
-  - Nuevo `db/scripts/reasignar_colonias.sql`: cambia, en una base con datos, las colonias por las de `db/colonias/colonias.geojson` en una sola transacción. Cada predio toma la colonia de su manzana y cada tramo la más cercana, igual que `make datos`, y después se borran las anteriores.
+  - Nuevo `db/scripts/reasignar_colonias.sql`: cambia, en una base con datos, las colonias por las de `db/colonias/colonias.geojson` en tres pasos (los predios por lotes de 2 000, para que la bitácora no se vuelva cuadrática). Cada predio toma la colonia de su manzana y cada tramo la más cercana, igual que `make datos`, y después se borran las anteriores.
 - **Por qué:** Pako pidió subir todo a producción, con las colonias nuevas. `make datos` no regenera una base que ya tiene datos.
 - **Pruebas:** las 30 migraciones y el script se ensayaron sobre una copia de la base de producción del 11 de diciembre.
 - **Commit:** `pendiente`.
