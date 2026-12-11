@@ -972,6 +972,9 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", tercera, new { codigo = "000000" })).Estado);
         }
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", tercera, new { codigo = CodigoActual(secreto) })).Estado);
+        // RF-CTA-06: el Administrador ve en «Accesos» el código que bloqueó la cuenta, y solo ese.
+        Assert.Equal(1L, await Escenario.Escalar<long>(
+            "SELECT count(*) FROM seguridad.intento_acceso WHERE usuario_id = @id AND motivo = 'se_bloqueo'", new { id = u.Id.Valor }));
     }
 
     /// <summary>

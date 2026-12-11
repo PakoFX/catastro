@@ -52,6 +52,12 @@ public enum MotivoFalloAcceso
 
     /// <summary>La contraseña es correcta, pero la cuenta está pendiente, bloqueada por la administración o de baja.</summary>
     Inactiva,
+
+    /// <summary>
+    /// Contraseña o código del segundo factor equivocado que completó los fallos seguidos: con este intento la cuenta
+    /// quedó en su bloqueo temporal (RF-CTA-06).
+    /// </summary>
+    SeBloqueo,
 }
 
 /// <summary>Lo que el login necesita del usuario. El hash solo viaja al puerto <c>IHashContrasenas</c>.</summary>

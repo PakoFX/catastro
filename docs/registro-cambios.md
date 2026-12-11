@@ -23,6 +23,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`.
 - **Cómo revertirlo:** `git revert <hash>`. Solo web; lo guardado en `localStorage` (`catastro.intentos-ingreso`) se ignora.
 
+## 2026-12-11 · «Accesos» muestra el intento con el que se bloqueó la cuenta (RF-CTA-06)
+
+- **Qué cambió:** el intento fallido que completa los 5 fallos seguidos queda en `seguridad.intento_acceso` con el motivo nuevo `se_bloqueo` (migración 0137), con su IP y navegador. En Administrador → Bitácora → «Accesos» y en la ficha de la cuenta sale como «Se bloqueó la cuenta». Cuenta igual si el bloqueo lo provocó una contraseña o un código del segundo factor (TOTP o e.firma); los demás códigos equivocados siguen sin anotarse en «Accesos».
+- **Por qué:** el bloqueo solo se veía como un cambio de `bloqueado_hasta` en el JSON de «Cambios en datos»; en «Accesos» el quinto fallo era una «Contraseña incorrecta» más, y un bloqueo por códigos del segundo factor no aparecía.
+- **Pruebas:** integración `AccesosPruebas` (el quinto fallo es `se_bloqueo`) y `CuentasPruebas` (cinco códigos TOTP malos dejan un solo `se_bloqueo`); e2e `accesos.spec.ts`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. La migración 0137 solo amplía el `CHECK`; si ya hay filas `se_bloqueo`, hay que cambiarlas a `contrasena` antes de volver al `CHECK` anterior.
+
 ## 2026-12-11 · Versión 1.1.1 a producción
 
 - **Qué cambió:**
