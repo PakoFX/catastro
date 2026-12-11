@@ -165,11 +165,16 @@ public static class Documentos
     /// <summary>Reglas del archivo (mismas que los CHECK de <c>tramites.documento</c>).</summary>
     public static void ValidarArchivo(string mime, long bytes)
     {
+        // #636: uno vacío no es «de otro formato»: está vacío.
+        if (bytes == 0)
+        {
+            throw new Validacion("archivo", "El archivo está vacío; elige otro");
+        }
         if (!MimesPermitidos.Contains(mime))
         {
             throw new Validacion("archivo", "Solo se aceptan PDF, JPG o PNG");
         }
-        if (bytes is 0 or > BytesMaximo)
+        if (bytes > BytesMaximo)
         {
             throw new Validacion("archivo", "El archivo debe pesar hasta 15 MB");
         }
@@ -264,8 +269,15 @@ public static class Documentos
         Aplicar(Aplicar(estado, new EventoDocumento.TomarValidacion(), null).Estado, new EventoDocumento.EnviarARevision(), null);
 }
 
+/// <summary>#636 (RF-DOC-01): un documento que pide el catálogo para un tipo de trámite, para las fichas públicas.</summary>
+/// <param name="Para"><c>fisica</c>, <c>moral</c> o <c>null</c> si lo piden las dos.</param>
+public sealed record RequisitoServicio(string Nombre, bool Obligatorio, string? Condicion, string? Para);
+
 public interface IRepoDocumentos
 {
+    /// <summary>#636: lo que el catálogo pide hoy para ese tipo de trámite, sin lo que el sistema consulta solo.</summary>
+    Task<IReadOnlyList<RequisitoServicio>> RequisitosServicio(TipoTramite tipo, CancellationToken ct = default);
+
     /// <summary>Requisitos (según tipo de persona del titular) y el documento vigente de cada tipo.</summary>
     Task<(IReadOnlyList<Requisito> Requisitos, IReadOnlyList<DocumentoExpediente> Vigentes)> Expediente(string folio, CancellationToken ct = default);
 

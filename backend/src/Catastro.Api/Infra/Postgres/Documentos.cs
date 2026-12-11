@@ -97,6 +97,19 @@ public sealed partial class PgTx : IRepoDocumentos
         return id;
     }
 
+    public async Task<IReadOnlyList<RequisitoServicio>> RequisitosServicio(TipoTramite tipo, CancellationToken ct = default) =>
+        [.. await Conexion.QueryAsync<RequisitoServicio>(Cmd(
+            // Solo lo general: lo que se pide por motivo (exento, herencia…) depende de cada trámite.
+            """
+            SELECT d.nombre, r.obligatorio, r.condicion, r.tipo_persona::text AS para
+              FROM catalogo.requisito_tramite r
+              JOIN catalogo.tipo_documento d USING (tipo_documento_id)
+             WHERE r.tipo_tramite = @tipo::text::catalogo.tipo_tramite AND r.motivos IS NULL AND NOT d.consulta_sistema
+             ORDER BY r.obligatorio DESC, r.tipo_persona NULLS FIRST, d.nombre
+            """,
+            new { tipo = tipo.Texto() },
+            ct))];
+
     public Task<string?> QuitarDocumento(DocumentoId id, CancellationToken ct = default) =>
         Conexion.QuerySingleOrDefaultAsync<string?>(Cmd(
             // La política documento_quitar (RLS) deja borrar solo lo propio en «pendiente» de un trámite en «recibido».

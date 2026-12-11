@@ -59,6 +59,9 @@ public sealed class TramitesModulo : IModulo
         g.MapPost("", SolicitarTramite).WithName("solicitar")
             .WithSummary("Solicita una cédula catastral o una constancia de no adeudo sobre un predio propio o del instrumento.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapGet("/requisitos", RequisitosServicio).WithName("requisitos_servicio")
+            .WithSummary("Documentos que el catálogo pide hoy para un tipo de trámite (`?tipo=cedula`). Público: las fichas de los servicios (#636).")
+            .ProducesProblem(422);
         g.MapGet("/mios", MisTramites).WithName("mis_tramites")
             .WithSummary("Trámites que yo solicité, del más reciente al más viejo (incluye los terminados).")
             .ProducesProblem(401).ProducesProblem(403);
@@ -127,6 +130,9 @@ public sealed class TramitesModulo : IModulo
         return TypedResults.Created((string?)null, DetalleTramiteDto.De(d));
     }
 
+    private static async Task<Ok<IReadOnlyList<RequisitoServicio>>> RequisitosServicio(string? tipo, Anonimo a, Pg pg, CancellationToken ct) =>
+        TypedResults.Ok(await ServicioTramites.RequisitosServicio(pg, a.Ctx, tipo ?? "", ct));
+
     private static async Task<Ok<PaginaTramites>> MisTramites([AsParameters] ConsultaTramites c, Sesion s, Pg pg, CancellationToken ct)
     {
         ExigirAlguno(s, Solicitar);
@@ -157,24 +163,9 @@ public sealed class TramitesModulo : IModulo
     private static async Task<Ok<DetalleTramiteDto>> SubirDocumento(string folio, Sesion s, Pg pg, IArchivos archivos, HttpRequest req, CancellationToken ct)
     {
         s.Exigir(s.Tiene(Subir) ? Subir : "movimiento:abrir:exento");
-        IFormCollection form;
-        try
-        {
-            form = await req.ReadFormAsync(ct);
-        }
-        catch (Exception e) when (e is InvalidOperationException or InvalidDataException or IOException)
-        {
-            throw new Validacion("archivo", "No se pudo leer el envío");
-        }
-        var tipo = form["tipo"].ToString();
-        if (tipo.Length == 0)
-        {
-            throw new Validacion("tipo", "Elige el tipo de documento");
-        }
-        var archivo = form.Files.GetFile("archivo") ?? throw new Validacion("archivo", "Adjunta el archivo");
-        using var m = new MemoryStream();
-        await archivo.CopyToAsync(m, ct);
-        return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.SubirDocumento(pg, archivos, s.Ctx, folio, tipo, m.ToArray(), ct)));
+        // #636: la misma lectura que «Mi identidad», con el aviso de «hasta 15 MB» si el envío no cabe.
+        var (tipo, datos) = await Cuentas.Subida.Leer(req, ct);
+        return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.SubirDocumento(pg, archivos, s.Ctx, folio, tipo, datos, ct)));
     }
 
     private static async Task<Ok<DetalleTramiteDto>> QuitarDocumento(string folio, long id, Sesion s, Pg pg, CancellationToken ct)

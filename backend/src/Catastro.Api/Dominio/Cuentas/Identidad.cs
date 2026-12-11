@@ -119,7 +119,7 @@ public sealed class IdentidadModulo : IModulo
     }
 }
 
-/// <summary>Lee un envío multipart con <c>tipo</c> y <c>archivo</c>.</summary>
+/// <summary>Lee un envío multipart con <c>tipo</c> y <c>archivo</c>. Lo usan «Mi identidad» y el expediente del trámite.</summary>
 public static class Subida
 {
     public static async Task<(string Tipo, byte[] Datos)> Leer(HttpRequest req, CancellationToken ct)
@@ -129,6 +129,11 @@ public static class Subida
         try
         {
             form = await req.ReadFormAsync(ct);
+        }
+        // #636: un envío de más de 16 MB lo corta Kestrel (413): es un archivo grande, no un envío roto.
+        catch (BadHttpRequestException e) when (e.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            throw new Validacion("archivo", "El archivo debe pesar hasta 15 MB");
         }
         catch (Exception e) when (e is InvalidOperationException or InvalidDataException or IOException)
         {

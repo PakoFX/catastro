@@ -18,6 +18,11 @@ export function SelectorArchivo({ nombre, reemplazo, ocupado, onElegir }: {
   function alElegir(archivo?: File) {
     if (entrada.current) entrada.current.value = ''
     if (!archivo) return
+    // #636: vacío no es «de otro formato»; se avisa antes de subirlo.
+    if (archivo.size === 0) {
+      toast.error('El archivo está vacío; elige otro')
+      return
+    }
     const resultado = archivoPermitido.safeParse(archivo)
     if (!resultado.success) {
       toast.error('El archivo pasa de 15 MB')

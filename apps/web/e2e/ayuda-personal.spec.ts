@@ -27,12 +27,21 @@ test('#686 · el botón de Ayuda del personal abre /personal/ayuda sin salir del
 
 test('#686 · la Ayuda del ciudadano pide lo que pide el catálogo y no promete validez oficial', async ({ page }) => {
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
+  // #636: los documentos salen del catálogo (GET /tramites/requisitos), como en la ficha del servicio.
+  await page.route('**/api/v1/tramites/requisitos?*', (r) =>
+    r.fulfill({
+      json: [
+        { nombre: 'Escritura o título de propiedad', obligatorio: true, condicion: null, para: null },
+        { nombre: 'Identificación oficial (INE)', obligatorio: true, condicion: null, para: 'fisica' },
+        { nombre: 'Instrumento público o carta poder notariada', obligatorio: false, condicion: 'Solo si el predio es de otra persona', para: null },
+      ],
+    }))
   await page.goto('/ayuda')
   await page.getByText('¿Cuáles son los requisitos para solicitar la cédula catastral?').click()
   const respuesta = page.locator('details[open]')
-  await expect(respuesta.getByText('Identificación oficial (INE) para personas físicas.')).toBeVisible()
+  await expect(respuesta.getByText('Identificación oficial (INE), para personas físicas.')).toBeVisible()
   await expect(respuesta.getByText('Escritura o título de propiedad.')).toBeVisible()
-  await expect(respuesta.getByText('Instrumento público o carta poder notariada, si el predio es de otra persona.')).toBeVisible()
+  await expect(respuesta.getByText('Instrumento público o carta poder notariada (opcional).')).toBeVisible()
   await expect(respuesta.getByText(/croquis|Fotografías|Recibo del impuesto predial/)).toHaveCount(0)
   await expect(page.getByText('plena validez', { exact: false })).toHaveCount(0)
   await page.getByText('¿Los documentos descargados tienen validez oficial?').click()

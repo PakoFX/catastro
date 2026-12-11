@@ -259,6 +259,18 @@ public static class ServicioTramites
         }
     }
 
+    /// <summary>#636 (RF-DOC-01): los requisitos del catálogo para la ficha pública de un servicio.</summary>
+    public static async Task<IReadOnlyList<RequisitoServicio>> RequisitosServicio<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string tipo, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoDocumentos
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        var t = EnumBd.TryParse<TipoTramite>(tipo ?? "", out var x) ? x : throw new Validacion("tipo", "Ese tipo de trámite no existe");
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var r = await tx.RequisitosServicio(t, ct);
+        await tx.Confirmar(ct);
+        return r;
+    }
+
     /// <summary>
     /// #635: antes de enviar el expediente, el solicitante quita un documento que subió por error. Su archivo lo
     /// borra después el trabajo <c>limpiar_archivo</c>, cuando ya ninguna fila lo usa.
