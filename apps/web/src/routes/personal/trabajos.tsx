@@ -23,6 +23,7 @@ import {
 } from '@/lib/api/endpoints/trabajos/trabajos'
 import { EstadoTrabajo } from '@/lib/api/modelos'
 import { formatoFecha } from '@/lib/formato'
+import { exigirPermiso } from '@/lib/sesion-guardia'
 
 const POR_PAGINA = 20
 const busqueda = z.object({
@@ -32,6 +33,7 @@ const busqueda = z.object({
 
 export const Route = createFileRoute('/personal/trabajos')({
   validateSearch: busqueda,
+  beforeLoad: ({ context }) => exigirPermiso(context.sesion, ['trabajo:administrar:todos']),
   head: () => ({ meta: [{ title: 'Trabajos en cola · Backoffice Catastro' }] }),
   component: Trabajos,
 })

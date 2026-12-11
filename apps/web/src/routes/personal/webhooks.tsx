@@ -12,11 +12,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { interpretarError } from '@/lib/api/cliente'
 import { getListarWebhooksQueryOptions } from '@/lib/api/endpoints/pagos/pagos'
 import { formatoFecha } from '@/lib/formato'
+import { exigirPermiso } from '@/lib/sesion-guardia'
 
 const POR_PAGINA = 20
 
 export const Route = createFileRoute('/personal/webhooks')({
   validateSearch: z.object({ pagina: z.coerce.number().int().min(1).catch(1) }),
+  beforeLoad: ({ context }) => exigirPermiso(context.sesion, ['webhook:leer:todos']),
   head: () => ({ meta: [{ title: 'Webhooks de Openpay · Backoffice Catastro' }] }),
   component: Webhooks,
 })

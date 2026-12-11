@@ -21,6 +21,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ZONAS } from '@/lib/ordenes'
 import { getEstadisticasCsvUrl, getEstadisticasPdfUrl, getEstadisticasServiciosQueryOptions } from '@/lib/api/endpoints/estadisticas/estadisticas'
+import { exigirPermiso } from '@/lib/sesion-guardia'
 
 const USOS = [
   { valor: 'habitacional', etiqueta: 'Habitacional' },
@@ -38,6 +39,7 @@ const busqueda = z.object({
 
 export const Route = createFileRoute('/personal/estadisticas')({
   validateSearch: busqueda,
+  beforeLoad: ({ context }) => exigirPermiso(context.sesion, ['estadistica:ver:todos']),
   head: () => ({ meta: [{ title: 'Estadísticas · Backoffice Catastro' }] }),
   component: Estadisticas,
 })
