@@ -4294,7 +4294,7 @@ export const getRechazarTramiteUrl = (folio: string,) => {
 }
 
 /**
- * @summary RF-CAS-04: rechazo definitivo. El Gestor, en revisión; el Director, una cédula o constancia por firmar.
+ * @summary RF-CAS-04: rechazo definitivo. El Gestor, en revisión, observaciones o por pagar (#764; su orden de pago expira); el Director, una cédula o constancia por firmar.
  */
 export const rechazarTramite = async (folio: string,
     regreso: Regreso, options?: RequestInit): Promise<rechazarTramiteResponseSuccess> => {
@@ -4374,7 +4374,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type RechazarTramiteMutationError = globalThis.Error & { info?: Problema; status?: number }
     export type RechazarTramiteMutationVariables = {folio: string;data: Regreso}
 
-    /** @summary RF-CAS-04: rechazo definitivo. El Gestor, en revisión; el Director, una cédula o constancia por firmar. */
+    /** @summary RF-CAS-04: rechazo definitivo. El Gestor, en revisión, observaciones o por pagar (#764; su orden de pago expira); el Director, una cédula o constancia por firmar. */
 export const useRechazarTramite = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rechazarTramite>>, TError,RechazarTramiteMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<

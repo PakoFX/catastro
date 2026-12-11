@@ -60,6 +60,41 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         return (folio, await Escenario.Escalar<long>("SELECT tramite_id FROM tramites.tramite WHERE folio = @folio", new { folio }));
     }
 
+    /// <summary>
+    /// #764 (ERS §8.1): el solicitante ya no cancela en «observaciones» ni en «por pagar», y la pantalla le dice qué hacer;
+    /// el Gestor que lleva el caso lo rechaza con motivo, y la orden de pago pendiente expira.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Cas_04_ElGestorRechazaDesdeObservacionesYPorPagar()
+    {
+        var (cGes, ges) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (obs, _) = await Cedula(cCiu, ciu);
+        var (pp, idPp) = await Cedula(cCiu, ciu);
+        var orden = $"CAT-764-{Guid.CreateVersion7():N}";
+        await Escenario.Sql(
+            """
+            UPDATE tramites.tramite SET estado = 'observaciones', asignado_a = @g, asignado_en = now() WHERE folio = @obs;
+            UPDATE tramites.tramite SET estado = 'por_pagar', asignado_a = @g, asignado_en = now() WHERE folio = @pp;
+            INSERT INTO pagos.orden_pago (tramite_id, order_id, monto, fecha_limite, estado)
+            VALUES (@idPp, @orden, 250.00, now() + interval '72 hours', 'pendiente');
+            """,
+            new { g = ges.Valor, obs, pp, idPp, orden });
+
+        foreach (var folio in new[] { obs, pp })
+        {
+            var (_, t) = await Leer(await cCiu.GetAsync(U($"/api/v1/tramites/{folio}")));
+            var cancelacion = t.GetProperty("cancelacion");
+            Assert.False(cancelacion.GetProperty("puede").GetBoolean());
+            Assert.Contains("ventanilla", cancelacion.GetProperty("motivo").GetString(), StringComparison.Ordinal);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(cGes, $"/api/v1/tramites/{folio}/rechazar", new { motivo = " " })).Estado);
+            Assert.Equal(HttpStatusCode.NoContent, (await Post(cGes, $"/api/v1/tramites/{folio}/rechazar", new { motivo = "El solicitante pidió otro trámite por error" })).Estado);
+            Assert.Equal("rechazado", await Escenario.Escalar<string>("SELECT estado::text FROM tramites.tramite WHERE folio = @folio", new { folio }));
+        }
+        Assert.Equal("expirada", await Escenario.Escalar<string>("SELECT estado::text FROM pagos.orden_pago WHERE order_id = @orden", new { orden }));
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(cGes, $"/api/v1/tramites/{pp}/rechazar", new { motivo = "Ya estaba rechazado, se intenta de nuevo" })).Estado);
+    }
+
     [Fact]
     public async Task LoQueNadieTomaEnUnDiaHabilVaAlGestorConMenosCasos()
     {
