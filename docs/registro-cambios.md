@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Catálogos: agregar un día inhábil avisa que quedó guardado
+
+- **Qué cambió:** al agregar un día inhábil sale el aviso «Día inhábil agregado: <motivo>», como en las demás ediciones de catálogos. Antes el diálogo se cerraba sin decir nada.
+- **Por qué:** en el recorrido de hoy con `adm@` no quedaba claro si el día se había guardado.
+- **Pruebas:** e2e `dia-inhabil.spec.ts`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. Solo web.
+
 ## 2026-12-11 · Tarifas: un renglón por concepto, cambiar precio, historial y corregir el cambio programado (#860)
 
 - **Qué cambió:**
@@ -22,8 +30,8 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** la lista se llenaba de versiones viejas, una versión programada no se podía corregir sin cancelarla y volverla a publicar, y «ponerle fin» podía dejar un trámite sin precio sin avisar (#860, de Eve).
 - **Lo que no cambia:** los recibos y las órdenes siguen apuntando a su versión, con el precio de su fecha.
 - **Pruebas:** unitarias `ReglasTarifaPruebas`; integración `AdministracionPruebas.Rf_Adm_01_TarifaProgramadaSeEditaEnSuLugar` (adelantar y atrasar, límites, 404, 409, trigger directo en la base, bitácora, permisos) y `Rf_Adm_01_TarifaFuturaSeCancelaYUnConceptoSeCierra` (ahora exige `retirar`); e2e `tarifas.spec.ts`; contrato.
-- **Commit:** `pendiente`.
-- **Cómo revertirlo:** `git revert <primero>^..<último>` (2 commits) y una migración nueva que vuelva a poner `catalogo.fn_tarifa_historial()` como en la 0102. La 0138 no se edita. Las correcciones hechas a versiones programadas se quedan como están.
+- **Commit:** `a5b8e09` (2 commits).
+- **Cómo revertirlo:** `git revert <primero>^..<último>` (`566cccc^..a5b8e09`) y una migración nueva que vuelva a poner `catalogo.fn_tarifa_historial()` como en la 0102. La 0138 no se edita. Las correcciones hechas a versiones programadas se quedan como están.
 
 ## 2026-12-11 · La captura de la cédula no acepta construcciones más grandes que el terreno
 
