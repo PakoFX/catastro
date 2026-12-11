@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · El Gestor rechaza con motivo un trámite en «observaciones» o «por pagar» (#764)
+
+- **Qué cambió:**
+  - **Máquina de estados:** el rechazo con motivo del Gestor (RF-CAS-04) también vale desde «observaciones» y «por pagar». Ya pagado, sigue siendo cosa del Director.
+  - **API:** al rechazar desde «por pagar», la orden de pago pendiente expira en la misma transacción (`ExpirarOrdenes`): la CLABE SPEI o la referencia de tienda deja de cobrarse.
+  - **Cancelación del solicitante (DIO-12):** sigue sin poder cancelar en esos estados, pero `cancelacion.motivo` ahora dice por qué y que acuda a la ventanilla. Ya pagado, dice que está en proceso.
+  - **Web:** el botón «Rechazar trámite» del caso aparece en esos estados; desde «por pagar» avisa que la referencia se cancela.
+- **Por qué:** la ERS §8.1 dice que, pasado el plazo de cancelación, «lo resuelve el Gestor con un rechazo con motivo». En esos dos estados nadie podía cerrar el trámite, y bloqueaba pedir otro del mismo tipo para el predio hasta que venciera.
+- **Pruebas:** `TramitesPruebas.SoloLasTransicionesDeLaErs`, `CancelacionPruebas.Dio_12_EnLosDemasEstadosNuncaYDiceQueHacer` (Core), `RepartoCasosPruebas.Rf_Cas_04_ElGestorRechazaDesdeObservacionesYPorPagar` (integración) y e2e `caso-rechazo-764.spec.ts`.
+- **Commit:** `pendiente` (4 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. Los trámites ya rechazados y las órdenes ya expiradas se quedan así.
+
 ## 2026-12-11 · Administración: catálogos piden permiso antes que datos, «Cerrar sesiones», «Actualizar» que se nota y la ERS al día con ADR-0011 (#769)
 
 - **Qué cambió:**
@@ -24,7 +36,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** auditoría de permisos de Pako (#769).
 - **Lo que no entra aquí:** la lista de permisos que la web no ofrece y los permisos de ciudadano en roles del personal son de César (roles y permisos): #815. El menú «Órdenes de trabajo» del Administrador es de Kat: #816. La RLS de la bitácora espera a que César ajuste una prueba suya: #817.
 - **Pruebas:** `AdministracionPruebas.Rf_Adm_01_CatalogosEditables` (403 antes que 422), `Rf_Adm_01_CerrarSesionesSinBloquear` y la lista de 403 del ciudadano; e2e `usuario-baja.spec.ts` y `trabajos-actualizar.spec.ts`.
-- **Commit:** `pendiente` (6 commits)
+- **Commit:** `da1ba5d8` (6 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. No escribe datos.
 
 ## 2026-12-11 · El Administrador genera la llave de firma de un Director nuevo (#703)
