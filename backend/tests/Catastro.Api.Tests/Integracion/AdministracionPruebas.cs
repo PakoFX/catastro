@@ -616,6 +616,20 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         Assert.True(es == HttpStatusCode.UnprocessableEntity && ps.GetProperty("campos").TryGetProperty("fecha", out _), ps.ToString());
         var dia = new { fecha, motivo = "Fiesta patronal" };
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", "/api/v1/catalogos/dia_inhabil", ven, dia)).Estado);
+        // #769: primero el permiso y después el cuerpo; un cuerpo inválido no le dice 422 a quien no administra.
+        var malo = new { clave = "X", nombre = "x", aplica_a = "nada", requiere_ambos_lados = false };
+        foreach (var (metodo, ruta, cuerpo) in new (string, string, object?)[]
+        {
+            ("POST", "/api/v1/catalogos/dia_inhabil", new { fecha = sabado, motivo = "" }),
+            ("DELETE", "/api/v1/catalogos/dia_inhabil/no-es-fecha", null),
+            ("POST", "/api/v1/catalogos/tipo_documento", malo),
+            ("PUT", "/api/v1/catalogos/tipo_documento/X", malo),
+            ("PUT", "/api/v1/catalogos/requisito_tramite", new { tipo_tramite = "nada", documento = "", obligatorio = true }),
+            ("DELETE", "/api/v1/catalogos/requisito_tramite/nada/X", null),
+        })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(metodo, ruta, ven, cuerpo)).Estado);
+        }
         var ayer = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/catalogos/dia_inhabil", c, new { fecha = ayer, motivo = "Tarde" })).Estado);
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/catalogos/dia_inhabil", c, dia)).Estado);

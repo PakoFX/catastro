@@ -424,13 +424,13 @@ public sealed class AdministracionModulo : IModulo
     }
 
     // -----------------------------------------------------------------
-    // Edición de catálogos: como en Rust, el cuerpo se valida ANTES del permiso (editar() exige al final).
+    // Edición de catálogos: primero el permiso y después el cuerpo (#769); quien no administra recibe 403, no 422.
     // -----------------------------------------------------------------
 
-    private static async Task<NoContent> Editar(Sesion s, Pg pg, IReloj reloj, EdicionCatalogo e, CancellationToken ct)
+    private static async Task<NoContent> Editar(Sesion s, Pg pg, IReloj reloj, Func<EdicionCatalogo> armar, CancellationToken ct)
     {
         s.Exigir(Catalogos);
-        await ServicioAdministracion.EditarCatalogo(pg, reloj, s.Ctx, e, ct);
+        await ServicioAdministracion.EditarCatalogo(pg, reloj, s.Ctx, armar(), ct);
         return TypedResults.NoContent();
     }
 
@@ -447,39 +447,31 @@ public sealed class AdministracionModulo : IModulo
             c.VigenciaDias);
 
     private static Task<NoContent> AgregarDia(CuerpoDiaInhabil c, Sesion s, Pg pg, IReloj reloj, CancellationToken ct) =>
-        Editar(s, pg, reloj, new EdicionCatalogo.AgregarDia(DiaInhabil.Nuevo(c.Fecha, c.Motivo, reloj.Hoy())), ct);
+        Editar(s, pg, reloj, () => new EdicionCatalogo.AgregarDia(DiaInhabil.Nuevo(c.Fecha, c.Motivo, reloj.Hoy())), ct);
 
-    private static Task<NoContent> QuitarDia(string fecha, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
-    {
-        // En Rust un `Path<NaiveDate>` inválido era 400 de Axum (texto plano); aquí 422 en `fecha`.
-        var f = DateOnly.TryParseExact(fecha, "yyyy-M-d", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
-            ? d
-            : throw new Validacion("fecha", "Fecha inválida");
-        return Editar(s, pg, reloj, new EdicionCatalogo.QuitarDia(f), ct);
-    }
+    // En Rust un `Path<NaiveDate>` inválido era 400 de Axum (texto plano); aquí 422 en `fecha`.
+    private static Task<NoContent> QuitarDia(string fecha, Sesion s, Pg pg, IReloj reloj, CancellationToken ct) =>
+        Editar(s, pg, reloj, () => new EdicionCatalogo.QuitarDia(
+            DateOnly.TryParseExact(fecha, "yyyy-M-d", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
+                ? d
+                : throw new Validacion("fecha", "Fecha inválida")), ct);
 
     private static Task<NoContent> CrearTipoDocumento(CuerpoTipoDocumento c, Sesion s, Pg pg, IReloj reloj, CancellationToken ct) =>
-        Editar(s, pg, reloj, new EdicionCatalogo.CrearTipoDocumento(TipoDoc(c.Clave ?? "", c)), ct);
+        Editar(s, pg, reloj, () => new EdicionCatalogo.CrearTipoDocumento(TipoDoc(c.Clave ?? "", c)), ct);
 
     private static Task<NoContent> EditarTipoDocumento(string clave, CuerpoTipoDocumento c, Sesion s, Pg pg, IReloj reloj, CancellationToken ct) =>
-        Editar(s, pg, reloj, new EdicionCatalogo.EditarTipoDocumento(TipoDoc(clave, c)), ct);
+        Editar(s, pg, reloj, () => new EdicionCatalogo.EditarTipoDocumento(TipoDoc(clave, c)), ct);
 
-    private static Task<NoContent> GuardarRequisito(CuerpoRequisito c, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
-    {
-        var r = Requisito.Nuevo(
+    private static Task<NoContent> GuardarRequisito(CuerpoRequisito c, Sesion s, Pg pg, IReloj reloj, CancellationToken ct) =>
+        Editar(s, pg, reloj, () => new EdicionCatalogo.GuardarRequisito(Requisito.Nuevo(
             Enumerado<TipoTramite>("tipo_tramite", c.TipoTramite),
             c.Documento,
             c.TipoPersona is { Length: > 0 } t ? Enumerado<AplicaA>("tipo_persona", t) : null,
             c.Obligatorio,
-            c.Condicion);
-        return Editar(s, pg, reloj, new EdicionCatalogo.GuardarRequisito(r), ct);
-    }
+            c.Condicion)), ct);
 
     private static Task<NoContent> QuitarRequisito([Microsoft.AspNetCore.Mvc.FromRoute(Name = "tipo_tramite")] string tipoTramite, string documento, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
-    {
-        var tipo = Enumerado<TipoTramite>("tipo_tramite", tipoTramite);
-        return Editar(s, pg, reloj, new EdicionCatalogo.QuitarRequisito(tipo, documento.ToUpperInvariant()), ct);
-    }
+        => Editar(s, pg, reloj, () => new EdicionCatalogo.QuitarRequisito(Enumerado<TipoTramite>("tipo_tramite", tipoTramite), documento.ToUpperInvariant()), ct);
 
     // -----------------------------------------------------------------
     // Panel
