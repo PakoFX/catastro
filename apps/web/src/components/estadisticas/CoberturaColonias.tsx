@@ -21,7 +21,7 @@ export function CoberturaColonias({
   /** Hasta cuatro, en orden fijo. */
   servicios: string[]
   /** `undefined` = cargando. `porcentajes` en el orden de `servicios`. */
-  colonias?: { colonia: string; porcentajes: number[] }[]
+  colonias?: { id: string; colonia: string; porcentajes: number[] }[]
   /** Lo que va en lugar de la tabla si la consulta falló. */
   error?: ReactNode
 }) {
@@ -73,7 +73,7 @@ export function CoberturaColonias({
                 </tr>
               ))
             : colonias.map((c) => (
-                <tr key={c.colonia} className={cn(COLUMNAS, 'items-center')}>
+                <tr key={c.id} className={cn(COLUMNAS, 'items-center')}>
                   <th scope="row" className="truncate text-left font-semibold" title={c.colonia}>
                     {c.colonia}
                   </th>

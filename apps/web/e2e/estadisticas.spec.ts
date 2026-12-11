@@ -82,13 +82,17 @@ test('RF-EST-04 a 06 · pestañas, rango y descargas de reportes a 360 px', asyn
       { mes: desde, pagos: 2, monto, metodos: [{ metodo: 'bank_account', pagos: 2, monto }] },
     ] } })
   })
-  await page.route('**/api/v1/estadisticas/tramites', (r) => r.fulfill({ json: {
+  const pedidosTramites: URLSearchParams[] = []
+  await page.route(/\/api\/v1\/estadisticas\/tramites(\?|$)/, (r) => {
+    pedidosTramites.push(new URL(r.request().url()).searchParams)
+    return r.fulfill({ json: {
     total_tramites: 4,
     terminados_con_tiempo: 3,
     mediana_dias: 2.5,
     promedio_dias: 3.25,
     desglose: [{ tipo: 'cedula', estado: 'emitido', tramites: 4 }],
-  } }))
+  } })
+  })
 
   await page.goto('/personal/estadisticas?pestana=adeudo')
   await expect(page.getByRole('tab', { name: 'Adeudo' })).toHaveAttribute('aria-selected', 'true')
@@ -120,6 +124,17 @@ test('RF-EST-04 a 06 · pestañas, rango y descargas de reportes a 360 px', asyn
   await expect(page.getByText('3.25', { exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Descargar CSV' })).toHaveAttribute('href', /\/tramites\/csv$/)
   await expect(page.getByRole('link', { name: /Descargar PDF/ })).toHaveAttribute('href', /\/tramites\/pdf$/)
+  // #653: rango de fechas de solicitud (RF-EST-06).
+  await page.getByLabel('Solicitados desde').fill('2026-03-01')
+  await page.getByLabel('Hasta').fill('2026-02-01')
+  await page.getByRole('button', { name: 'Aplicar fechas' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'Debe ser igual o posterior a la fecha inicial.' })).toBeVisible()
+  await page.getByLabel('Hasta').fill('2026-03-31')
+  await page.getByRole('button', { name: 'Aplicar fechas' }).click()
+  await expect(page.getByRole('link', { name: 'Descargar CSV' })).toHaveAttribute('href', /\/tramites\/csv\?desde=2026-03-01&hasta=2026-03-31$/)
+  expect(pedidosTramites.at(-1)?.get('desde')).toBe('2026-03-01')
+  await page.getByRole('button', { name: 'Quitar fechas' }).click()
+  await expect(page.getByRole('link', { name: 'Descargar CSV' })).toHaveAttribute('href', /\/tramites\/csv$/)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 
   await page.getByRole('tab', { name: 'Servicios' }).click()

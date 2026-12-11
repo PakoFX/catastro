@@ -117,7 +117,15 @@ function Servicios() {
       </div>
       <CoberturaColonias
         servicios={e?.cobertura.slice(0, TABLERO).map((c) => c.nombre) ?? ['Agua potable', 'Drenaje', 'Alumbrado', 'Pavimento']}
-        colonias={e?.colonias.map((c) => ({ colonia: c.colonia, porcentajes: c.porcentajes.slice(0, TABLERO) }))}
+        colonias={e?.colonias.map((c) => ({
+          // #653: hay colonias con el mismo nombre (La Esperanza, Francisco Villa…): la clave es su id y, si el nombre
+          // se repite, se distinguen por cuántos predios tienen.
+          id: String(c.colonia_id ?? 'sin-colonia'),
+          colonia: e.colonias.filter((o) => o.colonia === c.colonia).length > 1
+            ? `${c.colonia} (${c.predios.toLocaleString('es-MX')} predios)`
+            : c.colonia,
+          porcentajes: c.porcentajes.slice(0, TABLERO),
+        }))}
         error={consulta.isError && <ErrorConsulta consulta={consulta} />}
       />
       <MapaCobertura servicios={e?.cobertura.map((c) => c.nombre) ?? ['Agua potable']} colonias={e?.colonias} />

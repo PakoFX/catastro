@@ -12,6 +12,20 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Estadísticas de trámites con rango de fechas y sin cancelados en los tiempos (#653)
+
+- **Qué cambió:**
+  - **Rango de fechas:** la pestaña Trámites tiene «Solicitados desde» y «Hasta» (RF-EST-06). La API ya los aceptaba; ahora también las descargas CSV y PDF llevan el rango.
+  - **Tiempos de atención:** la mediana y el promedio solo cuentan los trámites emitidos, rechazados o vencidos. Los cancelados se cerraban sin atención y dejaban la mediana en 0 días.
+  - **Servicios por colonia:** la clave de cada renglón es `colonia_id`. Las colonias con el mismo nombre (La Esperanza, Francisco Villa…) se distinguen por su número de predios, y la consola ya no avisa de claves repetidas.
+  - **Contrato:** se corrigieron acentos rotos («Tr?mites», «padr?n», «omisi?n»…) en las descripciones de `docs/api/openapi.json`, y se regeneró el cliente.
+- **Por qué:** lo encontró la revisión de QA del 10 dic (#653).
+- **Pruebas:**
+  - `EstadisticasPruebas.Rf_Est_06`: el cancelado no cuenta; mediana y promedio de 1.5.
+  - e2e `estadisticas.spec.ts`: rango inválido, aplicar, quitar y enlaces de descarga.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>` y `make openapi`.
+
 ## 2026-12-10 · El registro avisa si el correo, la CURP o el celular ya tienen cuenta (#606)
 
 - **Qué cambió:**
