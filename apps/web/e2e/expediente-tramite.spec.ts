@@ -133,6 +133,30 @@ test('DIO-11 · RF-TRA-12 · la constancia no se envía hasta aceptarla', async 
   await expect(page.getByRole('button', { name: 'Enviar a revisión' })).toBeDisabled()
 })
 
+test('#676 · el código de la constancia no se da por enviado y un doble clic manda uno solo', async ({ page }) => {
+  await page.clock.install()
+  let envios = 0
+  await simularApi(page, () => ({ ...alta, tipo: 'no_adeudo', requisitos: [requisito('CARTA_PODER', 'Carta poder', false)] }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: { ...caso, falta_aceptar: true } }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/aceptacion/codigo`, (r) => {
+    envios++
+    return r.fulfill({ status: 202, body: '' })
+  })
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  await expect(page.getByText('Pide tu código de 6 dígitos', { exact: false })).toBeVisible()
+  await expect(page.getByText('Te mandamos un código', { exact: false })).toHaveCount(0)
+
+  const pedir = page.getByRole('button', { name: 'Enviar código' })
+  await pedir.dblclick()
+  await expect(page.getByText('Te mandamos un código de 6 dígitos', { exact: false })).toBeVisible()
+  await expect(pedir).toBeDisabled()
+  await expect(page.getByText('Puedes pedir otro en', { exact: false })).toBeVisible()
+  expect(envios).toBe(1)
+
+  await page.clock.runFor(61_000)
+  await expect(pedir).toBeEnabled()
+})
+
 const enRevision = (cancelacion: object) => ({
   ...alta,
   estado: 'en_revision',
