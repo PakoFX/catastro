@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · El editor valida el trazo aunque el mapa dibuje por software (#746)
+
+- **Qué cambió:** la validación en vivo del trazo (`routes/personal/ordenes/$id.tsx`) espera 250 ms sin cambios con un temporizador, en vez de `useDeferredValue`. La e2e del sector rural previsto espera la respuesta de `/validar` antes de revisar la pantalla.
+- **Por qué:** en el CI (teléfono, WebGL por software) la traza mostró que `/validar` nunca se pedía. El render diferido se reiniciaba sin fin mientras el mapa dibujaba, y las revisiones se quedaban en «pendiente». Le podía pasar también a una persona con un equipo lento.
+- **Pruebas:** la e2e pasó 16 de 16 con `--repeat-each=8`, y el resto de `editor.spec.ts` pasa. «Proponer su perímetro» (línea 249) ya fallaba a veces con tres workers, con y sin este cambio.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
 ## 2026-12-11 · La prueba del detalle 3D de edificios ya no falla a veces por un uuid nulo (#743)
 
 - **Qué cambió:** `Rf_Map_07_DetalleMedioEnSatelitalDesdeZ16` busca el `uuid_publico` de la torre entre 4 096 candidatos (antes 256), espaciados ×10 000 por predio para que no choquen entre predios.
