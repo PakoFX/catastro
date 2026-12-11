@@ -163,6 +163,8 @@ public static class MaquinaTramite
         (EstadoTramite.EnRevision, EventoTramite.Denegar) => EstadoTramite.Rechazado,
         (EstadoTramite.Observaciones, EventoTramite.Corregir) => EstadoTramite.EnRevision,
         (EstadoTramite.Observaciones, EventoTramite.VencerPlazo) => EstadoTramite.Vencido,
+        // #764 (ERS §8.1): pasado el plazo de cancelación lo resuelve el Gestor con un rechazo con motivo, también aquí.
+        (EstadoTramite.Observaciones or EstadoTramite.PorPagar, EventoTramite.Rechazar) => EstadoTramite.Rechazado,
         (EstadoTramite.EnRevision, EventoTramite.VencerDocumento) => EstadoTramite.Observaciones,
         // #634: antes de pagar; ya pagado lo resuelve el personal.
         (EstadoTramite.Recibido or EstadoTramite.EnRevision or EstadoTramite.Observaciones or EstadoTramite.PorPagar, EventoTramite.PerderAcceso) => EstadoTramite.Cancelado,
