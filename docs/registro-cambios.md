@@ -51,6 +51,15 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`.
 - **Cómo revertirlo:** `git revert <hash>`. Las identidades que ya se reabrieron se quedan como estén.
 
+## 2026-12-11 · El cambio de propietario de un predio exento también avisa a quien se puede oponer (#760)
+
+- **Qué cambió:** al aprobar un cambio de propietario exento, el dueño vigente y los vecinos colindantes con cuenta reciben el correo de que pueden oponerse, igual que cuando el cambio se paga. Los dos caminos usan ahora el mismo método (`ServicioTramites.AbrirOposicion`).
+- **Por qué:** el plazo de oposición se abría sin avisar a nadie y podía vencer sin que se enteraran (RF-MOV-02).
+- **Qué no entra:** los cambios exentos aprobados antes no reciben el aviso.
+- **Pruebas:** `Eve_12_AvisoDeOposicionPorCorreo` corre ahora con el predio pagado y con el exento. Backend completo: 330 + 425 en verde.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Sin migración; los correos ya enviados no se deshacen.
+
 ## 2026-12-11 · El Administrador ve los intentos de inicio de sesión y las ráfagas, y el dueño sabe cuando se bloquea su cuenta (#768)
 
 - **Qué cambió:**
