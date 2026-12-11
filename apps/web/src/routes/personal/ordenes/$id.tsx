@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute, useBlocker } from '@tanstack/react-router'
-import { Fragment, useDeferredValue, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 
 import { Chip } from '@/components/datos/Chip'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
@@ -59,7 +59,13 @@ function Orden() {
   // #696: el Director también rechaza una OT que sigue abierta o en trazo.
   const rechazaAbierta = decide && ['abierta', 'en_trazo'].includes(o.estado)
   // Validación en vivo (RF-EDI-03): una consulta por cada trazo distinto; la última respuesta se queda mientras llega la nueva.
-  const pendientes = useDeferredValue(lotes)
+  // #746: se valida el trazo 250 ms después del último cambio. Con useDeferredValue, mientras el mapa dibujaba por
+  // software (teléfono, equipos lentos) el render diferido se reiniciaba sin fin y la validación nunca se pedía.
+  const [pendientes, setPendientes] = useState(lotes)
+  useEffect(() => {
+    const t = setTimeout(() => setPendientes(lotes), 250)
+    return () => clearTimeout(t)
+  }, [lotes])
   const enVivo = useQuery({
     queryKey: ['validar-trazo', id, pendientes],
     queryFn: ({ signal }) => validarTrazo(id, { poligonos: pendientes }, { signal }),

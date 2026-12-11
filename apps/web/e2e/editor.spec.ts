@@ -320,8 +320,11 @@ test('PAK-19 · el sector rural previsto permite enviar el lote a autorización'
   await page.route('**/api/v1/ordenes-trabajo/42/validar', (r) => r.fulfill({
     json: { ...valida, manzana: null, sector_rural: '900', lotes: [{ ...lote, manzana: null }] },
   }))
+  // #746: en el CI (teléfono, WebGL por software) la validación nunca se pedía; si vuelve a pasar, falla aquí y lo dice.
+  const validada = page.waitForResponse('**/api/v1/ordenes-trabajo/42/validar')
   await page.goto('/personal/ordenes/42')
-  await expect(page.getByText('Sector rural previsto 900')).toBeVisible()
+  await validada
+  await expect(page.getByText('Sector rural previsto 900')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByRole('button', { name: 'Proponer manzana nueva' })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Enviar a autorización' })).toBeEnabled()
 })
