@@ -151,6 +151,33 @@ for (const [yaVerificado, titulo, texto] of [
   })
 }
 
+test('#622 · /ingreso ofrece otro enlace a quien no ha confirmado su correo', async ({ page }) => {
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
+  await page.route('**/api/v1/sesiones', (r) => r.fulfill({
+    status: 403, contentType: 'application/problem+json',
+    json: { type: 'prohibido', title: 'No tienes permiso para esta operación', status: 403, detail: 'verifica tu correo antes de iniciar sesión' },
+  }))
+  await page.goto('/ingreso')
+  await page.getByLabel('Correo, CURP o RFC').fill('ana@correo.mx')
+  await page.getByLabel('Contraseña', { exact: true }).fill('Catastro2026!')
+  await page.getByRole('button', { name: 'Iniciar sesión' }).click()
+  await expect(page.getByText('Confirma tu correo antes de iniciar sesión.')).toBeVisible()
+  await expect(page.getByLabel('Correo de tu registro')).toHaveValue('ana@correo.mx')
+  await expect(page.getByRole('button', { name: 'Enviar otro enlace' })).toBeEnabled()
+})
+
+test('#623 · el registro rechaza nombres ocultos, un celular con 0 y una contraseña repetida', async ({ page }) => {
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
+  await page.goto('/registro')
+  await page.getByLabel('Nombre(s)', { exact: true }).fill('\u200B')
+  await page.getByLabel('Celular (10 dígitos)').fill('0000000000')
+  await page.getByLabel('Contraseña (Mínimo 12 caracteres)', { exact: true }).fill('aaaaaaaaaaaa')
+  await page.getByRole('button', { name: 'Completar Registro Catastral' }).click()
+  await expect(page.getByText('Hay caracteres no válidos: escríbelo sin símbolos ocultos')).toBeVisible()
+  await expect(page.getByText('El celular no puede empezar con 0')).toBeVisible()
+  await expect(page.getByText('No uses un solo carácter repetido')).toBeVisible()
+})
+
 test('RF-CTA-04 · un reenvío fallido no inicia el cronómetro y el plazo corresponde al correo', async ({ page }) => {
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
   await page.route('**/api/v1/cuentas/verificar-correo', (r) => r.fulfill({

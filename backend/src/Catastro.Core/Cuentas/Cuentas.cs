@@ -139,9 +139,18 @@ public sealed record NuevaPersonaFisica
     public static NuevaPersonaFisica Nueva(string nombre, string primerApellido, string? segundoApellido, Curp curp, Rfc? rfc)
     {
         ArgumentNullException.ThrowIfNull(curp);
-        static string Limpio(string? s) =>
-            string.Join(' ', (s ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
-        var (n, p) = (Limpio(nombre), Limpio(primerApellido));
+        static string Limpio(string campo, string? s)
+        {
+            try
+            {
+                return Valores.Nombre.Limpio(s, Valores.Nombre.MaximoPersona);
+            }
+            catch (ErrorValor e)
+            {
+                throw Validacion.En(campo, e);
+            }
+        }
+        var (n, p) = (Limpio("nombre", nombre), Limpio("primer_apellido", primerApellido));
         if (n.Length == 0)
         {
             throw new Validacion("nombre", "El nombre es obligatorio");
@@ -154,7 +163,7 @@ public sealed record NuevaPersonaFisica
         {
             throw new Validacion("rfc", "El RFC no corresponde a la CURP");
         }
-        var s = Limpio(segundoApellido);
+        var s = Limpio("segundo_apellido", segundoApellido);
         return new NuevaPersonaFisica
         {
             Nombre = n,
@@ -179,9 +188,15 @@ public sealed record NuevaPersonaMoral
     {
         ArgumentNullException.ThrowIfNull(rfc);
         ArgumentNullException.ThrowIfNull(representante);
-        static string Limpio(string? s) =>
-            string.Join(' ', (s ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
-        var r = Limpio(razonSocial);
+        string r;
+        try
+        {
+            r = Nombre.Limpio(razonSocial, Nombre.MaximoRazonSocial);
+        }
+        catch (ErrorValor e)
+        {
+            throw Validacion.En("razon_social", e);
+        }
         if (r.Length == 0)
         {
             throw new Validacion("razon_social", "La razón social es obligatoria");
@@ -329,6 +344,12 @@ public interface IRepoCuentas
     /// segundos (#772), no guarda nada y dice por qué.
     /// </summary>
     Task<EnvioCodigo> FijarCodigo(byte[] tokenHash, byte[] codigoHash, DateTimeOffset ahora, CancellationToken ct = default);
+
+    /// <summary>
+    /// #767: aparta el aviso de que alguien se registró con el correo o la CURP de esa cuenta. False si ya se mandó uno
+    /// después de <paramref name="desde"/>. Atómico: de dos registros simultáneos, uno solo avisa.
+    /// </summary>
+    Task<bool> ApartarAvisoRegistro(UsuarioId id, DateTimeOffset ahora, DateTimeOffset desde, CancellationToken ct = default);
 
     /// <summary>RF-CTA-11: usa el enlace solo con el código correcto; si no, cuenta el intento.</summary>
     Task<UsoCodigo> ConsumirTokenConCodigo(byte[] tokenHash, byte[] codigoHash, DateTimeOffset ahora, CancellationToken ct = default);
