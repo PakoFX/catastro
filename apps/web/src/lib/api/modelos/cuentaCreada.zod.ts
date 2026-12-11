@@ -9,7 +9,9 @@ import * as zod from 'zod';
 
 export const CuentaCreada = zod.object({
   "estado": zod.string(),
-  "mensaje": zod.string()
+  "mensaje": zod.string(),
+  "celular_en_otra_cuenta": zod.boolean().describe('#606: el celular ya está en otra cuenta. No detiene el registro; la pantalla lo avisa.'),
+  "curp_en_otra_cuenta": zod.boolean().describe('#606: otra cuenta declaró esa CURP sin probarla. No detiene el registro; la pantalla lo avisa.')
 })
 
 export type CuentaCreada = zod.input<typeof CuentaCreada>;
