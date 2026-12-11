@@ -12,6 +12,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Volver a registrarse con la CURP de una cuenta dada de baja lleva a reactivarla (#619)
+
+- **Qué cambió:**
+  - **Registro:** con la CURP de una cuenta dada de baja, el campo dice «Esta CURP es de una cuenta dada de baja. Enviamos al correo de esa cuenta un enlace para pedir que la reactiven.» Al correo de esa cuenta le llega el enlace de reactivación (#592), en lugar de «ya tienes cuenta, recupera tu contraseña».
+  - **Validación de identidad:** si la identidad ya es de una cuenta dada de baja, la validación responde «Esa identidad es de una cuenta dada de baja; la persona debe pedir que la reactiven con el correo de esa cuenta», en vez de «hay que entrar con ella o recuperarla». Migración 0100.
+- **Decisión:** no se libera la identidad para una cuenta nueva: los predios, trámites y recibos son de esa persona y siguen en la cuenta vieja. El camino es reactivarla. Así no quedan dos cuentas sobre la misma persona.
+- **Por qué:** es el caso que preguntó el profe (#619): darse de baja y volver a registrarse. Desde el #606 el registro se detenía con «ya está registrada, recupera tu contraseña», que no sirve en una cuenta dada de baja.
+- **Pruebas:** `ReactivacionPruebas.RegistrarseOtraVezConLaCurpDeUnaCuentaDadaDeBajaLlevaAReactivarla`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. La 0100 solo redefine `seguridad.probar_identidad`; revertirla es volver a correr la definición de la 0083.
+
 ## 2026-12-10 · Pagos: dos SPEI a la vez ya no dejan dos CLABE vivas (#642)
 
 - **Qué cambió:** los cargos de un trámite se crean de uno en uno, con un candado de sesión de PostgreSQL por folio (`pg_advisory_lock`) en una conexión aparte. El candado se toma antes de revisar si hay una referencia viva y se suelta después de registrar el cargo. No deja ninguna transacción abierta mientras se llama a Openpay.
