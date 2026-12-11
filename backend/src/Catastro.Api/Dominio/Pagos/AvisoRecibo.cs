@@ -1,10 +1,10 @@
+using Catastro.Api.Infra.Postgres;
 using Catastro.Api.Trabajos;
 using Catastro.Core;
 using Catastro.Core.Puertos;
 using Catastro.Core.Tramites;
 using Catastro.Core.Valores;
 using Dapper;
-using Npgsql;
 
 namespace Catastro.Api.Dominio.Pagos;
 
@@ -12,7 +12,7 @@ namespace Catastro.Api.Dominio.Pagos;
 /// Avisa por correo al solicitante que se canceló el recibo oficial de su trámite. Igual que
 /// <c>avisar_tramite</c>: el correo se busca al enviar y solo si está verificado; si no, no se manda nada.
 /// </summary>
-public sealed class ManejadorAvisarReciboCancelado(NpgsqlDataSource fuente, ICorreos correos, Configuracion config) : IManejadorTrabajo
+public sealed class ManejadorAvisarReciboCancelado(PgSistema sistema, ICorreos correos, Configuracion config) : IManejadorTrabajo
 {
     public string Tipo => "avisar_recibo_cancelado";
 
@@ -21,20 +21,25 @@ public sealed class ManejadorAvisarReciboCancelado(NpgsqlDataSource fuente, ICor
     public async Task Ejecutar(Trabajo trabajo, CancellationToken ct)
     {
         var a = (AvisarReciboCancelado)trabajo;
-        await using var c = await fuente.OpenConnectionAsync(ct);
-        var f = await c.QuerySingleOrDefaultAsync<Fila>(new CommandDefinition(
-            """
-            SELECT r.folio AS folio_recibo, t.folio AS folio_tramite, t.tipo::text AS tipo_tramite, u.correo::text AS correo
-              FROM pagos.recibo_oficial r
-              JOIN pagos.pago p ON p.pago_id = r.pago_id
-              JOIN pagos.orden_pago o ON o.orden_pago_id = p.orden_pago_id
-              JOIN tramites.tramite t ON t.tramite_id = o.tramite_id
-              JOIN seguridad.usuario u ON u.usuario_id = t.solicitante_id
-             WHERE r.recibo_id = @id AND r.cancelado_en IS NOT NULL AND u.correo_verificado_en IS NOT NULL
-               AND u.estado NOT IN ('baja', 'bloqueada')
-            """,
-            new { id = a.ReciboId },
-            cancellationToken: ct));
+        Fila? f;
+        await using (var tx = await sistema.Iniciar(Contexto.Sistema(), ct))
+        {
+            f = await tx.Conexion.QuerySingleOrDefaultAsync<Fila>(new CommandDefinition(
+                """
+                SELECT r.folio AS folio_recibo, t.folio AS folio_tramite, t.tipo::text AS tipo_tramite, u.correo::text AS correo
+                  FROM pagos.recibo_oficial r
+                  JOIN pagos.pago p ON p.pago_id = r.pago_id
+                  JOIN pagos.orden_pago o ON o.orden_pago_id = p.orden_pago_id
+                  JOIN tramites.tramite t ON t.tramite_id = o.tramite_id
+                  JOIN seguridad.usuario u ON u.usuario_id = t.solicitante_id
+                 WHERE r.recibo_id = @id AND r.cancelado_en IS NOT NULL AND u.correo_verificado_en IS NOT NULL
+                   AND u.estado NOT IN ('baja', 'bloqueada')
+                """,
+                new { id = a.ReciboId },
+                tx.Tx,
+                cancellationToken: ct));
+            await tx.Confirmar(ct);
+        }
         if (f is null)
         {
             return;
