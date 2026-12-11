@@ -175,3 +175,62 @@ for (const rol of ['GES', 'DIR'] as const) {
     await expect(page.getByRole('heading', { name: 'Visor cartográfico' })).toBeVisible({ timeout: 15_000 })
   })
 }
+
+// #716: elegir un resultado deja la ficha a la vista; «Buscar» sin nada dice qué escribir; un clic lejos acerca el mapa.
+for (const { ancho, alto } of [{ ancho: 390, alto: 844 }, { ancho: 1280, alto: 800 }]) {
+  test(`#716 · a ${ancho} px, elegir un resultado deja la ficha a la vista`, async ({ page }) => {
+    await page.setViewportSize({ width: ancho, height: alto })
+    const uuid = '01a26083-0000-7000-8000-000000000003'
+    await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: director }))
+    await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
+    await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+    await page.route(/\/api\/v1\/predios(?:\?|$)/, (r) =>
+      r.fulfill({
+        json: {
+          total: 5,
+          elementos: Array.from({ length: 5 }, (_, i) => ({
+            uuid: `01a26083-0000-7000-8000-00000000000${i}`,
+            clave: `0104000010100100700000${i}`,
+            colonia: 'Centro', calle_frente: 'Magnolia', numero_postal: String(110 + i), titular: 'GARCÍA', uso: 'habitacional', estado: 'activo',
+          })),
+        },
+      }),
+    )
+    await page.route(`**/api/v1/predios/${uuid}/geometria`, (r) =>
+      r.fulfill({ json: { type: 'Feature', id: uuid, bbox: [-94.4321, 18.1371, -94.4316, 18.1375], geometry: { type: 'MultiPolygon', coordinates: [] }, properties: {} } }),
+    )
+    await page.route(`**/api/v1/predios/${uuid}`, (r) => r.fulfill({ status: 404, json: { status: 404, title: 'No existe' } }))
+    await page.goto('/personal/visor-catastral?q=Magnolia')
+    await page.getByRole('button', { name: /0104000010100100700000 *3/ }).click()
+    await expect(page.getByText('Predio seleccionado')).toBeInViewport()
+  })
+}
+
+test('#716 · «Buscar» sin texto ni filtros dice qué escribir', async ({ page }) => {
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: director }))
+  await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  await page.goto('/personal/visor-catastral')
+  await page.getByRole('button', { name: 'Buscar', exact: true }).click()
+  await expect(page.getByRole('alert')).toHaveText('Escribe una clave, calle, colonia o titular.')
+  await expect(page.getByRole('searchbox')).toHaveAttribute('aria-invalid', 'true')
+})
+
+test('#716 · un clic lejos acerca el mapa a ese punto y lo avisa', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const teselas: number[] = []
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: director }))
+  await page.route('**/api/v1/tiles/**', (r) => {
+    const m = /tiles\/(?:[a-z]+\/)?(\d+)\//.exec(r.request().url())
+    if (m) teselas.push(Number(m[1]))
+    return r.fulfill({ status: 204 })
+  })
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  await page.goto('/personal/visor-catastral')
+  const mapa = page.getByRole('region', { name: 'Mapa Catastral Municipal' })
+  await expect(mapa.locator('canvas')).toBeVisible()
+  await mapa.click({ position: { x: 900, y: 400 } })
+  await expect(page.getByText(/Ya se ven los lotes/)).toBeVisible()
+  // Las teselas de lotes solo se piden desde z16.5: el mapa sí se acercó.
+  await expect.poll(() => teselas.some((z) => z >= 16), { timeout: 15_000 }).toBe(true)
+})

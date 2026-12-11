@@ -1,6 +1,6 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 
-import maplibregl, { type LngLatBoundsLike, type StyleSpecification } from 'maplibre-gl'
+import maplibregl, { type LngLatBoundsLike, type PaddingOptions, type StyleSpecification } from 'maplibre-gl'
 import { useEffect, useRef, useState } from 'react'
 
 import { Boton3D } from '@/components/mapa/Boton3D'
@@ -70,13 +70,24 @@ const CAPAS = {
 } as const
 type Capa = keyof typeof CAPAS
 
+const SIN_MARGEN: PaddingOptions = { top: 0, right: 0, bottom: 0, left: 0 }
+
+/**
+ * `margen`: píxeles que tapa el panel flotante del visor (#716). El mapa centra el predio elegido en lo que queda libre
+ * y solo da por «ya se ve» un lote que cabe ahí.
+ * `onAcercar`: un clic antes de que se dibujen los lotes acerca el mapa a ese punto y lo avisa.
+ */
 export function MapaMunicipalDirector({
   predioSeleccionado,
   onSeleccionarPredio,
+  onAcercar,
+  margen = SIN_MARGEN,
   className,
 }: {
   predioSeleccionado?: string
   onSeleccionarPredio: (uuid: string) => void
+  onAcercar?: () => void
+  margen?: PaddingOptions
   className?: string
 }) {
   const nodo = useRef<HTMLDivElement>(null)
@@ -92,6 +103,8 @@ export function MapaMunicipalDirector({
   const oscuro = useTemaOscuro()
   const alSeleccionar = useRef(onSeleccionarPredio)
   alSeleccionar.current = onSeleccionarPredio
+  const alAcercar = useRef(onAcercar)
+  alAcercar.current = onAcercar
 
   useEffect(() => {
     const m = new maplibregl.Map({
@@ -107,6 +120,12 @@ export function MapaMunicipalDirector({
 
     // El edificio en 3D gana al lote plano que queda detrás de él (predioEnPunto).
     m.on('click', (e) => {
+      // #716: antes de z16.5 no hay lotes que elegir; el clic acerca a ese punto en vez de no hacer nada.
+      if (m.getZoom() < ZOOM.lotesDesde) {
+        m.easeTo({ center: e.lngLat, zoom: ZOOM.lotesDesde + 0.5 })
+        alAcercar.current?.()
+        return
+      }
       const id = predioEnPunto(m, e.point, 'lotes-relleno', 'id')
       if (id) alSeleccionar.current(id)
     })
@@ -144,6 +163,10 @@ export function MapaMunicipalDirector({
   }, [mapa, base, capas.lotes])
 
   useEffect(() => {
+    mapa?.setPadding(margen)
+  }, [mapa, margen])
+
+  useEffect(() => {
     if (!mapa || !mapa.getLayer('lote-seleccionado')) return
     mapa.setFilter('lote-seleccionado', ['==', ['get', 'id'], predioSeleccionado ?? ''])
   }, [mapa, predioSeleccionado])
@@ -158,12 +181,14 @@ export function MapaMunicipalDirector({
     // Con el mapa inclinado, getBounds() abarca más de lo que se ve: se proyectan las cuatro esquinas a la pantalla.
     const { width, height } = mapa.getCanvas().getBoundingClientRect()
     const esquinas: [number, number][] = [[oeste, sur], [oeste, norte], [este, sur], [este, norte]]
+    // Solo cuenta lo que no tapa el panel (#716).
+    const { top = 0, right = 0, bottom = 0, left = 0 } = mapa.getPadding()
     const enPantalla = esquinas.every((e) => {
       const { x, y } = mapa.project(e)
-      return x >= 0 && y >= 0 && x <= width && y <= height
+      return x >= left && y >= top && x <= width - right && y <= height - bottom
     })
     if (mapa.getZoom() >= ZOOM.lotesDesde && enPantalla) return
-    mapa.fitBounds(caja as LngLatBoundsLike, { padding: 80, maxZoom: 19 })
+    mapa.fitBounds(caja as LngLatBoundsLike, { padding: 40, maxZoom: 19 })
   }, [mapa, caja])
 
   const ancho = useConsultaMedios('(min-width: 64rem)')
