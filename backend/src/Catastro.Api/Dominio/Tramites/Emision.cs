@@ -93,6 +93,8 @@ public sealed partial class EmisorDocumentos(PgSistema pg, Llavero llavero, IArc
             // Otra corrida ganó: el PDF subido queda huérfano (igual que en Rust).
             return await tx2.DocumentoDelTramite(tramite, ct) ?? throw new NoEncontrado("documento emitido");
         }
+        // #770: el aviso sale hasta que el documento existe, en la misma transacción que lo registra.
+        await tx2.Encolar(new AvisarTramite(tramite, EstadoTramite.Emitido), null, ct);
         await tx2.Confirmar(ct);
         Emitido(log, folio, tramite.Valor);
         return new DocumentoTramite(folio, uuid, pdfLlave, vigenteHasta, "vigente");
@@ -211,7 +213,7 @@ public sealed class ManejadorEmitirDocumento(EmisorDocumentos emisor) : IManejad
 
 /// <summary>
 /// Trabajo <c>avisar_tramite</c>: correo al solicitante cuando su trámite cambia de estado. Solo folio y tipo;
-/// el detalle se ve dentro del sistema. Sin correo verificado no se manda nada.
+/// el detalle se ve dentro del sistema. Sin correo verificado, o con la cuenta de baja o bloqueada (#770), no se manda nada.
 /// </summary>
 public sealed class ManejadorAvisarTramite(Npgsql.NpgsqlDataSource fuente, ICorreos correos, Configuracion config) : IManejadorTrabajo
 {
@@ -227,7 +229,7 @@ public sealed class ManejadorAvisarTramite(Npgsql.NpgsqlDataSource fuente, ICorr
             """
             SELECT t.folio, t.tipo::text AS tipo, u.correo::text AS correo
               FROM tramites.tramite t JOIN seguridad.usuario u ON u.usuario_id = t.solicitante_id
-             WHERE t.tramite_id = @id AND u.correo_verificado_en IS NOT NULL
+             WHERE t.tramite_id = @id AND u.correo_verificado_en IS NOT NULL AND u.estado NOT IN ('baja', 'bloqueada')
             """,
             new { id = a.TramiteId.Valor },
             cancellationToken: ct));

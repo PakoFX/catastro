@@ -36,6 +36,12 @@ public static class TramitesExtensiones
         or EstadoTramite.PorPagar or EstadoTramite.Emitido or EstadoTramite.Rechazado or EstadoTramite.Vencido
         or EstadoTramite.Cancelado;
 
+    /// <summary>
+    /// #770: el aviso de «emitido» dice «ya puedes descargar», así que en estos tipos no sale al cambiar de estado:
+    /// lo encola quien crea el archivo (el documento firmado, o el recibo del predial) en cuanto lo guarda.
+    /// </summary>
+    public static bool AvisaAlTenerArchivo(this TipoTramite t) => t is TipoTramite.Cedula or TipoTramite.NoAdeudo or TipoTramite.Predial;
+
     public static bool EsFinal(this EstadoTramite e) =>
         e is EstadoTramite.Emitido or EstadoTramite.Rechazado or EstadoTramite.Vencido or EstadoTramite.Cancelado;
 

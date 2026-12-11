@@ -237,7 +237,9 @@ public sealed partial class PgTx : IRepoTramites
                 await Encolar(new VencerObservaciones(tramite.Id), null, ct);
             }
             // Lo que el solicitante hizo él mismo (cancelar, corregir) no se le avisa.
-            if (cambio.A.Avisable() && cambio.UsuarioId != tramite.SolicitanteId)
+            // #770: el «ya puedes descargar» espera al archivo; lo encola quien lo emite.
+            if (cambio.A.Avisable() && cambio.UsuarioId != tramite.SolicitanteId
+                && !(cambio.A == EstadoTramite.Emitido && tramite.Tipo.AvisaAlTenerArchivo()))
             {
                 await Encolar(new AvisarTramite(tramite.Id, cambio.A), null, ct);
             }

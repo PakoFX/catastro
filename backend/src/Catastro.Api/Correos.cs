@@ -368,9 +368,16 @@ public static class Correos
             EstadoTramite.Recibido => ("Recibimos tu trámite", "Recibimos tu trámite",
                 "Te avisaremos por este medio cada vez que cambie de estado."),
             EstadoTramite.Observaciones => ("Tu trámite tiene observaciones", "Tu trámite tiene observaciones",
-                "Ventanilla revisó tu solicitud y hay algo que corregir. Entra para ver qué falta y corrígelo antes de que venza el plazo."),
+                // #770: no siempre lo causa una revisión (un documento también vence solo), así que no se nombra a nadie.
+                "Hay algo que corregir en tu solicitud, como un dato o un documento que falta o que venció. "
+                + "Entra para ver qué es y corrígelo antes de que venza el plazo."),
             EstadoTramite.PorPagar => ("Tu orden de pago está lista", "Ya puedes pagar",
-                "Ventanilla aprobó tu expediente. Paga en línea con tarjeta, transferencia SPEI o en tienda."),
+                // #770: según el trámite la autoriza Ventanilla o la Dirección (el alta); el correo habla del Catastro.
+                "El Catastro Municipal ya revisó tu solicitud y generó tu orden de pago. Paga en línea con tarjeta, transferencia SPEI o en tienda."),
+            // #770: lo encola el recibo oficial en cuanto existe; el predial lleva su propio texto (abajo, como emitido).
+            EstadoTramite.Pagado => ("Recibimos tu pago", "Recibimos tu pago",
+                "Ya puedes descargar tu recibo oficial. "
+                + (documento ? "Te avisaremos por este medio cuando tu documento esté listo." : "Te avisaremos por este medio cuando tu trámite avance.")),
             EstadoTramite.Emitido when tipo == TipoTramite.Predial => ("Recibimos tu pago del predial", "Tu predial quedó pagado",
                 "Ya puedes descargar tu recibo."),
             EstadoTramite.Emitido when documento => ("Tu documento está listo", "Tu documento está listo",

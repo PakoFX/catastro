@@ -31,6 +31,7 @@ public sealed class ManejadorAvisarReciboCancelado(NpgsqlDataSource fuente, ICor
               JOIN tramites.tramite t ON t.tramite_id = o.tramite_id
               JOIN seguridad.usuario u ON u.usuario_id = t.solicitante_id
              WHERE r.recibo_id = @id AND r.cancelado_en IS NOT NULL AND u.correo_verificado_en IS NOT NULL
+               AND u.estado NOT IN ('baja', 'bloqueada')
             """,
             new { id = a.ReciboId },
             cancellationToken: ct));
