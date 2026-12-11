@@ -4,6 +4,9 @@ import { defineConfig, devices } from '@playwright/test'
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
+  // El runner del CI tiene 4 CPU y Playwright usa la mitad por omisión. Con 3, cada parte termina antes sin ahogar el
+  // dibujo por software del mapa en teléfono (#484).
+  workers: process.env.CI ? 3 : undefined,
   reporter: 'list',
   use: { baseURL: 'http://localhost:5174', trace: 'retain-on-failure' },
   projects: [
