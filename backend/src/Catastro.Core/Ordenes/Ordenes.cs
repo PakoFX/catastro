@@ -287,6 +287,13 @@ public sealed record DetalleOt(
 
     public IReadOnlyList<double[][]> Lotes() => Trazo()?.Lotes ?? [];
 
+    /// <summary>
+    /// Huella del borrador guardado. El editor la manda al guardar: si en la base ya hay otro trazo (otra pestaña, otra
+    /// persona), el guardado se rechaza en vez de pisarlo sin aviso.
+    /// </summary>
+    public string VersionBorrador() =>
+        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(Lotes())))[..16];
+
     /// <summary>Los predios de la propia OT no cuentan como traslape (la madre, los que se fusionan).</summary>
     public IReadOnlyList<PredioId> Excluir() => [.. Predios.Select(p => p.PredioId)];
 

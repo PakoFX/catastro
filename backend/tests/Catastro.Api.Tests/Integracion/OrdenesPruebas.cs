@@ -570,6 +570,17 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         (e, d) = await Pedir(ges, "DELETE", Ruta("/trazo"));
         Assert.Equal((HttpStatusCode.OK, "abierta", 0), (e, Texto(d, "estado"), d.GetProperty("lotes").GetArrayLength()));
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "PUT", Ruta("/trazo"), new { poligonos = new[] { libre } })).Estado);
+        // Dos pestañas: las dos cargaron la misma versión; la primera guarda otro trazo y la segunda ya no lo pisa.
+        var version = Texto((await Pedir(ges, "GET", Ruta(""))).Cuerpo, "version_borrador");
+        var otroTrazo = await Rect(mx + 42, my + 20, mx + 50, my + 28);
+        var (ep, dp) = await Pedir(ges, "PUT", Ruta("/trazo"), new { poligonos = new[] { otroTrazo }, version });
+        Assert.True(ep == HttpStatusCode.OK, dp.ToString());
+        Assert.NotEqual(version, Texto(dp, "version_borrador"));
+        var (vieja, pv) = await Pedir(ges, "PUT", Ruta("/trazo"), new { poligonos = new[] { libre }, version });
+        Assert.True(vieja == HttpStatusCode.Conflict, pv.ToString());
+        Assert.Contains("otra pestaña", pv.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        // Con la versión al día sí guarda.
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "PUT", Ruta("/trazo"), new { poligonos = new[] { libre }, version = Texto(dp, "version_borrador") })).Estado);
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(otroEdi, "PUT", Ruta("/trazo"), new { poligonos = new[] { libre } })).Estado); // la OT ya es de otro editor
 
         // EVE-4 (RF-MOV-08): sin visita, con la visita pendiente o improcedente, el plano no va al Director.

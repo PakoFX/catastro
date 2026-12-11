@@ -13805,6 +13805,10 @@
                 "type": "integer",
                 "format": "int64"
               },
+              "version_borrador": {
+                "type": "string",
+                "description": "Huella del borrador guardado. El editor la manda en `version` al guardar el trazo; si ya cambió, 409."
+              },
               "falta_para_enviar": {
                 "type": [
                   "string",
@@ -17724,6 +17728,13 @@
           "poligonos"
         ],
         "properties": {
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`version_borrador` del detalle que se editó. Si el borrador guardado ya es otro, 409 (otra pestaña u otra persona lo cambió)."
+          },
           "poligonos": {
             "type": "array",
             "items": {

@@ -12,6 +12,22 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Editor de trazo: dos pestañas sobre la misma orden ya no se pisan el borrador
+
+- **Qué cambió:**
+  - **API:**
+    - El detalle de la orden trae `version_borrador`, una huella del trazo guardado.
+    - `PUT /ordenes-trabajo/{id}/trazo` acepta `version`. Si el borrador guardado ya es otro, responde 409 en vez de reemplazarlo.
+    - La comparación se hace con la OT bloqueada (`FOR UPDATE`), así que dos guardados no se cruzan.
+    - Sin `version`, guarda como antes.
+  - **Web:** el editor manda la versión que cargó. Ante el 409 avisa «cambió en otra pestaña o por otra persona» y ofrece «Recargar la orden».
+- **Por qué:** con dos pestañas (o dos personas) sobre la misma orden, el segundo guardado borraba el trazo del primero sin aviso. Lo encontró la auditoría del módulo de Pako.
+- **Pruebas:**
+  - `Rf_Edi_AltaDePuntaAPunta`: guardar con la versión vieja da 409 y con la nueva guarda. Sin el cambio de la API, falla.
+  - e2e del aviso y de «Recargar la orden».
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos ni migraciones.
+
 ## 2026-12-11 · Editor de trazo: Supr y deshacer coinciden con la tabla, un doble clic no envía dos veces y lo que falta se avisa al abrir
 
 - **Qué cambió:**

@@ -7,6 +7,7 @@ import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
 import { Button } from '@/components/ui/button'
 import { interpretarError } from '@/lib/api/cliente'
 import {
+  getDetalleOrdenQueryKey,
   useAutorizarOrden,
   useDescartarTrazo,
   useDevolverOrden,
@@ -26,6 +27,7 @@ type Cambio = (d: DetalleOrdenOutput) => Promise<void>
 export function AccionesEditor({ orden, lotes, listo, onCambio, onDescartar }: { orden: DetalleOrdenOutput; lotes: Vertice[][]; listo: boolean; onCambio: Cambio; onDescartar: () => void }) {
   const trazar = useTrazar()
   const enviar = useEnviarOrden()
+  const queryClient = useQueryClient()
   const descartar = useDescartarTrazo()
   const ocupado = trazar.isPending || enviar.isPending || descartar.isPending
   // El estado de la mutación llega un render tarde: un doble clic alcanzaba a mandar dos PUT y dos «enviar».
@@ -35,11 +37,19 @@ export function AccionesEditor({ orden, lotes, listo, onCambio, onDescartar }: {
     if (enCurso.current) return
     enCurso.current = true
     try {
-      await trazar.mutateAsync({ id: orden.id, data: { poligonos: lotes } })
+      // Con la huella de lo que se cargó: si otra pestaña u otra persona guardó entretanto, la API responde 409 y no lo pisa.
+      await trazar.mutateAsync({ id: orden.id, data: { poligonos: lotes, version: orden.version_borrador } })
       await onCambio((await enviar.mutateAsync({ id: orden.id })).data)
       toast.success('Trazo enviado a autorización')
     } catch (e) {
       const p = interpretarError(e)
+      if (p.status === 409 && p.detalle?.includes('otra pestaña')) {
+        toast.error(p.detalle, {
+          duration: Infinity,
+          action: { label: 'Recargar la orden', onClick: () => void queryClient.invalidateQueries({ queryKey: getDetalleOrdenQueryKey(orden.id) }) },
+        })
+        return
+      }
       toast.error(p.campos.poligonos ?? p.detalle ?? 'No se pudo enviar el trazo')
     } finally {
       enCurso.current = false
