@@ -418,6 +418,8 @@ public sealed partial class Resend(HttpClient http, string llave, string remiten
             }),
         };
         req.Headers.Authorization = new("Bearer", llave);
+        // Si Resend aceptó pero la respuesta se perdió, el worker reintenta: con la misma llave, Resend no lo manda dos veces.
+        req.Headers.Add("Idempotency-Key", LlaveIdempotencia(mensaje));
         using var r = await http.SendAsync(req, ct);
         if (!r.IsSuccessStatusCode)
         {
@@ -434,6 +436,14 @@ public sealed partial class Resend(HttpClient http, string llave, string remiten
             throw new HttpRequestException($"resend rechazó el envío: {(int)r.StatusCode}: {detalle}", null, r.StatusCode);
         }
         Enviado(log, mensaje.Asunto);
+    }
+
+    /// <summary>Misma llave para el mismo correo (destinatario, asunto y cuerpo); Resend la recuerda 24 h.</summary>
+    public static string LlaveIdempotencia(EnviarCorreo m)
+    {
+        ArgumentNullException.ThrowIfNull(m);
+        var bytes = System.Text.Encoding.UTF8.GetBytes(string.Join('\0', m.Para.Valor, m.Asunto, m.Html, m.Texto));
+        return "correo-" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "correo enviado: «{Asunto}»")]

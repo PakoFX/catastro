@@ -111,6 +111,16 @@ public class InfraCuentasPruebas
     }
 
     [Fact]
+    public void LaLlaveDeIdempotenciaEsLaMismaSoloParaElMismoCorreo()
+    {
+        var m = new EnviarCorreo(Correo.Nuevo("ana@correo.mx"), "Verifica tu correo", "<p>hola</p>", "hola");
+        Assert.Equal(Resend.LlaveIdempotencia(m), Resend.LlaveIdempotencia(m with { }));
+        Assert.NotEqual(Resend.LlaveIdempotencia(m), Resend.LlaveIdempotencia(m with { Asunto = "Otro" }));
+        Assert.NotEqual(Resend.LlaveIdempotencia(m), Resend.LlaveIdempotencia(m with { Para = Correo.Nuevo("beto@correo.mx") }));
+        Assert.True(Resend.LlaveIdempotencia(m).Length <= 256, "Resend acepta llaves de hasta 256 caracteres");
+    }
+
+    [Fact]
     public void ElRegistroReportaTodosLosCamposInvalidosJuntos()
     {
         var e = Assert.Throws<ValidacionCampos>(() =>
@@ -131,7 +141,8 @@ public class InfraCuentasPruebas
                 && r.GetProperty("subject").GetString() == "Verifica tu correo"
                 && r.GetProperty("from").GetString() == "Catastro <no@x.mx>"
                 && r.GetProperty("text").GetString() == "hola"
-                && r.GetProperty("attachments")[0].GetProperty("content_id").GetString() == "logo";
+                && r.GetProperty("attachments")[0].GetProperty("content_id").GetString() == "logo"
+                && request.Headers.TryGetValues("Idempotency-Key", out var llave) && llave.Single().StartsWith("correo-", StringComparison.Ordinal);
             return ok
                 ? new HttpResponseMessage(HttpStatusCode.OK)
                 : new HttpResponseMessage(HttpStatusCode.UnprocessableEntity)
