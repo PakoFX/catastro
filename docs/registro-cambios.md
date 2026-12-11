@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · El Administrador encuentra «Órdenes de trabajo» en el menú (#816)
+
+- **Qué cambió:** el menú del personal tiene la entrada «Órdenes de trabajo» (`/personal/ordenes`, icono de portapapeles) para quien tenga cualquiera de `PERMISOS_LISTA_ORDENES`, los mismos con que la ruta deja entrar. Se omite si otra entrada ya lleva ahí: el Gestor sigue viendo solo «Editor cartográfico» y el Director solo «Autorización de trazos». En `MenuPersonal`, `permiso` acepta una lista (cualquiera de ellos) y la entrada `respaldo` cede ante otra de la misma ruta.
+- **Por qué:** el Administrador podía leer las órdenes (la API le da 200), pero el menú no se lo ofrecía. Punto 2 de la auditoría de Pako (#769 → #816).
+- **Pruebas:** e2e `permisos-ui.spec.ts`: el menú del ADM incluye «Órdenes de trabajo» y los de GES y DIR quedan igual; el ADM entra desde el menú, la entrada queda marcada y la lista no le ofrece «Cambiar clasificación» ni el alta de bien municipal.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. Solo web.
+
 ## 2026-12-11 · La base cuida quién ve y quién cambia a los dueños de los predios (#813)
 
 - **Qué cambió:** la migración 0130 activa RLS en `padron.propietario_predio`.
@@ -19,7 +27,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Cambiar:** solo el Director, que es quien autoriza los movimientos. Nadie borra.
 - **Por qué:** solo la protegían los filtros de la API; si a una consulta le faltaba uno, la base no la detenía.
 - **Pruebas:** `PrediosPruebas.Rls_DuenosDePredios`.
-- **Commit:** `pendiente`
+- **Commit:** `d8de76f`.
 - **Cómo revertirlo:** una migración nueva con `ALTER TABLE padron.propietario_predio DISABLE ROW LEVEL SECURITY`.
 
 ## 2026-12-11 · Un trámite cancelado por perder el acceso al predio expira su orden de pago (#762)
