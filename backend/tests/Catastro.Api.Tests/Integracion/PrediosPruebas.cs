@@ -1173,8 +1173,17 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     [Fact]
     public async Task Rf_Vin_02_VincularConCurpYFolio()
     {
-        var (sc, _) = await Con(Rol.Ciudadano);
         var (curp, folio, uuid) = await PredioVinculable();
+        var dueno = await Uno<long>("SELECT persona_id FROM padron.persona WHERE curp = @curp", new { curp });
+        var (sc, yo) = await Con(Rol.Ciudadano);
+        // La cuenta declaró esa CURP: es quien dice ser, y con el folio prueba su identidad.
+        await Escenario.Sql("UPDATE seguridad.usuario SET identidad_probada = false WHERE persona_id = @yo", new { yo = yo.Valor });
+        await Escenario.Sql(
+            """
+            UPDATE padron.persona SET provisional = true, curp = NULL, curp_declarada = @curp, nombres = 'Dueña', apellido_paterno = 'Vinculable', apellido_materno = NULL
+             WHERE persona_id = @yo
+            """,
+            new { curp, yo = yo.Valor });
 
         var mal = await Post(sc, "/api/v1/predios/vincular", new { curp, folio_recibo = "TES-1999-0000000" });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, mal.Estado);
@@ -1200,6 +1209,47 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 
         var (sv, _) = await Con(Rol.Gestor);
         Assert.Equal(HttpStatusCode.Forbidden, (await Post(sv, "/api/v1/predios/vincular", new { curp, folio_recibo = folio })).Estado);
+    }
+
+    /// <summary>#638 (RF-VIN-01): con la CURP de otra persona no se ve nada hasta que el dueño acepta, y puede retirarlo.</summary>
+    [Fact]
+    public async Task Rf_Vin_01_ConDatosAjenosElDuenoDebeAceptar()
+    {
+        const string Ruta = "/api/v1/predios/vincular";
+        var (curp, folio, uuid) = await PredioVinculable();
+        var persona = await Uno<long>("SELECT persona_id FROM padron.persona WHERE curp = @curp", new { curp });
+        var (dueno, cuentaDueno) = await Con(Rol.Ciudadano);
+        await Escenario.Sql("UPDATE seguridad.usuario SET persona_id = @persona WHERE persona_id = @p", new { persona, p = cuentaDueno.Valor });
+        var (otro, _) = await Con(Rol.Ciudadano);
+        var cuerpo = new { curp, folio_recibo = folio };
+
+        // Pedirlo dos veces manda un solo aviso, y no se muestra nada.
+        Assert.Equal(HttpStatusCode.Accepted, (await Post(otro, Ruta, cuerpo)).Estado);
+        Assert.Equal(HttpStatusCode.Accepted, (await Post(otro, Ruta, cuerpo)).Estado);
+        Assert.Equal(1L, await Uno<long>(
+            "SELECT count(*) FROM auditoria.cola_trabajo q JOIN seguridad.usuario u ON u.correo::text = q.payload->>'para' WHERE u.persona_id = @persona AND q.payload->>'asunto' = 'Piden permiso para ver tu predio'",
+            new { persona }));
+        Assert.Equal(HttpStatusCode.NotFound, (await Get(otro, $"/api/v1/predios/{uuid}")).Estado);
+        Assert.Equal(0, (await Get(otro, "/api/v1/predios/mios")).Json.GetArrayLength());
+
+        async Task Decide(string decision)
+        {
+            var s = Assert.Single((await Get(dueno, "/api/v1/predios/mios/seguimientos")).Json.EnumerateArray());
+            var r = await Post(dueno, $"/api/v1/seguimientos/{s.GetProperty("id").GetInt64()}/decision", new { decision });
+            Assert.True((int)r.Estado is 200 or 204, r.Estado.ToString());
+        }
+
+        await Decide("acepta");
+        Assert.Equal(HttpStatusCode.OK, (await Get(otro, $"/api/v1/predios/{uuid}")).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Post(otro, Ruta, cuerpo)).Estado); // ya lo ve: no se pide otra vez
+        await Decide("retira");
+        Assert.Equal(HttpStatusCode.NotFound, (await Get(otro, $"/api/v1/predios/{uuid}")).Estado);
+
+        // Quien ya fue rechazado no puede insistir enseguida.
+        Assert.Equal(HttpStatusCode.Accepted, (await Post(otro, Ruta, cuerpo)).Estado);
+        await Decide("rechaza");
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(otro, Ruta, cuerpo)).Estado);
+        Assert.Equal(HttpStatusCode.NotFound, (await Get(otro, $"/api/v1/predios/{uuid}")).Estado);
     }
 
     /// <summary>RF-VIN-02: el folio es corto; 5 intentos fallidos en una hora bloquean (429).</summary>

@@ -402,8 +402,13 @@ export function useMisPredios<TData = Awaited<ReturnType<typeof misPredios>>, TE
 
 
 export type vincularResponse200 = {
-  data: MiPredioOutput
+  data: MiPredio
   status: 200
+}
+
+export type vincularResponse202 = {
+  data: void
+  status: 202
 }
 
 export type vincularResponse401 = {
@@ -416,6 +421,11 @@ export type vincularResponse403 = {
   status: 403
 }
 
+export type vincularResponse409 = {
+  data: Problema
+  status: 409
+}
+
 export type vincularResponse422 = {
   data: Problema
   status: 422
@@ -426,10 +436,10 @@ export type vincularResponse429 = {
   status: 429
 }
 
-export type vincularResponseSuccess = (vincularResponse200) & {
+export type vincularResponseSuccess = (vincularResponse200 | vincularResponse202) & {
   headers: Headers;
 };
-export type vincularResponseError = (vincularResponse401 | vincularResponse403 | vincularResponse422 | vincularResponse429) & {
+export type vincularResponseError = (vincularResponse401 | vincularResponse403 | vincularResponse409 | vincularResponse422 | vincularResponse429) & {
   headers: Headers;
 };
 
@@ -471,7 +481,7 @@ const res = await fetch(getVincularUrl(),
   }
 )
 
-  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
   if (!res.ok) {
 
@@ -481,8 +491,7 @@ const res = await fetch(getVincularUrl(),
     err.status = res.status;
     throw err;
   }
-  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? MiPredio.parse(parsedBody) : parsedBody
+  const data: vincularResponseSuccess['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as vincularResponseSuccess
 }
 
