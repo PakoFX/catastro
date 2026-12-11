@@ -71,7 +71,7 @@ function Valores() {
         />
       </BarraFiltros>
       <MarcoTabla>
-        <Table aria-label="Propuestas de valores">
+        <Table movil="filas" aria-label="Propuestas de valores">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead>Cambio</TableHead>
@@ -113,25 +113,27 @@ function Fila({ p, autoriza }: { p: PropuestaValorOutput; autoriza: boolean }) {
   const queryClient = useQueryClient()
   const decidir = useDecidirValor()
   const e = ESTADOS[p.estado as keyof typeof ESTADOS] ?? ESTADOS.por_autorizar
+  const decidible = autoriza && p.estado === 'por_autorizar'
   return (
     <TableRow>
-      <TableCell>
+      {/* #695: el cambio se parte en renglones para que Estado y los botones del Director quepan sin desplazar. */}
+      <TableCell etiquetaMovil="Cambio" className="min-w-64 whitespace-normal">
         <span className="block font-semibold">{p.descripcion}</span>
         <span className="block text-sd text-muted-foreground">{p.motivo}</span>
         {p.motivo_decision && <span className="block text-sd">Director: {p.motivo_decision}</span>}
         {p.poligono && p.poligono.length >= 3 && <VerEnMapa p={p} poligono={p.poligono} />}
       </TableCell>
-      <TableCell className="whitespace-nowrap">
+      <TableCell etiquetaMovil="Desde">
         {p.estado === 'por_autorizar' && SIN_VIGENCIA.has(p.tipo) ? 'Al aprobarse' : formatoDia(p.desde)}
       </TableCell>
-      <TableCell className="text-right tabular-nums">{p.afectados.toLocaleString('es-MX')}</TableCell>
-      <TableCell>
+      <TableCell etiquetaMovil="Predios que cambian" className="tabular-nums sm:text-right">{p.afectados.toLocaleString('es-MX')}</TableCell>
+      <TableCell etiquetaMovil="Estado">
         <Chip tono={e.tono} tamano="chico">
           {e.etiqueta}
         </Chip>
       </TableCell>
-      <TableCell>
-        {autoriza && p.estado === 'por_autorizar' && (
+      <TableCell etiquetaMovil={decidible ? 'Acciones' : undefined}>
+        {decidible && (
           <div className="flex flex-wrap gap-2">
             {DECISIONES.map((d) => (
               <DialogoMotivo

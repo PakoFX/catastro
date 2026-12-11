@@ -36,7 +36,7 @@ function Conciliacion() {
   const decide = permisos.includes('pago:resolver:todos')
   const propone = permisos.includes('pago:proponer:todos')
   const tieneAcciones = decide || propone
-  const columnas = tieneAcciones ? 8 : 7
+  const columnas = tieneAcciones ? 5 : 4
   const puedeCancelar = permisos.includes('recibo:cancelar:todos')
   const puedePedir = permisos.includes('recibo:pedir_cancelacion:todos')
 
@@ -69,14 +69,12 @@ function Conciliacion() {
       </div>
 
       <MarcoTabla>
-        <Table aria-label="Cobros por conciliar">
+        {/* #695: cinco columnas para que a 1280 px, con el menú del personal, quepan el motivo y los botones del Director. */}
+        <Table movil="filas" aria-label="Cobros por conciliar">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead>Trámite</TableHead>
-              <TableHead>Cargo en Openpay</TableHead>
-              <TableHead>Método</TableHead>
+              <TableHead>Trámite y cargo</TableHead>
               <TableHead className="text-right">Cobrado</TableHead>
-              <TableHead className="text-right">Orden</TableHead>
               <TableHead>Pagado</TableHead>
               <TableHead>Motivo</TableHead>
               {tieneAcciones && <TableHead>
@@ -94,20 +92,24 @@ function Conciliacion() {
             ) : (
               r?.discrepancias.map((d) => (
                 <TableRow key={d.pago_id}>
-                  <TableCell className="font-mono">{d.folio}</TableCell>
-                  <TableCell className="font-mono">{d.openpay_id}</TableCell>
-                  <TableCell>{METODOS[d.metodo] ?? d.metodo}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatoPesos(d.monto)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatoPesos(d.monto_orden)}</TableCell>
-                  <TableCell>{d.completado_en ? formatoFecha(d.completado_en) : '—'}</TableCell>
-                  <TableCell className="max-w-72">
+                  <TableCell etiquetaMovil="Trámite y cargo">
+                    <span className="block font-mono">{d.folio}</span>
+                    <span className="block font-mono text-sd text-muted-foreground">{d.openpay_id}</span>
+                    <span className="block text-sd text-muted-foreground">{METODOS[d.metodo] ?? d.metodo}</span>
+                  </TableCell>
+                  <TableCell etiquetaMovil="Cobrado" className="tabular-nums sm:text-right">
+                    <span className="block">{formatoPesos(d.monto)}</span>
+                    <span className="block text-sd text-muted-foreground">Orden: {formatoPesos(d.monto_orden)}</span>
+                  </TableCell>
+                  <TableCell etiquetaMovil="Pagado">{d.completado_en ? formatoFecha(d.completado_en) : '—'}</TableCell>
+                  <TableCell etiquetaMovil="Motivo" className="min-w-56 whitespace-normal">
                     {d.motivo}
                     {d.propuesta && <span className="block text-sd text-muted-foreground">Propuesta: {d.propuesta}</span>}
                     {decide && !d.propuesta && <span className="block text-sd text-muted-foreground">En espera de la propuesta del Gestor.</span>}
                   </TableCell>
-                  {tieneAcciones && <TableCell>
+                  {tieneAcciones && <TableCell etiquetaMovil="Acciones">
                     {decide ? (
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
                         {([true, false] as const).map((acepta) => (
                           <DialogoMotivo
                             key={String(acepta)}
