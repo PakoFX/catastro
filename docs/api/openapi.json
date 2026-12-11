@@ -6,7 +6,7 @@
     "license": {
       "name": "Uso académico"
     },
-    "version": "1.1.0"
+    "version": "1.1.1"
   },
   "paths": {
     "/api/v1/accesos": {
@@ -1056,6 +1056,70 @@
           },
           "429": {
             "description": "Demasiados intentos desde la misma IP (#767)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cuentas/actual/eliminacion": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "#837: el ciudadano o la persona moral elimina su cuenta con su contraseña (y su segundo factor reciente, si tiene TOTP). Sin trámites abiertos; suelta el correo y la identidad para registrarse otra vez, cierra las sesiones y borra la cookie.",
+        "operationId": "eliminar_cuenta",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudEliminarCuenta"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Cuenta eliminada; la sesión se cerró"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cuenta del personal, o falta confirmar el segundo factor (segundo-factor-reciente)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Tiene trámites abiertos o ya está dada de baja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Contraseña incorrecta (cuenta como intento fallido)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11223,6 +11287,95 @@
         }
       }
     },
+    "/api/v1/tramites/{folio}/documentos-solicitados/{clave}": {
+      "delete": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "#766: el Gestor retira un documento que pidió por error, mientras el solicitante no haya subido nada. Sin otra observación pendiente, el trámite vuelve a revisión.",
+        "operationId": "retirar_documento",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "clave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CasoTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tramites/{folio}/visitas": {
       "post": {
         "tags": [
@@ -16220,12 +16373,23 @@
         "type": "object",
         "required": [
           "permiso",
-          "descripcion"
+          "descripcion",
+          "no_lo_reciben"
         ],
         "properties": {
           "descripcion": {
             "type": "string",
             "example": "Ver todos los predios"
+          },
+          "no_lo_reciben": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Bases de rol que nunca reciben este permiso, por separación de funciones (RF-ROL-02).",
+            "example": [
+              "DIR"
+            ]
           },
           "permiso": {
             "type": "string",
@@ -17872,6 +18036,18 @@
           }
         }
       },
+      "SolicitudEliminarCuenta": {
+        "type": "object",
+        "required": [
+          "contrasena"
+        ],
+        "properties": {
+          "contrasena": {
+            "type": "string",
+            "description": "Contraseña actual de la cuenta."
+          }
+        }
+      },
       "SolicitudSesion": {
         "type": "object",
         "required": [
@@ -18393,6 +18569,14 @@
           },
           "correo_verificado": {
             "type": "boolean"
+          },
+          "eliminada_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Cuándo la eliminó su dueño; `null` si no. Una cuenta eliminada no se reactiva (#837)."
           },
           "intentos_fallidos": {
             "type": "integer",
@@ -19347,6 +19531,16 @@
               "null"
             ],
             "description": "RF-CAS-04 (#236) y MIG-9 (#308): motivo de la última devolución del Director (cobros, trazo, cédula, constancia o movimiento) mientras el caso no vuelva a él; solo para el personal."
+          },
+          "retirables": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TipoDocumentoCaso"
+            },
+            "description": "#766: lo que pidió el Gestor y el solicitante aún no sube; se puede retirar si se pidió por error. Solo para el personal."
           }
         }
       },

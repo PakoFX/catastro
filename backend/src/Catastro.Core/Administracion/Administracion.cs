@@ -56,7 +56,8 @@ public sealed record UsuarioDetalle(
     short IntentosFallidos,
     DateTimeOffset? BloqueadoHasta,
     long SesionesActivas,
-    IReadOnlyList<string> Permisos);
+    IReadOnlyList<string> Permisos,
+    DateTimeOffset? EliminadaEn = null);
 
 /// <summary>MIG-5 (#237): nombre de una persona física, ya sin espacios sobrantes.</summary>
 public sealed record NombreEditado(string Nombre, string PrimerApellido, string? SegundoApellido);
@@ -73,7 +74,8 @@ public sealed record CorreoEnviado(long Id, string Asunto, DateTimeOffset Enviad
 /// <summary>#598: un enlace de un solo uso de la cuenta (verificación, recuperación o reactivación). Nunca el token.</summary>
 public sealed record EnlaceCuenta(string Proposito, DateTimeOffset Expira, DateTimeOffset? UsadoEn);
 
-public sealed record Objetivo(UsuarioId Id, string Rol, EstadoUsuario Estado, DateTimeOffset? BloqueadoHasta, bool TieneTotp, bool TieneEfirma, bool TieneNotaria, bool EsMoral = false);
+/// <param name="Eliminada">#837: la eliminó su dueño; no se reactiva.</param>
+public sealed record Objetivo(UsuarioId Id, string Rol, EstadoUsuario Estado, DateTimeOffset? BloqueadoHasta, bool TieneTotp, bool TieneEfirma, bool TieneNotaria, bool EsMoral = false, bool Eliminada = false);
 
 /// <summary>Justificación de un bloqueo: queda en la bitácora.</summary>
 public sealed record Motivo
@@ -407,6 +409,20 @@ public static class ReglasAdministracion
         _ => SoloAdm,
     };
 
+    /// <summary>
+    /// #815: ¿la base nunca recibe este permiso? Además de <see cref="Prohibidos"/>, el personal no recibe los de una
+    /// cuenta sobre lo suyo (<c>:propios</c>, <c>:instrumento</c>).
+    /// </summary>
+    public static bool NoLoRecibe(Rol @base, string permiso)
+    {
+        ArgumentNullException.ThrowIfNull(permiso);
+        return Prohibidos(@base).Any(r => permiso.StartsWith(r, StringComparison.Ordinal))
+            || (@base.EsPersonal() && (permiso.EndsWith(":propios", StringComparison.Ordinal) || permiso.EndsWith(":instrumento", StringComparison.Ordinal)));
+    }
+
+    /// <summary>#815: las bases que nunca reciben el permiso; la web no lo ofrece en sus roles.</summary>
+    public static IReadOnlyList<Rol> BasesQueNoLoReciben(string permiso) => [.. Enum.GetValues<Rol>().Where(r => NoLoRecibe(r, permiso))];
+
     private static readonly string[] Sensibles = ["hash", "secret", "token", "totp", "contrasena", "password", "llave_privada"];
 
     private static void NoASiMismo(Actor actor, Objetivo objetivo, string que)
@@ -483,6 +499,10 @@ public static class ReglasAdministracion
         if (objetivo.Estado != EstadoUsuario.Baja)
         {
             throw new Conflicto("La cuenta no está dada de baja");
+        }
+        if (objetivo.Eliminada)
+        {
+            throw new Conflicto("Su dueño eliminó esta cuenta: no se reactiva. Si quiere volver, se registra otra vez");
         }
     }
 
@@ -571,7 +591,7 @@ public static class ReglasAdministracion
         {
             throw new Validacion("permisos", $"No existe el permiso {noExiste}");
         }
-        if (lista.FirstOrDefault(p => Prohibidos(@base).Any(r => p.StartsWith(r, StringComparison.Ordinal))) is { } prohibido)
+        if (lista.FirstOrDefault(p => NoLoRecibe(@base, p)) is { } prohibido)
         {
             throw new Validacion("permisos", $"Separación de funciones: {@base.Nombre()} no recibe {prohibido}");
         }

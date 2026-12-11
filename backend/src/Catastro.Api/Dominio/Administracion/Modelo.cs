@@ -294,6 +294,7 @@ public sealed record UsuarioFila(long Id, string Nombre, string Correo, RolRef R
 /// <param name="SesionesActivas">Sesiones vigentes (no revocadas, no expiradas, con uso en los últimos 30 min).</param>
 /// <param name="Permisos">Permisos de su rol.</param>
 /// <param name="TieneLlaveFirma">#703: si el Director puede firmar con su llave; <c>null</c> en los demás roles.</param>
+/// <param name="EliminadaEn">#837: cuándo la eliminó su dueño; <c>null</c> si no. Una cuenta eliminada no se reactiva.</param>
 public sealed record UsuarioDetalleDto(
     UsuarioFila Usuario,
     bool CorreoVerificado,
@@ -302,12 +303,13 @@ public sealed record UsuarioDetalleDto(
     DateTimeOffset? BloqueadoHasta,
     long SesionesActivas,
     IReadOnlyList<string> Permisos,
-    bool? TieneLlaveFirma)
+    bool? TieneLlaveFirma,
+    DateTimeOffset? EliminadaEn)
 {
     public static UsuarioDetalleDto De(UsuarioDetalle d, bool? tieneLlaveFirma)
     {
         ArgumentNullException.ThrowIfNull(d);
-        return new(UsuarioFila.De(d.Resumen), d.CorreoVerificado, d.CelularVerificado, d.IntentosFallidos, d.BloqueadoHasta, d.SesionesActivas, d.Permisos, tieneLlaveFirma);
+        return new(UsuarioFila.De(d.Resumen), d.CorreoVerificado, d.CelularVerificado, d.IntentosFallidos, d.BloqueadoHasta, d.SesionesActivas, d.Permisos, tieneLlaveFirma, d.EliminadaEn);
     }
 }
 
@@ -418,12 +420,13 @@ public sealed record EnlaceCuentaFila(string Proposito, DateTimeOffset Expira, D
 /// <param name="Motivo">Justificación (5 a 500 caracteres); le llega a la persona y queda en la bitácora.</param>
 public sealed record DecisionReactivacion(bool Aprobar, string Motivo);
 
-public sealed record PermisoDescritoDto(string Permiso, string Descripcion)
+/// <param name="NoLoReciben">#815: bases que nunca reciben este permiso (separación de funciones).</param>
+public sealed record PermisoDescritoDto(string Permiso, string Descripcion, IReadOnlyList<string> NoLoReciben)
 {
     public static PermisoDescritoDto De(PermisoDescrito p)
     {
         ArgumentNullException.ThrowIfNull(p);
-        return new(p.Permiso, p.Descripcion);
+        return new(p.Permiso, p.Descripcion, [.. ReglasAdministracion.BasesQueNoLoReciben(p.Permiso).Select(r => r.Clave())]);
     }
 }
 

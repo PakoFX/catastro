@@ -24,6 +24,7 @@ public sealed record TipoDocumentoCaso(string Clave, string Nombre);
 /// <param name="TiposDocumento">Lo que el Gestor puede pedir: los requisitos de este trámite que no consulta el sistema y que aún no están en el expediente (MIG-10).</param>
 /// <param name="Movimientos">Historial del caso, del más viejo al más nuevo (ADR-0010). Solo para el personal; <c>null</c> para los demás.</param>
 /// <param name="Devolucion">RF-CAS-04 (#236) y MIG-9 (#308): motivo de la última devolución del Director (cobros, trazo, cédula, constancia o movimiento) mientras el caso no vuelva a él; solo para el personal.</param>
+/// <param name="Retirables">#766: lo que pidió el Gestor y el solicitante aún no sube; se puede retirar si se pidió por error. Solo para el personal.</param>
 public sealed record CasoTramite(
     string? Asignado,
     bool Mio,
@@ -36,7 +37,8 @@ public sealed record CasoTramite(
     IReadOnlyList<VisitaTramite> Visitas,
     IReadOnlyList<TipoDocumentoCaso> TiposDocumento,
     IReadOnlyList<MovimientoCaso>? Movimientos,
-    string? Devolucion = null);
+    string? Devolucion = null,
+    IReadOnlyList<TipoDocumentoCaso>? Retirables = null);
 
 /// <summary>#683: un caso que le dieron o le quitaron a quien pregunta, en los últimos 3 días.</summary>
 /// <param name="Recibido"><c>true</c>: se lo asignaron; <c>false</c>: pasó a otro Gestor.</param>
@@ -122,6 +124,9 @@ public sealed class CasosModulo : IModulo
         g.MapPost("/documentos-solicitados", Pedir).WithName("pedir_documento")
             .WithSummary("RF-CAS-02: el Gestor pide un documento más; el trámite pasa a observaciones y se avisa.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapDelete("/documentos-solicitados/{clave}", Retirar).WithName("retirar_documento")
+            .WithSummary("#766: el Gestor retira un documento que pidió por error, mientras el solicitante no haya subido nada. Sin otra observación pendiente, el trámite vuelve a revisión.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapPost("/visitas", Programar).WithName("programar_visita")
             .WithSummary("RF-CAS-03: programa una visita; el solicitante ve la fecha y recibe aviso.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
@@ -186,6 +191,12 @@ public sealed class CasosModulo : IModulo
     {
         s.Exigir(Revisar);
         return TypedResults.Ok(await casos.PedirDocumento(s.Ctx, folio, c.Clave, c.Motivo, ct));
+    }
+
+    private static async Task<Ok<CasoTramite>> Retirar(string folio, string clave, Sesion s, ServicioCasos casos, CancellationToken ct)
+    {
+        s.Exigir(Revisar);
+        return TypedResults.Ok(await casos.RetirarDocumento(s.Ctx, folio, clave, ct));
     }
 
     private static async Task<Ok<CasoTramite>> Programar(string folio, SolicitudVisita c, Sesion s, ServicioCasos casos, CancellationToken ct)
@@ -467,6 +478,40 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
             else
             {
                 await tx.Encolar(new AvisarTramite(t.Id, EstadoTramite.Observaciones), null, ct);
+            }
+        }, ct);
+    }
+
+    /// <summary>
+    /// #766: retira un documento que el Gestor pidió por error, mientras el solicitante no haya subido nada de ese tipo.
+    /// Si el trámite quedó en observaciones por esa petición y ya no falta ni hay rechazado nada, vuelve a revisión.
+    /// </summary>
+    public Task<CasoTramite> RetirarDocumento(Contexto ctx, string folio, string clave, CancellationToken ct)
+    {
+        var c = (clave ?? "").Trim().ToUpperInvariant();
+        return EnCaso(ctx, folio, async (tx, t, actor) =>
+        {
+            if (t.Estado is not (EstadoTramite.EnRevision or EstadoTramite.Observaciones))
+            {
+                throw new Conflicto($"El trámite está en «{t.Estado.Texto()}»; ya no se retiran documentos");
+            }
+            switch (await tx.RetirarPeticion(t.Id, c, ct))
+            {
+                case "sin_peticion":
+                    throw new NoEncontrado("documento pedido");
+                case "entregado":
+                    throw new Conflicto("El solicitante ya subió ese documento; si no sirve, recházalo con su motivo");
+                default:
+                    break;
+            }
+            if (t.Estado != EstadoTramite.Observaciones || !await tx.ObservadoPorPeticion(t.Id, ct))
+            {
+                return;
+            }
+            var (requisitos, vigentes) = await tx.Expediente(folio, ct);
+            if (Documentos.Situacion(requisitos, vigentes).Completo)
+            {
+                await Guardar(tx, t, t.Transicionar(EventoTramite.RetirarPeticion, actor, "El Gestor retiró el documento que pidió por error"), ct);
             }
         }, ct);
     }

@@ -3,13 +3,14 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.1.0
+ * OpenAPI spec version: 1.1.1
  */
 import * as zod from 'zod';
 
 export const ListaPermisos = zod.object({
   "elementos": zod.array(zod.object({
   "descripcion": zod.string(),
+  "no_lo_reciben": zod.array(zod.string()).describe('Bases de rol que nunca reciben este permiso, por separación de funciones (RF-ROL-02).'),
   "permiso": zod.string()
 })),
   "total": zod.int().describe('Total que cumple el filtro (no solo esta página).')

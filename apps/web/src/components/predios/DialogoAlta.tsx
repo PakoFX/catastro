@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { type ReactNode, useEffect, useState } from 'react'
-import { type Control, useForm, useWatch } from 'react-hook-form'
+import { type Control, useForm, useFormContext, useWatch } from 'react-hook-form'
 import { z } from 'zod'
 
 import { Campo } from '@/components/acceso/Campo'
@@ -314,9 +314,16 @@ export function DialogoAlta({ onSolicitado }: { onSolicitado: (t: DetalleTramite
 
 /**
  * #506: con el punto marcado, las calles del mapa a 400 m o menos, de la más cercana a la más lejana. Si la suya no
- * aparece, la escribe. Las «entre calles» son opcionales.
+ * aparece, la escribe. Las «entre calles» son opcionales. Una «entre calle» no ofrece la calle del predio ni la que ya
+ * se eligió en la otra; si después se elige como calle del predio una que ya estaba entre las «entre calles», esa se quita.
  */
 function CallesDelPunto({ control, lista, cargando, children }: { control: Control<Formulario>; lista: CalleCercanaOutput[]; cargando: boolean; children: ReactNode }) {
+  const { setValue } = useFormContext<Formulario>()
+  const [calle, entre1, entre2] = useWatch({ control, name: ['calle_id', 'entre_1', 'entre_2'] })
+  const elegida = { calle_id: calle, entre_1: entre1, entre_2: entre2 }
+  /** Lo que ya se eligió en los otros campos y no se ofrece en este. La calle del predio ofrece todas. */
+  const ocupadas = (name: 'calle_id' | 'entre_1' | 'entre_2') =>
+    name === 'calle_id' ? [] : [calle, name === 'entre_1' ? entre2 : entre1].filter((c) => c != null)
   if (cargando) return <p role="status" className="text-sd text-muted-foreground">Buscando las calles cercanas…</p>
   if (lista.length === 0) {
     return (
@@ -334,7 +341,16 @@ function CallesDelPunto({ control, lista, cargando, children }: { control: Contr
       render={({ field }) => (
         <FormItem>
           <FormLabel>{etiqueta}</FormLabel>
-          <Select value={field.value == null ? SIN_CALLE : String(field.value)} onValueChange={(v) => field.onChange(v === SIN_CALLE ? null : Number(v))}>
+          <Select
+            value={field.value == null ? SIN_CALLE : String(field.value)}
+            onValueChange={(v) => {
+              const id = v === SIN_CALLE ? null : Number(v)
+              field.onChange(id)
+              if (name === 'calle_id' && id != null) {
+                for (const otra of ['entre_1', 'entre_2'] as const) if (elegida[otra] === id) setValue(otra, null, { shouldValidate: true })
+              }
+            }}
+          >
             <FormControl>
               <SelectTrigger ref={field.ref} onBlur={field.onBlur} className="w-full">
                 <SelectValue />
@@ -342,7 +358,13 @@ function CallesDelPunto({ control, lista, cargando, children }: { control: Contr
             </FormControl>
             <SelectContent>
               <SelectItem value={SIN_CALLE}>{ninguna}</SelectItem>
-              {opciones.map(({ valor, etiqueta: e }) => <SelectItem key={valor} value={valor}>{e}</SelectItem>)}
+              {opciones
+                .filter(({ valor }) => !ocupadas(name).includes(Number(valor)))
+                .map(({ valor, etiqueta: e }) => (
+                  <SelectItem key={valor} value={valor}>
+                    {e}
+                  </SelectItem>
+                ))}
             </SelectContent>
           </Select>
           <FormMessage />

@@ -45,6 +45,9 @@ public sealed class CuentasModulo : IModulo
         g.MapDelete("/sesiones/actual", CerrarSesion).WithName("cerrar_sesion")
             .WithSummary("Cierra la sesión y borra la cookie.")
             .ProducesProblem(401);
+        g.MapPost("/cuentas/actual/eliminacion", EliminarCuenta).WithName("eliminar_cuenta")
+            .WithSummary("#837: el ciudadano o la persona moral elimina su cuenta con su contraseña (y su segundo factor reciente, si tiene TOTP). Sin trámites abiertos; suelta el correo y la identidad para registrarse otra vez, cierra las sesiones y borra la cookie.")
+            .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(409).ProducesProblem(422);
         g.MapPost("/cuentas/recuperar", SolicitarRecuperacion).WithName("solicitar_recuperacion")
             .WithSummary("Pide el enlace para restablecer la contraseña. Siempre 202: no revela si la cuenta existe.");
         g.MapPost("/cuentas/reactivacion/enlace", PedirEnlaceReactivacion).WithName("pedir_enlace_reactivacion")
@@ -143,6 +146,23 @@ public sealed class CuentasModulo : IModulo
     {
         var (permisos, tieneEfirma, nombre, llave) = await ServicioCuentas.SesionActual(pg, llavero, s.Ctx, s.Actor.UsuarioId, ct);
         return TypedResults.Ok(new SesionActual(s.Actor.Rol.Clave(), s.Elevada, s.SegundoFactor, tieneEfirma, [.. permisos.Select(x => x.ToString())], nombre, llave));
+    }
+
+    private static async Task<NoContent> EliminarCuenta(SolicitudEliminarCuenta c, Sesion s, Pg pg, PuertosCuentas p, HttpContext http, CancellationToken ct)
+    {
+        Contrasena? contrasena;
+        try
+        {
+            contrasena = Contrasena.Nueva(c.Contrasena ?? "");
+        }
+        catch (ErrorValor)
+        {
+            contrasena = null; // una contraseña sin forma también es incorrecta y cuenta como intento
+        }
+        var agente = http.Request.Headers.UserAgent.ToString() is { Length: > 0 } a ? a[..Math.Min(a.Length, 256)] : null;
+        await ServicioCuentas.EliminarCuenta(pg, p, s.Ctx, contrasena, s.Elevada, new Catastro.Core.Cuentas.OrigenAcceso(http.Connection.RemoteIpAddress, agente), ct);
+        Cookie(http, "", 0);
+        return TypedResults.NoContent();
     }
 
     private static async Task<NoContent> CerrarSesion(Sesion s, Pg pg, HttpContext http, CancellationToken ct)

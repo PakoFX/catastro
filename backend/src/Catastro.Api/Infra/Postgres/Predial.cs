@@ -81,8 +81,7 @@ public sealed partial class PgTx
         var f = fisica ?? moral?.Representante ?? throw new ArgumentNullException(nameof(fisica));
         var id = await Conexion.ExecuteScalarAsync<long>(Cmd(
             """
-            INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, apellido_materno, provisional, curp_declarada, rfc_declarado)
-            VALUES ('fisica', @nombre, @paterno, @materno, true, @curp, @rfc) RETURNING persona_id
+            SELECT padron.crear_persona_provisional('fisica', @nombre, @paterno, @materno, NULL, NULL, @curp, @rfc)
             """,
             new { nombre = f.Nombre, paterno = f.PrimerApellido, materno = f.SegundoApellido, curp = f.Curp.Valor, rfc = f.Rfc?.Valor },
             ct));
@@ -90,8 +89,7 @@ public sealed partial class PgTx
         {
             id = await Conexion.ExecuteScalarAsync<long>(Cmd(
                 """
-                INSERT INTO padron.persona (tipo_persona, razon_social, representante_id, provisional, rfc_declarado)
-                VALUES ('moral', @razon, @rep, true, @rfc) RETURNING persona_id
+                SELECT padron.crear_persona_provisional('moral', NULL, NULL, NULL, @razon, @rep, NULL, @rfc)
                 """,
                 new { razon = moral.RazonSocial, rep = id, rfc = moral.Rfc.Valor },
                 ct));

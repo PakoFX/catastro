@@ -94,9 +94,9 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         return (id, correo!);
     }
 
-    private async Task<string> UltimoHtmlPara(string correo)
+    private static async Task<string> UltimoHtmlPara(string correo)
     {
-        await using var c = await api.Fuente.OpenConnectionAsync();
+        await using var c = await Dueno();
         return await c.ExecuteScalarAsync<string>(
             "SELECT payload->>'html' FROM auditoria.cola_trabajo WHERE payload->>'para' = @correo ORDER BY trabajo_id DESC LIMIT 1",
             new { correo }) ?? throw new InvalidOperationException("no hay correo en la cola");
@@ -136,7 +136,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.UnprocessableEntity, otraVez);
         Assert.Equal(["celular", "correo"], r2.GetProperty("campos").EnumerateObject().Select(c => c.Name));
         Assert.Contains("Ya tienes una cuenta", await UltimoHtmlPara(correo), StringComparison.Ordinal);
-        await using (var cuenta = await api.Fuente.OpenConnectionAsync())
+        await using (var cuenta = await Dueno())
         {
             Assert.Equal(1L, await cuenta.ExecuteScalarAsync<long>("SELECT count(*) FROM seguridad.usuario WHERE correo = @correo::citext", new { correo }));
         }
@@ -150,7 +150,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var bienvenida = await UltimoHtmlPara(correo);
         Assert.Contains("Tu cuenta está activa", bienvenida, StringComparison.Ordinal);
         Assert.Contains("http://localhost:5173/identidad", bienvenida, StringComparison.Ordinal);
-        await using var c = await api.Fuente.OpenConnectionAsync();
+        await using var c = await Dueno();
         Assert.Equal("verificada", await c.ExecuteScalarAsync<string>(
             "SELECT estado::text FROM seguridad.usuario WHERE correo = @correo::citext", new { correo }));
     }
@@ -181,7 +181,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True(r2.GetProperty("ya_verificado").GetBoolean());
 
         // La bienvenida no se repite.
-        await using (var c = await api.Fuente.OpenConnectionAsync())
+        await using (var c = await Dueno())
         {
             Assert.Equal(1L, await c.ExecuteScalarAsync<long>(
                 "SELECT count(*) FROM auditoria.cola_trabajo WHERE payload->>'para' = @correo AND payload->>'html' LIKE '%Tu cuenta está activa%'",
@@ -229,7 +229,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 
         var token = Token(html);
         Assert.Equal(HttpStatusCode.OK, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token })).Estado);
-        await using var c = await api.Fuente.OpenConnectionAsync();
+        await using var c = await Dueno();
         var tipoPersona = await c.ExecuteScalarAsync<string>(
             """
             SELECT p.tipo_persona::text FROM seguridad.usuario u
@@ -266,7 +266,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.False(cuerpo.GetProperty("curp_en_otra_cuenta").GetBoolean());
         async Task<string?> UltimoAsuntoPara(string correo)
         {
-            await using var c = await api.Fuente.OpenConnectionAsync();
+            await using var c = await Dueno();
             return await c.ExecuteScalarAsync<string?>(
                 "SELECT payload->>'asunto' FROM auditoria.cola_trabajo WHERE tipo = 'enviar_correo' AND payload->>'para' = @correo ORDER BY trabajo_id DESC LIMIT 1",
                 new { correo });
@@ -305,7 +305,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (probada, rp) = await Pedir("POST", "/api/v1/cuentas", null, Fisica(tercero, Escenario.CelularUnico()));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, probada);
         Assert.Equal(["curp"], rp.GetProperty("campos").EnumerateObject().Select(c => c.Name));
-        await using (var c = await api.Fuente.OpenConnectionAsync())
+        await using (var c = await Dueno())
         {
             Assert.Equal(0L, await c.ExecuteScalarAsync<long>("SELECT count(*) FROM seguridad.usuario WHERE correo = @tercero::citext", new { tercero }));
         }
@@ -375,9 +375,9 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Matches("^catastro_sesion=[0-9a-f-]{36}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=43200$", cookie);
     }
 
-    private async Task<bool> Bloqueada(UsuarioId id)
+    private static async Task<bool> Bloqueada(UsuarioId id)
     {
-        await using var c = await api.Fuente.OpenConnectionAsync();
+        await using var c = await Dueno();
         return await c.ExecuteScalarAsync<bool>(
             "SELECT coalesce(bloqueado_hasta > now(), false) FROM seguridad.usuario WHERE usuario_id = @id", new { id = id.Valor });
     }
@@ -413,7 +413,8 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     public async Task Rf_Cta_06_RafagaEnParaleloEvaluaSoloCinco()
     {
         var u = await Usuario(Rol.Ciudadano);
-        await using var c = await api.Fuente.OpenConnectionAsync();
+        // #817: como dueña de la base; con RLS en la bitácora, la conexión de la app sin usuario no vería nada.
+        await using var c = await Dueno();
         Task<long> Cambios() => c.ExecuteScalarAsync<long>(
             "SELECT count(*) FROM auditoria.bitacora WHERE entidad = 'seguridad.usuario' AND entidad_id = @id AND accion = 'UPDATE'",
             new { id = u.Id.Valor.ToString() });
@@ -501,9 +502,17 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         return System.Text.RegularExpressions.Regex.Match(texto, @"\b\d{6}\b").Value;
     }
 
-    private async Task<T> Escalar<T>(string sql, string correo)
+    /// <summary>Conexión de la dueña de la base: no pasa por RLS (#812, #817).</summary>
+    private static async Task<NpgsqlConnection> Dueno()
     {
-        await using var c = await api.Fuente.OpenConnectionAsync();
+        var c = new NpgsqlConnection(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!));
+        await c.OpenAsync();
+        return c;
+    }
+
+    private static async Task<T> Escalar<T>(string sql, string correo)
+    {
+        await using var c = await Dueno();
         return (await c.ExecuteScalarAsync<T>(sql, new { correo }))!;
     }
 
@@ -656,7 +665,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal([campo], r.GetProperty("campos").EnumerateObject().Select(c => c.Name));
     }
 
-    private async Task<long> CorreosDeRecuperacion(string correo) =>
+    private static async Task<long> CorreosDeRecuperacion(string correo) =>
         await Escalar<long>("SELECT count(*) FROM auditoria.cola_trabajo WHERE payload->>'para' = @correo AND payload->>'asunto' LIKE 'Restablece tu contraseña%'", correo);
 
     /// <summary>RF-CTA-07: diez solicitudes seguidas responden 202 y mandan un solo correo; pasado el minuto, otro.</summary>
@@ -706,7 +715,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         "UPDATE seguridad.token_un_uso SET codigo_enviado_en = codigo_enviado_en - interval '2 minutes' WHERE token_hash = sha256(convert_to(@token, 'UTF8'))",
         new { token });
 
-    private async Task<long> CodigosEnviados(string correo) =>
+    private static async Task<long> CodigosEnviados(string correo) =>
         await Escalar<long>("SELECT count(*) FROM auditoria.cola_trabajo WHERE payload->>'para' = @correo AND payload->>'asunto' LIKE 'Tu código%'", correo);
 
     /// <summary>
@@ -845,7 +854,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (estado, r) = await Pedir("POST", "/api/v1/cuentas", null, Cuerpo(otra));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, estado);
         Assert.Equal(["rfc"], r.GetProperty("campos").EnumerateObject().Select(x => x.Name));
-        await using var c = await api.Fuente.OpenConnectionAsync();
+        await using var c = await Dueno();
         Assert.Equal(0L, await c.ExecuteScalarAsync<long>("SELECT count(*) FROM padron.persona WHERE curp = @otra", new { otra }));
     }
 
@@ -856,7 +865,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var curp = Escenario.CurpUnica().Valor;
         var folio = $"F{Guid.CreateVersion7():N}".ToUpperInvariant();
         await Escenario.Sql("INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, apellido_materno, curp) VALUES ('fisica', 'JOSÉ', 'PÉREZ', 'LUNA', @curp)", new { curp });
-        await using var c = await api.Fuente.OpenConnectionAsync();
+        await using var c = await Dueno();
         var persona = await c.ExecuteScalarAsync<long>("SELECT persona_id FROM padron.persona WHERE curp = @curp", new { curp });
         var (predio, uuid) = await Escenario.Predio(new PersonaId(persona));
         await Escenario.AsignarClave(predio);
@@ -1632,6 +1641,70 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(segunda, Assert.Single(await Llaves()));
     }
 
+    /// <summary>#812: la base también decide quién ve y quién cambia los datos de una persona.</summary>
+    [Fact]
+    public async Task Rls_Personas()
+    {
+        var (_, ciudadano) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (_, moral) = await Escenario.ClienteCon(api, Rol.Moral);
+        var (yo, empresa) = (await Escenario.PersonaDe(ciudadano), await Escenario.PersonaDe(moral));
+        async Task<PersonaId> Otra() => await Escenario.PersonaDe(await Escenario.Usuario(Rol.Ciudadano));
+        var (dueno, representante, titular, ajeno) = (await Otra(), await Otra(), await Otra(), await Otra());
+        var gestor = await Escenario.Usuario(Rol.Gestor);
+        var (predio, _) = await Escenario.Predio(dueno);
+        await Escenario.Sql(
+            """
+            INSERT INTO padron.predio_vinculado (persona_id, predio_id, propietario_id, medio) VALUES (@yo, @predio, @dueno, 'curp');
+            UPDATE padron.persona SET representante_id = @representante WHERE persona_id = @empresa;
+            INSERT INTO tramites.tramite (tipo, solicitante_id, titular_id, fecha_limite, asignado_a)
+            VALUES ('alta', @ciudadano, @titular, catalogo.hoy() + 30, @gestor);
+            """,
+            new { yo = yo.Valor, predio, dueno = dueno.Valor, representante = representante.Valor, empresa = empresa.Valor, ciudadano = ciudadano.Valor, titular = titular.Valor, gestor = gestor.Valor });
+        var elGestor = await Escenario.PersonaDe(gestor);
+        var todas = new[] { yo, empresa, dueno, representante, titular, ajeno, elGestor }.Select(p => p.Valor).Order().ToList();
+
+        async Task<T> Como<T>(string rol, long? usuario, bool sistema, Func<NpgsqlConnection, NpgsqlTransaction, Task<T>> que)
+        {
+            await using var c = new NpgsqlConnection(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL")!));
+            await c.OpenAsync();
+            await using var tx = await c.BeginTransactionAsync();
+            await c.ExecuteAsync(
+                "SELECT set_config('app.usuario_id', @u, true), set_config('app.rol', @rol, true), set_config('app.sistema', @s, true)",
+                new { u = usuario?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "", rol, s = sistema ? "si" : "" }, tx);
+            return await que(c, tx);
+        }
+
+        Task<List<long>> Ve(string rol, long? usuario = null, bool sistema = false) => Como(rol, usuario, sistema, async (c, tx) =>
+            (await c.QueryAsync<long>("SELECT persona_id FROM padron.persona WHERE persona_id = ANY (@todas) ORDER BY 1", new { todas }, tx)).ToList());
+
+        // Él, el dueño del predio que vinculó, a nombre de quién va su trámite y el Gestor que lo lleva.
+        Assert.Equal(new[] { yo, dueno, titular, elGestor }.Select(p => p.Valor).Order(), await Ve("CIU", ciudadano.Valor));
+        Assert.Equal(new[] { empresa, representante }.Select(p => p.Valor).Order(), await Ve("MOR", moral.Valor));
+        foreach (var personal in new[] { "GES", "DIR", "ADM" })
+        {
+            Assert.Equal(todas, await Ve(personal));
+        }
+        Assert.Equal(todas, await Ve("", sistema: true)); // el worker
+        Assert.Empty(await Ve("")); // sin sesión
+        Assert.Empty(await Ve("CIU", sistema: true)); // un rol sin usuario no se cuela con app.sistema
+
+        // Escribir: el Administrador y el sistema; los demás, solo por las funciones.
+        const string alta = "INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, provisional, curp_declarada) VALUES ('fisica', 'X', 'Y', true, @curp)";
+        const string cambio = "UPDATE padron.persona SET nombres = 'Otro' WHERE persona_id = @yo";
+        var args = new { yo = yo.Valor, curp = Escenario.CurpUnica().Valor };
+        foreach (var (rol, usuario) in new (string, long?)[] { ("CIU", ciudadano.Valor), ("MOR", moral.Valor), ("GES", gestor.Valor), ("DIR", null), ("", null) })
+        {
+            var e = await Assert.ThrowsAsync<PostgresException>(() => Como(rol, usuario, false, (c, tx) => c.ExecuteAsync(alta, args, tx)));
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, e.SqlState);
+            Assert.Equal(0, await Como(rol, usuario, false, (c, tx) => c.ExecuteAsync(cambio, args, tx)));
+        }
+        foreach (var (rol, sistema) in new[] { ("ADM", false), ("", true) })
+        {
+            Assert.Equal(1, await Como(rol, null, sistema, (c, tx) => c.ExecuteAsync(alta, args, tx)));
+            Assert.Equal(1, await Como(rol, null, sistema, (c, tx) => c.ExecuteAsync(cambio, args, tx)));
+        }
+    }
+
     /// <summary>Con un rol que no está en la base (falta migrar), el alta falla en vez de decir que la creó.</summary>
     [Fact]
     public async Task CrearCuentaConRolInexistenteFalla()
@@ -1639,7 +1712,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var cuenta = new NuevaCuenta(
             NuevaPersonaFisica.Nueva("ana", "pérez", null, Escenario.CurpUnica(), null),
             Correo.Nuevo($"{Guid.CreateVersion7():N}@prueba.mx"), Celular.Nuevo("229 123 4567"), "$argon2id$falso", "ZZZ");
-        await using var tx = await api.Pg.Iniciar(new Contexto(null, Guid.CreateVersion7()));
+        await using var tx = await api.Services.GetRequiredService<PgSistema>().Iniciar(Contexto.Sistema());
         await Assert.ThrowsAsync<InvalidOperationException>(() => tx.CrearCuenta(cuenta));
     }
 
@@ -1652,7 +1725,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var cuenta = new NuevaCuenta(
             NuevaPersonaFisica.Nueva("ana", "pérez", null, curp, null), correo, Celular.Nuevo("229 123 4567"), "$argon2id$falso", "CIU");
 
-        await using var tx = await api.Pg.Iniciar(new Contexto(null, Guid.CreateVersion7()));
+        await using var tx = await api.Services.GetRequiredService<PgSistema>().Iniciar(Contexto.Sistema());
         Assert.False(await tx.ExisteCurp(curp));
         var id = await tx.CrearCuenta(cuenta);
         Assert.True(await tx.ExisteCurp(curp));

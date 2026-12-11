@@ -6,14 +6,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { interpretarError } from '@/lib/api/cliente'
 import { useFijarPermisos } from '@/lib/api/endpoints/administracion/administracion'
 
-type Permiso = { permiso: string; descripcion: string }
+type Permiso = { permiso: string; descripcion: string; no_lo_reciben: string[] }
 
-// Mismas reglas que catastro_core::administracion::cambio_permisos; la API manda.
-const PROHIBIDOS: Record<string, RegExp> = {
-  ADM: /^(tramite:solicitar|cedula|movimiento|controversia|pago|recibo|cobro|identidad|valor):/, // MIG-13 (#451): ve trámites y reasigna casos
-  GES: /^(pago:resolver|recibo:cancelar|cobro:autorizar|movimiento:autorizar|cedula:firmar|controversia:resolver):/,
-  DIR: /^(pago:proponer|recibo:pedir_cancelacion|cobro:proponer|predio:trazar|ot:abrir|cedula:editar):/,
-}
 const FIJOS_ADM = ['usuario:administrar:todos']
 
 /** RF-ADM-01: marca los permisos de un rol. Lo desmarcado se quita al guardar. */
@@ -26,7 +20,7 @@ export function DialogoPermisos({
   onHecho,
 }: {
   rol: string
-  /** Rol de sistema del que parte; decide qué permisos no recibe (separación de funciones). */
+  /** Rol de sistema del que parte; la API dice qué permisos no recibe (separación de funciones, #815). */
   base: string
   nombre: string
   actuales: string[]
@@ -38,7 +32,7 @@ export function DialogoPermisos({
   const [error, setError] = useState<string>()
   const fijar = useFijarPermisos()
   const recurso = (p: Permiso) => p.permiso.split(':')[0]
-  const editables = catalogo.filter(({ permiso }) => !PROHIBIDOS[base]?.test(permiso) && !(rol === 'ADM' && FIJOS_ADM.includes(permiso)))
+  const editables = catalogo.filter(({ permiso, no_lo_reciben }) => !no_lo_reciben.includes(base) && !(rol === 'ADM' && FIJOS_ADM.includes(permiso)))
   const grupos = [...new Set(editables.map(recurso))].map((r) => [r, editables.filter((p) => recurso(p) === r)] as const)
 
   function alternar(p: string, si: boolean) {

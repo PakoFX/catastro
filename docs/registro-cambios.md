@@ -12,6 +12,95 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Versión 1.1.1 a producción
+
+- **Qué cambió:**
+  - Se libera la 1.1.1 (`release/1.1.1` → `main`) con lo que entró a `develop` después de la 1.1.0: #837, #812, #811, #704, #815, #817, #766 y las entre calles del alta. Migraciones de la `0131` a la `0136`.
+  - Notas en [versiones/v1.1.1.md](versiones/v1.1.1.md).
+  - La versión sube en los `.csproj`, `package.json`, `openapi.json` y el cliente generado.
+- **Por qué:** Pako pidió subir todo a producción.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** volver a desplegar el SHA de la 1.1.0. Si no arranca sobre el esquema nuevo, restaurar el respaldo que `make desplegar` saca antes de migrar.
+
+---
+
+## 2026-12-11 · `pagos.recibo_oficial` protegido con RLS por rol y lista blanca de columnas (#811)
+
+- **Qué cambió:**
+  - **Base (`0136_rls_recibo_oficial.sql`):** activa `ENABLE ROW LEVEL SECURITY` en `pagos.recibo_oficial` con políticas por operación: lectura para `GES`/`DIR`/`ADM` (todos), `CIU`/`MOR` (solo recibos de sus trámites vía RLS de `pagos.pago`) y sistema (`app.sistema = 'si'`), sin acceso sin sesión; `INSERT` solo para sistema; `UPDATE` para sistema, `DIR` y `GES` (solo recibos vigentes); `DELETE` bloqueado para todos. Agrega el trigger `BEFORE UPDATE` `pagos.fn_recibo_campos_permitidos()` con lista blanca sobre `to_jsonb` (`GES` solo puede modificar `cancelacion_motivo`, `cancelacion_pedida_por`, `cancelacion_pedida_en`; `DIR` solo cancelación, rechazo de solicitud y `observaciones`; cualquier otro cambio lanza `P0020`). Los disparadores y funciones `SECURITY DEFINER` quedan fuera de la RLS.
+  - **Worker (`Dominio/Pagos/AvisoRecibo.cs`):** `ManejadorAvisarReciboCancelado` pasa a usar `PgSistema` (`Contexto.Sistema()`) en lugar de `NpgsqlDataSource` directo, para ejecutar su consulta dentro del contexto de sistema sujeto a RLS.
+- **Por qué:** auditoría de permisos (ERS §11, RF-PAG-06, #811): `pagos.recibo_oficial` carecía de RLS y dependía solo de los filtros de la API.
+- **Pruebas:** `PagosPruebas.Rls_ReciboOficial` contra `DATABASE_URL` (`catastro_app`) con `set_config(..., true)` por transacción (verifica `SELECT`, `INSERT`, `UPDATE` con lista blanca `P0020`, `DELETE` e intentos de evasión con `app.sistema = 'si'`) y regresión completa de `PagosPruebas` (32/32 contra PostGIS).
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. La política y el trigger de la migración `0136` se pueden revertir con `DROP TRIGGER`/`DROP POLICY`/`DISABLE ROW LEVEL SECURITY`.
+
+## 2026-12-11 · Aprobar un documento y pedir uno ya tienen vuelta (#766)
+
+- **Qué cambió:**
+  - **Rechazar lo aprobado:** un documento aprobado (a mano o por el sistema) se puede rechazar con su motivo mientras el trámite siga «en revisión» (`Documentos.Aplicar` acepta `Rechazar` desde `aprobado_*`). No se puede si los cobros están con el Director. Al terminar de revisar, el trámite pasa a observaciones como con cualquier rechazo.
+  - **Retirar lo pedido:** `DELETE /api/v1/tramites/{folio}/documentos-solicitados/{clave}` (`retirar_documento`) borra la petición del Gestor mientras el solicitante no haya subido nada de ese tipo desde que se pidió (409 si ya lo subió). Si el trámite quedó en observaciones por esa petición y no queda otra cosa que corregir, vuelve a «en revisión» con el evento nuevo `RetirarPeticion`. La migración 0135 da el permiso de borrar y la política `solicitado_retirar` (solo el Gestor, solo sin entrega). `CasoTramite` trae `retirables`.
+  - **Web:** «Aprobar» abre una confirmación; lo aprobado muestra «Rechazar» mientras el trámite está en revisión; el caso tiene «Retirar documento pedido».
+- **Por qué:** aprobar era un clic sin confirmar y sin regreso, y un documento pedido por error dejaba al solicitante obligado a subir algo o al trámite vencido.
+- **Pruebas:** `DocumentosPruebas.LoAprobadoSeRechazaConMotivo`, `DocumentosPruebas.RetirarLaPeticionRegresaARevision`, `TramitesPruebas.Doc_766_LoAprobadoSeRechazaMientrasSigaEnRevision` y `TramitesPruebas.Doc_766_LoPedidoPorErrorSeRetiraYVuelveARevision`.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert` del commit. La migración 0135 se deshace con otra que quite la política `solicitado_retirar` y el `GRANT DELETE`; las peticiones ya retiradas no regresan.
+
+## 2026-12-11 · En el alta, las «entre calles» ya no ofrecen la calle que ya se eligió
+
+- **Qué cambió:** en «Dar de alta un predio» (`components/predios/DialogoAlta.tsx`), «Entre la calle» y «Y la calle» ya no listan la calle del predio ni la que se eligió en la otra. Si después se elige como calle del predio una que ya estaba como «entre calle», esa vuelve a «Sin especificar». La regla «Elige calles distintas» se queda como respaldo.
+- **Por qué:** las tres listas ofrecían las mismas calles. Se podía elegir la misma tres veces y el error salía hasta enviar, siempre en «Y la calle», aunque la que se repetía fuera la otra.
+- **Pruebas:** e2e `mis-predios-mapa.spec.ts` (RF-MOV-01): las «entre calles» no ofrecen las ya elegidas, y cambiar la calle del predio quita la «entre calle» repetida.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-11 · Cancelar el recibo de una cédula también cancela la cédula (#704)
+
+- **Qué cambió:** al autorizar la cancelación de un recibo oficial (`CancelarReciboOficial`, `Infra/Postgres/Pagos.cs`), en la misma transacción se cancela, además del PDF del recibo, la cédula o constancia vigente del trámite que se pagó con él, con el mismo motivo. El verificador público y el QR la muestran «cancelado». El trámite y el pago no cambian.
+- **Por qué:** lo encontró Pako en la segunda revisión de QA (#704, RF-PAG-11): el recibo quedaba cancelado, pero la cédula seguía «vigente» en el verificador. La ERS dice que cancelar el recibo cancela el documento ligado.
+- **Pruebas:** `PagosPruebas.Rf_Pag_11_CancelarElReciboCancelaLaCedulaQueSePagoConEl`: la cédula pagada con ese recibo sale «cancelado» y la de otro trámite sigue «vigente».
+- **Commit:** `0af4d99`.
+- **Cómo revertirlo:** `git revert <hash>`. Las cédulas que ya se cancelaron se quedan canceladas.
+
+## 2026-12-11 · La base cuida quién ve la CURP, el RFC y el nombre de cada persona (#812)
+
+- **Qué cambió:** la migración 0134 activa RLS en `padron.persona`.
+  - **Ver:** el ciudadano y la persona moral, sus datos y los de quienes aparecen en sus predios y trámites (dueño, titular, quien vende, quien se opuso, el Gestor que lo lleva); el personal (GES, DIR, ADM), todos; el worker, todos. Sin sesión, nada.
+  - **Cambiar:** el Administrador y el sistema. El registro, la prueba de identidad y los movimientos escriben por funciones de la base.
+  - Entrar y registrarse buscan la CURP o el RFC con `padron.buscar_persona`, que solo regresa ids; las personas provisionales se crean con `padron.crear_persona_provisional`.
+- **Por qué:** solo la protegían los filtros de la API; si a una consulta le faltaba uno, la base no la detenía.
+- **Ojo:** una prueba que lea `padron.persona` con `api.Fuente` sin usuario ve 0 filas; se lee como dueña de la base.
+- **Pruebas:** `CuentasPruebas.Rls_Personas`.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** una migración nueva con `ALTER TABLE padron.persona DISABLE ROW LEVEL SECURITY`.
+
+## 2026-12-11 · Roles: la pantalla ya no ofrece permisos que la API rechaza (#815, #817)
+
+- **Qué cambió:**
+  - `GET /permisos` y `GET /roles` dicen, por permiso, qué bases no lo reciben (`no_lo_reciben`). La pantalla de permisos filtra con eso y ya no lleva su propia lista, que se había quedado atrás.
+  - Un rol del personal (base GES, DIR o ADM) ya no recibe permisos `…:propios` ni `…:instrumento`, como pagar en línea. La migración 0131 lo prohíbe en la base y borra los que hubiera.
+  - El texto de `/personal/roles` dice lo que el Administrador sí ve desde ADR-0011.
+  - La prueba de la ráfaga de contraseñas lee la bitácora como dueña de la base, para cuando la bitácora tenga RLS (#817).
+- **Por qué:** se marcaba una casilla y al guardar salía «Separación de funciones».
+- **Pruebas:** `AdministracionPruebas` (unitarias e integración: la API y la base prohíben lo mismo, permiso por permiso) y e2e en `permisos-ui.spec.ts`.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` y una migración que devuelva `seguridad.fn_permiso_prohibido` a la de la 0086.
+
+## 2026-12-11 · El ciudadano elimina su cuenta y puede registrarse otra vez con los mismos datos (#837)
+
+- **Qué cambió:**
+  - **Base (0133):** `seguridad.usuario.eliminada_en`; `persona_id` ya solo es único entre las cuentas no eliminadas. `seguridad.eliminar_cuenta()` (SECURITY DEFINER, solo su dueño con rol CIU o MOR) la pasa a `baja`, cambia su correo por `eliminada-<id>@cuentas.invalid`, borra contraseña y TOTP y anula sus enlaces; si tiene trámites abiertos, responde cuáles. `probar_identidad` une la cuenta nueva a la persona del padrón aunque la eliminada la tuviera, y `v_usuario_admin` lleva `eliminada_en`.
+  - **API:** `POST /cuentas/actual/eliminacion` con la contraseña (y segundo factor reciente si tiene TOTP): revoca sus sesiones, borra la cookie, deja el evento `ELIMINAR_CUENTA` en la bitácora y le manda un correo. Las búsquedas por CURP, RFC, celular e identificador ya no ven las cuentas eliminadas.
+  - **Administración:** el detalle del usuario trae `eliminada_en`; reactivar una cuenta eliminada responde 409.
+  - **Web:** panel «Eliminar mi cuenta» al final de «Mi identidad», con diálogo de contraseña; en Administración → Usuarios, la ficha dice «Su dueño eliminó esta cuenta» y no ofrece «Reactivar».
+  - **ERS:** RF-CTA-14 nuevo; RF-CTA-13 dice que la CURP probada vuelve a abrir cuenta si su dueño eliminó la anterior.
+- **Módulo de César (Cuentas):** `Dominio/Cuentas/{CuentasModulo,Servicio,Modelo}.cs`, `Infra/Postgres/Cuentas.cs`, `IRepoCuentas`, `Correos.cs`, `_publico/identidad.tsx` y `seguridad.probar_identidad`. Lo tomó Miguel porque César estaba con otros flujos (pedido de Pako).
+- **Por qué:** Evelyn pidió que una persona pueda eliminar su cuenta y crear otra con los mismos datos; la baja del Administrador es reversible y no libera la CURP ni el correo (#837).
+- **Pruebas:** `EliminarCuentaPruebas` (trámite abierto → 409; contraseña errónea → 422 y cuenta el intento; elimina, cierra sesión, ya no entra, llega el correo y la bitácora; el Administrador la ve eliminada y no la reactiva; se registra otra vez con el mismo correo, CURP y celular y, al probar su identidad, queda con la misma persona; con TOTP pide segundo factor; el personal no se elimina), `AdministracionPruebas.Reactivacion` y e2e `eliminar-cuenta.spec.ts`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <primero>^..<último>` (3 commits). La migración 0133 no se revierte sola: las cuentas ya eliminadas siguen en `baja` con el correo cambiado.
+
+---
+
 ## 2026-12-11 · Versión 1.1.0 a producción, con las colonias del INE
 
 - **Qué cambió:**
@@ -21,7 +110,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Nuevo `db/scripts/reasignar_colonias.sql`: cambia, en una base con datos, las colonias por las de `db/colonias/colonias.geojson` en tres pasos (los predios por lotes de 2 000, para que la bitácora no se vuelva cuadrática). Cada predio toma la colonia de su manzana y cada tramo la más cercana, igual que `make datos`, y después se borran las anteriores.
 - **Por qué:** Pako pidió subir todo a producción, con las colonias nuevas. `make datos` no regenera una base que ya tiene datos.
 - **Pruebas:** las 30 migraciones y el script se ensayaron sobre una copia de la base de producción del 11 de diciembre.
-- **Commit:** `pendiente`.
+- **Commit:** `9444a8a`.
 - **Cómo revertirlo:** volver a desplegar el SHA de la 1.0.0. Las colonias anteriores, y el esquema si hiciera falta, vuelven con el respaldo `/root/respaldos/catastro-antes-1.1.0-20261211-0959.dump` de la VPS.
 
 ---
@@ -34,7 +123,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Usa:** el filtro `caso=cobros` de `GET /tramites` que agregó Miguel en #705 (`8c91247`).
 - **Por qué:** RF-COB-01; viene de #705 (#826).
 - **Pruebas:** e2e `inicio-personal.spec.ts` (con 12 cobros simulados, el tablero dice 12, ya no consulta caso por caso y la pestaña los lista todos) y `administrador-bandeja.spec.ts` (la pestaña la ve el Director, no el Gestor).
-- **Commit:** `pendiente`.
+- **Commit:** `c40389c`.
 
 ## 2026-12-11 · La Bandeja filtra todos los trámites con cobros por autorizar (#705)
 
