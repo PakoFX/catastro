@@ -12,6 +12,20 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · El ciudadano elimina su cuenta y puede registrarse otra vez con los mismos datos (#837)
+
+- **Qué cambió:**
+  - **Base (0133):** `seguridad.usuario.eliminada_en`; `persona_id` ya solo es único entre las cuentas no eliminadas. `seguridad.eliminar_cuenta()` (SECURITY DEFINER, solo su dueño con rol CIU o MOR) la pasa a `baja`, cambia su correo por `eliminada-<id>@cuentas.invalid`, borra contraseña y TOTP y anula sus enlaces; si tiene trámites abiertos, responde cuáles. `probar_identidad` une la cuenta nueva a la persona del padrón aunque la eliminada la tuviera, y `v_usuario_admin` lleva `eliminada_en`.
+  - **API:** `POST /cuentas/actual/eliminacion` con la contraseña (y segundo factor reciente si tiene TOTP): revoca sus sesiones, borra la cookie, deja el evento `ELIMINAR_CUENTA` en la bitácora y le manda un correo. Las búsquedas por CURP, RFC, celular e identificador ya no ven las cuentas eliminadas.
+  - **Administración:** el detalle del usuario trae `eliminada_en`; reactivar una cuenta eliminada responde 409.
+  - **Web:** panel «Eliminar mi cuenta» al final de «Mi identidad», con diálogo de contraseña; en Administración → Usuarios, la ficha dice «Su dueño eliminó esta cuenta» y no ofrece «Reactivar».
+  - **ERS:** RF-CTA-14 nuevo; RF-CTA-13 dice que la CURP probada vuelve a abrir cuenta si su dueño eliminó la anterior.
+- **Módulo de César (Cuentas):** `Dominio/Cuentas/{CuentasModulo,Servicio,Modelo}.cs`, `Infra/Postgres/Cuentas.cs`, `IRepoCuentas`, `Correos.cs`, `_publico/identidad.tsx` y `seguridad.probar_identidad`. Lo tomó Miguel porque César estaba con otros flujos (pedido de Pako).
+- **Por qué:** Evelyn pidió que una persona pueda eliminar su cuenta y crear otra con los mismos datos; la baja del Administrador es reversible y no libera la CURP ni el correo (#837).
+- **Pruebas:** `EliminarCuentaPruebas` (trámite abierto → 409; contraseña errónea → 422 y cuenta el intento; elimina, cierra sesión, ya no entra, llega el correo y la bitácora; el Administrador la ve eliminada y no la reactiva; se registra otra vez con el mismo correo, CURP y celular y, al probar su identidad, queda con la misma persona; con TOTP pide segundo factor; el personal no se elimina), `AdministracionPruebas.Reactivacion` y e2e `eliminar-cuenta.spec.ts`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <primero>^..<último>` (3 commits). La migración 0133 no se revierte sola: las cuentas ya eliminadas siguen en `baja` con el correo cambiado.
+
 ## 2026-12-11 · Roles: la pantalla ya no ofrece permisos que la API rechaza (#815, #817)
 
 - **Qué cambió:**
