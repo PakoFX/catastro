@@ -12,6 +12,22 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Tarifas: cancelar una versión programada, ponerle fin a un concepto y montos que caben (#625)
+
+- **Qué cambió:**
+  - `DELETE /tarifas/{id}` cancela una versión que todavía no entra en vigor. La versión anterior del concepto vuelve a quedar como estaba antes de publicarla. Con la migración 0102, el trigger deja borrar solo las versiones futuras, y la bitácora registra también los borrados.
+  - `POST /tarifas/{id}/fin` con `ultimo_dia` le pone fin a una versión que no lo tiene: después de ese día el concepto deja de sumarse a los cobros nuevos.
+  - Al publicar, el mismo concepto con otras mayúsculas o espacios toma la forma ya registrada: es una versión más, no un renglón nuevo en el cobro.
+  - Un monto que no cabe en `numeric(12,2)` es 422 en `monto` (antes, 500).
+  - En `/personal/tarifas`, cada fila programada tiene «Cancelar versión» y cada una sin fin tiene «Ponerle fin».
+- **Por qué:** lo encontró la revisión de QA del 10 dic (#625). Una tarifa con la fecha o el monto equivocados no tenía arreglo: la versión correcta chocaba con la equivocada (409) y no había forma de borrarla ni cerrarla. Un concepto con otra mayúscula agregaba para siempre un renglón al cobro de cada trámite de ese tipo.
+- **Pruebas:**
+  - `AdministracionPruebas.Rf_Adm_01_TarifaFuturaSeCancelaYUnConceptoSeCierra`.
+  - e2e `tarifas.spec.ts`.
+  - Contrato: `cancelar_tarifa` y `cerrar_tarifa` en `docs/api/openapi.json`, con el cliente regenerado.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>` y volver a correr la definición de `catalogo.fn_tarifa_historial` de la 0008. Quitar el `GRANT DELETE` y el `DELETE` del trigger `aud_tarifa`.
+
 ## 2026-12-10 · Los casos solo van a Gestores que ya entraron y pueden revisar (#624)
 
 - **Qué cambió:** con la migración 0101, el reparto automático, la reasignación y la lista de `/casos/gestores` solo consideran a quien cumple las tres condiciones (`tramites.atiende_casos`):

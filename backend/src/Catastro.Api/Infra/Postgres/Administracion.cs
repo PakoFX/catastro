@@ -646,6 +646,49 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
         return f.Dominio();
     }
 
+    public Task<string?> ConceptoRegistrado(TipoTramite tipo, string concepto, CancellationToken ct = default) =>
+        Conexion.QueryFirstOrDefaultAsync<string?>(Cmd(
+            """
+            SELECT concepto FROM catalogo.tarifa
+             WHERE tipo_tramite::text = @tipo AND lower(concepto) = lower(@concepto)
+             ORDER BY tarifa_id DESC
+             LIMIT 1
+            """,
+            new { tipo = EnumBd.Texto(tipo), concepto },
+            ct));
+
+    public async Task<Tarifa?> TarifaParaCambiar(long id, CancellationToken ct = default)
+    {
+        // El mismo candado que TarifasTraslapadas: no se cancela ni se cierra a media publicación del concepto.
+        var encontrada = await Conexion.ExecuteScalarAsync<bool>(Cmd(
+            """
+            SELECT pg_advisory_xact_lock(hashtext('catalogo.tarifa|' || tipo_tramite::text || '|' || concepto)) IS NOT NULL
+              FROM catalogo.tarifa WHERE tarifa_id = @id
+            """,
+            new { id },
+            ct));
+        if (!encontrada)
+        {
+            return null;
+        }
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaAdmTarifa>(Cmd(
+            $"SELECT {ColumnasAdmTarifa} FROM catalogo.tarifa t WHERE t.tarifa_id = @id FOR UPDATE", new { id }, ct));
+        return f?.Dominio();
+    }
+
+    public Task CancelarTarifa(Tarifa t, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(t);
+        return Conexion.ExecuteAsync(Cmd(
+            """
+            DELETE FROM catalogo.tarifa WHERE tarifa_id = @id;
+            UPDATE catalogo.tarifa SET vigencia = daterange(lower(vigencia), @hasta::date)
+             WHERE tipo_tramite::text = @tipo AND concepto = @concepto AND upper(vigencia) = @desde::date;
+            """,
+            new { id = t.Id, tipo = EnumBd.Texto(t.TipoTramite), concepto = t.Concepto, desde = t.Desde, hasta = t.Hasta },
+            ct));
+    }
+
     public async Task<IReadOnlyList<(Catalogo Catalogo, long Registros)>> CatalogosConConteo(CancellationToken ct = default)
     {
         var filas = await Conexion.QueryAsync<(string Clave, long N)>(Cmd(

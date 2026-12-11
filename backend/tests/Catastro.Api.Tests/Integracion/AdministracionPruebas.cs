@@ -455,6 +455,65 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         Assert.Equal(HttpStatusCode.NotFound, (await Get("/api/v1/catalogos/usuario", cookie)).Estado);
     }
 
+    /// <summary>
+    /// #625: una versión que todavía no entra en vigor se cancela y la anterior recupera su vigencia; una sin fin se
+    /// cierra para dejar de cobrarla; el mismo concepto con otras mayúsculas es el mismo; un monto enorme es 422.
+    /// Todo con fechas futuras o pasadas: nada de esto queda vigente hoy para no cambiar el cobro de otras pruebas.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Adm_01_TarifaFuturaSeCancelaYUnConceptoSeCierra()
+    {
+        var (_, cookie) = await Adm();
+        var concepto = $"Revisión de plano {Guid.CreateVersion7():N}";
+        var hoy = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-6));
+        string F(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        async Task<long> Publicar(string texto, string monto, DateOnly desde)
+        {
+            var (e, t) = await Pedir("POST", "/api/v1/tarifas", cookie, new { tipo_tramite = "alta", concepto = texto, monto, vigente_desde = F(desde) });
+            Assert.True(e == HttpStatusCode.Created, t.ToString());
+            Assert.Equal(concepto, t.GetProperty("concepto").GetString()); // con la forma ya registrada
+            return t.GetProperty("id").GetInt64();
+        }
+        async Task<List<(long Id, string? Hasta)>> Versiones() =>
+            [.. Elementos((await Get("/api/v1/tarifas?tipo_tramite=alta&por_pagina=100", cookie)).Cuerpo)
+                .Where(t => t.GetProperty("concepto").GetString() == concepto)
+                .Select(t => (t.GetProperty("id").GetInt64(), t.GetProperty("vigencia_hasta").GetString()))];
+
+        var primera = await Publicar(concepto, "100.00", hoy.AddDays(5));
+        // El mismo concepto con otras mayúsculas y espacios es una versión más, no un renglón nuevo en el cobro.
+        var segunda = await Publicar($"  {concepto.ToUpperInvariant()} ", "120.00", hoy.AddDays(20));
+        Assert.Equal([(segunda, null), (primera, F(hoy.AddDays(19)))], await Versiones());
+
+        // Cancelar la que aún no entra: la primera vuelve a quedar sin fin.
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("DELETE", $"/api/v1/tarifas/{segunda}", cookie)).Estado);
+        Assert.Equal([(primera, (string?)null)], await Versiones());
+        Assert.Equal(HttpStatusCode.NotFound, (await Pedir("DELETE", $"/api/v1/tarifas/{segunda}", cookie)).Estado);
+
+        // Cerrar: después del último día deja de cobrarse; no se cierra dos veces ni antes de que empiece.
+        var fin = $"/api/v1/tarifas/{primera}/fin";
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", fin, cookie, new { ultimo_dia = F(hoy.AddDays(-1)) })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", fin, cookie, new { ultimo_dia = F(hoy.AddDays(4)) })).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", fin, cookie, new { ultimo_dia = F(hoy.AddDays(9)) })).Estado);
+        Assert.Equal([(primera, F(hoy.AddDays(9)))], await Versiones());
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", fin, cookie, new { ultimo_dia = F(hoy.AddDays(12)) })).Estado);
+
+        // Una que ya entró en vigor no se cancela.
+        await using var c = Dueno();
+        var pasada = await c.ExecuteScalarAsync<long>(
+            "INSERT INTO catalogo.tarifa (tipo_tramite, concepto, monto, vigencia) VALUES ('alta', @concepto, 1.00, daterange('2026-01-01', '2026-01-02')) RETURNING tarifa_id",
+            new { concepto = $"{concepto} pasada" });
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("DELETE", $"/api/v1/tarifas/{pasada}", cookie)).Estado);
+
+        // Un monto que no cabe es 422, no 500.
+        var (em, pm) = await Pedir("POST", "/api/v1/tarifas", cookie, new { tipo_tramite = "alta", concepto, monto = "99999999999999999999.99", vigente_desde = F(hoy.AddDays(40)) });
+        Assert.True(em == HttpStatusCode.UnprocessableEntity && pm.GetProperty("campos").TryGetProperty("monto", out _), pm.ToString());
+
+        // Sin el permiso de catálogos, nada.
+        var ges = await Sesion((await CrearUsuario(Rol.Gestor)).Id, true);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("DELETE", $"/api/v1/tarifas/{primera}", ges)).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", fin, ges, new { ultimo_dia = F(hoy.AddDays(9)) })).Estado);
+    }
+
     /// <summary>RF-ADM-01: alta de personal sin contraseña utilizable; el enlace del correo la fija.</summary>
     [Fact]
     public async Task Rf_Adm_01_AltaDePersonalConInvitacion()

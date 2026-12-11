@@ -3,6 +3,7 @@ import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
+import { AccionesTarifa } from '@/components/catalogos/AccionesTarifa'
 import { DialogoTarifa } from '@/components/catalogos/DialogoTarifa'
 import { AnchoPagina } from '@/components/datos/AnchoPagina'
 import { Chip } from '@/components/datos/Chip'
@@ -39,18 +40,18 @@ function Tarifas() {
   const queryClient = useQueryClient()
   const lista = useQuery(getListarTarifasQueryOptions({ ...b, por_pagina: POR_PAGINA }, { query: { placeholderData: (p) => p } }))
   const datos = lista.data?.data
-  const refrescar = () => {
+  const refrescar = (mensaje = 'Tarifa publicada') => {
     queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(getListarTarifasQueryKey()[0]) })
-    toast.success('Tarifa publicada')
+    toast.success(mensaje)
   }
 
   return (
     <AnchoPagina tipo="datos">
-      <EncabezadoPagina titulo="Tarifas" descripcion="Cada cambio es una versión nueva con su vigencia; el historial no se edita ni se borra.">
+      <EncabezadoPagina titulo="Tarifas" descripcion="Cada cambio es una versión nueva con su vigencia. Lo que ya se cobró no se edita; una versión programada se puede cancelar.">
         <Button asChild variant="outline">
           <Link to="/personal/catalogos" search={{}}>Otros catálogos</Link>
         </Button>
-        <DialogoTarifa onHecho={refrescar} />
+        <DialogoTarifa onHecho={() => refrescar()} />
       </EncabezadoPagina>
       <BarraFiltros>
         <FiltroOpciones
@@ -71,15 +72,18 @@ function Tarifas() {
               <TableHead>Vigente desde</TableHead>
               <TableHead>Hasta</TableHead>
               <TableHead>Estado</TableHead>
+              <TableHead className="text-right">
+                <span className="sr-only">Acciones</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {lista.isPending ? (
-              <FilasCargando columnas={6} />
+              <FilasCargando columnas={7} />
             ) : lista.isError ? (
-              <FilaMensaje columnas={6} error>{interpretarError(lista.error).message}</FilaMensaje>
+              <FilaMensaje columnas={7} error>{interpretarError(lista.error).message}</FilaMensaje>
             ) : datos?.elementos.length === 0 ? (
-              <FilaMensaje columnas={6}>No hay tarifas para este trámite.</FilaMensaje>
+              <FilaMensaje columnas={7}>No hay tarifas para este trámite.</FilaMensaje>
             ) : (
               datos?.elementos.map((t) => (
                 <TableRow key={t.id}>
@@ -94,6 +98,9 @@ function Tarifas() {
                     <Chip tono={t.vigente ? 'exito' : 'neutro'} tamano="chico">
                       {t.vigente ? 'Vigente' : t.vigencia_desde > new Date().toISOString().slice(0, 10) ? 'Programada' : 'Histórica'}
                     </Chip>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <AccionesTarifa tarifa={t} onHecho={refrescar} />
                   </TableCell>
                 </TableRow>
               ))
