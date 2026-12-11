@@ -145,7 +145,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 
 | ID | Requerimiento | Prioridad |
 | --- | --- | --- |
-| RF-CTA-01 | Registro de persona física (nombre, apellidos, CURP, RFC opcional, correo, celular). Si el correo ya tiene cuenta, la pantalla de registro lo dice y a la dueña le llega un aviso por correo; lo mismo con una CURP ya probada por otra cuenta (la del representante de una persona moral no cuenta). Un celular repetido no detiene el registro: solo se señala en la pantalla (petición del profe, 10 dic 2026, #606) | M |
+| RF-CTA-01 | Registro de persona física (nombre, apellidos, CURP, RFC opcional, correo, celular). Si el correo ya tiene cuenta, la pantalla de registro lo dice y a la dueña le llega un aviso por correo; lo mismo con una CURP ya probada por otra cuenta (la del representante de una persona moral no cuenta). Un celular o un RFC que ya tiene otra cuenta tampoco dejan seguir: la pantalla lo dice en su campo, sin correo (petición del profe, 10 dic 2026, #606) | M |
 | RF-CTA-02 | Registro de persona moral (razón social, RFC de 12, representante con CURP) | M |
 | RF-CTA-03 | Contraseña de al menos 12 caracteres, hash Argon2id | M |
 | RF-CTA-04 | Verificación de correo con enlace de 24 h y de celular con código de 6 dígitos | M |

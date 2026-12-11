@@ -115,7 +115,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             primer_apellido = "pérez",
             curp,
             correo,
-            celular = "229 123 4567",
+            celular = Escenario.CelularUnico(),
             contrasena = "una-contrasena-larga",
         };
 
@@ -131,10 +131,10 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var html = await UltimoHtmlPara(correo);
         Assert.Contains("http://localhost:5173/verificar-correo?token=", html, StringComparison.Ordinal);
 
-        // #606: repetirlo dice en la pantalla que el correo ya tiene cuenta, avisa a la dueña y no crea otra.
+        // #606: repetirlo dice en la pantalla que el correo y el celular ya tienen cuenta, avisa a la dueña y no crea otra.
         var (otraVez, r2) = await Pedir("POST", "/api/v1/cuentas", null, cuerpo);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, otraVez);
-        Assert.Equal(["correo"], r2.GetProperty("campos").EnumerateObject().Select(c => c.Name));
+        Assert.Equal(["celular", "correo"], r2.GetProperty("campos").EnumerateObject().Select(c => c.Name));
         Assert.Contains("Ya tienes una cuenta", await UltimoHtmlPara(correo), StringComparison.Ordinal);
         await using (var cuenta = await api.Fuente.OpenConnectionAsync())
         {
@@ -171,7 +171,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             segundo_apellido = "Morales",
             curp,
             correo,
-            celular = "921 123 4567",
+            celular = Escenario.CelularUnico(),
             contrasena = "una-contrasena-larga",
         };
 
@@ -182,10 +182,10 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var html = await UltimoHtmlPara(correo);
         Assert.Contains("http://localhost:5173/verificar-correo?token=", html, StringComparison.Ordinal);
 
-        // #606: el correo repetido se dice en la pantalla; la CURP del representante no cuenta.
+        // #606: el correo, el celular y el RFC repetidos se dicen en la pantalla; la CURP del representante no cuenta.
         var (repetida, rr) = await Pedir("POST", "/api/v1/cuentas", null, cuerpo);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, repetida);
-        Assert.Equal(["correo"], rr.GetProperty("campos").EnumerateObject().Select(c => c.Name));
+        Assert.Equal(["celular", "correo", "rfc"], rr.GetProperty("campos").EnumerateObject().Select(c => c.Name));
         Assert.Contains("Ya tienes una cuenta", await UltimoHtmlPara(correo), StringComparison.Ordinal);
 
         var token = Token(html);
@@ -203,34 +203,57 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     /// <summary>
     /// #606: una CURP ya probada por otra cuenta no abre otra (se dice en la pantalla y a la dueña le llega un aviso),
     /// salvo como representante de una persona moral. Si solo está declarada, se avisa pero sí se registra
-    /// (RF-CTA-13: nadie aparta una CURP ajena). El celular repetido tampoco detiene el registro: solo se avisa.
+    /// (RF-CTA-13: nadie aparta una CURP ajena). Un celular o un RFC que ya tiene otra cuenta detienen el registro, sin correo.
     /// </summary>
     [Fact]
-    public async Task Registro_CurpRepetidaSeAvisaYElCelularSoloSeSenala()
+    public async Task Registro_CurpCelularYRfcRepetidos()
     {
         var curp = Escenario.CurpUnica().Valor;
-        var celular = "22" + string.Concat(Guid.CreateVersion7().ToString("N").Where(char.IsDigit).Reverse().Take(8)).PadLeft(8, '7');
+        var rfc = curp[..10] + "AB1";
+        var celular = Escenario.CelularUnico();
         var primero = $"{Guid.CreateVersion7():N}@correo.mx";
-        object Fisica(string correo, string tel) => new
+        object Fisica(string correo, string tel, string? conRfc = null) => new
         {
             nombre = "ana",
             primer_apellido = "pérez",
             curp,
+            rfc = conRfc,
             correo,
             celular = tel,
             contrasena = "una-contrasena-larga",
         };
-        var (creada, cuerpo) = await Pedir("POST", "/api/v1/cuentas", null, Fisica(primero, celular));
+        var (creada, cuerpo) = await Pedir("POST", "/api/v1/cuentas", null, Fisica(primero, celular, rfc));
         Assert.Equal(HttpStatusCode.Created, creada);
-        Assert.False(cuerpo.GetProperty("celular_en_otra_cuenta").GetBoolean());
         Assert.False(cuerpo.GetProperty("curp_en_otra_cuenta").GetBoolean());
+        async Task<string?> UltimoAsuntoPara(string correo)
+        {
+            await using var c = await api.Fuente.OpenConnectionAsync();
+            return await c.ExecuteScalarAsync<string?>(
+                "SELECT payload->>'asunto' FROM auditoria.cola_trabajo WHERE tipo = 'enviar_correo' AND payload->>'para' = @correo ORDER BY trabajo_id DESC LIMIT 1",
+                new { correo });
+        }
+        var asuntoInicial = await UltimoAsuntoPara(primero);
 
-        // Misma CURP, solo declarada, con otro correo: se registra, pero la pantalla lo señala y la otra cuenta recibe aviso.
-        var segundo = $"{Guid.CreateVersion7():N}@correo.mx";
-        var (declarada, rd) = await Pedir("POST", "/api/v1/cuentas", null, Fisica(segundo, celular));
+        // El celular y el RFC repetidos detienen el registro y se dicen en su campo, sin mandar correo a nadie. Otra CURP
+        // con los mismos 10 primeros caracteres, para que el RFC le corresponda.
+        var (estado, r) = await Pedir("POST", "/api/v1/cuentas", null, new
+        {
+            nombre = "luis",
+            primer_apellido = "gómez",
+            curp = Curp.Completar(curp[..16] + (curp[16] == '0' ? "1" : "0")).Valor,
+            rfc,
+            correo = $"{Guid.CreateVersion7():N}@correo.mx",
+            celular,
+            contrasena = "una-contrasena-larga",
+        });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, estado);
+        Assert.Equal(["celular", "rfc"], r.GetProperty("campos").EnumerateObject().Select(c => c.Name));
+        Assert.Equal(asuntoInicial, await UltimoAsuntoPara(primero));
+
+        // Misma CURP, solo declarada, con otro correo y otro celular: se registra, la pantalla lo señala y la otra cuenta recibe aviso.
+        var (declarada, rd) = await Pedir("POST", "/api/v1/cuentas", null, Fisica($"{Guid.CreateVersion7():N}@correo.mx", Escenario.CelularUnico()));
         Assert.Equal(HttpStatusCode.Created, declarada);
         Assert.True(rd.GetProperty("curp_en_otra_cuenta").GetBoolean());
-        Assert.True(rd.GetProperty("celular_en_otra_cuenta").GetBoolean());
         Assert.Contains("Intentaron crear otra cuenta con tu CURP", await UltimoHtmlPara(primero), StringComparison.Ordinal);
 
         // Ya probada por la primera cuenta: no se crea otra y la pantalla lo dice en la CURP.
@@ -240,16 +263,16 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
              WHERE persona_id = (SELECT persona_id FROM seguridad.usuario WHERE correo = @primero::citext)
             """, new { primero });
         var tercero = $"{Guid.CreateVersion7():N}@correo.mx";
-        var (estado, r) = await Pedir("POST", "/api/v1/cuentas", null, Fisica(tercero, celular));
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, estado);
-        Assert.Equal(["curp"], r.GetProperty("campos").EnumerateObject().Select(c => c.Name));
+        var (probada, rp) = await Pedir("POST", "/api/v1/cuentas", null, Fisica(tercero, Escenario.CelularUnico()));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, probada);
+        Assert.Equal(["curp"], rp.GetProperty("campos").EnumerateObject().Select(c => c.Name));
         await using (var c = await api.Fuente.OpenConnectionAsync())
         {
             Assert.Equal(0L, await c.ExecuteScalarAsync<long>("SELECT count(*) FROM seguridad.usuario WHERE correo = @tercero::citext", new { tercero }));
         }
 
-        // Como representante de una persona moral, la misma CURP sí se acepta; el celular repetido solo se señala.
-        var (moral, rm) = await Pedir("POST", "/api/v1/cuentas", null, new
+        // Como representante de una persona moral, la misma CURP sí se acepta.
+        var (moral, _) = await Pedir("POST", "/api/v1/cuentas", null, new
         {
             tipo_persona = "moral",
             razon_social = "Representada SA",
@@ -258,11 +281,10 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             primer_apellido = "pérez",
             curp,
             correo = $"{Guid.CreateVersion7():N}@empresa.mx",
-            celular,
+            celular = Escenario.CelularUnico(),
             contrasena = "una-contrasena-larga",
         });
         Assert.Equal(HttpStatusCode.Created, moral);
-        Assert.True(rm.GetProperty("celular_en_otra_cuenta").GetBoolean());
     }
 
     [Fact]
@@ -524,7 +546,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             curp = rep,
             rfc,
             correo,
-            celular = "229 123 4567",
+            celular = Escenario.CelularUnico(),
             contrasena = Clave,
         })).Estado);
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) })).Estado);
@@ -532,7 +554,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.Unauthorized, (await Login(rep, Clave)).Estado);
     }
 
-    /// <summary>Un RFC ya usado por otra persona es 409, no un error interno, y no cambia a la otra persona.</summary>
+    /// <summary>#606: un RFC que ya tiene otra cuenta detiene el registro (422 en el RFC) y no cambia a la otra persona.</summary>
     [Fact]
     public async Task Rf_Cta_01_RfcRepetidoNoCreaOtraCuenta()
     {
@@ -545,13 +567,15 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             curp = c,
             rfc,
             correo = $"{Guid.CreateVersion7():N}@correo.mx",
-            celular = "229 123 4567",
+            celular = Escenario.CelularUnico(),
             contrasena = Clave,
         };
         Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/cuentas", null, Cuerpo(curp))).Estado);
         // Otra CURP con los mismos 10 primeros: el RFC le corresponde, pero ya es de alguien más.
         var otra = Curp.Completar(curp[..16] + (curp[16] == '0' ? "1" : "0")).Valor;
-        Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/cuentas", null, Cuerpo(otra))).Estado);
+        var (estado, r) = await Pedir("POST", "/api/v1/cuentas", null, Cuerpo(otra));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, estado);
+        Assert.Equal(["rfc"], r.GetProperty("campos").EnumerateObject().Select(x => x.Name));
         await using var c = await api.Fuente.OpenConnectionAsync();
         Assert.Equal(0L, await c.ExecuteScalarAsync<long>("SELECT count(*) FROM padron.persona WHERE curp = @otra", new { otra }));
     }
@@ -575,7 +599,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             segundo_apellido = "luna",
             curp,
             correo,
-            celular = "229 123 4567",
+            celular = Escenario.CelularUnico(),
             contrasena = Clave,
         };
 
@@ -846,7 +870,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             curp,
             rfc,
             correo = $"{Guid.CreateVersion7():N}@correo.mx",
-            celular = "229 123 4567",
+            celular = Escenario.CelularUnico(),
             contrasena = Clave,
         });
         Assert.Equal(HttpStatusCode.Created, estado);
@@ -1083,7 +1107,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             curp,
             rfc = $"YY{(char)('A' + Random.Shared.Next(26))}990101{Random.Shared.Next(1000):D3}",
             correo = $"{Guid.CreateVersion7():N}@correo.mx",
-            celular = "229 123 4567",
+            celular = Escenario.CelularUnico(),
             contrasena = Clave,
         });
         Assert.Equal(HttpStatusCode.Created, estado);
@@ -1112,7 +1136,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             curp = Escenario.CurpUnica().Valor,
             rfc,
             correo,
-            celular = "229 123 4567",
+            celular = Escenario.CelularUnico(),
             contrasena = Clave,
         })).Estado);
         await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) });
@@ -1181,7 +1205,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     public async Task Rf_Cta_13_ElGestorValidaEnVentanilla()
     {
         var (correo, curp) = ($"{Guid.CreateVersion7():N}@correo.mx", Escenario.CurpUnica().Valor);
-        await Pedir("POST", "/api/v1/cuentas", null, new { nombre = "ana", primer_apellido = "ruiz", curp, correo, celular = "229 123 4567", contrasena = Clave });
+        await Pedir("POST", "/api/v1/cuentas", null, new { nombre = "ana", primer_apellido = "ruiz", curp, correo, celular = Escenario.CelularUnico(), contrasena = Clave });
         await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) });
         var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
         var l = JsonElement.Parse(await ges.GetStringAsync(U($"/api/v1/identidades?buscar={curp}")));

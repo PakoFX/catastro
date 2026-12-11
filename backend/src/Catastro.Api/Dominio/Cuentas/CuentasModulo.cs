@@ -79,7 +79,7 @@ public sealed class CuentasModulo : IModulo
     {
         var r = await ServicioCuentas.Registrar(pg, p, anonimo.Ctx, solicitud.Validar(), ct);
         return TypedResults.Created((string?)null,
-            new CuentaCreada("pendiente", "Te enviamos un enlace para verificar tu correo; vence en 24 horas.", r.CelularEnOtraCuenta, r.CurpEnOtraCuenta));
+            new CuentaCreada("pendiente", "Te enviamos un enlace para verificar tu correo; vence en 24 horas.", r.CurpEnOtraCuenta));
     }
 
     private static async Task<NoContent> VerificarCorreo(

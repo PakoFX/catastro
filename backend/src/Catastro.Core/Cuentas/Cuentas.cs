@@ -276,6 +276,9 @@ public interface IRepoCuentas
     /// <summary>#606: si otra cuenta ya registró ese celular.</summary>
     Task<bool> ExisteCelular(Celular celular, CancellationToken ct = default);
 
+    /// <summary>#606: si otra cuenta ya tiene ese RFC, probado o declarado (de la persona física o de la empresa).</summary>
+    Task<bool> RfcEnOtraCuenta(Rfc rfc, CancellationToken ct = default);
+
     /// <summary>RF-CTA-10: por correo, o por la CURP o el RFC de la persona dueña de la cuenta.</summary>
     Task<Usuario?> UsuarioPorIdentificador(IdentificadorAcceso id, CancellationToken ct = default);
 

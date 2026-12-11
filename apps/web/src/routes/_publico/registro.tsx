@@ -151,12 +151,11 @@ export function Registro() {
   }
 
   if (registrar.isSuccess) {
-    // #606: lo repetido que no detiene el registro se señala aquí (el correo y la CURP probada se marcan en su campo).
-    const creada = registrar.data.data
-    const avisos = [
-      creada.curp_en_otra_cuenta && 'Esa CURP también aparece en otra cuenta. Le avisamos por correo; si no eres tú, acude al Catastro.',
-      creada.celular_en_otra_cuenta && 'Ese celular ya está registrado en otra cuenta.',
-    ].filter((a): a is string => Boolean(a))
+    // #606: el correo, el celular, el RFC y la CURP probada repetidos se marcan en su campo y no dejan seguir; una CURP
+    // solo declarada en otra cuenta sí deja registrarse, y se señala aquí.
+    const avisos = registrar.data.data.curp_en_otra_cuenta
+      ? ['Esa CURP también aparece en otra cuenta. Le avisamos por correo; si no eres tú, acude al Catastro.']
+      : []
     return (
       <LayoutAcceso>
         <div role="status" className="flex flex-col items-center gap-4 py-6 text-center">
