@@ -85,13 +85,17 @@ test('RF-TRA-09 · firmar no mueve el expediente ni el historial', async ({ page
   await page.goto(`/personal/bandeja/${FOLIO}`)
   const firmar = page.getByRole('button', { name: 'Firmar y emitir' })
   await expect(firmar).toBeVisible()
-  await sinBrincos(
-    page,
-    { expediente: page.getByRole('heading', { name: 'Expediente' }), historial: page.getByRole('heading', { name: 'Historial' }) },
-    async () => {
-      await firmar.click()
-      await page.getByRole('dialog').getByRole('button', { name: 'Firmar y emitir' }).click()
-      await expect(page.getByText('Generando y firmando el documento…')).toBeVisible()
-    },
-  )
+  // #685: la barra del caso va arriba y, al emitirse, el caso se cierra y ella se quita: todo sube lo mismo. Lo que
+  // no debe pasar es que el expediente y el historial se reacomoden entre sí.
+  const expediente = page.getByRole('tab', { name: 'Expediente' })
+  const historial = page.getByRole('heading', { name: 'Historial' })
+  const antes = [(await expediente.boundingBox())!, (await historial.boundingBox())!]
+  await firmar.click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Firmar y emitir' }).click()
+  await expect(page.getByText('Generando y firmando el documento…')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Caso', exact: true })).toHaveCount(0)
+  const despues = [(await expediente.boundingBox())!, (await historial.boundingBox())!]
+  expect(despues[0].x).toBe(antes[0].x)
+  expect(despues[1].x).toBe(antes[1].x)
+  expect(Math.round(despues[0].y - antes[0].y)).toBe(Math.round(despues[1].y - antes[1].y))
 })

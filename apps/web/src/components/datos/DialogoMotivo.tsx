@@ -52,7 +52,7 @@ export function DialogoMotivo({
       await accion(motivo)
     } catch (e) {
       // #675: solo el error del campo que se escribe va debajo de él; cualquier otro (p. ej. un `motivo` que la API pide
-      // al cambiar el estado del trámite, en un diálogo que no pide motivo) va arriba del formulario, donde se lee.
+      // al cambiar el estado del trámite, en un diálogo que no pide motivo) va aparte, sobre los botones, donde se lee.
       const error = interpretarError(e)
       const conCampo = !!(minimo || regla)
       const propio = conCampo ? error.campos[campo] : undefined
@@ -76,12 +76,14 @@ export function DialogoMotivo({
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
-            <ErrorFormulario mensaje={form.formState.errors.root?.message} />
             {(minimo || regla) && (
               <Campo control={form.control} name="motivo" etiqueta={etiqueta}>
                 {(p) => <Textarea rows={3} {...(p as ComponentProps<'textarea'>)} />}
               </Campo>
             )}
+            {/* #685: el espacio reservado para un error general va bajo el campo, junto a los botones: arriba dejaba un
+              hueco vacío entre la descripción y el campo (p. ej. en el cotejo de la escritura). */}
+            <ErrorFormulario mensaje={form.formState.errors.root?.message} />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setAbierto(false)}>
                 Cancelar

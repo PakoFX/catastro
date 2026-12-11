@@ -111,13 +111,14 @@ test('Tarea 6 · el renglón de quién no mueve nada cuando el dato llega', asyn
   )
 })
 
-test('Tarea 6 · los renglones del Gestor y de quién autorizó están siempre: tomar el caso no mueve nada', async ({ page }) => {
+test('Tarea 6 · el renglón de quién autorizó está siempre y el Gestor no se repite: tomar el caso no mueve nada', async ({ page }) => {
   let tomado = false
   // Abierto («en revisión»): el panel Caso solo existe mientras el trámite no termina.
   await simularApi(page, director, () => detalle(comoPersonal, { gestor: tomado ? 'Ana Gestora Demo' : null, director: null }, 'en_revision'))
   await page.goto(`/personal/bandeja/${FOLIO}`)
-  await expect(dato(page, 'Gestor').locator('dd')).toHaveText('—')
   await expect(dato(page, 'Autorizó').locator('dd')).toHaveText('—')
+  // #685: abierto, quién lo lleva lo dice la barra del caso; los datos de la solicitud no lo repiten.
+  await expect(dato(page, 'Gestor')).toHaveCount(0)
   await sinBrincos(
     page,
     {
@@ -128,7 +129,7 @@ test('Tarea 6 · los renglones del Gestor y de quién autorizó están siempre: 
     async () => {
       tomado = true
       await page.reload()
-      await expect(dato(page, 'Gestor').locator('dd')).toHaveText('Ana Gestora Demo')
+      await expect(dato(page, 'Autorizó').locator('dd')).toHaveText('—')
     },
   )
 })

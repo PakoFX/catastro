@@ -120,6 +120,8 @@ for (const rol of ['GES', 'DIR'] as const) {
     ]
     await page.route('**/api/v1/tramites?**', (peticion) => {
       const parametros = new URL(peticion.request().url()).searchParams
+      // #685: el Gestor también cuenta los casos libres (solo el total).
+      if (rol === 'GES' && parametros.get('caso') === 'libres') return peticion.fulfill({ json: { elementos: [], total: 3 } })
       expect(parametros.get('caso')).toBe(rol === 'GES' ? 'mios' : null)
       expect(parametros.get('abiertos')).toBe('true')
       return peticion.fulfill({ json: { elementos, total: elementos.length } })
@@ -137,6 +139,7 @@ for (const rol of ['GES', 'DIR'] as const) {
     const tablero = page.getByRole('region', { name: 'Bandeja de trabajo' })
     const bloque = (titulo: RegExp) => tablero.getByRole('heading', { name: titulo }).locator('..')
     if (rol === 'GES') {
+      await expect(tablero.getByRole('link', { name: /Casos libres/ })).toContainText('3')
       await expect(bloque(/Mis casos abiertos/).getByRole('link', { name: 'CAT-2026-000041' })).toBeVisible()
       await expect(bloque(/Devueltos por Direcci.n/)).toContainText('Adjuntar el croquis actualizado')
       await expect(bloque(/Vencen pronto/).getByRole('link', { name: 'CAT-2026-000041' })).toBeVisible()

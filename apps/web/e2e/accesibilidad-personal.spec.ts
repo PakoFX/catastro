@@ -249,6 +249,8 @@ for (const tema of ['claro', 'oscuro'] as const) {
     await page.goto(`/personal/bandeja/${FOLIO_CEDULA}`)
     await expect(page.getByRole('heading', { name: 'Expediente' })).toBeVisible({ timeout: 15_000 })
     await expect(page.getByText('Motivo: Falta un demérito por esquina')).toBeVisible()
+    // #685: la captura va en su propia pestaña, junto al expediente.
+    await page.getByRole('tab', { name: 'Captura de la cédula' }).click()
     await expect(page.getByRole('button', { name: 'Guardar captura' })).toBeVisible()
     await revisar(page)
   })

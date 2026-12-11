@@ -12,6 +12,21 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Pantallas del Gestor más ordenadas: bandeja por plazo, caso arriba y un solo historial (#685)
+
+- **Qué cambió:**
+  - **Bandeja:** cuatro columnas (Plazo, Folio y trámite, Estado, Lo lleva) que caben a 1280 px y en filas de tarjeta en el teléfono; el plazo se pinta en rojo a 3 días hábiles o menos. El filtro «Caso» pasa a pestañas arriba de la tabla (Míos, Libres, Devueltos, Todos; `PestanasCaso`).
+  - **Detalle del trámite:** la barra del caso (estado, plazo y acciones: tomar, soltar, pedir documento, visita, rechazar) va arriba, fija al bajar en tableta y escritorio; en el teléfono, justo debajo del estado y no al final. Un solo «Historial» junta los pasos del trámite y los movimientos del caso. El Gestor ya no se repite en «Datos de la solicitud» mientras el caso está abierto.
+  - **Cédula:** la captura va en su pestaña junto al expediente y abre primero cuando todo lo obligatorio ya está aprobado.
+  - **Inicio del Gestor:** «Vencen pronto o ya vencieron» va primero; «Pendientes del equipo» cuenta casos libres e identidades por validar; «Mis casos abiertos» se ordena por plazo.
+  - **Identidades:** cada tarjeta dice su estado y cuándo la mandó.
+  - **Detalles:** el diálogo de motivo deja el espacio del error general bajo el campo (en el cotejo de la escritura quedaba un hueco arriba); «Consulta INE» no deja un panel vacío cuando no hay nada que mostrar.
+  - «Revisión de documentos» del menú sigue siendo la bandeja filtrada por `en_revision`, con las mismas columnas.
+- **Por qué:** lo encontró Pako en la segunda revisión de QA (#685). Quién decidió una identidad necesita la API: #721 (César).
+- **Pruebas:** e2e `pantallas-gestor.spec.ts` (bandeja a 390 y 1280 px sin desplazamiento lateral, pestañas, barra del caso antes del historial y un solo historial, pestaña de captura, inicio del Gestor, identidades y el menú «Agregar predios» a 1280 px); se ajustaron `accesibilidad-personal`, `fases-bpmn`, `seguimiento-tramite`, `administrador-bandeja`, `caso-devuelto` e `inicio-personal`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-11 · El personal tiene su propia Ayuda y la del ciudadano dice los requisitos reales (#686)
 
 - **Qué cambió:**
@@ -22,7 +37,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - `PreguntaFrecuente` (`components/ayuda/`) es la pregunta que se abre, compartida por las dos Ayudas.
 - **Por qué:** lo encontró Pako en la segunda revisión de QA (#686): la Ayuda del personal era la del ciudadano, sacaba al Gestor del backoffice y contradecía el sistema.
 - **Pruebas:** e2e `ayuda-personal.spec.ts` (el botón del Gestor abre `/personal/ayuda` con el menú del backoffice; la Ayuda del ciudadano lista los requisitos del catálogo y no promete validez oficial). `marco-personal.spec.ts` y `flotantes-responsive.spec.ts` siguen el botón nuevo, con el círculo de 48 px a 1280 px en el backoffice.
-- **Commit:** `pendiente`.
+- **Commit:** `4d20121`.
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-10 · El alta de un bien municipal, ejido o institución espera su trazo y se puede cancelar (#692)

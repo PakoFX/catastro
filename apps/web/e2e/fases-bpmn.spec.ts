@@ -610,9 +610,11 @@ test('KAT-11: el expediente del personal se recupera de un error de carga', asyn
   await expect(page.getByRole('alert').filter({ hasText: 'Error al consultar el expediente' })).toBeVisible()
   recuperado = true
   await page.getByRole('button', { name: 'Reintentar', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Expediente', exact: true })).toBeVisible()
+  // #685: con el expediente aprobado, la ficha abre en la pestaña de la captura; el expediente queda a un clic.
+  await expect(page.getByRole('tab', { name: 'Expediente', exact: true })).toBeVisible()
   await expect(page.getByText('Expediente pendiente de revisión.', { exact: false })).toBeVisible()
   if (info.project.name === 'escritorio') {
+    await page.getByRole('tab', { name: 'Captura de la cédula' }).click()
     const anchoPanel = async (titulo: string) => (await page.getByRole('heading', { name: titulo, exact: true }).locator('..').boundingBox())!.width
     expect(await anchoPanel('Cédula')).toBeGreaterThan(await anchoPanel('Historial'))
   }
