@@ -278,7 +278,9 @@ public sealed partial class PgTx : IRepoEstadisticas
     public async Task<ReporteTramites> TramitesEstadisticas(PeriodoTramites periodo, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(periodo);
-        var finales = Enum.GetValues<EstadoTramite>().Where(e => e.EsFinal()).Select(e => e.Texto()).ToArray();
+        // #653: los cancelados terminan sin que nadie los atienda; con ellos la mediana salía en 0 días.
+        var finales = Enum.GetValues<EstadoTramite>()
+            .Where(e => e.EsFinal() && e != EstadoTramite.Cancelado).Select(e => e.Texto()).ToArray();
         var filas = (await Conexion.QueryAsync<FilaEstadisticasTramites>(Cmd(
             """
             WITH filtrados AS (
