@@ -93,6 +93,11 @@ public sealed partial class EmisorAcuses(PgSistema pg, IFirmador firmador, IArch
     {
         TipoTramite.Cedula => "Cédula catastral",
         TipoTramite.NoAdeudo => "Constancia de no adeudo",
+        TipoTramite.Alta => "Alta de predio",
+        TipoTramite.CambioPropietario => "Cambio de propietario",
+        TipoTramite.Fusion => "Fusión de predios",
+        TipoTramite.Subdivision => "Subdivisión de predio",
+        TipoTramite.Baja => "Baja de predio",
         _ => t.Texto(),
     };
 
@@ -111,7 +116,7 @@ public sealed partial class EmisorAcuses(PgSistema pg, IFirmador firmador, IArch
     private static partial void Emitido(ILogger log, string folio, long tramite);
 }
 
-/// <summary>Trabajo <c>emitir_acuse</c>: lo encola la solicitud de cédula o constancia (RF-TRA-03).</summary>
+/// <summary>Trabajo <c>emitir_acuse</c>: lo encola toda solicitud que lleva acuse (RF-TRA-03, <see cref="Acuses.LlevaAcuse"/>).</summary>
 public sealed class ManejadorEmitirAcuse(EmisorAcuses emisor) : IManejadorTrabajo
 {
     public string Tipo => "emitir_acuse";
