@@ -181,6 +181,11 @@ public static class ServicioCuentas
         var ahora = reloj.Ahora();
         await using var tx = await almacen.Iniciar(ctx, ct);
         var usuario = await tx.UsuarioPorIdentificador(quien, ct);
+        if (usuario is not null)
+        {
+            // #620: se vuelve a leer con la fila bloqueada; sin esto, una ráfaga evaluaba decenas de contraseñas con la misma foto.
+            usuario = await tx.UsuarioParaAcceso(usuario.Id, ct);
+        }
         // Durante el bloqueo temporal no se revisa la contraseña: si se revisara, el bloqueo no frenaría a quien adivina.
         if (usuario is null || contrasena is null || usuario.BloqueadoTemporalmente(ahora))
         {

@@ -293,6 +293,12 @@ public interface IRepoCuentas
 
     Task<Usuario?> UsuarioPorId(UsuarioId id, CancellationToken ct = default);
 
+    /// <summary>
+    /// #620: el usuario con su fila bloqueada hasta el fin de la transacción. Los inicios de sesión simultáneos de una
+    /// cuenta se forman y cada uno ve los fallos y el bloqueo que dejó el anterior.
+    /// </summary>
+    Task<Usuario?> UsuarioParaAcceso(UsuarioId id, CancellationToken ct = default);
+
     /// <summary>Secreto TOTP ya cifrado por la aplicación; <paramref name="paso"/> es el del código que lo confirmó.</summary>
     Task GuardarTotp(UsuarioId id, byte[] cifrado, long paso, CancellationToken ct = default);
 
