@@ -507,6 +507,21 @@ public static class ReglasAdministracion
         }
     }
 
+    /// <summary>#703: solo un Director firma documentos, y con una sola llave vigente.</summary>
+    public static void ValidarLlaveFirma(Objetivo objetivo, bool esDirector, bool tieneLlave)
+    {
+        ArgumentNullException.ThrowIfNull(objetivo);
+        NoDadoDeBaja(objetivo);
+        if (!esDirector)
+        {
+            throw new Conflicto("Solo el Director firma documentos con llave");
+        }
+        if (tieneLlave)
+        {
+            throw new Conflicto("La cuenta ya tiene una llave de firma vigente");
+        }
+    }
+
     public static void ValidarReinicioEfirma(Objetivo objetivo)
     {
         ArgumentNullException.ThrowIfNull(objetivo);
@@ -651,6 +666,12 @@ public interface IRepoAdministracion
     /// <summary>MIG-5 (#237): cambia el nombre (persona física) y el celular, que vuelve a quedar sin verificar.</summary>
     /// <remarks><c>false</c> si los datos ya eran esos.</remarks>
     Task<bool> EditarDatosUsuario(UsuarioId id, NombreEditado? nombre, string? celular, CancellationToken ct = default);
+
+    /// <summary>#703: si su rol es Director o se creó a partir de él.</summary>
+    Task<bool> EsDirector(UsuarioId id, CancellationToken ct = default);
+
+    /// <summary>#703: registra la clave pública de su llave de firma, vigente 2 años.</summary>
+    Task RegistrarLlaveFirma(UsuarioId titular, string kid, byte[] clavePublica, CancellationToken ct = default);
 
     Task QuitarTotpUsuario(UsuarioId id, CancellationToken ct = default);
 

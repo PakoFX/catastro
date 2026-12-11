@@ -188,6 +188,55 @@ public sealed class EmisionPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await FirmadoCon(reintento.Uuid, dir3, llave3);
     }
 
+    /// <summary>#703 (RF-43): el Administrador le genera su llave a un Director nuevo, que entonces ya puede firmar.</summary>
+    [Fact]
+    public async Task Rf_43_ElAdministradorGeneraLaLlaveDelDirector()
+    {
+        var (adm, _) = await Escenario.ClienteCon(api, Rol.Administrador);
+        var (cDir, dir) = await Escenario.ClienteCon(api, Rol.Director);
+        var (ges, gestor) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
+        await Escenario.AsignarClave(predioId);
+        var (folio, tramite) = await PorAutorizar(ca, "cedula", predio);
+        async Task<JsonElement> Llave(HttpClient h, string ruta) => (await Get(h, ruta)).Item2.GetProperty("tiene_llave_firma");
+        var generar = $"/api/v1/usuarios/{dir.Valor}/llave-firma";
+
+        Assert.Equal(JsonValueKind.False, (await Llave(cDir, "/api/v1/sesiones/actual")).ValueKind);
+        Assert.Equal(JsonValueKind.False, (await Llave(adm, $"/api/v1/usuarios/{dir.Valor}")).ValueKind);
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(cDir, $"/api/v1/tramites/{folio}/firmar")).Item1);
+
+        // Solo el Administrador, y solo para un Director.
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(cDir, generar)).Item1);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(ges, generar)).Item1);
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(adm, $"/api/v1/usuarios/{gestor.Valor}/llave-firma")).Item1);
+        Assert.Equal(HttpStatusCode.NotFound, (await Post(adm, "/api/v1/usuarios/999999999/llave-firma")).Item1);
+        Assert.Equal(JsonValueKind.Null, (await Llave(ges, "/api/v1/sesiones/actual")).ValueKind);
+
+        // Dos clics a la vez generan una sola llave.
+        var clics = await Task.WhenAll(Post(adm, generar), Post(adm, generar));
+        Assert.Equal([HttpStatusCode.NoContent, HttpStatusCode.Conflict], clics.Select(c => c.Item1).Order());
+        Assert.Equal(1, await Escenario.Escalar<int>("SELECT count(*)::int FROM seguridad.llave_firma WHERE titular_id = @u", new { u = dir.Valor }));
+        Assert.Equal(1, await Escenario.Escalar<int>("SELECT count(*)::int FROM auditoria.bitacora WHERE accion = 'GENERAR_LLAVE_FIRMA' AND entidad_id = @u", new { u = $"{dir.Valor}" }));
+        Assert.Equal(JsonValueKind.True, (await Llave(cDir, "/api/v1/sesiones/actual")).ValueKind);
+        Assert.Equal(JsonValueKind.True, (await Llave(adm, $"/api/v1/usuarios/{dir.Valor}")).ValueKind);
+
+        Assert.Equal(HttpStatusCode.OK, (await Post(cDir, $"/api/v1/tramites/{folio}/firmar")).Item1);
+        var doc = await Emisor().Emitir(new TramiteId(tramite));
+        var kid = await Escenario.Escalar<string>("SELECT kid FROM seguridad.llave_firma WHERE titular_id = @u", new { u = dir.Valor });
+        await FirmadoCon(doc.Uuid, dir, LlaveLocal.DesdeArchivo(Llavero.Ruta(ApiDePrueba.CarpetaLlaves, kid!), kid!));
+    }
+
+    /// <summary>#703: si el servidor no puede escribir en su carpeta de llaves, lo dice (409) y no deja nada a medias.</summary>
+    [Fact]
+    public async Task Rf_43_SinCarpetaDeLlavesNoSeGenera()
+    {
+        await Assert.ThrowsAsync<Conflicto>(() => new Llavero(null, null).Nueva());
+        var archivo = Path.GetTempFileName(); // no es una carpeta: no se puede escribir dentro
+        await Assert.ThrowsAsync<Conflicto>(() => new Llavero(null, archivo).Nueva());
+        File.Delete(archivo);
+    }
+
     /// <summary>
     /// #430 (RF-TRA-06): escritura de 123 m² y plano de 91 m². Valúa e imprime el plano; sin plano, o en un departamento
     /// (comparte el polígono del terreno), la escritura.

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Catastro.Api.Infra;
 using Catastro.Core;
 using Catastro.Core.Administracion;
 using Catastro.Core.Catalogos;
@@ -61,14 +62,16 @@ public static class ServicioAdministracion
         return r;
     }
 
-    public static async Task<UsuarioDetalle> DetalleUsuario<TTx>(IAlmacen<TTx> a, Contexto ctx, UsuarioId id, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoAdministracion
+    public static async Task<(UsuarioDetalle Detalle, bool? TieneLlaveFirma)> DetalleUsuario<TTx>(IAlmacen<TTx> a, Llavero llavero, Contexto ctx, UsuarioId id, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion, IRepoEmision
     {
         ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(llavero);
         await using var tx = await a.Iniciar(ctx, ct);
         var r = await tx.DetalleUsuarioAdmin(id, ct) ?? throw new NoEncontrado("usuario");
+        bool? llave = await tx.EsDirector(id, ct) ? await llavero.De(tx, id, ct) is not null : null;
         await tx.Confirmar(ct);
-        return r;
+        return (r, llave);
     }
 
     /// <summary>RF-ADM-01: cambia el rol y cierra sus sesiones (los permisos viejos no sobreviven).</summary>
@@ -270,6 +273,37 @@ public static class ServicioAdministracion
         await tx.RevocarSesionesDeUsuario(id, ct);
         await tx.RegistrarEventoBitacora("REINICIAR_EFIRMA", Usuario, Id(id), "{}", ct);
         await tx.Confirmar(ct);
+    }
+
+    /// <summary>
+    /// #703 (RF-43): la llave con la que un Director firma. La privada queda en un archivo de la carpeta de llaves del
+    /// servidor y nunca entra a la base; aquí se registra la pública.
+    /// </summary>
+    public static async Task GenerarLlaveFirma<TTx>(IAlmacen<TTx> a, Llavero llavero, Contexto ctx, UsuarioId id, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion, IRepoEmision
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(llavero);
+        await using var tx = await a.Iniciar(ctx, ct);
+        // Deja la fila de la cuenta bloqueada: dos clics a la vez no generan dos llaves.
+        var o = await tx.ObjetivoAdmin(id, ct) ?? throw new NoEncontrado("usuario");
+        ReglasAdministracion.ValidarLlaveFirma(o, await tx.EsDirector(id, ct), await llavero.De(tx, id, ct) is not null);
+        var llave = await llavero.Nueva(ct);
+        var guardada = false;
+        try
+        {
+            await tx.RegistrarLlaveFirma(id, llave.Kid, llave.ClavePublica, ct);
+            await tx.RegistrarEventoBitacora("GENERAR_LLAVE_FIRMA", Usuario, Id(id), Json(new Dictionary<string, string> { ["kid"] = llave.Kid }), ct);
+            await tx.Confirmar(ct);
+            guardada = true;
+        }
+        finally
+        {
+            if (!guardada)
+            {
+                llavero.Borrar(llave.Kid);
+            }
+        }
     }
 
     /// <summary>RF-ADM-01: reemplaza los permisos de un rol. Aplica desde el siguiente request (los permisos se leen en cada uno).</summary>

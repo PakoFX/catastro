@@ -3,6 +3,7 @@ using Catastro.Api.Infra;
 using Catastro.Core;
 using Catastro.Core.Cuentas;
 using Catastro.Core.Puertos;
+using Catastro.Core.Tramites;
 using Catastro.Core.Valores;
 
 namespace Catastro.Api.Dominio.Cuentas;
@@ -509,18 +510,21 @@ public static class ServicioCuentas
     }
 
     /// <summary>Datos de la cuenta autenticada para la bienvenida, el menú y los permisos.</summary>
-    public static async Task<(IReadOnlyList<Permiso> Permisos, bool TieneEfirma, string? Nombre)> SesionActual<TTx>(
-        IAlmacen<TTx> almacen, Contexto ctx, UsuarioId usuarioId, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoCuentas, IRepoSesiones
+    public static async Task<(IReadOnlyList<Permiso> Permisos, bool TieneEfirma, string? Nombre, bool? TieneLlaveFirma)> SesionActual<TTx>(
+        IAlmacen<TTx> almacen, Llavero llavero, Contexto ctx, UsuarioId usuarioId, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas, IRepoSesiones, IRepoEmision
     {
         ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(llavero);
         ArgumentNullException.ThrowIfNull(ctx);
         await using var tx = await almacen.Iniciar(ctx, ct);
         var permisos = await tx.Permisos(usuarioId, ct);
         var cert = await tx.CertificadoEfirma(usuarioId, ct);
         var nombre = await tx.NombreDeUsuario(usuarioId, ct);
+        // #703: solo el Director firma documentos; a los demás no se les dice nada.
+        bool? llave = ctx.ExigirActor().Rol == Rol.Director ? await llavero.De((global::Catastro.Core.Tramites.IRepoEmision)tx, usuarioId, ct) is not null : null;
         await tx.Confirmar(ct);
-        return (permisos, cert is not null, nombre);
+        return (permisos, cert is not null, nombre, llave);
     }
 
     /// <summary>
