@@ -12,12 +12,21 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · La API encuentra la llave de firma del `.env` aunque arranque desde la carpeta del proyecto (#699)
+
+- **Qué cambió:** `FIRMA_LLAVE_PRIVADA_PATH` relativa (`./secrets/firma_dev.key`, la del `.env.example`) se busca primero desde el directorio de trabajo, como antes, y si ahí no está, desde la raíz del repo (la carpeta con `db/migrations`). Lo usan la API, el llavero, `catastro-api llave` (que ahora crea la llave nueva en la raíz) y el aviso de arranque, que además dice que `make llave` la crea.
+- **Por qué:** `dotnet run --project` arranca en `backend/src/Catastro.Api`, así que la ruta del `.env` no encontraba la llave de la raíz: sin aviso claro no se emitían recibos, acuses ni cédulas, y firmar decía «No tienes una llave de firma vigente en el servidor».
+- **Pruebas:** `RutaLlavePruebas` (5): desde el proyecto encuentra la de la raíz, la del directorio de trabajo sigue mandando, la absoluta no cambia y fuera de un repo se queda como viene. En local, la API con la ruta relativa dice «firma: llave lista».
+- **Si ya tenías llave:** quien corrió `make llave` antes la tiene en `backend/src/Catastro.Api/secrets/`; se sigue usando esa.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
 ## 2026-12-10 · La captura de la cédula rechaza construcciones vacías y estados fuera de la lista (#627)
 
 - **Qué cambió:** `PUT /tramites/{folio}/captura` responde 422 si una construcción viene vacía (`null`) o si su estado de conservación o su terminación no están entre las opciones que ve el Gestor. Esas opciones son la lista de `EtiquetasCaptura` más los valores que ya tenían el predio o la captura guardada (datos viejos, como «Completa»).
 - **Por qué:** una construcción `null` daba 500, y cualquier texto (incluso `<script>`) se guardaba y aparecía después como opción nueva en la captura.
 - **Pruebas:** `OrdenesPruebas.Rf_Tra_11_CapturaDeLaCedula` manda los tres cuerpos malos, comprueba que den 422 y que no cambie lo guardado. Falla sin la corrección.
-- **Commit:** `pendiente`
+- **Commit:** `4620ec1b`
 - **Cómo revertirlo:** `git revert <hash>`. No toca datos.
 
 ## 2026-12-10 · Un cargo devuelto en Openpay cancela su recibo y regresa el adeudo (#643)

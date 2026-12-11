@@ -22,7 +22,7 @@ public static partial class AvisosArranque
         {
             SinFirma(log, string.Join(", ", faltan));
         }
-        else if (!existe(leer("FIRMA_LLAVE_PRIVADA_PATH")!))
+        else if (!existe(Infra.LlaveLocal.Resolver(leer("FIRMA_LLAVE_PRIVADA_PATH")!)))
         {
             SinArchivoFirma(log);
         }
@@ -53,7 +53,7 @@ public static partial class AvisosArranque
     [LoggerMessage(Level = LogLevel.Warning, Message = "firma: faltan {Variables}. No se emitirán recibos oficiales ni cédulas: sus trabajos se quedan en la cola y el ciudadano espera su recibo sin que llegue")]
     private static partial void SinFirma(ILogger log, string variables);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "firma: FIRMA_LLAVE_PRIVADA_PATH apunta a un archivo que no existe. No se emitirán recibos oficiales ni cédulas: sus trabajos se quedan en la cola")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "firma: FIRMA_LLAVE_PRIVADA_PATH apunta a un archivo que no existe (ni desde la raíz del repo). No se emitirán recibos oficiales ni cédulas: sus trabajos se quedan en la cola. En local, `make llave` la crea")]
     private static partial void SinArchivoFirma(ILogger log);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "firma: llave lista; se emiten recibos y cédulas")]
