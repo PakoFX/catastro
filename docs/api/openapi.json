@@ -18156,7 +18156,7 @@
           },
           "revision": {
             "type": "integer",
-            "description": "Qué versión de los documentos se está viendo; va en la decisión.",
+            "description": "Qué versión se está viendo: cambia con cada documento, envío y decisión; va en la decisión.",
             "format": "int64"
           },
           "documentos": {
