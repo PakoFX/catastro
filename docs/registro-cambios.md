@@ -12,6 +12,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · El recibo del predial dice «Impuesto predial» y /verificar ya no promete verificar órdenes (#645)
+
+- **Qué cambió:**
+  - **Tipo de recibo:** el recibo oficial del predial dice «Tipo de recibo: Impuesto predial», en el PDF y en `pagos.recibo_oficial.tipo_recibo` (lo que lista «Recibos del trámite»). Los demás cobros siguen diciendo «Derechos catastrales». Los recibos ya emitidos no cambian.
+  - **/verificar:** el texto dice «cédula, constancia o recibo de pago». Antes prometía también órdenes, pero una orden de pago no se registra como documento y su QR lleva a pagar.
+  - Quedan pendientes del issue la marca de CANCELADO en el PDF y la prescripción al abonar el predial.
+- **Por qué:** issue #645, revisión de QA de pagos y recibos.
+- **Pruebas:** `Rf_Pag_07_DevolucionEnOpenpayCancelaElReciboYRegresaElAdeudo` revisa que el recibo del predial diga «Impuesto predial»; `Rf_Pag_06_ListaYDescargaCadaReciboDelTramite` (cédula) sigue en «Derechos catastrales»; `Rf_Pag_06_ReciboPdfIncluyeDesgloseDeDerechos` revisa el dato del PDF. `PagosPruebas`, `PdfPruebas` y el contrato: 28 de 28. e2e nueva en `verificador.spec.ts`: 14 de 14.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Sin migración.
+
 ## 2026-12-11 · Alta: el detalle del trámite muestra lo que se declaró (#774)
 
 - **Qué cambió:**
