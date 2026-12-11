@@ -87,7 +87,7 @@ export function MapaPredios({
     }
     pintarCartografia(mapa, base)
     mapa.setPaintProperty('predios', 'fill-color', colorPorCategoria(colorDeToken('--mapa-baldio')))
-    mapa.setPaintProperty('predios-borde', 'line-color', colorDeToken(base === 'plano' ? '--primary' : '--background'))
+    mapa.setPaintProperty('predios-borde', 'line-color', colorDeToken(base === 'plano' ? '--primary' : '--snd-neutro-100'))
     mapa.setPaintProperty('seleccion', 'line-color', colorDeToken('--progress'))
     pintarVolumen(mapa)
   }, [mapa, base, capas, oscuro])
@@ -124,7 +124,7 @@ export function MapaPredios({
               type="button"
               aria-pressed={base === b}
               onClick={() => setBase(b)}
-              className="px-3 py-1.5 text-sd font-semibold aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+              className="px-3 py-1.5 text-sd font-semibold text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground"
             >
               {b === 'plano' ? 'Plano' : 'Satelital'}
             </button>

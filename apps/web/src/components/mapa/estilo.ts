@@ -190,11 +190,15 @@ export function verFondo(m: maplibregl.Map, base: Base) {
   if (m.getLayer('plano-calles')) m.setPaintProperty('plano-calles', 'line-color', colorDeToken('--background'))
 }
 
-/** Colores de la cartografía con los tokens de theme.css. Sobre satelital, las líneas van en claro. */
+/**
+ * Colores de la cartografía con los tokens de theme.css. Sobre satelital, las líneas y los nombres van en blanco con
+ * halo oscuro en los dos temas (#719: con `--background`, en tema oscuro salían verde casi negro sobre la foto).
+ */
 export function pintarCartografia(m: maplibregl.Map, base: Base) {
-  const linea = colorDeToken(base === 'plano' ? '--primary' : '--background')
-  const texto = colorDeToken('--foreground')
-  const halo = colorDeToken('--background')
+  const satelite = base === 'satelite'
+  const linea = colorDeToken(satelite ? '--snd-neutro-100' : '--primary')
+  const texto = colorDeToken(satelite ? '--snd-neutro-100' : '--foreground')
+  const halo = colorDeToken(satelite ? '--snd-neutro-800' : '--background')
   const pintar = (id: string, prop: string, valor: unknown) => m.getLayer(id) && m.setPaintProperty(id, prop, valor)
   for (const id of ['municipio', 'regiones', 'colonias', 'manzanas']) pintar(id, 'line-color', linea)
   for (const id of ['municipio-nombre', 'regiones-nombre', 'colonias-nombre', 'manzanas-numero', 'calles', 'predios-lote', 'lotes-numero']) {

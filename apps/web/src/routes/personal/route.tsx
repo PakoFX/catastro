@@ -24,7 +24,7 @@ function Personal() {
         Saltar al contenido
       </a>
       <BarraPersonal rol={sesion.rol} />
-      <div className="flex flex-1 flex-col md:flex-row">
+      <div className="flex flex-1 flex-col lg:flex-row">
         <MenuPersonal permisos={sesion.permisos} />
         {/* relative: las pantallas de mapa (visor) lo llenan con absolute inset-0. #649: pb-16 deja bajar lo último de la
           pantalla por encima del botón de Ayuda; en teléfono el pie se aparta a la izquierda del botón. */}
