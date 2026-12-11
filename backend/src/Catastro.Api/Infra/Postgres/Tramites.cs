@@ -378,7 +378,8 @@ public sealed partial class PgTx : IRepoTramites
         bool ConCobros,
         DateTime Ahora,
         string? Predial,
-        bool SinCuenta);
+        bool SinCuenta,
+        bool DeOficio);
 
     private sealed record FilaEvento(string? De, string A, string? Motivo, DateTime CreadoEn, string? ActorRol, string? ActorNombre, bool EsSolicitante);
 
@@ -406,7 +407,7 @@ public sealed partial class PgTx : IRepoTramites
                                    ELSE 'al_corriente' END
                          FROM tramites.tramite_predio tp LEFT JOIN cartografia.predio pv ON pv.predio_id = tp.predio_id
                         WHERE tp.tramite_id = t.tramite_id) END AS predial,
-                   t.solicitante_id IS NULL AS sin_cuenta
+                   t.solicitante_id IS NULL AS sin_cuenta, t.de_oficio
             {JoinsResumen}
             WHERE t.folio = @folio
             """,
@@ -438,7 +439,9 @@ public sealed partial class PgTx : IRepoTramites
         var resumen = AResumen(new FilaResumen(
             f.Folio, f.Tipo, f.Estado, f.FechaSolicitud, f.FechaLimite, f.Titular, f.PredioUuid, f.Clave, f.Direccion, f.Asignado, f.DiasHabiles, f.Devolucion, f.OrdenId, f.OrdenEstado, f.Mio));
         // DIO-12: la hora es la de la base, la misma que fecha los eventos.
-        var cancelacion = f.EsMio ? Cancelacion.Evaluar(resumen.Estado, eventos, f.Tomado, f.ConCobros, Utc(f.Ahora)) : null;
+        var cancelacion = !f.EsMio ? null
+            : f.DeOficio ? Cancelacion.EvaluarExento(resumen.Estado)
+            : Cancelacion.Evaluar(resumen.Estado, eventos, f.Tomado, f.ConCobros, Utc(f.Ahora));
         return new DetalleTramite(resumen, f.Observaciones, eventos, requisitos, documentos, responsables?.Gestor, responsables?.Director, cancelacion,
             f.Predial is { } predial ? EnumBd.Parse<SituacionPredial>(predial) : null, f.SinCuenta);
     }

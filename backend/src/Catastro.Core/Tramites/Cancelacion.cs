@@ -41,4 +41,14 @@ public sealed record Cancelacion(bool Puede, DateTimeOffset? Hasta = null, strin
             ? new(true, hasta)
             : new(false, Motivo: $"Pasó más de una hora desde que lo enviaste {QueHacer}");
     }
+
+    /// <summary>
+    /// RF-MOV-10 (#692): el Gestor que abrió el alta de un bien exento la cancela mientras no haya enviado el trazo.
+    /// </summary>
+    public static Cancelacion EvaluarExento(EstadoTramite estado) => estado switch
+    {
+        EstadoTramite.Recibido or EstadoTramite.Pagado => new(true),
+        EstadoTramite.PorAutorizar => new(false, Motivo: "El trazo ya está con el Director. Para cancelarla, pídele que lo regrese o la rechace."),
+        _ => new(false),
+    };
 }

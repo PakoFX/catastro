@@ -27,6 +27,9 @@ public abstract record EventoDocumento
 
     public sealed record AprobarManual : EventoDocumento;
 
+    /// <summary>RF-MOV-10 (#692): el Director aprueba el documento de un bien exento al autorizar su trazo.</summary>
+    public sealed record AprobarAlAutorizar : EventoDocumento;
+
     public sealed record Rechazar(string Motivo) : EventoDocumento;
 
     public sealed record Vencer : EventoDocumento;
@@ -98,11 +101,11 @@ public static class Documentos
     public static CambioDocumento Aplicar(EstadoDocumento estado, EventoDocumento evento, Actor? actor)
     {
         ArgumentNullException.ThrowIfNull(evento);
-        var manual = evento is EventoDocumento.AprobarManual or EventoDocumento.Rechazar;
+        var manual = evento is EventoDocumento.AprobarManual or EventoDocumento.Rechazar or EventoDocumento.AprobarAlAutorizar;
         var permitido = (manual, actor) switch
         {
             (false, null) => true,
-            (true, { Rol: Rol.Gestor }) => true,
+            (true, { Rol: var rol }) => rol == (evento is EventoDocumento.AprobarAlAutorizar ? Rol.Director : Rol.Gestor),
             _ => false,
         };
         if (!permitido)
@@ -121,7 +124,7 @@ public static class Documentos
             case (EstadoDocumento.Validando, EventoDocumento.EnviarARevision):
                 a = EstadoDocumento.EnRevisionManual;
                 break;
-            case (EstadoDocumento.EnRevisionManual, EventoDocumento.AprobarManual):
+            case (EstadoDocumento.EnRevisionManual, EventoDocumento.AprobarManual or EventoDocumento.AprobarAlAutorizar):
                 a = EstadoDocumento.AprobadoManual;
                 break;
             case (EstadoDocumento.EnRevisionManual, EventoDocumento.Rechazar r):
@@ -138,7 +141,7 @@ public static class Documentos
                     EventoDocumento.TomarValidacion => "tomar validación",
                     EventoDocumento.ProveedorCoincide => "proveedor coincide",
                     EventoDocumento.EnviarARevision => "enviar a revisión",
-                    EventoDocumento.AprobarManual => "aprobar",
+                    EventoDocumento.AprobarManual or EventoDocumento.AprobarAlAutorizar => "aprobar",
                     EventoDocumento.Rechazar => "rechazar",
                     _ => "vencer",
                 });

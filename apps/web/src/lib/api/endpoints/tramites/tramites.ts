@@ -737,6 +737,7 @@ export const getCancelarUrl = (folio: string,) => {
 /**
  * @summary El solicitante cancela un trámite en «recibido», o en «en revisión» hasta una hora después de
 enviarlo, si ningún Gestor lo lleva y no hay cobros propuestos (DIO-12).
+El Gestor, el alta exenta que abrió, hasta que envía el trazo (RF-MOV-10).
 Permiso: ser quien lo solicitó.
  */
 export const cancelar = async (folio: string, options?: RequestInit): Promise<cancelarResponseSuccess> => {
@@ -806,6 +807,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     /**
  * @summary El solicitante cancela un trámite en «recibido», o en «en revisión» hasta una hora después de
 enviarlo, si ningún Gestor lo lleva y no hay cobros propuestos (DIO-12).
+El Gestor, el alta exenta que abrió, hasta que envía el trazo (RF-MOV-10).
 Permiso: ser quien lo solicitó.
  */
 export const useCancelar = <TError = globalThis.Error & { info?: Problema; status?: number },

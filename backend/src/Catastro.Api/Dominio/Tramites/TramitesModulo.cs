@@ -69,7 +69,7 @@ public sealed class TramitesModulo : IModulo
             .WithSummary("Detalle con historial y requisitos. Uno ajeno responde 404.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
         g.MapPost("/{folio}/cancelar", Cancelar).WithName("cancelar")
-            .WithSummary("El solicitante cancela un trámite en «recibido», o en «en revisión» hasta una hora después de enviarlo si ningún Gestor lo lleva.")
+            .WithSummary("El solicitante cancela un trámite en «recibido», o en «en revisión» hasta una hora después de enviarlo si ningún Gestor lo lleva. El Gestor, el alta exenta que abrió, hasta que envía el trazo.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapPost("/{folio}/documentos", SubirDocumento).WithName("subir_documento")
             .WithSummary("El solicitante sube un documento del expediente (multipart: tipo y archivo).")
@@ -149,7 +149,8 @@ public sealed class TramitesModulo : IModulo
 
     private static async Task<Ok<DetalleTramiteDto>> Cancelar(string folio, Sesion s, Pg pg, CancellationToken ct)
     {
-        ExigirAlguno(s, Solicitar);
+        // RF-MOV-10: el Gestor cancela el alta exenta que él abrió (el servicio comprueba que sea suya).
+        ExigirAlguno(s, [.. Solicitar, "movimiento:abrir:exento"]);
         return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.Cancelar(pg, s.Ctx, folio, ct)));
     }
 
