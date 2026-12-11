@@ -141,6 +141,11 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             {
                 error = await PagarOrden(tx, pago.Id, pago.OrdenId, tramite, cargo, ct);
             }
+            else if (pago.Estado == EstadoCargo.Completed && cargo.Estado == EstadoCargo.Refunded)
+            {
+                // #643: devuelto desde Openpay: el recibo deja de valer y lo abonado vuelve a deberse.
+                await tx.AnularPorReembolso(pago.Id, ct);
+            }
             resultado = new Conciliacion.Avanzo(cargo.Estado);
         }
         else

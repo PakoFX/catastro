@@ -66,6 +66,31 @@ public sealed partial class PgTx
     }
 
     /// <summary>Guarda lo que confirmó Openpay; <c>completado_en</c> al pasar a <c>completed</c>.</summary>
+    /// <summary>
+    /// #643: un cargo completado que Openpay reporta devuelto. Su recibo y su documento se cancelan, y si la orden ya
+    /// había abonado el predial, los bimestres vuelven a deber (y el folio del recibo deja de servir para vincular).
+    /// </summary>
+    public Task AnularPorReembolso(PagoId pago, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            WITH r AS (UPDATE pagos.recibo_oficial
+                          SET cancelado_en = now(), motivo_cancelacion = 'Cargo devuelto en Openpay'
+                        WHERE pago_id = @pago AND cancelado_en IS NULL
+                       RETURNING documento_emitido_id, motivo_cancelacion, folio),
+                 d AS (UPDATE tramites.documento_emitido d
+                          SET estado = 'cancelado', cancelado_en = now(), motivo_cancelacion = r.motivo_cancelacion
+                         FROM r WHERE d.documento_emitido_id = r.documento_emitido_id AND d.estado = 'vigente')
+            UPDATE padron.historial_predial h
+               SET pagado = h.pagado - c.monto,
+                   fecha_pago = CASE WHEN h.pagado - c.monto = 0 THEN NULL ELSE h.fecha_pago END,
+                   folio_recibo = CASE WHEN h.folio_recibo IN (SELECT folio FROM r) THEN NULL ELSE h.folio_recibo END
+              FROM pagos.pago p JOIN pagos.orden_pago o USING (orden_pago_id)
+              JOIN pagos.orden_pago_concepto c USING (orden_pago_id)
+             WHERE p.pago_id = @pago AND o.estado = 'pagada' AND c.historial_id = h.historial_id AND h.pagado >= c.monto
+            """,
+            new { pago = pago.Valor },
+            ct));
+
     public Task ActualizarPago(PagoId id, CargoPasarela cargo, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
             """

@@ -71,6 +71,46 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         return (ca, folio, predioId);
     }
 
+    /// <summary>
+    /// #643: un cargo del predial que Openpay devuelve (fuera del sistema) cancela su recibo en el verificador y el
+    /// bimestre vuelve a deber al conciliarse.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Pag_07_DevolucionEnOpenpayCancelaElReciboYRegresaElAdeudo()
+    {
+        var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
+        await Escenario.AsignarClave(predioId);
+        var historial = await Escenario.Escalar<long>(
+            """
+            INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base)
+            VALUES (@predioId, extract(year FROM current_date)::smallint, 1, 100) RETURNING historial_id
+            """,
+            new { predioId });
+        var (_, tramite) = await Post(ca, $"/api/v1/predios/{predio}/predial/pago", new { cuantos = 1 });
+        var folio = tramite.GetProperty("folio").GetString()!;
+        var (_, spei) = await Pagar(ca, $"/api/v1/tramites/{folio}/pagos", Nueva(), new { metodo = "bank_account" });
+        var id = spei.GetProperty("openpay_id").GetString()!;
+        var ctx = Contexto.Sistema();
+        Falsa.FijarEstado(id, EstadoCargo.Completed);
+        Assert.Equal(new Conciliacion.Avanzo(EstadoCargo.Completed), await Pagos.ConciliarCargo(ctx, id, CancellationToken.None));
+        await using var bd = Dueno();
+        const string saldo = "SELECT pagado = 0 AND fecha_pago IS NULL FROM padron.historial_predial WHERE historial_id = @historial";
+        Assert.False(await bd.ExecuteScalarAsync<bool>(saldo, new { historial }));
+        var pago = await bd.ExecuteScalarAsync<long>("SELECT pago_id FROM pagos.pago WHERE openpay_id = @id", new { id });
+        var (emisor, _) = await EmisorDePrueba();
+        var recibo = await emisor.Emitir(new PagoId(pago));
+        using var anonimo = api.CreateClient();
+        Assert.Equal("vigente", (await Get(anonimo, $"/api/v1/verificar/{recibo.Uuid}")).Item2.GetProperty("resultado").GetString());
+
+        Falsa.FijarEstado(id, EstadoCargo.Refunded);
+        Assert.Equal(new Conciliacion.Avanzo(EstadoCargo.Refunded), await Pagos.ConciliarCargo(ctx, id, CancellationToken.None));
+        Assert.Equal("cancelado", (await Get(anonimo, $"/api/v1/verificar/{recibo.Uuid}")).Item2.GetProperty("resultado").GetString());
+        Assert.True(await bd.ExecuteScalarAsync<bool>(saldo, new { historial }));
+        Assert.Null(await bd.ExecuteScalarAsync<string?>("SELECT folio_recibo FROM padron.historial_predial WHERE historial_id = @historial", new { historial }));
+        Assert.Equal("Cargo devuelto en Openpay", await bd.ExecuteScalarAsync<string>("SELECT motivo_cancelacion FROM pagos.recibo_oficial WHERE pago_id = @pago", new { pago }));
+    }
+
     [Fact]
     public async Task Rf_Pag_01_OrdenConservaRenglonesYRenuevaConTarifaVigente()
     {
@@ -690,8 +730,9 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var devolucion = Assert.Single(reporte.GetProperty("discrepancias").EnumerateArray(),
             d => d.GetProperty("openpay_id").GetString() == fixture.Id);
         Assert.Equal("Cargo devuelto en Openpay", devolucion.GetProperty("motivo").GetString());
-        var vigente = Assert.Single((await Get(ciudadano, $"{ruta}/recibos")).Item2.EnumerateArray());
-        Assert.Equal((recibo.Folio, "vigente"), (vigente.GetProperty("folio").GetString(), vigente.GetProperty("estado").GetString()));
+        // #643: el recibo de un cargo devuelto ya no vale.
+        var cancelado = Assert.Single((await Get(ciudadano, $"{ruta}/recibos")).Item2.EnumerateArray());
+        Assert.Equal((recibo.Folio, "cancelado"), (cancelado.GetProperty("folio").GetString(), cancelado.GetProperty("estado").GetString()));
     }
 
     private sealed class RespuestaPerdidaOpenpay : HttpMessageHandler
