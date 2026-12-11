@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { getEntidadesBitacoraQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
+import { exigirPermiso } from '@/lib/sesion-guardia'
 
 const fecha = z.iso.date().optional().catch(undefined)
 
@@ -28,6 +29,7 @@ export const Route = createFileRoute('/personal/bitacora')({
     usuario: z.coerce.number().int().positive().optional().catch(undefined),
     pagina: z.coerce.number().int().min(1).catch(1),
   }),
+  beforeLoad: ({ context }) => exigirPermiso(context.sesion, ['bitacora:leer:todos']),
   head: () => ({ meta: [{ title: 'Bitácora · Backoffice Catastro' }] }),
   component: Bitacora,
 })

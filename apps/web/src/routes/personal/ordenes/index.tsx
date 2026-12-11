@@ -17,10 +17,13 @@ import { getListarOrdenesQueryOptions } from '@/lib/api/endpoints/ordenes/ordene
 import { formatoFecha } from '@/lib/formato'
 import { consultaSesion } from '@/lib/sesion'
 import { ESTADOS_OT, estadoOt, folioOt } from '@/lib/ordenes'
+import { PERMISOS_LISTA_ORDENES } from '@/lib/roles'
+import { exigirPermiso } from '@/lib/sesion-guardia'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
 
 export const Route = createFileRoute('/personal/ordenes/')({
   validateSearch: z.object({ estado: z.string().optional().catch(undefined) }),
+  beforeLoad: ({ context }) => exigirPermiso(context.sesion, PERMISOS_LISTA_ORDENES),
   head: () => ({ meta: [{ title: 'Órdenes de trabajo · Backoffice Catastro' }] }),
   component: Ordenes,
 })

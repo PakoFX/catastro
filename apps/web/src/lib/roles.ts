@@ -11,6 +11,10 @@ export const tieneAlgunPermiso = (sesion: { permisos: readonly string[] }, permi
 
 export const PERMISOS_MIS_PREDIOS = ['predio:ver:propios', 'predio:ver:instrumento']
 export const PERMISOS_MIS_TRAMITES = ['tramite:solicitar:propios', 'tramite:solicitar:instrumento']
+/** #647: los mismos que exige la API para ver las órdenes de trabajo (`OrdenesModulo.Ver`). */
+export const PERMISOS_ORDENES = ['predio:trazar:ot', 'movimiento:autorizar:todos', 'movimiento:autorizar:alta', 'ot:abrir:todos', 'tramite:ver:todos']
+/** La lista de órdenes también abre y autoriza altas exentas y decide las vinculaciones por nombre. */
+export const PERMISOS_LISTA_ORDENES = [...PERMISOS_ORDENES, 'movimiento:abrir:exento', 'movimiento:autorizar:exento', 'identidad:validar:todos']
 
 export function puedeAbrirServicio(sesion: { permisos: readonly string[] }, tipo: TipoServicio) {
   if (!tieneAlgunPermiso(sesion, PERMISOS_MIS_PREDIOS)) return false

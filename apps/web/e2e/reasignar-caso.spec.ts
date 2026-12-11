@@ -61,7 +61,7 @@ for (const rol of ['GES', 'DIR'] as const) {
     const director = rol === 'DIR'
     await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({
       json: { rol, elevada: true, segundo_factor: true, tiene_efirma: false,
-        permisos: [director ? 'caso:reasignar:todos' : 'documento:revisar:todos'] },
+        permisos: ['tramite:ver:todos', director ? 'caso:reasignar:todos' : 'documento:revisar:todos'] },
     }))
     await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: {
       folio: FOLIO, tipo: 'alta', estado: 'en_revision', fecha_solicitud: '2026-12-09T09:00:00Z',

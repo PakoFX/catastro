@@ -18,6 +18,7 @@ import { SolicitudesReactivacion } from '@/components/usuarios/SolicitudesReacti
 import { interpretarError } from '@/lib/api/cliente'
 import { getListarUsuariosQueryKey, getListarUsuariosQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
 import { formatoFecha } from '@/lib/formato'
+import { exigirPermiso } from '@/lib/sesion-guardia'
 import { OPCIONES_ESTADO, estadoUsuario, useOpcionesRol } from '@/lib/usuarios'
 
 const POR_PAGINA = 20
@@ -29,6 +30,7 @@ export const Route = createFileRoute('/personal/usuarios/')({
     estado: z.string().optional().catch(undefined),
     pagina: z.coerce.number().int().min(1).catch(1),
   }),
+  beforeLoad: ({ context }) => exigirPermiso(context.sesion, ['usuario:administrar:todos']),
   head: () => ({ meta: [{ title: 'Usuarios · Backoffice Catastro' }] }),
   component: Usuarios,
 })

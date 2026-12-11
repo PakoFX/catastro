@@ -21,11 +21,14 @@ import type { CalleDeclaradaOutput, DetalleOrdenOutput } from '@/lib/api/modelos
 import { formatoClave } from '@/lib/formato'
 import { consultaSesion } from '@/lib/sesion'
 import { ROTULO_REFERENCIA, estadoOt, faltaManzanaParaProponer, folioOt, zona, type Vertice } from '@/lib/ordenes'
+import { PERMISOS_ORDENES } from '@/lib/roles'
+import { exigirPermiso } from '@/lib/sesion-guardia'
 import { etiquetaTerreno } from '@/lib/terreno'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
 
 export const Route = createFileRoute('/personal/ordenes/$id')({
   params: { parse: (p) => ({ id: z.coerce.number().int().positive().parse(p.id) }), stringify: (p) => ({ id: String(p.id) }) },
+  beforeLoad: ({ context }) => exigirPermiso(context.sesion, PERMISOS_ORDENES),
   head: ({ params }) => ({ meta: [{ title: `Orden ${params.id} · Editor cartográfico` }] }),
   component: Orden,
 })
