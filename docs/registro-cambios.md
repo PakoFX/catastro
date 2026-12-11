@@ -12,6 +12,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Colonias reales del INE: 205 con su contorno verdadero, en todo el municipio
+
+- **Qué cambió:** `make datos` carga las colonias de `db/colonias/colonias.geojson`.
+  - 195 son polígonos de la Base Geográfica Digital del INE (capa `COLONIA` de Veracruz, corte de febrero de 2021). Las otras 10 son orillas que el INE no dibuja, armadas con las localidades y el DENUE del INEGI.
+  - Cubren las 5 463 manzanas sin traslaparse. `ColoniasReales.cs` ya no agrupa manzanas por k-means: valida el archivo, recorta cada colonia al municipio y asigna cada manzana a la que la contiene (o a la más cercana, si el ajuste a las calles la sacó).
+  - Se quitan `osm_poligonos.geojson`, `osm_puntos.geojson` y `sepomex.csv`; el crédito del mapa pasa a «Colonias: INE e INEGI». Cómo se armó: `db/colonias/LEEME.md`.
+- **Por qué:** OSM solo tenía el contorno de 36 colonias y el resto eran grupos de manzanas con nombres de SEPOMEX puestos por cercanía: el mapa mostraba colonias en lugares equivocados. Además, la licencia del catálogo de SEPOMEX no permite redistribuirlo.
+- **Pruebas:** `ColoniasRealesPruebas` (lectura y validación del archivo, y que el del repo sea válido); `make datos` en una base limpia; `make test` completo.
+- **Producción:** no cambia sola. `make datos` no regenera si ya hay datos; reasignar las colonias de una base con datos pide un paso aparte (y un respaldo antes).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert` del commit; en local, `make borrar` y `make all` para volver a las colonias anteriores.
 ## 2026-12-11 · El personal tiene su propia Ayuda y la del ciudadano dice los requisitos reales (#686)
 
 - **Qué cambió:**
