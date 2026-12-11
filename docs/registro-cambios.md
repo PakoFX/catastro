@@ -12,6 +12,19 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · El personal tiene su propia Ayuda y la del ciudadano dice los requisitos reales (#686)
+
+- **Qué cambió:**
+  - **`/personal/ayuda`:** diez dudas del personal, sacadas de los flujos que existen: tomar, soltar y el reparto tras un día hábil; revisar documentos de un caso ajeno; «Cotejar escritura»; «Pedir documento»; rechazar un documento o el trámite; estados y los 15 días hábiles; validar una identidad (RENAPO y «cuenta previa»); un caso devuelto por el Director; y la «Verificación de seguridad».
+  - **Botón de Ayuda:** en el backoffice lleva a `/personal/ayuda` sin salir de él y es el círculo de 48 px en todos los anchos; a 1280 px la palabra tapaba texto de los paneles. Fuera del backoffice queda como en #649.
+  - **Ayuda del ciudadano:** los requisitos de la cédula salen de `FICHAS_SERVICIOS` (INE, acta y poder para morales, escritura y representación notariada); ya no pide predial, croquis ni fotos. «¿Tienen validez oficial?» ahora dice que no: es un prototipo académico con datos ficticios.
+  - **Fichas de cédula y constancia:** quitan «Último recibo de predial pagado», que el catálogo dejó de pedir en las migraciones 0061 y 0074 (RF-DOC-04).
+  - `PreguntaFrecuente` (`components/ayuda/`) es la pregunta que se abre, compartida por las dos Ayudas.
+- **Por qué:** lo encontró Pako en la segunda revisión de QA (#686): la Ayuda del personal era la del ciudadano, sacaba al Gestor del backoffice y contradecía el sistema.
+- **Pruebas:** e2e `ayuda-personal.spec.ts` (el botón del Gestor abre `/personal/ayuda` con el menú del backoffice; la Ayuda del ciudadano lista los requisitos del catálogo y no promete validez oficial). `marco-personal.spec.ts` y `flotantes-responsive.spec.ts` siguen el botón nuevo, con el círculo de 48 px a 1280 px en el backoffice.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · CI más rápido: las e2e prueban el build y se reparten en 6
 
 - **Qué cambió:**
@@ -23,7 +36,9 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
     - `recuadro-pago #490` pasaba por una carrera: leía el recuadro del expediente antes de navegar, y su fixture no tenía el evento `pagado` que pide la página de pago.
 - **Por qué:** las partes de e2e tardaban de 4.5 a 6.5 minutos y eran lo más lento del CI. El servidor de desarrollo sirve cientos de módulos sueltos a cada contexto nuevo; el build, unos cuantos archivos. En local, la misma parte con 2 workers bajó de 8.3 a 5.9 minutos.
 - **Pruebas:** la suite completa pasó contra el build (714 pruebas). `consulta-ine` y `recuadro-pago` pasan con los dos servidores.
-- **Commit:** `pendiente`.
+- **Commit:** `729928b`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-11 · «Mi identidad» en el menú, con «Regresar», y su aviso en «Mis trámites» y en el inicio (#687)
 
 - **Qué cambió:**
@@ -33,7 +48,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Mis trámites:** una página fuera de rango (`?pagina=99999`) lleva a la última válida en vez de decir «Aún no has solicitado trámites» y «Página 99999 de 1».
 - **Por qué:** lo notó Pako en la segunda revisión de QA (#687): después de subir los documentos no había forma de regresar y el estado no se veía fuera de `/identidad`. La validación de identidad es un estado de la cuenta y no un trámite (sin folio, plazo ni cobro, RF-CTA-13), así que no va en la lista de trámites: va como aviso.
 - **Pruebas:** e2e `identidad-navegacion.spec.ts`: el aviso de «Mis trámites» lleva a «Mi identidad» y «Regresar» vuelve; el menú tiene «Mi identidad»; el inicio muestra el aviso; el personal no lo ve ni consulta la identidad; `?pagina=99999` lleva a la página 1. `permisos-ui.spec.ts` ya cuenta «Mi identidad» en el menú del ciudadano.
-- **Commit:** `pendiente`.
+- **Commit:** `0b08e64`.
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-11 · Conciliación y Zonas y valores muestran el estado y los botones sin desplazar la tabla (#695)

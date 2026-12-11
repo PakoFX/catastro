@@ -13,7 +13,8 @@ export const FICHAS_SERVICIOS = {
     titulo: 'Cédula catastral',
     descripcion: 'Solicita el documento que reúne los datos de identificación y las características de tu predio.',
     boton: 'Solicitar cédula catastral',
-    requisitos: [identificacion, acreditacion, escritura, 'Último recibo de predial pagado.', requisitoRepresentacionPredioAjeno],
+    // RF-DOC-04 (migraciones 0061 y 0074): el recibo de predial no se pide; el sistema consulta lo pagado y lo que se debe.
+    requisitos: [identificacion, acreditacion, escritura, requisitoRepresentacionPredioAjeno],
     vigencia: '90 días naturales',
     resultado: 'Cédula catastral firmada digitalmente, con código QR para verificarla.',
   },
@@ -21,7 +22,7 @@ export const FICHAS_SERVICIOS = {
     titulo: 'Constancia de no adeudo',
     descripcion: 'Solicita el documento que acredita que tu predio está al corriente en el impuesto predial.',
     boton: 'Constancia de no adeudo',
-    requisitos: [identificacion, 'Poder notarial del representante para personas morales.', 'Último recibo de predial pagado.', requisitoRepresentacionPredioAjeno, 'El predio debe estar al corriente en el impuesto predial.'],
+    requisitos: [identificacion, 'Poder notarial del representante para personas morales.', requisitoRepresentacionPredioAjeno, 'El predio debe estar al corriente en el impuesto predial.'],
     vigencia: '60 días naturales',
     resultado: 'Constancia firmada digitalmente, con código QR para verificarla.',
   },
