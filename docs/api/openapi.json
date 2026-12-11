@@ -9,6 +9,168 @@
     "version": "1.0.0"
   },
   "paths": {
+    "/api/v1/accesos": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "#768: intentos de inicio de sesión, exitosos y fallidos, con su IP y navegador, del más reciente al más antiguo.\nPermiso `bitacora:leer:todos`.",
+        "operationId": "listar_accesos",
+        "parameters": [
+          {
+            "name": "usuario",
+            "in": "query",
+            "description": "Id de la cuenta.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "ip",
+            "in": "query",
+            "description": "IP exacta, IPv4 o IPv6.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "203.0.113.7"
+          },
+          {
+            "name": "exito",
+            "in": "query",
+            "description": "`true` = solo los que entraron; `false` = solo los fallidos.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "desde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaAccesos"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Filtro inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accesos/sospechosos": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "#768: cuentas e IP con 10 o más intentos fallidos en la última hora, las de más fallos primero (hasta 50).\nPermiso `bitacora:leer:todos`.",
+        "operationId": "accesos_sospechosos",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaAccesosSospechosos"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/bitacora": {
       "get": {
         "tags": [
@@ -12907,6 +13069,47 @@
   },
   "components": {
     "schemas": {
+      "AccesoSospechoso": {
+        "type": "object",
+        "description": "Una cuenta o una IP con muchos intentos fallidos en la última hora. Viene `usuario` o `ip`, no los dos.",
+        "required": [
+          "fallos",
+          "primero",
+          "ultimo"
+        ],
+        "properties": {
+          "fallos": {
+            "type": "integer",
+            "format": "int64",
+            "example": 12
+          },
+          "ip": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "203.0.113.7"
+          },
+          "primero": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ultimo": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "usuario": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UsuarioRef"
+              }
+            ]
+          }
+        }
+      },
       "AltaPersonal": {
         "type": "object",
         "description": "Alta de una cuenta del personal (RF-ADM-01). Sin contraseña: le llega un enlace para elegirla.",
@@ -15018,6 +15221,68 @@
           }
         }
       },
+      "IntentoAcceso": {
+        "type": "object",
+        "description": "Un intento de inicio de sesión.",
+        "required": [
+          "id",
+          "fecha",
+          "exito"
+        ],
+        "properties": {
+          "agente": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Navegador (User-Agent), hasta 256 caracteres."
+          },
+          "exito": {
+            "type": "boolean"
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1
+          },
+          "ip": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "203.0.113.7"
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "contrasena",
+              "bloqueada",
+              "inexistente",
+              "inactiva",
+              null
+            ],
+            "description": "Por qué falló; `null` si entró. `contrasena`: incorrecta; `bloqueada`: la cuenta estaba en su bloqueo temporal y no se revisó; `inexistente`: no hay cuenta con ese dato; `inactiva`: la contraseña es correcta, pero la cuenta está pendiente, bloqueada o de baja."
+          },
+          "usuario": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UsuarioRef"
+              }
+            ],
+            "description": "La cuenta que se intentó; `null` si el correo, CURP o RFC no tiene cuenta."
+          }
+        }
+      },
       "Lista": {
         "type": "object",
         "required": [
@@ -15032,6 +15297,47 @@
           "postgis": {
             "type": "string",
             "example": "3.5.2"
+          }
+        }
+      },
+      "ListaAccesos": {
+        "type": "object",
+        "required": [
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "elementos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntentoAcceso"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total que cumple el filtro (no solo esta página).",
+            "example": 1
+          }
+        }
+      },
+      "ListaAccesosSospechosos": {
+        "type": "object",
+        "required": [
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "elementos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccesoSospechoso"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1
           }
         }
       },

@@ -388,6 +388,32 @@ public static class ServicioAdministracion
         return r;
     }
 
+    /// <summary>#768: intentos de inicio de sesión.</summary>
+    public static async Task<Pagina<IntentoAcceso>> Accesos<TTx>(IAlmacen<TTx> a, Contexto ctx, FiltroAccesos f, Paginacion p, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoBitacora
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var r = await tx.ListarAccesos(f, p, ct);
+        await tx.Confirmar(ct);
+        return r;
+    }
+
+    /// <summary>
+    /// #768: cuentas e IP con <see cref="ReglasAccesos.FallosSospechosos"/> fallos o más en la última hora, para que el
+    /// Administrador vea las ráfagas y bloquee la cuenta si hace falta.
+    /// </summary>
+    public static async Task<IReadOnlyList<AccesoSospechoso>> AccesosSospechosos<TTx>(IAlmacen<TTx> a, IReloj reloj, Contexto ctx, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoBitacora
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(reloj);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var r = await tx.AccesosSospechosos(reloj.Ahora().AddMinutes(-ReglasAccesos.MinutosVentana), ReglasAccesos.FallosSospechosos, ct);
+        await tx.Confirmar(ct);
+        return r;
+    }
+
     public static async Task<Pagina<Tarifa>> Tarifas<TTx>(IAlmacen<TTx> a, Contexto ctx, TipoTramite? tipo, DateOnly? vigentesEn, Paginacion p, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoTarifas
     {

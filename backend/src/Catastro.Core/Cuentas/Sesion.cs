@@ -38,7 +38,8 @@ public sealed record Sesion(
 
 public interface IRepoSesiones
 {
-    Task<Guid> CrearSesion(UsuarioId usuarioId, DateTimeOffset expira, CancellationToken ct = default);
+    /// <summary>Crea la sesión; <paramref name="origen"/> guarda la IP y el navegador (#768).</summary>
+    Task<Guid> CrearSesion(UsuarioId usuarioId, DateTimeOffset expira, OrigenAcceso? origen = null, CancellationToken ct = default);
 
     Task<(Sesion Sesion, Actor Actor)?> BuscarSesion(Guid id, CancellationToken ct = default);
 
