@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { type GeoJSONStoreFeatures, TerraDraw, TerraDrawPolygonMode, TerraDrawSelectMode } from 'terra-draw'
 import { TerraDrawMapLibreGLAdapter } from 'terra-draw-maplibre-gl-adapter'
 
+import { plegarCreditos } from '@/components/mapa/creditos'
 import { type Base, CENTRO, ESTILO, LIMITES, pintarCartografia, verFondo, ZOOM } from '@/components/mapa/estilo'
 import { Button } from '@/components/ui/button'
 import { entorno } from '@/lib/entorno'
@@ -111,6 +112,7 @@ export function MapaEditor({
   useEffect(() => {
     const m = new maplibregl.Map({ container: nodo.current!, style: ESTILO_EDITOR, center: CENTRO, zoom: 17, ...LIMITES, attributionControl: { compact: true } })
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
+    plegarCreditos(m)
     let d: TerraDraw | undefined
     // #572: el editor se arma con el estilo, no con «load». «load» espera a que se dibujen todas las teselas; con una red
     // lenta, o con el WebGL por software del CI atorado, no llegaba, y faltaban el punto del ciudadano, el dibujo y el
@@ -281,44 +283,50 @@ export function MapaEditor({
           aria-label="Mapa del trazo. La tabla de vértices a un lado tiene la misma información y se puede editar."
         />
       </div>
-      <div className="relative m-4 flex flex-wrap items-center gap-3">
-        {editable && (
-          <div role="group" aria-label="Herramientas de trazo" className="flex gap-1 rounded-lg border bg-card p-1 shadow-md">
-            <Button variant={modo === 'select' ? 'default' : 'ghost'} size="icon" aria-label="Seleccionar" aria-pressed={modo === 'select'} onClick={() => setModo('select')} className="size-11">
-              <MousePointer2 aria-hidden />
+      {/*
+        #649: herramientas, encuadre y fondo van en un renglón que deja libre la columna de los botones de acercar;
+        si no caben, el fondo baja. El aviso de la orden (`children`) va en su propio renglón y nunca queda debajo.
+        Lo vacío del área deja pasar los clics al mapa.
+      */}
+      <div className="pointer-events-none relative mt-2.5 mr-12 ml-4 flex flex-col items-start gap-3">
+        <div className="flex w-full flex-wrap items-center gap-3 *:pointer-events-auto">
+          {editable && (
+            <div role="group" aria-label="Herramientas de trazo" className="flex gap-1 rounded-lg border bg-card p-1 shadow-md">
+              <Button variant={modo === 'select' ? 'default' : 'ghost'} size="icon" aria-label="Seleccionar" aria-pressed={modo === 'select'} onClick={() => setModo('select')} className="size-11">
+                <MousePointer2 aria-hidden />
+              </Button>
+              <Button variant={modo === 'polygon' ? 'default' : 'ghost'} size="icon" aria-label="Trazar polígono" aria-pressed={modo === 'polygon'} onClick={() => setModo('polygon')} className="size-11">
+                <Pentagon aria-hidden />
+              </Button>
+            </div>
+          )}
+          {mapa && (lotes.some((l) => l.length) || referencia.length > 0) && (
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Ver el trazado"
+              title="Ver el trazado"
+              onClick={() => encuadrar(mapa, lotes.some((l) => l.length) ? lotes : referencia, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 400)}
+              className="size-11 bg-card shadow-md"
+            >
+              <LocateFixed aria-hidden />
             </Button>
-            <Button variant={modo === 'polygon' ? 'default' : 'ghost'} size="icon" aria-label="Trazar polígono" aria-pressed={modo === 'polygon'} onClick={() => setModo('polygon')} className="size-11">
-              <Pentagon aria-hidden />
-            </Button>
+          )}
+          <div role="group" aria-label="Fondo del mapa" className="ml-auto flex overflow-hidden rounded-sm border border-border bg-background shadow-sm">
+            {(['plano', 'satelite'] as const).map((b) => (
+              <button
+                key={b}
+                type="button"
+                aria-pressed={base === b}
+                onClick={() => setBase(b)}
+                className="px-3 py-1.5 text-sd font-semibold aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+              >
+                {b === 'plano' ? 'Plano' : 'Satelital'}
+              </button>
+            ))}
           </div>
-        )}
-        {mapa && (lotes.some((l) => l.length) || referencia.length > 0) && (
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label="Ver el trazado"
-            title="Ver el trazado"
-            onClick={() => encuadrar(mapa, lotes.some((l) => l.length) ? lotes : referencia, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 400)}
-            className="size-11 bg-card shadow-md"
-          >
-            <LocateFixed aria-hidden />
-          </Button>
-        )}
-        {children}
-      </div>
-      {/* Junto a los botones de acercar, como en el visor. */}
-      <div role="group" aria-label="Fondo del mapa" className="absolute right-12 top-2.5 flex overflow-hidden rounded-sm border border-border bg-background shadow-sm">
-        {(['plano', 'satelite'] as const).map((b) => (
-          <button
-            key={b}
-            type="button"
-            aria-pressed={base === b}
-            onClick={() => setBase(b)}
-            className="px-3 py-1.5 text-sd font-semibold aria-pressed:bg-primary aria-pressed:text-primary-foreground"
-          >
-            {b === 'plano' ? 'Plano' : 'Satelital'}
-          </button>
-        ))}
+        </div>
+        <div className="pointer-events-auto">{children}</div>
       </div>
     </section>
   )

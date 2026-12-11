@@ -3,6 +3,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import maplibregl, { type LngLatBoundsLike, type StyleSpecification } from 'maplibre-gl'
 import { useEffect, useRef } from 'react'
 
+import { plegarCreditos } from '@/components/mapa/creditos'
 import { ESTILO, LIMITES, pintarCartografia, verFondo } from '@/components/mapa/estilo'
 import { colorDeToken } from '@/lib/tema'
 
@@ -60,6 +61,7 @@ export function MapaPropuestaManzana({ poligono, lote, region }: { poligono: Ani
       attributionControl: { compact: true },
     })
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
+    plegarCreditos(m)
     m.on('load', () => {
       verFondo(m, 'plano')
       pintarCartografia(m, 'plano')

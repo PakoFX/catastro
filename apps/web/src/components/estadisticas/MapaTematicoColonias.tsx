@@ -4,6 +4,7 @@ import maplibregl from 'maplibre-gl'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { z } from 'zod'
 
+import { plegarCreditos } from '@/components/mapa/creditos'
 import { CENTRO, ESTILO, LIMITES, verFondo } from '@/components/mapa/estilo'
 import { colorDeToken, useTemaOscuro } from '@/lib/tema'
 
@@ -54,6 +55,7 @@ export function MapaTematicoColonias({ titulo, descripcion, valores, sinDatos, l
       attributionControl: { compact: true },
     })
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
+    plegarCreditos(m)
     m.on('mousemove', 'colonias-relleno', (e) => {
       const colonia = coloniaTesela.safeParse(e.features?.[0])
       if (colonia.success) {

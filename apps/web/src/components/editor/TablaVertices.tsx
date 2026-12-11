@@ -62,9 +62,11 @@ export function TablaVertices({
           </Button>
         )}
       </div>
-      <div className="max-h-52 overflow-auto rounded-md border">
-        <Table className="text-sd">
-          <TableHeader>
+      {/* #649: un solo contenedor con scroll en los dos sentidos; antes la barra horizontal quedaba al fondo del
+          scroll vertical y en teléfono la Longitud se veía cortada. El encabezado se queda arriba al bajar. */}
+      <div className="overflow-hidden rounded-md border">
+        <Table className="text-sd max-sm:[&_:is(td,th)]:px-2" contenedor={{ className: 'max-h-52 overflow-auto' }}>
+          <TableHeader className="sticky top-0 z-10">
             <TableRow className="hover:bg-transparent">
               <TableHead className="w-10">#</TableHead>
               <TableHead>Latitud</TableHead>

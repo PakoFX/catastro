@@ -12,12 +12,24 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · En celular y tableta, Ayuda, los créditos del mapa y el aviso del editor ya no tapan contenido (#649)
+
+- **Qué cambió:**
+  - **Botón de Ayuda:** sigue flotando abajo a la derecha (#323), pero en teléfono es solo el ícono, un círculo de 48 px; desde 640 px conserva la palabra «Ayuda». En el backoffice la pantalla deja espacio abajo para que lo último suba por encima del botón, y en teléfono el pie «PROTOTIPO…» se aparta a su izquierda.
+  - **Créditos del mapa:** `plegarCreditos` (`components/mapa/creditos.ts`) pliega los créditos en su «i» la primera vez que aparecen si el mapa mide 640 px o menos. MapLibre los dejaba abiertos hasta arrastrar el mapa y en teléfono tapaban cerca del 40 %. Aplica a todos los mapas; el selector de punto (#523) los pliega siempre, como antes.
+  - **Editor:** las herramientas, «Ver el trazado» y Plano/Satelital van en un renglón que deja libre la columna de acercar; si no caben, el fondo baja. El aviso de la orden («Abierta · Sin manzana todavía») va en su propio renglón y ya no queda debajo de Plano/Satelital. Lo vacío de ese renglón deja pasar los clics al mapa.
+  - **Tabla de vértices:** un solo contenedor con scroll en los dos sentidos y el encabezado fijo. Antes la barra horizontal quedaba al fondo del scroll vertical y en teléfono la Longitud se veía cortada.
+- **Por qué:** lo encontró Pako en la revisión de QA a 360, 768 y 1280 px.
+- **Pruebas:** e2e `flotantes-responsive.spec.ts`: a 360, 768 y 1280 px el aviso y las herramientas del editor no se enciman con Plano/Satelital ni con los botones de acercar; los créditos empiezan plegados en un mapa angosto y la «i» los abre; la tabla de vértices se desliza de lado hasta la columna de quitar; en teléfono Ayuda mide 48 × 48 y no tapa lo último de la pantalla ni el pie.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · Siempre queda un Administrador activo (#626)
 
 - **Qué cambió:** antes de quitarle el rol de Administrador a una cuenta, bloquearla o darla de baja, se revisa con un candado (`pg_advisory_xact_lock`) que no sea el único Administrador activo. Si lo es, la respuesta es 409: «Es el único Administrador activo; antes de …, asigna el rol a otra cuenta».
 - **Por qué:** lo encontró la revisión de QA del 10 dic (#626). Dos administradores que se quitaban el rol el uno al otro al mismo tiempo recibían 204 los dos, y no quedaba ningún Administrador.
 - **Pruebas:** `UltimoAdministradorPruebas.DosAdministradoresNoSeQuitanElRolAlMismoTiempo`: uno da 204 y el otro 409. Sin el arreglo, falla. Corre sin otras clases a la vez, porque aparta a los demás administradores mientras dura.
-- **Commit:** `pendiente`.
+- **Commit:** `106fdb7`.
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración.
 
 ## 2026-12-10 · Tarifas: cancelar una versión programada, ponerle fin a un concepto y montos que caben (#625)
@@ -33,7 +45,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - `AdministracionPruebas.Rf_Adm_01_TarifaFuturaSeCancelaYUnConceptoSeCierra`.
   - e2e `tarifas.spec.ts`.
   - Contrato: `cancelar_tarifa` y `cerrar_tarifa` en `docs/api/openapi.json`, con el cliente regenerado.
-- **Commit:** `pendiente`.
+- **Commit:** `c8d64c6`.
 - **Cómo revertirlo:** `git revert <hash>` y volver a correr la definición de `catalogo.fn_tarifa_historial` de la 0008. Quitar el `GRANT DELETE` y el `DELETE` del trigger `aud_tarifa`.
 
 ## 2026-12-10 · Los casos solo van a Gestores que ya entraron y pueden revisar (#624)
@@ -46,7 +58,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Un Gestor recién dado de alta, con la invitación pendiente, recibía el siguiente caso del reparto, porque nunca había recibido uno. Si su invitación vencía, el caso se quedaba ahí.
   - Un rol personalizado con base GES sin el permiso de revisar recibía casos por reasignación y luego no podía ni soltarlos (403).
 - **Pruebas:** `RepartoCasosPruebas.SoloRecibeCasosQuienYaEntroYPuedeRevisar`: ninguno de los dos sale en la lista, la reasignación da 422 en `gestor` y el reparto no les da nada. Sin la 0101, falla. En `RepartoCasosPruebas`, el ayudante `Activos` ahora también abre una sesión.
-- **Commit:** `pendiente`.
+- **Commit:** `34a8481`.
 - **Cómo revertirlo:** `git revert <hash>` y volver a correr las definiciones de la 0052 (`repartir_casos`) y la 0086 (`reasignar_caso`, `gestores_activos`).
 
 ## 2026-12-10 · Volver a registrarse con la CURP de una cuenta dada de baja lleva a reactivarla (#619)
@@ -57,7 +69,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Decisión:** no se libera la identidad para una cuenta nueva: los predios, trámites y recibos son de esa persona y siguen en la cuenta vieja. El camino es reactivarla. Así no quedan dos cuentas sobre la misma persona.
 - **Por qué:** es el caso que preguntó el profe (#619): darse de baja y volver a registrarse. Desde el #606 el registro se detenía con «ya está registrada, recupera tu contraseña», que no sirve en una cuenta dada de baja.
 - **Pruebas:** `ReactivacionPruebas.RegistrarseOtraVezConLaCurpDeUnaCuentaDadaDeBajaLlevaAReactivarla`.
-- **Commit:** `pendiente`.
+- **Commit:** `a0fc68e`.
 - **Cómo revertirlo:** `git revert <hash>`. La 0100 solo redefine `seguridad.probar_identidad`; revertirla es volver a correr la definición de la 0083.
 
 ## 2026-12-10 · Pagos: dos SPEI a la vez ya no dejan dos CLABE vivas (#642)
@@ -66,14 +78,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** lo encontró la revisión de QA del 10 dic (#642). Cinco pagos en paralelo daban dos SPEI con el mismo `order_id` en Openpay; el sandbox no rechaza el repetido. Si el ciudadano pagaba las dos CLABE, se cobraba doble.
 - **Pendiente:** cancelar en Openpay las referencias que sigan vivas cuando la orden se paga por otro método. La pasarela no tiene esa operación; queda en el issue.
 - **Pruebas:** `PagosPruebas.Rf_Pag_03_SpeiEnParaleloDejaUnaSolaReferencia`: 5 SPEI a la vez dan la misma referencia. Sin el candado, falla.
-- **Commit:** `pendiente`.
+- **Commit:** `bcdf497`.
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración.
 ## 2026-12-10 · La búsqueda por calle de `Rf_Map_04` ya no recibe predios de otras pruebas
 
 - **Qué cambió:** la calle de prueba de `PrediosPruebas.Rf_Map_04` pasa al mismo cuadro de 10 m, lejos de la ciudad, donde ya estaba su colonia (#572, #651).
 - **Por qué:** con la calle en el centro, los predios que otras pruebas activan cerca la tomaban como frente, y la búsqueda por calle daba 4 en vez de 3. Falló así el CI de `develop` al fusionar el #660.
 - **Pruebas:** `PrediosPruebas`, 28 de 28.
-- **Commit:** `pendiente`.
+- **Commit:** `dad4765`.
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-10 · Una ráfaga de contraseñas ya no brinca el bloqueo de cuenta (#620)
@@ -81,7 +93,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Qué cambió:** al iniciar sesión, el usuario se vuelve a leer con su fila bloqueada (`FOR UPDATE`) antes de revisar el bloqueo y la contraseña. Los intentos simultáneos de una cuenta se forman, y cada uno ve los fallos y el bloqueo que dejó el anterior.
 - **Por qué:** lo encontró la revisión de QA del 10 dic (#620). Con 60 contraseñas en paralelo se evaluaban 23, y en una ráfaga de 12 malas y la buena, la buena entraba (RF-CTA-06). #206 había arreglado que se perdieran fallos, pero el bloqueo se seguía revisando sobre una lectura vieja.
 - **Pruebas:** `CuentasPruebas.Rf_Cta_06_RafagaEnParaleloEvaluaSoloCinco`: 30 malas a la vez evalúan exactamente 5 y luego la buena da 401. Sin el arreglo, falla.
-- **Commit:** `pendiente`.
+- **Commit:** `7a34ebd`.
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración.
 ## 2026-12-10 · Un doble clic ya no crea dos trámites del mismo predio (#633, #637)
 
@@ -94,8 +106,9 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - De paso: las colonias de prueba de `EstadisticasPruebas` se mueven lejos de la ciudad (como en #572). Con un cuadro de 5 km junto al centro, los predios que otras pruebas activan en paralelo caían ahí y `Rf_Est_01_02_03` fallaba a veces.
 - **Pruebas:**
   - `OrdenesPruebas.SolicitudesSimultaneasCreanUnSoloTramite`: 6 cédulas, 5 bajas y 4 cambios de propietario a la vez dan un 201 y lo demás 409. Sin el candado, falla.
-- **Commit:** `pendiente`.
+- **Commit:** `77d1c64`.
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración.
+
 ## 2026-12-11 · Un id inválido en la URL muestra 404 dentro del backoffice (#648)
 
 - **Qué cambió:**
@@ -104,8 +117,9 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Las demás rutas con parámetro ya estaban bien:** `servicios.$tipo` ya lanzaba `notFound()`, `error.$codigo` cae en 404, `v.$uuid` limpia el código y los `$folio` no validan: un folio que no existe lo contesta la API y la pantalla lo dice.
 - **Por qué:** lo encontró Pako en la revisión de QA.
 - **Pruebas:** e2e `parametro-invalido.spec.ts`: las URL del issue y otras con id inválido muestran 404 con el menú del personal y sin `PathParamError`; un id válido sigue abriendo la ficha.
-- **Commit:** `pendiente`.
+- **Commit:** `7198b60`.
 - **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-11 · Las pantallas del personal sin permiso mandan a «Sin permiso» (#647)
 
 - **Qué cambió:**
@@ -131,7 +145,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Toca archivos de otros:** una llamada en `Dominio/Pagos/Servicio.cs` (Jessica), antes de crear el cargo. Movimientos y cambio de propietario (Eve) no cambian.
 - **Por qué:** issue #634. Antes seguían abiertos y aceptaban documentos.
 - **Pruebas:** `Tramite_634_SinAccesoAlPredioSeCancela` y `Tramite_634_PagadoNoSeCancelaSolo`.
-- **Commit:** `pendiente`
+- **Commit:** `8165c73`
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración.
 
 ## 2026-12-10 · Editor: vértices inválidos, salir sin guardar y vértices en línea (#652)
