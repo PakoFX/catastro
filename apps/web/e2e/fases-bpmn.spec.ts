@@ -171,6 +171,82 @@ test('RF-PAG-09 · se eligen los bimestres más viejos y el total lo refleja', a
   expect(cuantos).toEqual({ cuantos: 2 })
 })
 
+test('#765 · orden predial viva permite cambiar bimestres sin mostrar «Mi orden venció»', async ({ page }) => {
+  const uuid = '0195f1c2-7d3e-7a00-8b1c-1234567890ab'
+  const nuevoFolio = 'CAT-2026-000999'
+  await sesion(page, 'CIU', ['predio:ver:propios', 'pago:pagar:propios', 'tramite:solicitar:propios'])
+  await page.route('**/api/v1/predios/mios', (r) =>
+    r.fulfill({ json: [{ uuid, clave: null, colonia: 'Centro', calle_frente: 'Zaragoza', numero_postal: '1', superficie_m2: '64.00', estado: 'activo', al_corriente: false, propio: true, cedula_folio: null, cedula_vence: null }] }),
+  )
+  await page.route(`**/api/v1/predios/${uuid}/recibos**`, (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+  let enviado: unknown
+  await page.route(`**/api/v1/predios/${uuid}/predial**`, (r) => {
+    if (r.request().method() === 'POST') {
+      enviado = r.request().postDataJSON()
+      return r.fulfill({ json: { ...tramite('por_pagar', 'predial'), folio: nuevoFolio } })
+    }
+    const bimestres = [1, 2, 3].map((periodo) => ({ id: periodo, ejercicio: 2026, periodo, saldo: '105.50' }))
+    return r.fulfill({
+      json: { bimestres, total: '316.50', folio_en_curso: FOLIO, orden_vencida: false, puede_cambiar_bimestres: true },
+    })
+  })
+  await page.goto('/recibos')
+  await expect(page.getByRole('link', { name: 'Continuar con el pago' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Mi orden venció: abrir otra' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Cambiar lo que voy a pagar' }).click()
+  await page.getByLabel('Pagar hasta').click()
+  await page.getByRole('option', { name: 'Predial 2026, bimestre 2' }).click()
+  await page.getByRole('button', { name: 'Continuar al pago' }).click()
+  await expect(page).toHaveURL(new RegExp(`/mis-tramites/${nuevoFolio}/pago`))
+  expect(enviado).toEqual({ cuantos: 2 })
+})
+
+test('#765 · orden predial viva con cargo en curso oculta cambiar y «Mi orden venció»', async ({ page }) => {
+  const uuid = '0195f1c2-7d3e-7a00-8b1c-1234567890ab'
+  await sesion(page, 'CIU', ['predio:ver:propios', 'pago:pagar:propios'])
+  await page.route('**/api/v1/predios/mios', (r) =>
+    r.fulfill({ json: [{ uuid, clave: null, colonia: 'Centro', calle_frente: 'Zaragoza', numero_postal: '1', superficie_m2: '64.00', estado: 'activo', al_corriente: false, propio: true, cedula_folio: null, cedula_vence: null }] }),
+  )
+  await page.route(`**/api/v1/predios/${uuid}/recibos**`, (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+  await page.route(`**/api/v1/predios/${uuid}/predial`, (r) => {
+    const bimestres = [1, 2].map((periodo) => ({ id: periodo, ejercicio: 2026, periodo, saldo: '105.50' }))
+    return r.fulfill({
+      json: { bimestres, total: '211.00', folio_en_curso: FOLIO, orden_vencida: false, puede_cambiar_bimestres: false },
+    })
+  })
+  await page.goto('/recibos')
+  await expect(page.getByRole('link', { name: 'Continuar con el pago' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cambiar lo que voy a pagar' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Mi orden venció: abrir otra' })).toHaveCount(0)
+})
+
+test('#765 · orden predial vencida muestra «Mi orden venció: abrir otra»', async ({ page }) => {
+  const uuid = '0195f1c2-7d3e-7a00-8b1c-1234567890ab'
+  const nuevoFolio = 'CAT-2026-000998'
+  await sesion(page, 'CIU', ['predio:ver:propios', 'pago:pagar:propios', 'tramite:solicitar:propios'])
+  await page.route('**/api/v1/predios/mios', (r) =>
+    r.fulfill({ json: [{ uuid, clave: null, colonia: 'Centro', calle_frente: 'Zaragoza', numero_postal: '1', superficie_m2: '64.00', estado: 'activo', al_corriente: false, propio: true, cedula_folio: null, cedula_vence: null }] }),
+  )
+  await page.route(`**/api/v1/predios/${uuid}/recibos**`, (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+  let enviado: unknown
+  await page.route(`**/api/v1/predios/${uuid}/predial**`, (r) => {
+    if (r.request().method() === 'POST') {
+      enviado = r.request().postDataJSON()
+      return r.fulfill({ json: { ...tramite('por_pagar', 'predial'), folio: nuevoFolio } })
+    }
+    const bimestres = [1, 2, 3].map((periodo) => ({ id: periodo, ejercicio: 2026, periodo, saldo: '105.50' }))
+    return r.fulfill({
+      json: { bimestres, total: '316.50', folio_en_curso: FOLIO, orden_vencida: true, puede_cambiar_bimestres: false },
+    })
+  })
+  await page.goto('/recibos')
+  await expect(page.getByRole('button', { name: 'Mi orden venció: abrir otra' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Continuar con el pago' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Mi orden venció: abrir otra' }).click()
+  await expect(page).toHaveURL(new RegExp(`/mis-tramites/${nuevoFolio}/pago`))
+  expect(enviado).toEqual({ cuantos: 3 })
+})
+
 for (const { exento, mensaje } of [
   { exento: true, mensaje: 'Este predio está exento del pago predial.' },
   { exento: false, mensaje: 'Estás al corriente: no hay predial por pagar.' },

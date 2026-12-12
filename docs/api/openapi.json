@@ -20311,6 +20311,14 @@
               "null"
             ],
             "description": "Pago que ya empezaste; se termina desde ahí."
+          },
+          "orden_vencida": {
+            "type": "boolean",
+            "description": "Indica si la orden del pago en curso ya venció y se puede abrir otra."
+          },
+          "puede_cambiar_bimestres": {
+            "type": "boolean",
+            "description": "Indica si la orden está viva sin cargos abiertos y el solicitante puede cambiar los bimestres."
           }
         }
       },

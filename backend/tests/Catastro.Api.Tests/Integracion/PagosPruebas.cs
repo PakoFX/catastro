@@ -1943,4 +1943,112 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         public Task<IReadOnlyList<CargoListado>> ListarCargos(DateOnly desde, DateOnly hasta, CancellationToken ct = default) => throw error;
         public Task<CargoPasarela> Devolver(string openpayId, CancellationToken ct = default) => throw error;
     }
+
+    [Fact]
+    public async Task Predial_CambiarBimestresConOrdenViva_ValidaCuantosYRespetaCargosAbiertos()
+    {
+        var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        using var ciudadano = ca;
+        var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
+        await Escenario.AsignarClave(predioId);
+        await using var c = Dueno();
+        await c.ExecuteAsync(
+            """
+            INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base) VALUES
+              (@predioId, extract(year FROM current_date)::smallint, 1, 100),
+              (@predioId, extract(year FROM current_date)::smallint, 2, 100),
+              (@predioId, extract(year FROM current_date)::smallint, 3, 100)
+            """,
+            new { predioId });
+
+        var (st1, t1) = await Post(ciudadano, $"/api/v1/predios/{predio}/predial/pago", new { cuantos = 1 });
+        Assert.Equal(HttpStatusCode.OK, st1);
+        var folio1 = t1.GetProperty("folio").GetString()!;
+
+        // Orden viva sin cargos: no está vencida y sí permite cambiar bimestres.
+        var (stCons1, cons1) = await Get(ciudadano, $"/api/v1/predios/{predio}/predial");
+        Assert.Equal(HttpStatusCode.OK, stCons1);
+        Assert.Equal(folio1, cons1.GetProperty("folio_en_curso").GetString());
+        Assert.False(cons1.GetProperty("orden_vencida").GetBoolean());
+        Assert.True(cons1.GetProperty("puede_cambiar_bimestres").GetBoolean());
+
+        // Con orden viva se valida cuantos (0 o 99 → 422).
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(ciudadano, $"/api/v1/predios/{predio}/predial/pago", new { cuantos = 0 })).Item1);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(ciudadano, $"/api/v1/predios/{predio}/predial/pago", new { cuantos = 99 })).Item1);
+
+        // Mismos conceptos → reutiliza el mismo folio.
+        var (stIgual, tIgual) = await Post(ciudadano, $"/api/v1/predios/{predio}/predial/pago", new { cuantos = 1 });
+        Assert.Equal(HttpStatusCode.OK, stIgual);
+        Assert.Equal(folio1, tIgual.GetProperty("folio").GetString());
+
+        // Distintos conceptos sin cargos abiertos → expira orden/trámite anterior y abre uno nuevo.
+        var (st2, t2) = await Post(ciudadano, $"/api/v1/predios/{predio}/predial/pago", new { cuantos = 3 });
+        Assert.Equal(HttpStatusCode.OK, st2);
+        var folio2 = t2.GetProperty("folio").GetString()!;
+        Assert.NotEqual(folio1, folio2);
+
+        Assert.Equal("vencido", await c.ExecuteScalarAsync<string>("SELECT estado::text FROM tramites.tramite WHERE folio = @folio1", new { folio1 }));
+        Assert.Equal("expirada", await c.ExecuteScalarAsync<string>(
+            "SELECT o.estado::text FROM pagos.orden_pago o JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio1", new { folio1 }));
+        Assert.Equal(3, await c.ExecuteScalarAsync<int>(
+            """
+            SELECT count(*) FROM pagos.orden_pago_concepto oc
+              JOIN pagos.orden_pago o USING (orden_pago_id)
+              JOIN tramites.tramite t USING (tramite_id)
+             WHERE t.folio = @folio2
+            """, new { folio2 }));
+
+        // Con un cargo abierto (SPEI) ya no se permite cambiar bimestres → 409 Conflicto.
+        var (stCargo, _) = await Pagar(ciudadano, $"/api/v1/tramites/{folio2}/pagos", Nueva(), new { metodo = "bank_account" });
+        Assert.Equal(HttpStatusCode.Created, stCargo);
+
+        var (_, cons2) = await Get(ciudadano, $"/api/v1/predios/{predio}/predial");
+        Assert.Equal(folio2, cons2.GetProperty("folio_en_curso").GetString());
+        Assert.False(cons2.GetProperty("orden_vencida").GetBoolean());
+        Assert.False(cons2.GetProperty("puede_cambiar_bimestres").GetBoolean());
+
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(ciudadano, $"/api/v1/predios/{predio}/predial/pago", new { cuantos = 1 })).Item1);
+        // Mismos conceptos con cargo abierto sigue regresando el mismo folio.
+        var (stMismoConCargo, tMismoConCargo) = await Post(ciudadano, $"/api/v1/predios/{predio}/predial/pago", new { cuantos = 3 });
+        Assert.Equal(HttpStatusCode.OK, stMismoConCargo);
+        Assert.Equal(folio2, tMismoConCargo.GetProperty("folio").GetString());
+    }
+
+    [Fact]
+    public async Task Predial_OrdenVencida_ReportaBanderaYPermiteReabrir()
+    {
+        var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        using var ciudadano = ca;
+        var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
+        await Escenario.AsignarClave(predioId);
+        await using var c = Dueno();
+        await c.ExecuteAsync(
+            """
+            INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base) VALUES
+              (@predioId, extract(year FROM current_date)::smallint, 1, 100),
+              (@predioId, extract(year FROM current_date)::smallint, 2, 100)
+            """,
+            new { predioId });
+
+        var (_, t1) = await Post(ciudadano, $"/api/v1/predios/{predio}/predial/pago", new { cuantos = 1 });
+        var folio1 = t1.GetProperty("folio").GetString()!;
+
+        await c.ExecuteAsync(
+            """
+            UPDATE pagos.orden_pago o SET fecha_limite = now() - interval '1 hour'
+              FROM tramites.tramite t WHERE t.tramite_id = o.tramite_id AND t.folio = @folio1
+            """, new { folio1 });
+
+        var (_, cons) = await Get(ciudadano, $"/api/v1/predios/{predio}/predial");
+        Assert.Equal(folio1, cons.GetProperty("folio_en_curso").GetString());
+        Assert.True(cons.GetProperty("orden_vencida").GetBoolean());
+        Assert.False(cons.GetProperty("puede_cambiar_bimestres").GetBoolean());
+
+        var (st2, t2) = await Post(ciudadano, $"/api/v1/predios/{predio}/predial/pago", new { cuantos = 2 });
+        Assert.Equal(HttpStatusCode.OK, st2);
+        var folio2 = t2.GetProperty("folio").GetString()!;
+        Assert.NotEqual(folio1, folio2);
+        Assert.Equal("expirada", await c.ExecuteScalarAsync<string>(
+            "SELECT o.estado::text FROM pagos.orden_pago o JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio1", new { folio1 }));
+    }
 }
