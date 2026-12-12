@@ -17,7 +17,7 @@ version=${2:-}
 uso() { echo "Uso: scripts/liberar.sh preparar|cerrar X.Y.Z" >&2; exit 1; }
 falla() { echo "  $*" >&2; exit 1; }
 [[ "$paso" =~ ^(preparar|cerrar)$ ]] || uso
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || uso
+[[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || uso
 cd "$(git rev-parse --show-toplevel)"
 gh auth status >/dev/null 2>&1 || falla "gh no tiene sesión: gh auth login"
 git fetch --quiet --tags origin
@@ -31,23 +31,35 @@ if [ "$paso" = preparar ]; then
   [ "$(printf '%s\n%s\n' "${anterior#v}" "$version" | sort -V | tail -1)" = "$version" ] && [ "${anterior#v}" != "$version" ] \
     || falla "La versión $version no es mayor que la última ($anterior)."
 
+  if git rev-parse -q --verify "refs/heads/release/$version" >/dev/null || git ls-remote --exit-code --heads origin "release/$version" >/dev/null; then
+    falla "La rama release/$version ya existe (¿quedó a medias?). Revisa si ya tiene PR (gh pr list --head release/$version); si no sirve, bórrala y vuelve a correr esto."
+  fi
+  for f in "$notas" apps/web/src/lib/api; do
+    [ -z "$(git status --porcelain -- "$f")" ] || falla "Hay archivos locales en $f: guárdalos o bórralos primero."
+  done
   git switch --quiet -c "release/$version" origin/develop
   viejo=${anterior#v}
+  viejo_re=${viejo//./\\.}
 
   # La versión vive en estos archivos (y en el encabezado del cliente generado).
-  sed -i "s|<Version>$viejo</Version>|<Version>$version</Version>|" \
+  sed -i "s|<Version>$viejo_re</Version>|<Version>$version</Version>|" \
     backend/src/Catastro.Api/Catastro.Api.csproj backend/src/Catastro.Datagen/Catastro.Datagen.csproj
-  sed -i "0,/\"version\": \"$viejo\"/s//\"version\": \"$version\"/" apps/web/package.json docs/api/openapi.json
-  sed -i "s|\`$viejo\` (\[notas\](docs/versiones/v$viejo.md)|\`$version\` ([notas](docs/versiones/v$version.md)|" README.md
+  # La primera "version" de package.json y de openapi.json (la de info) está en las primeras 12 líneas.
+  sed -i "1,12s|^\(  *\)\"version\": \"$viejo_re\"|\1\"version\": \"$version\"|" apps/web/package.json docs/api/openapi.json
+  sed -i "s|\`$viejo_re\` (\[notas\](docs/versiones/v$viejo_re\.md)|\`$version\` ([notas](docs/versiones/v$version.md)|" README.md
+  # Cada archivo cambia exactamente una línea, y es la de la versión.
   for f in backend/src/Catastro.Api/Catastro.Api.csproj backend/src/Catastro.Datagen/Catastro.Datagen.csproj \
            apps/web/package.json docs/api/openapi.json README.md; do
-    grep -q "$version" "$f" || falla "No pude cambiar la versión en $f: revísalo a mano."
+    [ "$(git diff --numstat -- "$f" | cut -f1-2)" = "$(printf '1\t1')" ] && git diff -U0 -- "$f" | grep -q "^+.*$version" \
+      || falla "No pude cambiar la versión en $f (se esperaba $viejo): revísalo a mano."
   done
   (cd apps/web && bun install --frozen-lockfile >/dev/null && bun run api:generar >/dev/null)
 
-  desde=$(git log -1 --format=%cI "$anterior")
-  prs=$(gh pr list --base develop --state merged --search "merged:>$desde" --limit 300 \
-    --json number,title,author --jq '.[] | select(.title | test("^chore: back-merge") | not) | "- \(.title) (#\(.number), \(.author.login))"')
+  # Los PR que entran: los fusionados a develop cuyo commit de merge está entre la versión anterior y esta.
+  git rev-list "$anterior..HEAD" > "$(git rev-parse --git-dir)/liberar-shas"
+  prs=$(gh pr list --base develop --state merged --limit 400 --json number,title,author,mergeCommit \
+    --jq '.[] | select(.title | test("^chore: back-merge") | not) | "\(.mergeCommit.oid)\t- \(.title) (#\(.number), \(.author.login))"' \
+    | grep -F -f "$(git rev-parse --git-dir)/liberar-shas" | cut -f2- || true)
   migraciones=$(git diff --name-only --diff-filter=A "$anterior" HEAD -- db/migrations | sed 's|db/migrations/||; s|\.sql$||')
   num_migraciones=$(printf '%s' "$migraciones" | grep -c . || true)
   {
@@ -89,16 +101,17 @@ if [ "$paso" = preparar ]; then
 fi
 
 # cerrar: el PR a main ya se fusionó (release/X.Y.Z o hotfix/X.Y.Z).
-sha=$(gh pr list --base main --state merged --limit 30 \
+sha=$(gh pr list --base main --state merged --limit 200 \
   --json headRefName,mergeCommit --jq "[.[] | select(.headRefName==\"release/$version\" or .headRefName==\"hotfix/$version\")][0].mergeCommit.oid // empty")
 [ -n "$sha" ] || falla "No encuentro el PR de release/$version (o hotfix/$version) fusionado a main."
 
 if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
-  echo "  La etiqueta v$version ya existe; sigo con lo demás."
+  [ "$(git rev-parse "v$version^{commit}")" = "$sha" ] || falla "La etiqueta v$version existe pero no apunta al merge $sha: revísala a mano."
+  echo "  La etiqueta v$version ya existe."
 else
   git tag -a "v$version" -m "v$version" "$sha"
-  git push --quiet origin "v$version"
 fi
+git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null || git push --quiet origin "v$version"
 
 if ! gh release view "v$version" >/dev/null 2>&1; then
   if git cat-file -e "$sha:$notas" 2>/dev/null; then

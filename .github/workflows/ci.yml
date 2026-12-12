@@ -59,8 +59,11 @@ jobs:
             *) exit 0 ;;
           esac
           ia='claude|anthropic|openai|chatgpt|codex|gemini|copilot|cursor|opencode|antigravity'
-          malos=$(git log --format='%h %s%n%b' "$rango" | grep -inE "^co-authored-by:.*($ia)|generated with.*($ia)|🤖" || true)
-          texto=$(printf '%s\n%s\n' "$TITULO" "$CUERPO" | grep -inE "co-authored-by:.*($ia)|generated with.*($ia)|🤖" || true)
+          # Si git no puede leer el rango, el paso falla (no pasa en verde sin revisar).
+          log=$(git log --format='%h %s%n%b' "$rango")
+          patron="co-authored-by[[:space:]]*:.*($ia)|generated with.*($ia)|🤖"
+          malos=$(printf '%s\n' "$log" | grep -inE "$patron" || true)
+          texto=$(printf '%s\n%s\n' "$TITULO" "$CUERPO" | grep -inE "$patron" || true)
           if [ -n "$malos$texto" ]; then
             [ -n "$malos" ] && { echo "::error::Commits que mencionan una IA como autora (AGENTS.md, regla 1):"; echo "$malos"; }
             [ -n "$texto" ] && { echo "::error::El título o la descripción del PR mencionan una IA como autora:"; echo "$texto"; }
