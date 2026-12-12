@@ -63,6 +63,9 @@ public sealed class AdministracionModulo : IModulo
         g.MapPost("/usuarios/reactivaciones/{id:long}/decision", DecidirReactivacion).WithName("decidir_reactivacion")
             .WithSummary("#592: aprueba (reactiva la cuenta) o rechaza la solicitud, con motivo y segundo factor reciente; le avisa por correo.")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapPost("/usuarios/{id:long}/invitacion", ReenviarInvitacion).WithName("reenviar_invitacion")
+            .WithSummary("#869: reenvía la invitación de 72 h a una cuenta del personal que todavía no elige su contraseña; el enlace anterior deja de servir. Queda en la bitácora.")
+            .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapPost("/usuarios/{id:long}/desbloquear", Desbloquear).WithName("desbloquear")
             .WithSummary("Quita el bloqueo administrativo y el temporal por intentos fallidos.")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
@@ -268,6 +271,13 @@ public sealed class AdministracionModulo : IModulo
     {
         s.ExigirReciente(Usuarios);
         await ServicioAdministracion.CerrarSesiones(pg, s.Ctx, new UsuarioId(id), ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<NoContent> ReenviarInvitacion(long id, Sesion s, Pg pg, PuertosCuentas puertos, CancellationToken ct)
+    {
+        s.ExigirReciente(Usuarios);
+        await ServicioAdministracion.ReenviarInvitacion(pg, puertos, s.Ctx, new UsuarioId(id), ct);
         return TypedResults.NoContent();
     }
 

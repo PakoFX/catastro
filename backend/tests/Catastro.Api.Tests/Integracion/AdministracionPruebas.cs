@@ -685,6 +685,59 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
             "SELECT count(*) FROM auditoria.cola_trabajo WHERE tipo = 'enviar_correo' AND payload->>'para' = @correo", new { correo }));
     }
 
+    /// <summary>
+    /// #869: el personal recién invitado sale con la invitación pendiente (no «activo»), se le reenvía con un enlace
+    /// nuevo que anula el anterior, y en cuanto elige su contraseña ya no se reenvía.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Adm_01_InvitacionPendienteYReenvio()
+    {
+        var (yo, c) = await Adm();
+        var correo = $"{Guid.CreateVersion7():N}@coatzacoalcos.gob.mx";
+        var (e, j) = await Pedir("POST", "/api/v1/usuarios", c,
+            new { nombre = "Ana", primer_apellido = "Pérez", curp = Escenario.CurpUnica().Valor, correo, celular = "921 765 4321", rol = "GES" });
+        Assert.Equal(HttpStatusCode.Created, e);
+        var id = j.GetProperty("id").GetInt64();
+
+        var (_, d) = await Get($"/api/v1/usuarios/{id}", c);
+        Assert.True(d.GetProperty("invitacion_pendiente").GetBoolean());
+        Assert.True(d.GetProperty("invitacion_vence").GetDateTimeOffset() > DateTimeOffset.UtcNow.AddHours(71));
+        Assert.False(string.IsNullOrEmpty(d.GetProperty("celular").GetString()));
+
+        // Reenviar: el enlace anterior queda anulado, hay uno nuevo y un segundo correo.
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", $"/api/v1/usuarios/{id}/invitacion", c)).Estado);
+        await using var db = Dueno();
+        var (vigentes, anulados) = await db.QuerySingleAsync<(long, long)>(
+            """
+            SELECT count(*) FILTER (WHERE anulado_en IS NULL AND usado_en IS NULL), count(*) FILTER (WHERE anulado_en IS NOT NULL)
+              FROM seguridad.token_un_uso WHERE usuario_id = @id AND proposito = 'recuperar_password'
+            """,
+            new { id });
+        Assert.Equal((1L, 1L), (vigentes, anulados));
+        Assert.Equal(2, await db.ExecuteScalarAsync<long>(
+            "SELECT count(*) FROM auditoria.cola_trabajo WHERE tipo = 'enviar_correo' AND payload->>'para' = @correo", new { correo }));
+        var (_, b) = await Get($"/api/v1/bitacora?entidad=seguridad.usuario&entidad_id={id}&accion=reenviar_invitacion", c);
+        Assert.Equal(yo.Id, Elementos(b).Single().GetProperty("usuario").GetProperty("id").GetInt64());
+
+        // Sin permiso de usuarios: 403. A un ciudadano o a una cuenta inexistente no se le reenvía.
+        var ges = await Sesion((await CrearUsuario(Rol.Gestor)).Id, true);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", $"/api/v1/usuarios/{id}/invitacion", ges)).Estado);
+        var ciu = await CrearUsuario(Rol.Ciudadano);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", $"/api/v1/usuarios/{ciu.Id}/invitacion", c)).Estado);
+        Assert.Equal(HttpStatusCode.NotFound, (await Pedir("POST", "/api/v1/usuarios/999999999/invitacion", c)).Estado);
+
+        // Ya eligió su contraseña (usó el enlace): deja de estar pendiente y no se reenvía.
+        await db.ExecuteAsync(
+            "UPDATE seguridad.token_un_uso SET usado_en = now() WHERE usuario_id = @id AND proposito = 'recuperar_password' AND anulado_en IS NULL", new { id });
+        (_, d) = await Get($"/api/v1/usuarios/{id}", c);
+        Assert.False(d.GetProperty("invitacion_pendiente").GetBoolean());
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", $"/api/v1/usuarios/{id}/invitacion", c)).Estado);
+
+        // Una cuenta del personal que ya entró (las de prueba tienen sesión) tampoco está pendiente.
+        (_, d) = await Get($"/api/v1/usuarios/{yo.Id}", c);
+        Assert.False(d.GetProperty("invitacion_pendiente").GetBoolean());
+    }
+
     /// <summary>#632: la paginación fuera de rango y un filtro que no es número se señalan en su campo.</summary>
     [Fact]
     public async Task Rf_Adm_01_LosFiltrosInvalidosDicenSuCampo()
@@ -712,6 +765,7 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         {
             ("POST", $"/api/v1/usuarios/{id}/bloquear", new { motivo = "Prueba de bloqueo" }), ("POST", $"/api/v1/usuarios/{id}/desbloquear", null),
             ("DELETE", $"/api/v1/usuarios/{id}/totp", null), ("DELETE", $"/api/v1/usuarios/{id}/efirma", null), ("DELETE", "/api/v1/roles/GES_X", null),
+            ("POST", $"/api/v1/usuarios/{id}/invitacion", null),
         })
         {
             var (e, p) = await Pedir(metodo, ruta, c, cuerpo);
