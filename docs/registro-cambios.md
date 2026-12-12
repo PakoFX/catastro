@@ -22,13 +22,21 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`.
 - **Cómo revertirlo:** `git revert <hash>`. No toca datos.
 
+## 2026-12-11 · Migraciones: la 0137 de «Accesos» pasa a ser la 0139 (número repetido)
+
+- **Qué cambió:** `0137_intento_acceso_se_bloqueo.sql` se renombra a `0139_intento_acceso_se_bloqueo.sql`. El contenido no cambia.
+- **Por qué:** dos PR tomaron el número 0137 casi a la vez (`0137_bitacora_con_rls`, que entró antes, y la de «Accesos»). La prueba `NingunNumeroDeMigracionSeRepite` dejó a `develop` en rojo, y en las bases donde ya estaba la de bitácora, la de «Accesos» nunca se aplicaba (al bloquear una cuenta, el intento `se_bloqueo` no cabía en el `CHECK`).
+- **Qué hacer en local:** `make migrar`. Si tu base aplicó la de «Accesos» como 0137, el migrador va a decir que la 0137 cambió: `make borrar` y `make all` (borra tus datos locales). La 0139 es idempotente: borra y vuelve a crear el mismo `CHECK`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** no se revierte: volvería a dejar dos 0137.
+
 ## 2026-12-11 · Catálogos: agregar un día inhábil avisa que quedó guardado
 
 - **Qué cambió:** al agregar un día inhábil sale el aviso «Día inhábil agregado: <motivo>», como en las demás ediciones de catálogos. Antes el diálogo se cerraba sin decir nada.
 - **Por qué:** en el recorrido de hoy con `adm@` no quedaba claro si el día se había guardado.
 - **Pruebas:** e2e `dia-inhabil.spec.ts`.
-- **Commit:** `pendiente`.
-- **Cómo revertirlo:** `git revert <hash>`. Solo web.
+- **Commit:** `c6caf70`.
+- **Cómo revertirlo:** `git revert c6caf70`. Solo web.
 
 ## 2026-12-11 · Tarifas: un renglón por concepto, cambiar precio, historial y corregir el cambio programado (#860)
 
