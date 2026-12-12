@@ -3582,7 +3582,7 @@ export const getAvisosCasosUrl = () => {
 }
 
 /**
- * @summary RF-CAS-05 y RF-CAS-06: casos que le asignaron o le quitaron al Gestor en los últimos 3 días. Permiso `documento:revisar:todos`.
+ * @summary Asignaciones recientes y expedientes corregidos pendientes de revisión del Gestor. Permiso `documento:revisar:todos`.
  */
 export const avisosCasos = async ( options?: RequestInit): Promise<avisosCasosResponseSuccess> => {
 
@@ -3643,7 +3643,7 @@ export type AvisosCasosQueryResult = NonNullable<Awaited<ReturnType<typeof aviso
 export type AvisosCasosQueryError = globalThis.Error & { info?: Problema; status?: number }
 
 
-/** @summary RF-CAS-05 y RF-CAS-06: casos que le asignaron o le quitaron al Gestor en los últimos 3 días. Permiso `documento:revisar:todos`. */
+/** @summary Asignaciones recientes y expedientes corregidos pendientes de revisión del Gestor. Permiso `documento:revisar:todos`. */
 export function useAvisosCasos<TData = Awaited<ReturnType<typeof avisosCasos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof avisosCasos>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -3654,7 +3654,7 @@ export function useAvisosCasos<TData = Awaited<ReturnType<typeof avisosCasos>>, 
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary RF-CAS-05 y RF-CAS-06: casos que le asignaron o le quitaron al Gestor en los últimos 3 días. Permiso `documento:revisar:todos`. */
+/** @summary Asignaciones recientes y expedientes corregidos pendientes de revisión del Gestor. Permiso `documento:revisar:todos`. */
 export function useAvisosCasos<TData = Awaited<ReturnType<typeof avisosCasos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof avisosCasos>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -3665,12 +3665,12 @@ export function useAvisosCasos<TData = Awaited<ReturnType<typeof avisosCasos>>, 
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary RF-CAS-05 y RF-CAS-06: casos que le asignaron o le quitaron al Gestor en los últimos 3 días. Permiso `documento:revisar:todos`. */
+/** @summary Asignaciones recientes y expedientes corregidos pendientes de revisión del Gestor. Permiso `documento:revisar:todos`. */
 export function useAvisosCasos<TData = Awaited<ReturnType<typeof avisosCasos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof avisosCasos>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary RF-CAS-05 y RF-CAS-06: casos que le asignaron o le quitaron al Gestor en los últimos 3 días. Permiso `documento:revisar:todos`. */
+/** @summary Asignaciones recientes y expedientes corregidos pendientes de revisión del Gestor. Permiso `documento:revisar:todos`. */
 export function useAvisosCasos<TData = Awaited<ReturnType<typeof avisosCasos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof avisosCasos>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient

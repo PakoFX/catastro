@@ -44,7 +44,7 @@ public sealed record CasoTramite(
 /// <param name="Recibido"><c>true</c>: se lo asignaron; <c>false</c>: pasó a otro Gestor.</param>
 /// <param name="Por">Quién lo decidió; <c>null</c> si fue el reparto.</param>
 /// <param name="Lleva">Quién lo lleva ahora; <c>null</c> si está libre.</param>
-public sealed record AvisoCaso(string Folio, TipoTramite Tipo, bool Recibido, string? Por, string? Lleva, string? Motivo, DateTimeOffset CreadoEn);
+public sealed record AvisoCaso(string Folio, TipoTramite Tipo, bool Recibido, string? Por, string? Lleva, string? Motivo, DateTimeOffset CreadoEn, bool DocumentosCorregidos);
 
 /// <summary>Un paso del historial del caso (RF-CAS-01, RF-CAS-05, RF-CAS-06).</summary>
 /// <param name="Tipo"><c>tomar</c>, <c>soltar</c>, <c>reparto</c>, <c>reasignar</c>, <c>liberar</c>, <c>devolver</c> (el Director devuelve el caso, con motivo) o <c>reenviar</c> (vuelve a esperar al Director).</param>
@@ -113,7 +113,7 @@ public sealed class CasosModulo : IModulo
             .WithSummary("RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno; con `folio`, sin quien ya lleva ese caso ni quien lo pidió (MIG-8). Permiso `caso:reasignar:todos`.")
             .ProducesProblem(401).ProducesProblem(403);
         api.MapGet("/casos/avisos", Avisos).WithName("avisos_casos").WithTags("tramites")
-            .WithSummary("RF-CAS-05 y RF-CAS-06: casos que le asignaron o le quitaron al Gestor en los últimos 3 días. Permiso `documento:revisar:todos`.")
+            .WithSummary("Asignaciones recientes y expedientes corregidos pendientes de revisión del Gestor. Permiso `documento:revisar:todos`.")
             .ProducesProblem(401).ProducesProblem(403);
         g.MapPost("/caso/soltar", Soltar).WithName("soltar_caso")
             .WithSummary("RF-CAS-01: el Gestor deja libre un trámite suyo, con motivo.")

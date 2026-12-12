@@ -9,7 +9,6 @@ import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { Indicador } from '@/components/datos/Indicador'
 import { Panel } from '@/components/datos/Panel'
 import { TableroTramites } from '@/components/personal/TableroTramites'
-import { FechaPortada } from '@/components/inicio/Portada'
 import { getResumenPanelQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
 import { getResumenTrabajosQueryOptions } from '@/lib/api/endpoints/trabajos/trabajos'
 import { NOMBRE_ROL } from '@/lib/sesion'
@@ -47,13 +46,7 @@ function Inicio() {
 
   return (
     <AnchoPagina tipo="datos" className="gap-8">
-      {/* #685: la fecha y el clima son un dato al margen: no ocupan media cabecera. */}
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-8">
-        <div className="self-start">
-          <EncabezadoPagina titulo={nombre ? `Bienvenido, ${nombre}` : 'Bienvenido'} descripcion={`${NOMBRE_ROL[sesion.rol] ?? sesion.rol} · resumen de la operación`} />
-        </div>
-        <FechaPortada variante="fichas" />
-      </div>
+      <EncabezadoPagina titulo={nombre ? `Bienvenido, ${nombre}` : 'Bienvenido'} descripcion={`${NOMBRE_ROL[sesion.rol] ?? sesion.rol} · resumen de la operación`} />
 
       {verTrabajo && <TableroTramites rol={rol} permisos={sesion.permisos} />}
 

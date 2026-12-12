@@ -1,7 +1,7 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { AlertTriangle, Building2, CircleCheck, CircleX, MailCheck, ShieldCheck, User } from 'lucide-react'
+import { AlertTriangle, Building2, CircleCheck, CircleX, MailCheck, User } from 'lucide-react'
 import { useId, useState } from 'react'
 import { useForm, useWatch, type Control } from 'react-hook-form'
 import { z } from 'zod'
@@ -184,9 +184,13 @@ export function Registro() {
           <MailCheck className="size-14 text-primary" aria-hidden />
           <h1 className="font-serif text-h2 font-normal">Revisa tu correo</h1>
           <p className="text-muted-foreground">
-            Te enviamos un enlace a <strong className="text-foreground">{correoEnviado}</strong> para confirmar tu
-            cuenta. Vence en 24 horas.
+            Te enviamos un enlace a <strong className="text-foreground">{correoEnviado}</strong>. Vence en 24 horas.
           </p>
+          <ol className="w-full list-decimal space-y-2 pl-5 text-left text-sd">
+            <li>Abre el correo de Catastro. Si no lo encuentras en tu bandeja de entrada, revisa el correo no deseado.</li>
+            <li>Abre el enlace del mensaje para confirmar tu correo. Si ya venció, solicita otro abajo.</li>
+            <li>Inicia sesión con ese correo y la contraseña que acabas de elegir. En «Mis predios» verás cómo agregar un predio o validar tu identidad.</li>
+          </ol>
           {avisos.length > 0 && (
             <ul className="flex w-full flex-col gap-2 text-left" aria-label="Avisos del registro">
               {avisos.map((a) => (
@@ -199,7 +203,7 @@ export function Registro() {
           )}
           <ReenviarEnlace correoEnviado={correoEnviado} />
           <Button asChild variant="outline">
-            <Link to="/ingreso">Ir a iniciar sesión</Link>
+            <Link to="/ingreso" search={{ volver: '/mis-predios' }}>Ir a iniciar sesión</Link>
           </Button>
           {!registrar.isSuccess && (
             <Button
@@ -226,7 +230,9 @@ export function Registro() {
     <LayoutAcceso>
       <div className="flex flex-col gap-1">
         <h1 className="font-serif text-h2 font-normal">Registro de Contribuyente</h1>
-        <p className="text-muted-foreground text-sd">Padrón Catastral Oficial · Coatzacoalcos, Ver.</p>
+        <p className="text-muted-foreground text-sd">
+          Elige «Persona Física» si la cuenta es para ti o «Persona Moral» si representas a una empresa u organización.
+        </p>
       </div>
 
       <Tabs value={tipoPersona} onValueChange={(valor) => {
@@ -240,14 +246,14 @@ export function Registro() {
         </TabsList>
         <TabsContent value={tipoPersona}>
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-3">
-
+            <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-1 [&_[data-slot=form-item]]:gap-1">
               {tipoPersona === 'moral' ? (
                 <>
                   <Campo
                     control={c}
                     name="razon_social"
                     etiqueta="Razón Social"
+                    ayuda="Escríbela como aparece en la constancia del RFC de la empresa."
                     placeholder="Ej. Inmobiliaria del Golfo S.A. de C.V."
                     autoComplete="organization"
                   />
@@ -271,10 +277,11 @@ export function Registro() {
                     control={c}
                     name="nombre"
                     etiqueta="Nombre(s) del representante"
+                    ayuda="Escribe el nombre y los apellidos como aparecen en su identificación."
                     placeholder="Ej. Roberto"
                     autoComplete="given-name"
                   />
-                  <div className="grid gap-x-4 sm:grid-cols-2">
+                  <div className="grid items-start gap-x-4 gap-y-1 sm:grid-cols-2">
                     <Campo
                       control={c}
                       name="primer_apellido"
@@ -313,10 +320,11 @@ export function Registro() {
                     control={c}
                     name="nombre"
                     etiqueta="Nombre(s)"
+                    ayuda="Como aparecen en tu identificación."
                     placeholder="Ej. Roberto"
                     autoComplete="given-name"
                   />
-                  <div className="grid gap-x-4 sm:grid-cols-2">
+                  <div className="grid items-start gap-x-4 gap-y-1 sm:grid-cols-2">
                     <Campo
                       control={c}
                       name="primer_apellido"
@@ -333,7 +341,7 @@ export function Registro() {
                       autoComplete="additional-name"
                     />
                   </div>
-                  <div className="grid gap-x-4 sm:grid-cols-2">
+                  <div className="grid items-start gap-x-4 gap-y-1 sm:grid-cols-2">
                     <Campo
                       control={c}
                       name="curp"
@@ -357,11 +365,12 @@ export function Registro() {
                 </>
               )}
 
-              <div className="grid gap-x-4 sm:grid-cols-2">
+              <div className="grid items-start gap-x-4 gap-y-1 sm:grid-cols-2">
                 <Campo
                   control={c}
                   name="correo"
                   etiqueta="Correo Electrónico"
+                  ayuda="Aquí recibirás el enlace de confirmación."
                   placeholder={tipoPersona === 'moral' ? 'contacto@empresa.com' : 'nombre@ejemplo.com'}
                   type="email"
                   autoComplete="email"
@@ -389,11 +398,6 @@ export function Registro() {
 
               <ConfirmacionContrasena control={c} />
 
-              <div className="flex items-center gap-2 py-1 text-xs text-muted-foreground">
-                <ShieldCheck className="size-4 shrink-0 text-primary" aria-hidden />
-                <span>Protegemos tu contraseña.</span>
-              </div>
-
               <FormField
                 control={c}
                 name="aviso"
@@ -419,6 +423,7 @@ export function Registro() {
                 )}
               />
 
+              <p className="text-sd text-muted-foreground">Revisa tus datos antes de completar el registro.</p>
               <Button type="submit" className="mt-2 w-full h-12 text-cta font-semibold" disabled={form.formState.isSubmitting}>
                 {form.formState.isSubmitting ? 'Completando registro…' : 'Completar Registro Catastral'}
               </Button>

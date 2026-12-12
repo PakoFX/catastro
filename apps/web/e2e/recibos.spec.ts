@@ -42,6 +42,27 @@ const recibo = (anio: number, b: number) => {
 /** 2010–2026, del más reciente al más viejo: 102 bimestres, más de una página de 100. */
 const historial = Array.from({ length: 17 }, (_, i) => 2026 - i).flatMap((anio) => [6, 5, 4, 3, 2, 1].map((b) => recibo(anio, b)))
 
+test('El aviso sin adeudo queda junto al historial del predial', async ({ page }) => {
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: { ...ciudadano, permisos: [...ciudadano.permisos, 'pago:pagar:propios'] } }))
+  await page.route('**/api/v1/predios/mios', (r) => r.fulfill({ json: [predio] }))
+  await page.route(`**/api/v1/predios/${A}/predial`, (r) => r.fulfill({ json: { bimestres: [], total: '0.00' } }))
+  await page.route(`**/api/v1/predios/${A}`, (r) => r.fulfill({ json: {
+    ...predio, codigo_postal: '96400', exento: false, manzana: '001', region: '001', saldo_predial: '0.00',
+    superficie_calc_m2: '100.00', tipo_predio: 'urbano', tipo_registro: 'escritura', titular: 'DEMO CIU',
+    uso: 'habitacional', valor_autorizado: true, valor_suelo_m2: '1500.00', zona: '01',
+  } }))
+  await page.route(`**/api/v1/predios/${A}/recibos?**`, (r) => r.fulfill({ json: { elementos: historial.slice(1, 2), total: 1 } }))
+  await page.goto('/recibos')
+
+  const aviso = page.getByText('Estás al corriente: no hay predial por pagar.')
+  const historialPredial = page.getByRole('region', { name: 'Historial del predial' })
+  await expect(aviso).toBeVisible()
+  await expect(historialPredial.getByRole('combobox', { name: 'Año' })).toHaveText('2026')
+  const bordeAviso = (await aviso.boundingBox())!
+  const bordeHistorial = (await historialPredial.boundingBox())!
+  expect(bordeHistorial.y - (bordeAviso.y + bordeAviso.height)).toBeLessThanOrEqual(36)
+})
+
 test('RF-40 · historial del predial por año, completo aunque pase de una página, y su CSV sin folios', async ({ page }) => {
   let soltar = () => {}
   const primera = new Promise<void>((r) => (soltar = r))
@@ -72,6 +93,9 @@ test('RF-40 · historial del predial por año, completo aunque pase de una pági
   await expect(page.getByText(/luz|agua|CFE|CMAS|folio/i)).toHaveCount(0)
 
   // Un año de la segunda página: el historial llegó completo.
+  await anio.evaluate((selector) => selector.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  const desplazamiento = await page.evaluate(() => window.scrollY)
+  expect(desplazamiento).toBeGreaterThan(0)
   await sinBrincos(page, { titulo, anio, descargar, encabezado }, async () => {
     await anio.click()
     await page.getByRole('option', { name: '2010' }).click()
@@ -79,6 +103,7 @@ test('RF-40 · historial del predial por año, completo aunque pase de una pági
   })
   await expect(page.getByRole('row')).toHaveCount(7)
   await expect(page).toHaveURL(/anio=2010/)
+  expect(await page.evaluate(() => window.scrollY)).toBeCloseTo(desplazamiento, 0)
   await expect(page.getByText('Prescrito')).toBeVisible() // RF-PAG-09: sin pagar hace más de 30 bimestres
 
   await anio.click()

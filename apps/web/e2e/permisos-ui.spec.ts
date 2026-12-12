@@ -26,7 +26,7 @@ test('#604 · Ciudadano con permiso de consulta conserva recibos y ficha', async
   await predios(page)
   await page.goto('/mis-predios')
   const menu = page.getByRole('navigation', { name: 'Principal' })
-  await expect(menu.getByRole('link')).toHaveText(['Inicio', 'Verificar documento', 'Mis predios', 'Recibos', 'Mi identidad'])
+  await expect(menu.getByRole('link')).toHaveText(['Inicio', 'Verificar documento', 'Mis predios', 'Mis recibos', 'Mi identidad'])
   await expect(page.getByRole('tab', { name: 'Ficha' })).toBeEnabled()
   await expect(page.getByRole('tab', { name: 'Seguimiento' })).toHaveCount(0)
   await page.getByRole('tab', { name: 'Trámites' }).click()

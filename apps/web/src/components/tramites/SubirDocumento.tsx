@@ -8,14 +8,16 @@ export function SubirDocumento({
   clave,
   nombre,
   reemplazo,
+  etiqueta,
   onSubido,
 }: {
   folio: string
   clave: string
   nombre: string
   reemplazo?: boolean
+  etiqueta?: string
   onSubido: (t: DetalleTramiteOutput) => void
 }) {
   const { subir, ocupado } = useSubirArchivo({ folio, clave, nombre, onSubido })
-  return <SelectorArchivo nombre={nombre} reemplazo={reemplazo} ocupado={ocupado} onElegir={(archivo) => void subir(archivo)} />
+  return <SelectorArchivo nombre={nombre} reemplazo={reemplazo} etiqueta={etiqueta} ocupado={ocupado} onElegir={(archivo) => void subir(archivo)} />
 }

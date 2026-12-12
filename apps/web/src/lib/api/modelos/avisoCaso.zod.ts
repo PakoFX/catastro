@@ -8,6 +8,7 @@
 import * as zod from 'zod';
 
 export const AvisoCaso = zod.object({
+  "documentos_corregidos": zod.boolean().optional().describe('El solicitante envió sus correcciones y el expediente espera revisión del Gestor asignado.'),
   "folio": zod.string(),
   "tipo": zod.string(),
   "recibido": zod.boolean().describe('`true`: se lo asignaron; `false`: pasó a otro Gestor.'),
