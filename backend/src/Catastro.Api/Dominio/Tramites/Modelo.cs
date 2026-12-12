@@ -42,7 +42,7 @@ public sealed record ResumenTramiteDto(
 /// <param name="Quien">Quién lo hizo: el nombre para el personal; para el ciudadano, el rol, «Solicitante» o «Sistema».</param>
 public sealed record EventoTramiteDto(string? De, string A, string? Motivo, DateTimeOffset CreadoEn, string? Quien);
 
-public sealed record DocumentoTramiteDto(long Id, string Estado, string Mime, int Bytes, string? MotivoRechazo, DateTimeOffset SubidoEn);
+public sealed record DocumentoTramiteDto(long Id, string Estado, string Mime, int Bytes, string? MotivoRechazo, DateTimeOffset SubidoEn, bool DeMiIdentidad);
 
 /// <summary>Una revisión manual del expediente (RF-DOC-07).</summary>
 /// <param name="Resultado"><c>aprobado_manual</c> o <c>rechazado</c>.</param>
@@ -115,7 +115,7 @@ public sealed record DetalleTramiteDto(
             [.. d.Eventos.Select(e => new EventoTramiteDto(e.De?.Texto(), e.A.Texto(), e.Motivo, e.CreadoEn, e.Actor is null ? null : ReglasActores.Quien(e.Actor)))],
             [.. d.Requisitos.Select(q => new RequisitoTramite(q.Clave, q.Nombre, q.Obligatorio, q.Condicion,
                 d.Documentos.FirstOrDefault(x => x.Clave == q.Clave) is { } x
-                    ? new DocumentoTramiteDto(x.Id.Valor, x.Estado.Texto(), x.Mime, x.Bytes, x.MotivoRechazo, x.SubidoEn)
+                    ? new DocumentoTramiteDto(x.Id.Valor, x.Estado.Texto(), x.Mime, x.Bytes, x.MotivoRechazo, x.SubidoEn, x.DeMiIdentidad)
                     : null))],
             d.Gestor,
             d.Director,

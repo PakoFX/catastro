@@ -57,7 +57,8 @@ public sealed record DocumentoExpediente(
     string Mime,
     int Bytes,
     string? MotivoRechazo,
-    DateTimeOffset SubidoEn);
+    DateTimeOffset SubidoEn,
+    bool DeMiIdentidad = false);
 
 /// <summary>Una aprobación o rechazo manual del expediente, para el historial de revisión.</summary>
 public sealed record DocumentoRevision(

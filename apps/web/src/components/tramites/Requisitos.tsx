@@ -30,6 +30,9 @@ export function Requisitos({
                 {!r.obligatorio && <span className="text-muted-foreground"> (opcional)</span>}
               </p>
               {r.condicion && <p className="text-sd text-muted-foreground">{r.condicion}</p>}
+              {d?.de_mi_identidad && (
+                <p className="text-sd text-muted-foreground">INE tomada de «Mi identidad». El Gestor comprobará su vigencia en este trámite.</p>
+              )}
               {d && (
                 <a href={getArchivoDocumentoUrl(folio, d.id)} target="_blank" rel="noreferrer" className="text-sd font-semibold text-primary underline">
                   Ver archivo<span className="sr-only"> de {r.nombre} (se abre en otra pestaña)</span>
