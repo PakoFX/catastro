@@ -1,6 +1,6 @@
 # main -> produccion en la VPS (Git Flow, ADR-0003 y ADR-0004).
 #   1. Las pruebas NO corren aquí: ya pasaron en el PR a main (protege main para exigirlo).
-#   2. Compila las imágenes de la API y la web en runners de GitHub y las sube a GHCR
+#   2. Compila las imágenes de la API y la web en runners de GitHub, en paralelo, y las sube a GHCR
 #      con la etiqueta = SHA (la VPS no compila Rust).
 #   3. En el runner self-hosted de la VPS: checkout de ese SHA, enlaza .env.produccion
 #      y secrets/ (viven fuera del workspace) y corre `make desplegar` bajando esas imágenes.
@@ -28,22 +28,27 @@ permissions:
 
 jobs:
   imagenes:
-    name: Imágenes a GHCR
+    name: Imagen ${{ matrix.imagen }} a GHCR
     if: inputs.etiqueta == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
       contents: read
       packages: write
+    # La API y la web se compilan a la vez, cada una en su máquina (antes una tras otra: ~45 s cada una).
+    strategy:
+      matrix:
+        include:
+          - imagen: api
+            dockerfile: backend/Dockerfile
+          - imagen: web
+            dockerfile: infra/web/Dockerfile
     steps:
       - uses: actions/checkout@v4
 
-      - name: Nombres (GHCR exige minúsculas)
-        id: nombres
-        run: |
-          base="ghcr.io/${GITHUB_REPOSITORY,,}"
-          echo "api=${base}-api" >> "$GITHUB_OUTPUT"
-          echo "web=${base}-web" >> "$GITHUB_OUTPUT"
+      - name: Nombre (GHCR exige minúsculas)
+        id: nombre
+        run: echo "imagen=ghcr.io/${GITHUB_REPOSITORY,,}-${{ matrix.imagen }}" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v3
 
@@ -53,32 +58,20 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: API
-        uses: docker/build-push-action@v6
+      # Las llaves públicas de Openpay solo las usa la web; la API ignora esos build-args.
+      - uses: docker/build-push-action@v6
         with:
           context: .
-          file: backend/Dockerfile
-          push: true
-          tags: |
-            ${{ steps.nombres.outputs.api }}:${{ github.sha }}
-            ${{ steps.nombres.outputs.api }}:main
-          cache-from: type=gha,scope=api
-          cache-to: type=gha,scope=api,mode=max
-
-      - name: Web
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: infra/web/Dockerfile
+          file: ${{ matrix.dockerfile }}
           push: true
           build-args: |
             VITE_OPENPAY_MERCHANT_ID=${{ vars.OPENPAY_MERCHANT_ID || secrets.OPENPAY_MERCHANT_ID }}
             VITE_OPENPAY_PUBLIC_KEY=${{ vars.OPENPAY_PUBLIC_KEY || secrets.OPENPAY_PUBLIC_KEY }}
           tags: |
-            ${{ steps.nombres.outputs.web }}:${{ github.sha }}
-            ${{ steps.nombres.outputs.web }}:main
-          cache-from: type=gha,scope=web
-          cache-to: type=gha,scope=web,mode=max
+            ${{ steps.nombre.outputs.imagen }}:${{ github.sha }}
+            ${{ steps.nombre.outputs.imagen }}:main
+          cache-from: type=gha,scope=${{ matrix.imagen }}
+          cache-to: type=gha,scope=${{ matrix.imagen }},mode=max
 
   vps:
     name: VPS
