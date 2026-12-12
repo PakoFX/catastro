@@ -179,6 +179,14 @@ public static class ServicioOrdenes
                     throw new Conflicto($"Uno de los predios ya está en el trámite {folio}");
                 }
             }
+            // #871: con una cédula o constancia en curso, el movimiento espera a que se emita o se cancele.
+            foreach (var documento in new[] { TipoTramite.Cedula, TipoTramite.NoAdeudo })
+            {
+                if (await tx.TramiteAbierto(p.PredioId, documento, ct) is { } folio)
+                {
+                    throw new Conflicto($"Uno de los predios tiene {documento.ConArticulo()} en curso ({folio}); espera a que se emita o cancélala");
+                }
+            }
             titular ??= p.TitularId;
             if (!ids.Contains(p.PredioId))
             {
