@@ -59,6 +59,9 @@ public static class CotejoTitular
         return a.Length > 0 && a.SequenceEqual(b);
     }
 
+    /// <summary>#876: el nombre del titular escrito al cotejar, como mucho.</summary>
+    public const int TitularMaximo = 200;
+
     /// <summary>Por qué no se puede aprobar; <c>null</c> si el cotejo pasa.</summary>
     public static string? Motivo(string? enDocumento, string titular)
     {
@@ -66,6 +69,11 @@ public static class CotejoTitular
         if (string.IsNullOrWhiteSpace(enDocumento))
         {
             return "Escribe el nombre del titular tal como aparece en la escritura";
+        }
+        // #876: un nombre, no un texto libre de cualquier tamaño.
+        if (enDocumento.Trim().Length > TitularMaximo)
+        {
+            return $"Máximo {TitularMaximo} caracteres";
         }
         return Coincide(enDocumento, titular)
             ? null

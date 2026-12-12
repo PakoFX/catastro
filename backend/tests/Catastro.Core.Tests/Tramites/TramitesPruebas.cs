@@ -215,6 +215,10 @@ public class DocumentosPruebas
         Assert.Equal(EstadoDocumento.EnRevisionManual,
             Documentos.Aplicar(EstadoDocumento.Validando, new EventoDocumento.EnviarARevision(), null).Estado);
         Assert.Throws<Validacion>(() => Documentos.Aplicar(EstadoDocumento.EnRevisionManual, new EventoDocumento.Rechazar(" "), Ven));
+        // #876: entre 5 y 2000 caracteres.
+        Assert.Throws<Validacion>(() => Documentos.Aplicar(EstadoDocumento.EnRevisionManual, new EventoDocumento.Rechazar("mal"), Ven));
+        Assert.Throws<Validacion>(() => Documentos.Aplicar(EstadoDocumento.EnRevisionManual, new EventoDocumento.Rechazar(new string('a', 2001)), Ven));
+        Assert.Equal(EstadoDocumento.Rechazado, Documentos.Aplicar(EstadoDocumento.EnRevisionManual, new EventoDocumento.Rechazar(new string('a', 2000)), Ven).Estado);
         var c = Documentos.Aplicar(EstadoDocumento.EnRevisionManual, new EventoDocumento.Rechazar("ilegible"), Ven);
         Assert.Equal((EstadoDocumento.Rechazado, (UsuarioId?)new UsuarioId(2)), (c.Estado, c.RevisadoPor));
         // El worker no aprueba a mano; ventanilla no toma la validación.
