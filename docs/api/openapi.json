@@ -9885,6 +9885,72 @@
         }
       }
     },
+    "/api/v1/usuarios/{id}/invitacion": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Reenvía la invitación de alguien del personal que todavía no elige su contraseña (#869): anula el enlace\nanterior y manda uno nuevo de 72 h. Queda en la bitácora. Permiso `usuario:administrar:todos` con segundo factor reciente.",
+        "operationId": "reenviar_invitacion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del usuario",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Invitación reenviada"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La cuenta no tiene una invitación pendiente",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/usuarios/{id}/rol": {
       "put": {
         "tags": [
@@ -19081,6 +19147,21 @@
             ],
             "format": "date-time",
             "description": "Cuándo la eliminó su dueño; `null` si no. Una cuenta eliminada no se reactiva (#837)."
+          },
+          "celular": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "#869: a 10 dígitos con lada (+52…)."
+          },
+          "invitacion_vence": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "#869: personal invitado que todavía no elige su contraseña: cuándo vence su enlace (en el pasado, ya venció). `null` si ya entró o no tiene invitación."
           },
           "intentos_fallidos": {
             "type": "integer",

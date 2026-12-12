@@ -57,7 +57,9 @@ public sealed record UsuarioDetalle(
     DateTimeOffset? BloqueadoHasta,
     long SesionesActivas,
     IReadOnlyList<string> Permisos,
-    DateTimeOffset? EliminadaEn = null);
+    DateTimeOffset? EliminadaEn = null,
+    string? Celular = null,
+    DateTimeOffset? InvitacionVence = null);
 
 /// <summary>MIG-5 (#237): nombre de una persona física, ya sin espacios sobrantes.</summary>
 public sealed record NombreEditado(string Nombre, string PrimerApellido, string? SegundoApellido);

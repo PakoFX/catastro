@@ -42,6 +42,9 @@ public sealed class AdministracionModulo : IModulo
         g.MapPut("/usuarios/{id:long}/rol", CambiarRolRuta).WithName("cambiar_rol")
             .WithSummary("Cambia el rol de una cuenta y cierra sus sesiones. Nadie cambia su propio rol.")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapPost("/usuarios/{id:long}/invitacion", ReenviarInvitacion).WithName("reenviar_invitacion")
+            .WithSummary("Reenvía la invitación de alguien del personal que no ha elegido su contraseña; anula el enlace anterior (#869). Permiso `usuario:administrar:todos` con segundo factor reciente.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapPost("/usuarios/{id:long}/bloquear", Bloquear).WithName("bloquear")
             .WithSummary("Bloquea una cuenta (no puede iniciar sesión) y cierra sus sesiones. El motivo va a la bitácora.")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
@@ -184,6 +187,13 @@ public sealed class AdministracionModulo : IModulo
         s.Exigir(Usuarios);
         var (detalle, llave) = await ServicioAdministracion.DetalleUsuario(pg, llavero, s.Ctx, new UsuarioId(id), ct);
         return TypedResults.Ok(UsuarioDetalleDto.De(detalle, llave));
+    }
+
+    private static async Task<NoContent> ReenviarInvitacion(long id, Sesion s, Pg pg, PuertosCuentas puertos, CancellationToken ct)
+    {
+        s.ExigirReciente(Usuarios);
+        await ServicioCuentas.ReenviarInvitacion(pg, puertos, s.Ctx, new UsuarioId(id), ct);
+        return TypedResults.NoContent();
     }
 
     private static async Task<Created<PersonalCreado>> AltaPersonalRuta(AltaPersonal a, Sesion s, Pg pg, PuertosCuentas puertos, CancellationToken ct)
