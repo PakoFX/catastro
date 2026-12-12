@@ -9936,7 +9936,7 @@
         "tags": [
           "verificador"
         ],
-        "summary": "Estado efectivo de un documento firmado por su UUID público (el del QR). Cada consulta\nqueda registrada, también las de UUID inexistente.",
+        "summary": "Estado efectivo de un documento firmado por su UUID público (el del QR). Se registran las consultas admitidas, incluso los UUID inexistentes.",
         "operationId": "verificar",
         "parameters": [
           {
@@ -9963,6 +9963,25 @@
           },
           "404": {
             "description": "No hay documento con ese UUID",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Cuota de verificación agotada. Se admiten 60 consultas por IP por minuto y las solicitudes sin IP comparten una cuota. El rechazo ocurre antes de verificar el documento.",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos recomendados de espera antes de reintentar, cuando el limitador proporciona una estimación.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {

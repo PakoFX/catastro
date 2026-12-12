@@ -31,11 +31,16 @@ services:
       # La API nunca corre como dueño de las tablas.
       DATABASE_URL_MIGRACIONES: ""
       API_DIRECCION: 0.0.0.0:8080
+      CADDY_PROXY_IP: ${CADDY_RED_IPV4:-10.253.244}.2
       FIRMA_LLAVE_PRIVADA_PATH: /run/secrets/catastro/firma.key
       Logging__LogLevel__Default: ${LOG_NIVEL:-Information}
       Logging__LogLevel__Microsoft.AspNetCore: Warning
     volumes: ["./secrets:/run/secrets/catastro:ro"]
     ports: ["127.0.0.1:${API_PUERTO:-8080}:8080"]
+    networks:
+      default:
+      caddy_api:
+        aliases: [api-caddy]
     depends_on: { migraciones: { condition: service_completed_successfully } }
     restart: unless-stopped
 
@@ -58,8 +63,21 @@ services:
     volumes:
       - caddy_datos:/data
       - caddy_config:/config
+    networks:
+      default:
+      caddy_api:
+        ipv4_address: ${CADDY_RED_IPV4:-10.253.244}.2
     depends_on: [api, martin]
     restart: unless-stopped
+
+networks:
+  # Caddy conecta a la API por esta red. El prefijo permite desplegar dos ambientes en el mismo host.
+  caddy_api:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${CADDY_RED_IPV4:-10.253.244}.0/28
+          ip_range: ${CADDY_RED_IPV4:-10.253.244}.8/29
 
 volumes:
   # Certificados de Let's Encrypt: si se pierden, se piden de nuevo (con límite semanal).

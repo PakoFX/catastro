@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Net;
 using System.Threading.RateLimiting;
+using Catastro.Api.Auditoria;
 using Catastro.Core;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
@@ -7,13 +9,13 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace Catastro.Api.Infra;
 
 /// <summary>
-/// #767: cuántas veces por IP se puede registrar una cuenta o iniciar sesión. Los topes son holgados porque una escuela o
-/// una oficina completa sale a internet con la misma IP. Al pasarse, 429 con <c>problem+json</c>.
+/// Límites de registro, ingreso y verificación pública. Una escuela u oficina puede compartir una IP.
 /// </summary>
 public static class LimitePorIp
 {
     public const string Registro = "registro";
     public const string Ingreso = "ingreso";
+    public const string Verificador = "verificador";
 
     /// <summary>Cuentas nuevas por IP cada <see cref="MinutosRegistro"/> minutos.</summary>
     public const int MaxRegistros = 30;
@@ -22,35 +24,64 @@ public static class LimitePorIp
     /// <summary>Inicios de sesión por IP cada minuto.</summary>
     public const int MaxIngresos = 60;
 
-    // De dónde puede llegar Caddy (el proxy): la propia máquina o la red de Docker.
-    private static readonly string[] RedesDelProxy = ["127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"];
+    /// <summary>Consultas al verificador por IP cada minuto.</summary>
+    public const int MaxVerificaciones = 60;
 
     public static IServiceCollection AgregarLimitePorIp(this IServiceCollection servicios)
     {
-        // Detrás de Caddy todas las peticiones llegan con la IP del proxy: la de la persona viene en X-Forwarded-For. Solo se
-        // le cree al proxy, y Caddy la sobrescribe: nadie se la inventa desde afuera.
-        servicios.Configure<ForwardedHeadersOptions>(o =>
+        // Caddy tiene una IP fija en Compose y genera X-Forwarded-For. En local la conexión es directa.
+        servicios.AddOptions<ForwardedHeadersOptions>().Configure<IConfiguration>((o, config) =>
         {
-            o.ForwardedHeaders = ForwardedHeaders.XForwardedFor;
             o.KnownProxies.Clear();
             o.KnownIPNetworks.Clear();
-            foreach (var red in RedesDelProxy)
+            o.ForwardedHeaders = ForwardedHeaders.None;
+            if (config["CADDY_PROXY_IP"] is { Length: > 0 } direccion)
             {
-                o.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(red));
+                o.KnownProxies.Add(IPAddress.Parse(direccion));
+                o.ForwardedHeaders = ForwardedHeaders.XForwardedFor;
+                o.ForwardLimit = 1;
             }
         });
         return servicios.AddRateLimiter(o =>
         {
             o.AddPolicy(Registro, http => Por(http, MaxRegistros, TimeSpan.FromMinutes(MinutosRegistro)));
             o.AddPolicy(Ingreso, http => Por(http, MaxIngresos, TimeSpan.FromMinutes(1)));
-            o.OnRejected = async (c, _) => await Problemas.Escribir(
-                c.HttpContext, Problemas.De(new DemasiadosIntentos("Hay demasiados intentos desde tu conexión; espera unos minutos e inténtalo de nuevo")));
+            o.AddPolicy(Verificador, http =>
+            {
+                var ip = http.Connection.RemoteIpAddress;
+                if (ip?.IsIPv4MappedToIPv6 == true)
+                {
+                    ip = ip.MapToIPv4();
+                }
+                return VentanaFija(ip?.ToString() ?? "", MaxVerificaciones, TimeSpan.FromMinutes(1));
+            });
+            o.OnRejected = async (c, _) =>
+            {
+                var http = c.HttpContext;
+                if (http.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName == Verificador)
+                {
+                    http.Items[MiddlewareAuditoria.RechazoLimiteVerificador] = true;
+                    if (c.Lease.TryGetMetadata(MetadataName.RetryAfter, out var espera))
+                    {
+                        http.Response.Headers.RetryAfter = Math.Ceiling(espera.TotalSeconds).ToString(CultureInfo.InvariantCulture);
+                    }
+                }
+                await Problemas.Escribir(http, Problemas.De(new DemasiadosIntentos(
+                    "Hay demasiados intentos desde tu conexión; espera unos minutos e inténtalo de nuevo")));
+            };
         });
     }
 
     private static RateLimitPartition<string> Por(HttpContext http, int maximo, TimeSpan ventana) =>
         http.Connection.RemoteIpAddress is { } ip
-            ? RateLimitPartition.GetFixedWindowLimiter(
-                ip.ToString(), _ => new FixedWindowRateLimiterOptions { PermitLimit = maximo, Window = ventana })
+            ? VentanaFija(ip.ToString(), maximo, ventana)
             : RateLimitPartition.GetNoLimiter("");
+
+    private static RateLimitPartition<string> VentanaFija(string clave, int maximo, TimeSpan ventana) =>
+        RateLimitPartition.GetFixedWindowLimiter(clave, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = maximo,
+            Window = ventana,
+            QueueLimit = 0,
+        });
 }

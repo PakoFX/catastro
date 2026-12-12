@@ -28,7 +28,10 @@ public sealed record EventoSolicitud(
     int DuracionMs,
     IPAddress? Ip,
     string? AgenteUsuario,
-    DateTimeOffset OcurridoEn);
+    DateTimeOffset OcurridoEn)
+{
+    public bool RechazoLimiteVerificador { get; init; }
+}
 
 /// <summary>Un destino del registro. Corre en el camino de la respuesta: rápido y sin bloquear.</summary>
 public interface IObservador
@@ -52,6 +55,8 @@ public sealed class Auditor(IEnumerable<IObservador> observadores)
 
 public static class MiddlewareAuditoria
 {
+    internal static readonly object RechazoLimiteVerificador = new();
+
     /// <summary>Rutas que no se registran: los health checks llegan cada pocos segundos.</summary>
     private static readonly HashSet<string> SinRegistro = ["/api/v1/salud", "/api/v1/salud/lista"];
 
@@ -100,7 +105,10 @@ public static class MiddlewareAuditoria
                     (int)Math.Min(reloj.ElapsedMilliseconds, int.MaxValue),
                     http.Connection.RemoteIpAddress,
                     agente,
-                    ocurrido));
+                    ocurrido)
+                {
+                    RechazoLimiteVerificador = http.Items.ContainsKey(RechazoLimiteVerificador),
+                });
             }
         });
 
@@ -156,6 +164,10 @@ public sealed partial class ObservadorBd(NpgsqlDataSource fuente, ILogger<Observ
 
     public void Notificar(EventoSolicitud evento)
     {
+        if (evento.RechazoLimiteVerificador && evento.Estado == StatusCodes.Status429TooManyRequests)
+        {
+            return;
+        }
         if (!_canal.Writer.TryWrite(evento))
         {
             Saturado(log, evento.RequestId);

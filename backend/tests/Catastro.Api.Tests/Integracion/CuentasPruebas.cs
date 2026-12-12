@@ -3,8 +3,10 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
+using Catastro.Api.Auditoria;
 using Catastro.Api.Infra;
 using Catastro.Api.Infra.Postgres;
+using Catastro.Api.Sesiones;
 using Catastro.Core;
 using Catastro.Core.Cuentas;
 using Catastro.Core.Puertos;
@@ -615,7 +617,8 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     [Fact]
     public async Task Rf_Cta_01_LimitePorIp()
     {
-        await using var conProxy = api.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter, ComoCaddy>()));
+        const string caddy = "10.253.244.2";
+        await using var conProxy = api.WithWebHostBuilder(b => OrigenHttpDePrueba.Configurar(b, caddy, caddy));
         using var http = conProxy.CreateClient();
         async Task<HttpResponseMessage> Entra(string ip)
         {
@@ -630,24 +633,15 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         {
             Assert.Equal(HttpStatusCode.Unauthorized, (await Entra("203.0.113.7")).StatusCode);
         }
-        var pasada = await Entra("203.0.113.7");
+        using var pasada = await Entra("203.0.113.7");
         Assert.Equal(HttpStatusCode.TooManyRequests, pasada.StatusCode);
         Assert.Equal("application/problem+json", pasada.Content.Headers.ContentType?.MediaType);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Entra("203.0.113.8")).StatusCode);
-    }
-
-    /// <summary>La petición llega desde la red de Docker, como con Caddy delante.</summary>
-    private sealed class ComoCaddy : Microsoft.AspNetCore.Hosting.IStartupFilter
-    {
-        public Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> Configure(Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> next) => app =>
-        {
-            Microsoft.AspNetCore.Builder.UseExtensions.Use(app, (HttpContext http, RequestDelegate siguiente) =>
-            {
-                http.Connection.RemoteIpAddress = IPAddress.Parse("172.18.0.5");
-                return siguiente(http);
-            });
-            next(app);
-        };
+        var id = Guid.Parse(pasada.Headers.GetValues(SolicitudId.Encabezado).Single());
+        await conProxy.Services.GetRequiredService<ObservadorBd>().StopAsync(CancellationToken.None);
+        await using var bd = await api.Fuente.OpenConnectionAsync();
+        Assert.Equal(1, await bd.ExecuteScalarAsync<int>(
+            "SELECT count(*) FROM auditoria.registro_solicitud WHERE request_id = @id AND estado = 429", new { id }));
     }
 
     /// <summary>#623: nombres ocultos, larguísimos o en dos renglones, un celular con 0 y una contraseña repetida dan 422 en su campo.</summary>

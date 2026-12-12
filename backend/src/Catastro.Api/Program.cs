@@ -167,7 +167,8 @@ app.Services.GetService<Catastro.Core.Pagos.IPasarelaPago>();
 // Y avisa de lo que haría que un pago «no termine» en silencio: llave de firma, webhook y worker.
 AvisosArranque.Revisar(Environment.GetEnvironmentVariable, File.Exists, config,
     app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(AvisosArranque)));
-app.UseForwardedHeaders();
+// Sin IP de transporte no es posible identificar al proxy que envió la cabecera.
+app.UseWhen(http => http.Connection.RemoteIpAddress is not null, rama => rama.UseForwardedHeaders());
 app.UseExceptionHandler();
 // #654: las respuestas de error sin cuerpo (una ruta que no existe o un id que no cumple `{id:long}`) salen como problem+json.
 app.UseStatusCodePages();

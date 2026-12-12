@@ -37,6 +37,45 @@ test('#645 · /verificar no promete verificar órdenes de pago', async ({ page }
   await expect(page.getByText(/\borden\b/i)).toHaveCount(0)
 })
 
+test('#644 · el límite muestra un aviso de espera y permite volver a verificar', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 900 })
+  await simularApi(page)
+  let limitado = true
+  let soltar = () => {}
+  const espera = new Promise<void>((resolver) => { soltar = resolver })
+  const aviso = 'Hay demasiados intentos desde tu conexión; espera unos minutos e inténtalo de nuevo'
+  await page.route('**/api/v1/verificar/*', async (r) => {
+    if (!limitado) {
+      await r.fulfill({ json: vigente })
+      return
+    }
+    await espera
+    await r.fulfill({
+      status: 429,
+      contentType: 'application/problem+json',
+      headers: { 'Retry-After': '60' },
+      json: { type: 'demasiadas-solicitudes', status: 429, title: 'Demasiados intentos', detail: aviso },
+    })
+  })
+
+  await page.goto(`/v/${UUID}`)
+  await expect(page.getByRole('status', { name: 'Verificando el documento' })).toBeVisible()
+  const formulario = {
+    campo: page.getByLabel('Verificar otro documento'),
+    escanear: page.getByRole('button', { name: /Escanear código QR/ }),
+  }
+  await sinBrincos(page, formulario, async () => {
+    soltar()
+    await expect(page.getByRole('alert').filter({ hasText: aviso })).toBeVisible()
+  })
+  await expect(page.getByRole('heading', { name: 'No encontramos este documento' })).toHaveCount(0)
+  limitado = false
+  await sinBrincos(page, formulario, async () => {
+    await page.getByRole('button', { name: 'Reintentar' }).click()
+    await expect(page.getByRole('heading', { name: 'Documento auténtico' })).toBeVisible()
+  })
+})
+
 test('RF-45 · la página no brinca al cargar el resultado', async ({ page }) => {
   let soltar = () => {}
   await simularApi(page, { esperar: new Promise<void>((r) => (soltar = r)) })

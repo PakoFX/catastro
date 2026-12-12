@@ -846,7 +846,7 @@ Esta sección agrega lo que faltaba al alcance original. El modelo de datos vive
 | RF-42 | Retirado. Ventanilla captura recibos y carga archivos de convenio por lote; cada recibo registra su origen. | Ventanilla |
 | RF-43 | Todo documento emitido (cédula, no adeudo, recibo oficial, orden de pago) se firma con Ed25519 sobre una carga canónica y lleva un QR verificable. El Administrador genera la llave de cada Director desde su cuenta en Usuarios; sin ella, el Director no puede firmar (#703). | Sistema |
 | RF-44 | Cada documento tiene vigencia según su tipo: cédula 90 días, no adeudo 60 días, orden de pago con fecha límite obligatoria; recibo y acuse sin vencimiento. Emitir uno nuevo sustituye al vigente anterior. | Sistema |
-| RF-45 | El verificador público muestra el estado efectivo (vigente, vencido, sustituido, cancelado) y registra cada consulta con la IP anonimizada. | Público |
+| RF-45 | El verificador público muestra el estado efectivo (vigente, vencido, sustituido, cancelado). Registra cada consulta admitida, incluidos los UUID inexistentes (404), con la IP anonimizada cuando está disponible. Las solicitudes que exceden la cuota reciben 429 y solo se registran en el log operativo. | Público |
 | RF-46 | Inicio de sesión según la plantilla SND «Medios de autenticación»: correo y contraseña, e.firma para personal, Llave MX como opción futura. | Todos |
 | RF-47 | La revisión de ventanilla sigue la plantilla SND de back office: barra de etapas, datos en rejilla, documentos con «Ver archivo», pregunta «¿La información es correcta?» y Volver / Siguiente. | Ventanilla |
 

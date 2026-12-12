@@ -18,7 +18,7 @@
 	header @resto X-Frame-Options DENY
 
 	handle /api/* {
-		reverse_proxy api:8080
+		reverse_proxy api-caddy:8080
 	}
 
 	# Martin: solo capas públicas (ver infra/martin/config.yaml).

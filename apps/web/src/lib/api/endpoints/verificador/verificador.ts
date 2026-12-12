@@ -61,10 +61,15 @@ export type verificarResponse404 = {
   status: 404
 }
 
+export type verificarResponse429 = {
+  data: Problema
+  status: 429
+}
+
 export type verificarResponseSuccess = (verificarResponse200) & {
   headers: Headers;
 };
-export type verificarResponseError = (verificarResponse404) & {
+export type verificarResponseError = (verificarResponse404 | verificarResponse429) & {
   headers: Headers;
 };
 
@@ -77,8 +82,7 @@ export const getVerificarUrl = (uuid: string,) => {
 }
 
 /**
- * @summary Estado efectivo de un documento firmado por su UUID público (el del QR). Cada consulta
-queda registrada, también las de UUID inexistente.
+ * @summary Estado efectivo de un documento firmado por su UUID público (el del QR). Se registran las consultas admitidas, incluso los UUID inexistentes.
  */
 export const verificar = async (uuid: string, options?: RequestInit): Promise<verificarResponseSuccess> => {
 
@@ -139,10 +143,7 @@ export type VerificarQueryResult = NonNullable<Awaited<ReturnType<typeof verific
 export type VerificarQueryError = globalThis.Error & { info?: Problema; status?: number }
 
 
-/**
- * @summary Estado efectivo de un documento firmado por su UUID público (el del QR). Cada consulta
-queda registrada, también las de UUID inexistente.
- */
+/** @summary Estado efectivo de un documento firmado por su UUID público (el del QR). Se registran las consultas admitidas, incluso los UUID inexistentes. */
 export function useVerificar<TData = Awaited<ReturnType<typeof verificar>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  uuid: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof verificar>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -153,10 +154,7 @@ export function useVerificar<TData = Awaited<ReturnType<typeof verificar>>, TErr
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary Estado efectivo de un documento firmado por su UUID público (el del QR). Cada consulta
-queda registrada, también las de UUID inexistente.
- */
+/** @summary Estado efectivo de un documento firmado por su UUID público (el del QR). Se registran las consultas admitidas, incluso los UUID inexistentes. */
 export function useVerificar<TData = Awaited<ReturnType<typeof verificar>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  uuid: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof verificar>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -167,18 +165,12 @@ export function useVerificar<TData = Awaited<ReturnType<typeof verificar>>, TErr
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary Estado efectivo de un documento firmado por su UUID público (el del QR). Cada consulta
-queda registrada, también las de UUID inexistente.
- */
+/** @summary Estado efectivo de un documento firmado por su UUID público (el del QR). Se registran las consultas admitidas, incluso los UUID inexistentes. */
 export function useVerificar<TData = Awaited<ReturnType<typeof verificar>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  uuid: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof verificar>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary Estado efectivo de un documento firmado por su UUID público (el del QR). Cada consulta
-queda registrada, también las de UUID inexistente.
- */
+/** @summary Estado efectivo de un documento firmado por su UUID público (el del QR). Se registran las consultas admitidas, incluso los UUID inexistentes. */
 export function useVerificar<TData = Awaited<ReturnType<typeof verificar>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  uuid: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof verificar>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient

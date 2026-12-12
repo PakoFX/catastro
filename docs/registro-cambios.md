@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · El verificador público limita las consultas por IP (#644)
+
+- **Qué cambió:** la API admite 60 consultas por IP por minuto, con una cuota compartida si falta la IP. Los rechazos devuelven 429 y quedan en consola. Los 404 admitidos conservan su auditoría. La web indica que conviene esperar antes de reintentar.
+- **Despliegue:** Caddy tiene una IP fija en la red que comparte con la API. Si conviven varios despliegues o la subred coincide con otra, asigna a `CADDY_RED_IPV4` un prefijo distinto de tres octetos en el ambiente que corresponda.
+- **Pruebas:** integración del verificador y de la auditoría en PostGIS, contrato OpenAPI y Playwright del verificador.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>` y volver a desplegar las imágenes de la API y la web. No hay migración.
+
 ## 2026-12-11 · Devolución manual de pagos SPEI y tienda al rechazar un trámite: cancela el recibo y conserva el historial para el ciudadano (#693)
 
 - **Qué cambió:**
