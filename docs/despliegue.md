@@ -35,7 +35,9 @@ cd ~/actions-runner && sudo ./svc.sh install && sudo ./svc.sh start   # que arra
 
 Si agregaste el usuario al grupo `docker` con el runner ya corriendo, reinícialo (`sudo ./svc.sh stop && sudo ./svc.sh start`).
 
-El runner usa las etiquetas por omisión `self-hosted, Linux, X64`. Solo lo usa el job de despliegue; CI corre en los runners de GitHub. > **Riesgo abierto:** el repo es público y el runner vive en la VPS. Cualquier colaborador (o un PR de afuera que alguien apruebe) puede escribir un workflow con `runs-on: self-hosted` y correr código en la VPS, incluido leer `.env.produccion`. Arreglo pendiente: desplegar desde los runners de GitHub por SSH, con la llave en el ambiente `produccion` limitado a `main`, y quitar este runner. Mientras tanto: no apruebes workflows de PR de gente de fuera del equipo y revisa cualquier cambio a `.github/workflows/`.
+El runner usa las etiquetas por omisión `self-hosted, Linux, X64`. Solo lo usa el job de despliegue; CI corre en los runners de GitHub. > **Riesgo aceptado:** el repo es público y el runner vive en la VPS, así que un workflow con `runs-on: self-hosted` corre en ella y puede leer `.env.produccion`. Para gente de fuera está cerrado: el repo pide aprobación manual a cualquier colaborador externo antes de correr sus workflows (*Settings → Actions → Fork pull request workflows*). Dentro del equipo se acepta (decisión de Pako, 11 dic 2026): revisa cualquier cambio a `.github/workflows/` y nunca agregues otro trabajo `self-hosted`.
+>
+> Si se quiere quitar el runner y desplegar por SSH desde GitHub: la VPS está en la red de Tailscale de WanderTheWeeb, compartida solo con Pako. Un dispositivo con etiqueta de la red de Pako **no la ve** (probado), así que tendría que hacerse en la red de WanderTheWeeb: `tagOwners` con `tag:ci`, una regla de `tag:ci` al puerto 22 de la VPS y una credencial OAuth con *Auth Keys: Write* para esa etiqueta, guardada en el ambiente `produccion` limitado a `main`. Lo mismo para dar acceso al equipo: solo él puede compartir la máquina (*Machines → Share…*).
 
 ### Secretos del ambiente
 
