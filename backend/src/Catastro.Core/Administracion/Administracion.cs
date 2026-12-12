@@ -411,13 +411,14 @@ public static class ReglasAdministracion
 
     /// <summary>
     /// #815: ¿la base nunca recibe este permiso? Además de <see cref="Prohibidos"/>, el personal no recibe los de una
-    /// cuenta sobre lo suyo (<c>:propios</c>, <c>:instrumento</c>).
+    /// cuenta sobre lo suyo (<c>:propios</c>, <c>:instrumento</c>), y #863: el ciudadano y la persona moral solo reciben
+    /// esos; ninguno del personal (<c>:todos</c>, <c>:a_nombre</c>, <c>:ot</c>, <c>:exento</c>, <c>:alta</c>).
     /// </summary>
     public static bool NoLoRecibe(Rol @base, string permiso)
     {
         ArgumentNullException.ThrowIfNull(permiso);
-        return Prohibidos(@base).Any(r => permiso.StartsWith(r, StringComparison.Ordinal))
-            || (@base.EsPersonal() && (permiso.EndsWith(":propios", StringComparison.Ordinal) || permiso.EndsWith(":instrumento", StringComparison.Ordinal)));
+        var sobreLoSuyo = permiso.EndsWith(":propios", StringComparison.Ordinal) || permiso.EndsWith(":instrumento", StringComparison.Ordinal);
+        return Prohibidos(@base).Any(r => permiso.StartsWith(r, StringComparison.Ordinal)) || @base.EsPersonal() == sobreLoSuyo;
     }
 
     /// <summary>#815: las bases que nunca reciben el permiso; la web no lo ofrece en sus roles.</summary>

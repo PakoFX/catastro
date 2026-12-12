@@ -58,6 +58,16 @@ public class AdministracionPruebas
     [InlineData(Rol.Director, "usuario:administrar:todos")]
     [InlineData(Rol.Director, "catalogo:administrar:todos")]
     [InlineData(Rol.Director, "trabajo:administrar:todos")]
+    [InlineData(Rol.Ciudadano, "bitacora:leer:todos")] // #863: el ciudadano no recibe nada del personal
+    [InlineData(Rol.Ciudadano, "predio:ver:todos")]
+    [InlineData(Rol.Ciudadano, "cedula:firmar:todos")]
+    [InlineData(Rol.Ciudadano, "tramite:solicitar:a_nombre")]
+    [InlineData(Rol.Ciudadano, "predio:trazar:ot")]
+    [InlineData(Rol.Ciudadano, "movimiento:abrir:exento")]
+    [InlineData(Rol.Ciudadano, "movimiento:autorizar:alta")]
+    [InlineData(Rol.Moral, "bitacora:leer:todos")]
+    [InlineData(Rol.Moral, "valor:autorizar:todos")]
+    [InlineData(Rol.Moral, "tramite:solicitar:a_nombre")]
     public void Rf_Rol_02_PermisosProhibidosPorBase(Rol @base, string permiso)
     {
         Assert.Throws<Validacion>(() => ReglasAdministracion.CambioPermisos(@base, false, [permiso], [], [permiso]));
@@ -66,10 +76,11 @@ public class AdministracionPruebas
     /// <summary>#815: qué bases no reciben un permiso.</summary>
     [Theory]
     [InlineData("pago:pagar:propios", new[] { Rol.Gestor, Rol.Director, Rol.Administrador })]
-    [InlineData("valor:autorizar:todos", new[] { Rol.Gestor, Rol.Administrador })]
-    [InlineData("valor:proponer:todos", new[] { Rol.Director, Rol.Administrador })]
-    [InlineData("caso:reasignar:todos", new[] { Rol.Gestor })]
-    [InlineData("predio:ver:todos", new Rol[0])]
+    [InlineData("valor:autorizar:todos", new[] { Rol.Ciudadano, Rol.Moral, Rol.Gestor, Rol.Administrador })]
+    [InlineData("valor:proponer:todos", new[] { Rol.Ciudadano, Rol.Moral, Rol.Director, Rol.Administrador })]
+    [InlineData("caso:reasignar:todos", new[] { Rol.Ciudadano, Rol.Moral, Rol.Gestor })]
+    [InlineData("predio:ver:todos", new[] { Rol.Ciudadano, Rol.Moral })] // #863
+    [InlineData("tramite:solicitar:instrumento", new[] { Rol.Gestor, Rol.Director, Rol.Administrador })]
     public void Rf_Rol_02_BasesQueNoLoReciben(string permiso, Rol[] bases) =>
         Assert.Equal(bases, ReglasAdministracion.BasesQueNoLoReciben(permiso));
 
