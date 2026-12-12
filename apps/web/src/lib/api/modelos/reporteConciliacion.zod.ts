@@ -18,7 +18,8 @@ export const ReporteConciliacion = zod.object({
   "motivo": zod.string(),
   "openpay_id": zod.string(),
   "pago_id": zod.int(),
-  "propuesta": zod.string().nullish().describe('Lo que propone el Gestor.')
+  "propuesta": zod.string().nullish().describe('Lo que propone el Gestor.'),
+  "requiere_confirmar_devolucion": zod.boolean().describe('Indica si aceptar exige confirmar que la devolución externa ya se realizó.')
 })),
   "siguiente": zod.iso.datetime({"offset":true}).nullish().describe('Siguiente corrida automática.'),
   "cancelaciones": zod.array(zod.string()).describe('Folios de recibos con una cancelación pedida, en espera del Director.')

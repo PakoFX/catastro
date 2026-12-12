@@ -34,6 +34,7 @@ export * from './cancelacionTramite.zod';
 export * from './cancelarReciboBody.zod';
 export * from './capturaCedula.zod';
 export * from './cargoCreado.zod';
+export * from './cargoHistorico.zod';
 export * from './cargoTramite.zod';
 export * from './casoTramite.zod';
 export * from './catalogoResumen.zod';

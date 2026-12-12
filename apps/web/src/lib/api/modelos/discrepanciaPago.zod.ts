@@ -16,7 +16,8 @@ export const DiscrepanciaPago = zod.object({
   "motivo": zod.string(),
   "openpay_id": zod.string(),
   "pago_id": zod.int(),
-  "propuesta": zod.string().nullish().describe('Lo que propone el Gestor.')
+  "propuesta": zod.string().nullish().describe('Lo que propone el Gestor.'),
+  "requiere_confirmar_devolucion": zod.boolean().describe('Indica si aceptar exige confirmar que la devolución externa ya se realizó.')
 })
 
 export type DiscrepanciaPago = zod.input<typeof DiscrepanciaPago>;

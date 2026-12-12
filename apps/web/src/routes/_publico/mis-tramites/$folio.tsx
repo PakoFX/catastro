@@ -4,6 +4,7 @@ import { createFileRoute } from '@tanstack/react-router'
 
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { PanelPago } from '@/components/pagos/PanelPago'
+import { HistorialPago } from '@/components/pagos/HistorialPago'
 import { seCobra } from '@/components/pagos/seCobra'
 import { RecibosDelTramite } from '@/components/recibos/RecibosDelTramite'
 import { AceptarConstancia } from '@/components/tramites/AceptarConstancia'
@@ -43,9 +44,10 @@ function MiTramite() {
     refetchInterval: (q) => (q.state.data?.data.cancelacion?.hasta ? 30_000 : false),
   })
   // Si el tipo de trámite tiene tarifa vigente se muestra el recuadro de pago (alta y otros no se cobran).
-  const tarifas = useQuery({ ...getTarifasVigentesQueryOptions(), enabled: vePagos })
   const caso = useQuery(getCasoTramiteQueryOptions(folio)).data?.data
   const t = detalle.data?.data
+  const consultaTarifas = vePagos && t?.estado !== 'rechazado'
+  const tarifas = useQuery({ ...getTarifasVigentesQueryOptions(), enabled: consultaTarifas })
   const recibos = useQuery(getRecibosTramiteQueryOptions(folio, {
     query: {
       enabled: vePagos && !!t,
@@ -74,7 +76,7 @@ function MiTramite() {
       {/* Se espera también a las tarifas: el recuadro de pago no aparece después y empuja lo de abajo. */}
       {detalle.isError ? (
         <ErrorConsulta consulta={detalle} />
-      ) : !t || (vePagos && tarifas.isPending) ? (
+      ) : !t || (consultaTarifas && tarifas.isPending) ? (
         <Skeleton className="h-96 w-full" />
       ) : (
         <FichaTramite
@@ -94,7 +96,8 @@ function MiTramite() {
             )
           }}
         >
-          {vePagos && cobrable(t.tipo) && ['por_pagar', 'pagado', 'por_autorizar', 'emitido'].includes(t.estado) && (
+          {vePagos && t.estado === 'rechazado' && <HistorialPago folio={folio} />}
+          {vePagos && ['por_pagar', 'pagado', 'por_autorizar', 'emitido'].includes(t.estado) && cobrable(t.tipo) && (
             <PanelPago
               folio={folio}
               tipoTramite={t.tipo}

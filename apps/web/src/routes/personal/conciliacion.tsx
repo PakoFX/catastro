@@ -110,32 +110,41 @@ function Conciliacion() {
                   {tieneAcciones && <TableCell etiquetaMovil="Acciones">
                     {decide ? (
                       <div className="flex flex-wrap gap-2">
-                        {([true, false] as const).map((acepta) => (
-                          <DialogoMotivo
-                            key={String(acepta)}
-                            disparador={
-                              <Button variant="outline" disabled={!d.propuesta}>
-                                {acepta ? 'Aceptar' : 'Devolver'}
-                              </Button>
-                            }
-                            titulo={`${acepta ? 'Aceptar la propuesta' : 'Devolver al Gestor'} · ${d.folio}`}
-                            descripcion={d.propuesta ?? ''}
-                            confirmar={acepta ? 'Aceptar' : 'Devolver'}
-                            variante="default"
-                            minimo={5}
-                            accion={async (nota) => {
-                              await resolver.mutateAsync({ pagoId: d.pago_id, data: { acepta, nota } })
-                              toast.success(acepta ? 'Discrepancia resuelta' : 'Propuesta devuelta')
-                              await reporte.refetch()
-                            }}
-                          />
-                        ))}
+                        {([true, false] as const).map((acepta) => {
+                          const confirmaDevolucion = acepta && d.requiere_confirmar_devolucion
+                          const confirmar = confirmaDevolucion ? 'Confirmar devolución realizada' : acepta ? 'Aceptar' : 'Devolver al Gestor'
+                          return (
+                            <DialogoMotivo
+                              key={String(acepta)}
+                              disparador={
+                                <Button variant="outline" disabled={!d.propuesta}>
+                                  {confirmar}
+                                </Button>
+                              }
+                              titulo={`${confirmar} · ${d.folio}`}
+                              descripcion={confirmaDevolucion
+                                ? `Confirma que ya se devolvieron ${formatoPesos(d.monto)} (${METODOS[d.metodo] ?? d.metodo}). Se registrará la devolución y se cancelará el recibo asociado. Propuesta: ${d.propuesta}`
+                                : d.propuesta ?? ''}
+                              confirmar={confirmar}
+                              variante="default"
+                              minimo={5}
+                              campo="nota"
+                              accion={async (nota) => {
+                                await resolver.mutateAsync({ pagoId: d.pago_id, data: { acepta, nota, confirma_devolucion: confirmaDevolucion } })
+                                toast.success(acepta ? 'Discrepancia resuelta' : 'Propuesta devuelta')
+                                await reporte.refetch()
+                              }}
+                            />
+                          )
+                        })}
                       </div>
                     ) : propone && (
                       <DialogoMotivo
                         disparador={<Button variant="outline">Proponer solución</Button>}
                         titulo={`Proponer solución para ${d.folio}`}
-                        descripcion="Anota qué se debe hacer (por ejemplo, devolver en el panel de Openpay). El Director decide y queda en la bitácora."
+                        descripcion={d.requiere_confirmar_devolucion
+                          ? 'Registra cómo se realizó la devolución. El Director confirma que el dinero ya fue devuelto.'
+                          : 'Anota qué se debe hacer (por ejemplo, devolver en el panel de Openpay). El Director decide y queda en la bitácora.'}
                         confirmar="Enviar al Director"
                         variante="default"
                         minimo={5}

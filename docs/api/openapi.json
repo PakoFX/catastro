@@ -14855,7 +14855,8 @@
           "metodo",
           "monto",
           "monto_orden",
-          "motivo"
+          "motivo",
+          "requiere_confirmar_devolucion"
         ],
         "properties": {
           "completado_en": {
@@ -14899,6 +14900,10 @@
               "null"
             ],
             "description": "Lo que propone el Gestor."
+          },
+          "requiere_confirmar_devolucion": {
+            "type": "boolean",
+            "description": "Indica si aceptar exige confirmar que la devolución externa ya se realizó."
           }
         }
       },
@@ -16413,6 +16418,17 @@
           }
         }
       },
+      "CargoHistorico": {
+        "type": "object",
+        "required": ["monto", "metodo", "estado", "completado_en", "devolucion"],
+        "properties": {
+          "monto": { "type": "string", "description": "Importe efectivamente cobrado en MXN." },
+          "metodo": { "type": "string", "enum": ["card", "bank_account", "store"] },
+          "estado": { "type": "string", "enum": ["completed", "refunded"] },
+          "completado_en": { "type": ["string", "null"], "format": "date-time" },
+          "devolucion": { "type": ["string", "null"], "enum": ["en_proceso", "hecha", "sin_confirmacion", null] }
+        }
+      },
       "PagoTramite": {
         "type": "object",
         "description": "Cuánto cuesta el trámite y cómo van sus intentos de pago.",
@@ -16431,6 +16447,11 @@
               "$ref": "#/components/schemas/CargoTramite"
             },
             "description": "Del más reciente al más viejo."
+          },
+          "historial": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/CargoHistorico" },
+            "description": "Cargos efectivamente cobrados de todas las órdenes del trámite."
           },
           "conceptos": {
             "type": "array",
@@ -17172,6 +17193,10 @@
           "acepta": {
             "type": "boolean",
             "description": "`false` devuelve la propuesta al Gestor."
+          },
+          "confirma_devolucion": {
+            "type": "boolean",
+            "description": "Confirma que el dinero ya fue devuelto. Se exige en la resolución manual."
           },
           "nota": {
             "type": "string",

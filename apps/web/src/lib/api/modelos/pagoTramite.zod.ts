@@ -17,6 +17,13 @@ export const PagoTramite = zod.object({
   "referencia": zod.string().nullish().describe('CLABE (SPEI) o referencia de tienda.'),
   "url_comprobante": zod.string().nullish().describe('Código de barras de tienda.')
 })).describe('Del más reciente al más viejo.'),
+  "historial": zod.array(zod.object({
+  "monto": zod.string().describe('Importe efectivamente cobrado en MXN.'),
+  "metodo": zod.enum(['card', 'bank_account', 'store']),
+  "estado": zod.enum(['completed', 'refunded']),
+  "completado_en": zod.iso.datetime({"offset":true}).nullable(),
+  "devolucion": zod.union([zod.literal('en_proceso'),zod.literal('hecha'),zod.literal('sin_confirmacion'),zod.literal(null)]).nullable()
+})).optional().describe('Cargos efectivamente cobrados de todas las órdenes del trámite.'),
   "conceptos": zod.array(zod.object({
   "descripcion": zod.string(),
   "monto": zod.string(),
