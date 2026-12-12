@@ -132,3 +132,26 @@ test('EVE-1 · un predio que no es suyo no ofrece movimientos, y la fusión solo
   await expect(dialogo.getByRole('group', { name: 'Tus otros predios' })).toBeVisible()
   await expect(dialogo.getByText(/Ajena/)).toHaveCount(0)
 })
+
+test('#865 · RF-MOV-05 · la baja sin causa pide la causa en español', async ({ page }) => {
+  let pedida = false
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: ciudadano }))
+  await page.route('**/api/v1/cuentas/identidad', (r) =>
+    r.fulfill({ json: { probada: true, tipo_persona: 'fisica', estado: 'validada', documentos: [] } }),
+  )
+  await page.route('**/api/v1/predios/mios', (r) => r.fulfill({ json: [mio(A, '0104000010100100700001')] }))
+  await page.route('**/api/v1/predios/mios/oposiciones', (r) => r.fulfill({ json: [] }))
+  await page.route('**/api/v1/predios/mios/seguimientos', (r) => r.fulfill({ json: [] }))
+  await page.route('**/api/v1/predios/mios/geometria', (r) => r.fulfill({ json: { type: 'FeatureCollection', features: [] } }))
+  await page.route(`**/api/v1/predios/${A}`, (r) => r.fulfill({ json: ficha }))
+  await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  await page.route('**/api/v1/tramites/movimiento', (r) => ((pedida = true), r.fulfill({ status: 500 })))
+  await page.goto(`/mis-predios?tipo=baja&predio=${A}`)
+  await page.getByRole('region', { name: 'Acciones del predio seleccionado' }).getByRole('button', { name: 'Dar de baja' }).click()
+  const dialogo = page.getByRole('dialog')
+  await dialogo.getByRole('button', { name: 'Solicitar baja' }).click()
+  await expect(dialogo.getByText('Elige la causa de la baja')).toBeVisible()
+  await expect(dialogo.getByText(/Invalid input/)).toHaveCount(0)
+  expect(pedida).toBe(false)
+})

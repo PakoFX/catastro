@@ -35,7 +35,8 @@ const TEXTOS = {
 
 const ENVIAR = { fusion: 'Solicitar fusión', subdivision: 'Solicitar subdivisión', baja: 'Solicitar baja' } as const
 
-const esquema = z.object({ causa: z.string(), predios: z.array(z.uuid()).min(1, 'Elige al menos un predio colindante') })
+// #865: el radio sin elegir manda null; el mensaje en español lo pone `enviar`.
+const esquema = z.object({ causa: z.string().nullable(), predios: z.array(z.uuid()).min(1, 'Elige al menos un predio colindante') })
 
 /** RF-MOV-03/04/05: el ciudadano pide fusionar, subdividir o dar de baja desde la ficha de su predio. */
 export function DialogoMovimiento({
