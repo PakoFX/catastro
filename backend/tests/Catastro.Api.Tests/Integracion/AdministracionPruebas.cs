@@ -792,7 +792,7 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         var (_, c) = await Adm();
         var ven = await Sesion((await CrearUsuario(Rol.Gestor)).Id, true);
         // Fecha futura única por corrida (la tabla es compartida entre pruebas).
-        var lunes = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(400 + Random.Shared.Next(3000));
+        var lunes = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(400 + Random.Shared.Next(300)); // dentro de los dos años que se aceptan
         lunes = lunes.AddDays(1 - (int)lunes.DayOfWeek);
         var fecha = lunes.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var sabado = lunes.AddDays(5).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

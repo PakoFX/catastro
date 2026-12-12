@@ -27,11 +27,16 @@ public sealed record DiaInhabil
     public DateOnly Fecha { get; }
     public string Motivo { get; }
 
+    /// <summary>Hasta cuántos años adelante se agrega un día inhábil: más allá es un error de captura (9999-12-31).</summary>
+    public const int AniosAdelante = 2;
+
     private DiaInhabil(DateOnly fecha, string motivo) => (Fecha, Motivo) = (fecha, motivo);
 
     public static DiaInhabil Nuevo(DateOnly fecha, string motivo, DateOnly hoy) =>
         fecha <= hoy
             ? throw new Validacion("fecha", "Solo se agregan días a partir de mañana")
+            : fecha > hoy.AddYears(AniosAdelante)
+            ? throw new Validacion("fecha", $"Solo se agregan días de los próximos {AniosAdelante} años")
             : fecha.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday
             ? throw new Validacion("fecha", "Los sábados y domingos ya son inhábiles")
             : new DiaInhabil(fecha, ReglasCatalogos.Texto("motivo", motivo, 120));

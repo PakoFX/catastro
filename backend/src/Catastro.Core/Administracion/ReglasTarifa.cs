@@ -32,8 +32,9 @@ public static class ReglasTarifa
     private static string Dia(DateOnly d) => d.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// Una versión programada se corrige en su lugar: el monto y el primer día. El primer día queda de hoy en adelante,
-    /// después del inicio de la versión anterior y antes del de la siguiente.
+    /// Una versión programada se corrige en su lugar: el monto y el primer día. El primer día queda de hoy en adelante
+    /// (de mañana si ya hay una versión anterior: hoy ya se cobra con su precio), después del inicio de la versión
+    /// anterior y antes del de la siguiente.
     /// </summary>
     public static void ValidarEdicion(Tarifa t, Tarifa? anterior, Dinero monto, DateOnly desde, DateOnly hoy)
     {
@@ -42,13 +43,11 @@ public static class ReglasTarifa
         {
             throw new Conflicto("Esta versión ya entró en vigor y no se edita; para cambiar el precio, publica una versión nueva");
         }
-        if (monto.ComoDecimal > NuevaTarifa.MontoMaximo)
+        NuevaTarifa.ValidarMonto(monto);
+        NuevaTarifa.ValidarInicio(desde, hoy);
+        if (anterior is not null && desde <= hoy)
         {
-            throw new Validacion("monto", "El monto no puede pasar de $9,999,999,999.99");
-        }
-        if (desde < hoy)
-        {
-            throw new Validacion("vigente_desde", "La vigencia no puede empezar antes de hoy");
+            throw new Validacion("vigente_desde", "Tiene que empezar a partir de mañana: hoy ya se cobra con el precio de la versión anterior");
         }
         if (anterior is not null && desde <= anterior.Desde)
         {
