@@ -140,7 +140,7 @@ public static class ServicioCuentas
         // El correo se prueba al usar el enlace, que solo llega ahí.
         await tx.MarcarCorreoVerificado(id, ct);
         var token = p.Azar.Token();
-        await tx.CrearToken(id, PropositoToken.RecuperarPassword, Hash.Sha256(token), p.Reloj.Ahora().AddHours(72), ct);
+        await tx.CrearToken(id, PropositoToken.RecuperarPassword, Hash.Sha256(token), p.Reloj.Ahora().AddHours(Catastro.Core.Administracion.ReglasAdministracion.HorasInvitacion), ct);
         await tx.Encolar(Correos.Invitacion(r.Correo, rol.Nombre, $"{p.UrlPublica}/restablecer?token={token}"), null, ct);
         await tx.Confirmar(ct);
         return id;

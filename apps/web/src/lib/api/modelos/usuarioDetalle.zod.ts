@@ -9,10 +9,13 @@ import * as zod from 'zod';
 
 export const UsuarioDetalle = zod.object({
   "bloqueado_hasta": zod.iso.datetime({"offset":true}).nullish().describe('Fin del bloqueo temporal por intentos, si lo hay.'),
+  "celular": zod.string().nullish().describe('Celular de la cuenta; si está verificado lo dice `celular_verificado` (#869).'),
   "celular_verificado": zod.boolean(),
   "correo_verificado": zod.boolean(),
   "eliminada_en": zod.iso.datetime({"offset":true}).nullish().describe('Cuándo la eliminó su dueño; `null` si no. Una cuenta eliminada no se reactiva (#837).'),
   "intentos_fallidos": zod.int(),
+  "invitacion_pendiente": zod.boolean().optional().describe('Cuenta del personal que todavía no elige su contraseña ni ha entrado; se le puede reenviar la invitación (#869).'),
+  "invitacion_vence": zod.iso.datetime({"offset":true}).nullish().describe('Cuándo vence el enlace vigente para elegir la contraseña; `null` si no hay uno o ya venció (#869).'),
   "permisos": zod.array(zod.string()).describe('Permisos de su rol.'),
   "sesiones_activas": zod.int().describe('Sesiones vigentes (no revocadas, no expiradas, con uso en los últimos 30 min).'),
   "tiene_llave_firma": zod.boolean().nullish().describe('Si el Director puede firmar documentos con su llave; `null` en los demás roles (#703).'),
