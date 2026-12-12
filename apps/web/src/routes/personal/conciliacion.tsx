@@ -112,7 +112,8 @@ function Conciliacion() {
                       <div className="flex flex-wrap gap-2">
                         {([true, false] as const).map((acepta) => {
                           const confirmaDevolucion = acepta && d.requiere_confirmar_devolucion
-                          const confirmar = confirmaDevolucion ? 'Confirmar devolución realizada' : acepta ? 'Aceptar' : 'Devolver al Gestor'
+                          const confirmar = confirmaDevolucion ? 'Confirmar devolución realizada' : acepta ? 'Aceptar' : 'Devolver'
+                          const titulo = confirmaDevolucion ? 'Confirmar devolución realizada' : acepta ? 'Aceptar la propuesta' : 'Devolver al Gestor'
                           return (
                             <DialogoMotivo
                               key={String(acepta)}
@@ -121,7 +122,7 @@ function Conciliacion() {
                                   {confirmar}
                                 </Button>
                               }
-                              titulo={`${confirmar} · ${d.folio}`}
+                              titulo={`${titulo} · ${d.folio}`}
                               descripcion={confirmaDevolucion
                                 ? `Confirma que ya se devolvieron ${formatoPesos(d.monto)} (${METODOS[d.metodo] ?? d.metodo}). Se registrará la devolución y se cancelará el recibo asociado. Propuesta: ${d.propuesta}`
                                 : d.propuesta ?? ''}
