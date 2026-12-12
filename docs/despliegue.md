@@ -1,9 +1,9 @@
 # Despliegue en la VPS
 
-Cómo funciona y por qué: `docs/adr/0004-despliegue-vps-ghcr.md`. Resumen: al fusionar a `main`, GitHub Actions corre CI y sube las imágenes a GHCR; luego el runner self-hosted de la VPS baja esas imágenes y corre `make desplegar AMBIENTE=produccion`.
+Cómo funciona y por qué: `docs/adr/0004-despliegue-vps-ghcr.md`. Resumen: el CI corre en el PR hacia `main`; al fusionar, GitHub Actions compila las imágenes y las sube a GHCR; luego el runner self-hosted de la VPS baja esas imágenes y corre `make desplegar AMBIENTE=produccion`.
 
 ```
- push a main ──> CI ──> imágenes a GHCR (etiqueta = SHA) ──> runner en la VPS: checkout SHA + make desplegar
+ push a main ──> imágenes a GHCR (etiqueta = SHA) ──> runner en la VPS: checkout SHA + make desplegar
    (runners de GitHub)                                              │
                                      Internet :80/:443 ──> Caddy (web) ──> /api ──> api ──> postgis
                                                                        └─> /martin ──> martin ─┘

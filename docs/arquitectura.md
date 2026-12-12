@@ -249,7 +249,7 @@ El proyecto se gobierna por documentos que mandan sobre el código: la ERS es la
 - **ADR** (`docs/adr/`): 0001 archivos en Cloudflare R2, 0002 correo con Resend, 0003 Git Flow, 0004 despliegue en VPS con GHCR.
 - **API**: `docs/api/openapi.json` generado por `make openapi`; Swagger en `/api/v1/docs`.
 - **Documentos formales**: LaTeX con la plantilla institucional (`docs/plantillas/`), identidad gráfica en `docs/identidad/`, prototipo visual en `docs/prototipo/`, notas de versión en `docs/versiones/`.
-- **Git Flow** (ADR-0003): `feature/*` y `bugfix/*` desde `develop` con squash; `release/X.Y.Z` y `hotfix/X.Y.Z` a `main` con merge commit y etiqueta, y back-merge a `develop`. Conventional Commits en español.
+- **Git Flow** (ADR-0003): `feature/*` y `bugfix/*` desde `develop` con «Rebase and merge»; `release/X.Y.Z` y `hotfix/X.Y.Z` a `main` con merge commit y etiqueta, y back-merge a `develop`. Conventional Commits en español.
 - **Skills para agentes de IA** (`.agents/skills/`, enlazadas como `.claude/skills` y `.agent`): `catastro-flujo`, `catastro-backend`, `catastro-frontend`, `catastro-docs`. `AGENTS.md` es la instrucción base; `CLAUDE.md` la importa y `GEMINI.md` es un enlace.
 - **Marcador de deuda**: los comentarios `ponytail:` (43 en el código) señalan simplificaciones conscientes y cómo crecerlas.
 
