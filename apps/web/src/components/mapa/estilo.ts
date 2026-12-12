@@ -10,6 +10,8 @@ export const CENTRO: [number, number] = [-94.4706, 18.1447]
  * No se aleja ni se arrastra fuera del municipio (todo lo de INEGI, con ~2 km de margen): sin esto
  * el mapa se pierde en un fondo vacío.
  */
+/** #866: extensión de todas las colonias del padrón (cartografía de INEGI), para abrir los mapas por colonia completos. */
+export const COLONIAS: [[number, number], [number, number]] = [[-94.603, 18.075], [-94.257, 18.191]]
 export const LIMITES = { maxBounds: [[-94.63, 18.05], [-94.23, 18.22]] as [[number, number], [number, number]], minZoom: 11 }
 /** Teselas filtradas por RLS. Plano pinta cuerpos y Satelital piezas, ambos desde z13. */
 const teselasPredios = (base: Base) => {
