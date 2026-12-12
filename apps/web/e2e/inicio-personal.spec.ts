@@ -189,7 +189,7 @@ test('KAT-29: el Administrador consulta casos recientes y vencidos desde la port
   const tablero = page.getByRole('region', { name: 'Bandeja de trabajo' })
   await sinBrincos(page, {
     saludo: page.getByRole('heading', { name: 'Bienvenido, María Flores' }),
-    fecha: page.getByRole('region', { name: 'Fecha' }),
+    descripcion: page.getByText('Administración · resumen de la operación'),
   }, async () => {
     responder()
     await expect(tablero).toBeVisible()
