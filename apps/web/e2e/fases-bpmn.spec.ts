@@ -351,6 +351,45 @@ test('RF-TRA-11 · la captura se lee con nombres y sin encimarse', async ({ page
   })
 })
 
+test('RF-TRA-11 · los números de la captura no aceptan letras ni signos y no se guardan vacíos', async ({ page }) => {
+  await sesion(page, 'GES', ['tramite:ver:todos', 'cedula:editar:todos'])
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite('en_revision') }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: caso }))
+  const envios: { construcciones: object[] }[] = []
+  await page.route(`**/api/v1/tramites/${FOLIO}/captura`, (r) => {
+    if (r.request().method() !== 'GET') envios.push(r.request().postDataJSON())
+    return r.fulfill({ json: capturaConConstruccion(true) })
+  })
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  const [anio, area, niveles] = [page.locator('#anio-0'), page.locator('#area-0'), page.locator('#niv-0')]
+  const guardar = page.getByRole('button', { name: 'Guardar captura' })
+  await expect(area).toHaveValue('307.57')
+
+  await area.fill('')
+  await area.pressSequentially('-1e2m0,5')
+  await expect(area).toHaveValue('120,5')
+  await niveles.fill('')
+  await niveles.pressSequentially('-e')
+  await expect(niveles).toHaveValue('')
+  await anio.fill('1500')
+
+  // El vacío se queda vacío (antes pasaba a 0), dice qué falta y no se manda; el foco va al primero.
+  await guardar.click()
+  await expect(anio).toBeFocused()
+  await expect(anio).toHaveAttribute('aria-invalid', 'true')
+  await expect(page.locator('#anio-0-error')).toContainText('Escribe un año de 1800 a')
+  await expect(page.locator('#niv-0-error')).toHaveText('Escribe de 1 a 100 niveles')
+  await expect(page.locator('#area-0-error')).toBeEmpty()
+  expect(envios).toHaveLength(0)
+
+  await anio.fill('1992')
+  await niveles.fill('3')
+  await guardar.click()
+  await expect(page.getByText('Captura guardada')).toBeVisible()
+  expect(envios).toHaveLength(1)
+  expect(envios[0]!.construcciones[0]).toMatchObject({ anio: 1992, area_m2: 120.5, niveles: 3 })
+})
+
 test('RF-TRA-11 · la captura de la cédula emitida dice que es solo lectura', async ({ page }) => {
   await sesion(page, 'DIR', ['tramite:ver:todos', 'cedula:firmar:todos'])
   await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite('emitido') }))
