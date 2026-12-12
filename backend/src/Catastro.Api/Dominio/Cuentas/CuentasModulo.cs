@@ -65,10 +65,16 @@ public sealed class CuentasModulo : IModulo
             .WithSummary("Genera un secreto TOTP para enrolar la app autenticadora (aún no se guarda).")
             .ProducesProblem(409);
         g.MapPut("/sesiones/actual/totp", ConfirmarTotp).WithName("confirmar_totp")
-            .WithSummary("Confirma el enrolamiento con el primer código y eleva la sesión.")
+            .WithSummary("Confirma el enrolamiento con el primer código, eleva la sesión y devuelve, una sola vez, los 10 códigos de recuperación (RF-CTA-15).")
             .ProducesProblem(409).ProducesProblem(422);
+        g.MapDelete("/sesiones/actual/totp", QuitarTotp).WithName("quitar_totp")
+            .WithSummary("RF-CTA-15: quita la app autenticadora propia y sus códigos de recuperación para configurarla otra vez. Pide segundo factor reciente.")
+            .Produces(204).ProducesProblem(403).ProducesProblem(409);
+        g.MapPost("/sesiones/actual/codigos-recuperacion", RegenerarCodigos).WithName("regenerar_codigos_recuperacion")
+            .WithSummary("RF-CTA-15: 10 códigos de recuperación nuevos; los anteriores dejan de servir. Pide segundo factor reciente.")
+            .ProducesProblem(403).ProducesProblem(409);
         g.MapPost("/sesiones/actual/segundo-factor", SegundoFactor).WithName("segundo_factor")
-            .WithSummary("Segundo factor de la sesión: código de la app autenticadora.")
+            .WithSummary("Segundo factor de la sesión: código de la app autenticadora o uno de recuperación (RF-CTA-15).")
             .ProducesProblem(403).ProducesProblem(422);
         g.MapPost("/sesiones/actual/efirma/reto", RetoEfirma).WithName("reto_efirma")
             .WithSummary("Genera un reto de un solo uso para probar la e.firma (la llave privada no se envia).")
@@ -142,8 +148,8 @@ public sealed class CuentasModulo : IModulo
 
     private static async Task<Ok<SesionActual>> SesionActual(Sesion s, Pg pg, Llavero llavero, CancellationToken ct)
     {
-        var (permisos, tieneEfirma, nombre, llave) = await ServicioCuentas.SesionActual(pg, llavero, s.Ctx, s.Actor.UsuarioId, ct);
-        return TypedResults.Ok(new SesionActual(s.Actor.Rol.Clave(), s.Elevada, s.SegundoFactor, tieneEfirma, [.. permisos.Select(x => x.ToString())], nombre, llave));
+        var (permisos, tieneEfirma, nombre, llave, codigos) = await ServicioCuentas.SesionActual(pg, llavero, s.Ctx, s.Actor.UsuarioId, ct);
+        return TypedResults.Ok(new SesionActual(s.Actor.Rol.Clave(), s.Elevada, s.SegundoFactor, tieneEfirma, [.. permisos.Select(x => x.ToString())], nombre, llave, codigos));
     }
 
     private static async Task<NoContent> EliminarCuenta(SolicitudEliminarCuenta c, Sesion s, Pg pg, PuertosCuentas p, HttpContext http, CancellationToken ct)
@@ -250,17 +256,33 @@ public sealed class CuentasModulo : IModulo
         return new Catastro.Core.Cuentas.OrigenAcceso(http.Connection.RemoteIpAddress, agente);
     }
 
-    private static async Task<NoContent> ConfirmarTotp(
-        Sesion s, ConfirmarTotp c, Pg pg, Totp totp, IReloj reloj, HttpContext http, CancellationToken ct)
+    private static async Task<Ok<CodigosRecuperacionNuevos>> ConfirmarTotp(
+        Sesion s, ConfirmarTotp c, Pg pg, PuertosCuentas p, Totp totp, HttpContext http, CancellationToken ct) =>
+        TypedResults.Ok(new CodigosRecuperacionNuevos(await ServicioCuentas.ConfirmarTotp(pg, p, totp, s.Ctx, s.Id, c.Secreto, c.Codigo, Origen(http), ct)));
+
+    private static async Task<NoContent> QuitarTotp(Sesion s, Pg pg, CancellationToken ct)
     {
-        await ServicioCuentas.ConfirmarTotp(pg, totp, reloj, s.Ctx, s.Id, c.Secreto, c.Codigo, Origen(http), ct);
+        if (!s.Elevada)
+        {
+            throw new SegundoFactorVencido();
+        }
+        await ServicioCuentas.QuitarMiTotp(pg, s.Ctx, ct);
         return TypedResults.NoContent();
     }
 
-    private static async Task<NoContent> SegundoFactor(
-        Sesion s, CodigoTotp c, Pg pg, Totp totp, IReloj reloj, HttpContext http, CancellationToken ct)
+    private static async Task<Ok<CodigosRecuperacionNuevos>> RegenerarCodigos(Sesion s, Pg pg, PuertosCuentas p, Totp totp, CancellationToken ct)
     {
-        await ServicioCuentas.VerificarSegundoFactor(pg, totp, reloj, s.Ctx, s.Id, c.Codigo, Origen(http), ct);
+        if (!s.Elevada)
+        {
+            throw new SegundoFactorVencido();
+        }
+        return TypedResults.Ok(new CodigosRecuperacionNuevos(await ServicioCuentas.RegenerarCodigos(pg, p, totp, s.Ctx, ct)));
+    }
+
+    private static async Task<NoContent> SegundoFactor(
+        Sesion s, CodigoTotp c, Pg pg, PuertosCuentas p, Totp totp, HttpContext http, CancellationToken ct)
+    {
+        await ServicioCuentas.VerificarSegundoFactor(pg, p, totp, s.Ctx, s.Id, c.Codigo, Origen(http), ct);
         return TypedResults.NoContent();
     }
 

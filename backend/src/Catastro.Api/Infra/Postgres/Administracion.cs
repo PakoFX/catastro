@@ -355,8 +355,12 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
             "SELECT correo::text FROM seguridad.usuario WHERE usuario_id = @id", new { id = id.Valor }, ct))!;
 
     public Task QuitarTotpUsuario(UsuarioId id, CancellationToken ct = default) =>
+        // RF-CTA-15 (#889): sus códigos de recuperación se van con la app autenticadora.
         Conexion.ExecuteAsync(Cmd(
-            "UPDATE seguridad.usuario SET totp_secreto_cifrado = NULL, totp_ultimo_paso = NULL WHERE usuario_id = @id", new { id = id.Valor }, ct));
+            """
+            DELETE FROM seguridad.codigo_recuperacion WHERE usuario_id = @id;
+            UPDATE seguridad.usuario SET totp_secreto_cifrado = NULL, totp_ultimo_paso = NULL WHERE usuario_id = @id;
+            """, new { id = id.Valor }, ct));
 
     public Task QuitarEfirmaUsuario(UsuarioId id, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(

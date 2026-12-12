@@ -117,6 +117,7 @@ public static class Correos
     private const string AsuntoReactivacionRechazada = "Sobre tu solicitud · Catastro de Coatzacoalcos";
     private const string AsuntoInvitacion = "Tu cuenta del Catastro de Coatzacoalcos";
     private const string AsuntoCuentaEliminada = "Eliminamos tu cuenta · Catastro de Coatzacoalcos";
+    private const string AsuntoCodigoRecuperacion = "Entraste con un código de recuperación · Catastro de Coatzacoalcos";
 
     /// <summary>
     /// #598: de qué se trata un correo de la cuenta, por su asunto, para que el Administrador vea de un vistazo los de
@@ -126,7 +127,7 @@ public static class Correos
     {
         AsuntoVerificacion or AsuntoBienvenida => "verificacion",
         AsuntoYaTienesCuenta or AsuntoIntentoConTuCurp => "intento_registro",
-        AsuntoRecuperacion or AsuntoCodigo or AsuntoCuentaBloqueada or AsuntoCuentaEliminada => "acceso",
+        AsuntoRecuperacion or AsuntoCodigo or AsuntoCuentaBloqueada or AsuntoCuentaEliminada or AsuntoCodigoRecuperacion => "acceso",
         AsuntoEnlaceReactivacion or AsuntoReactivacionEnRevision or AsuntoReactivada or AsuntoReactivacionRechazada => "reactivacion",
         AsuntoInvitacion => "invitacion",
         _ => "tramite",
@@ -288,6 +289,23 @@ public static class Correos
         ],
         ("Elegir contraseña nueva", enlace),
         "Si fuiste tú y ya la recordaste, solo espera a que pase el bloqueo.").Mensaje(para);
+
+    /// <summary>RF-CTA-15 (#889): se usó un código de recuperación del segundo factor; dice cuántos quedan.</summary>
+    public static EnviarCorreo CodigoRecuperacionUsado(Correo para, int restantes, string enlace) => new Plantilla(
+        AsuntoCodigoRecuperacion,
+        "Entraste con un código de recuperación",
+        [
+            "Se inició sesión en tu cuenta del Catastro Municipal con uno de tus códigos de recuperación, en lugar del código de tu app autenticadora.",
+            restantes switch
+            {
+                0 => "Ya no te quedan códigos sin usar: genera otros desde tu cuenta.",
+                1 => "Te queda 1 código sin usar.",
+                _ => $"Te quedan {restantes} códigos sin usar.",
+            },
+            "Si perdiste tu app autenticadora, vuelve a configurarla al entrar.",
+        ],
+        ("Entrar al Catastro", enlace),
+        "Si no fuiste tú, cambia tu contraseña y avisa al Administrador.").Mensaje(para);
 
     /// <summary>#592: enlace para pedir que se reactive una cuenta dada de baja.</summary>
     public static EnviarCorreo EnlaceReactivacion(Correo para, string enlace) => new Plantilla(

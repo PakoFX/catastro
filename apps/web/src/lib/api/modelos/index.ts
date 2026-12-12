@@ -44,6 +44,7 @@ export * from './coberturaServicio.zod';
 export * from './cobrosTramite.zod';
 export * from './codigoAceptacion.zod';
 export * from './codigoTotp.zod';
+export * from './codigosRecuperacionNuevos.zod';
 export * from './coeficienteCaptura.zod';
 export * from './coleccionPredios.zod';
 export * from './coloniaAdeudo.zod';

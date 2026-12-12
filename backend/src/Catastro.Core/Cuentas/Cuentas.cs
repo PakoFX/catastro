@@ -382,6 +382,21 @@ public interface IRepoCuentas
 
     Task<byte[]?> TotpDe(UsuarioId id, CancellationToken ct = default);
 
+    /// <summary>RF-CTA-15 (#889): cambia los códigos de recuperación de la cuenta por estas huellas; los anteriores ya no sirven.</summary>
+    Task GuardarCodigosRecuperacion(UsuarioId id, IReadOnlyList<byte[]> huellas, CancellationToken ct = default);
+
+    /// <summary>
+    /// RF-CTA-15: marca usado el código con esa huella si es de la cuenta y no se ha usado. Atómico: de dos peticiones
+    /// simultáneas con el mismo código, solo una gana.
+    /// </summary>
+    Task<bool> UsarCodigoRecuperacion(UsuarioId id, byte[] huella, DateTimeOffset ahora, CancellationToken ct = default);
+
+    /// <summary>RF-CTA-15: códigos sin usar; <c>null</c> si la cuenta no tiene app autenticadora.</summary>
+    Task<int?> CodigosRecuperacionRestantes(UsuarioId id, CancellationToken ct = default);
+
+    /// <summary>RF-CTA-15: quita la app autenticadora propia y sus códigos, para configurarla otra vez.</summary>
+    Task QuitarTotp(UsuarioId id, CancellationToken ct = default);
+
     /// <summary>Persiste intentos y bloqueo tras un acceso correcto (los deja en cero).</summary>
     Task GuardarAcceso(Usuario usuario, CancellationToken ct = default);
 
