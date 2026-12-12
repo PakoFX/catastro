@@ -98,7 +98,7 @@ No hace falta ningún secret: el job usa el `GITHUB_TOKEN` para el checkout y pa
 | --- | --- |
 | Desplegar | fusionar a `main` (release/hotfix) |
 | Regresar a una versión anterior | *Actions → Desplegar → Run workflow*, `etiqueta` = SHA de un despliegue que funcionó. No deshace migraciones |
-| Respaldo de la base | Cada despliegue hace uno antes de migrar, en `~/catastro/respaldos` de la VPS (quedan los 5 últimos); si falla, no se despliega. A mano: `make respaldar AMBIENTE=produccion` |
+| Respaldo de la base | Diario en R2 (sección «Respaldos»). Además, cada despliegue hace uno antes de migrar, en `~/catastro/respaldos` de la VPS (quedan los 5 últimos); si falla, no se despliega. A mano: `make respaldar AMBIENTE=produccion` o `catastro-respaldo respaldar` |
 | Restaurar un respaldo | Con la API detenida: `docker compose … exec -T postgis pg_restore --clean --if-exists -U <dueño> -d catastro < archivo.dump` |
 | Ver logs | `make logs AMBIENTE=produccion S=api` (o `S=web`), desde `~/catastro`. Los del despliegue: pestaña Actions |
 | Estado | `make ps AMBIENTE=produccion` |
@@ -106,7 +106,36 @@ No hace falta ningún secret: el job usa el `GITHUB_TOKEN` para el checkout y pa
 | Desplegar a mano (sin GHCR) | `make desplegar AMBIENTE=produccion` en la VPS: compila ahí, corre `make check` antes (necesita el SDK de .NET 10 y Bun) |
 | Webhook de Openpay | `https://<DOMINIO>/api/v1/...` con `OPENPAY_WEBHOOK_USER`/`_PASSWORD` |
 
+## Respaldos
+
+Fuera de la VPS, en el bucket de R2 `catastro-respaldos`, con `infra/respaldo/catastro-respaldo.sh` (corre en la VPS como root, solo necesita Docker):
+
+| Qué | Cuándo | Qué hace |
+| --- | --- | --- |
+| `catastro-respaldo respaldar` | Diario, 3:30 (hora de Coatzacoalcos) | `pg_dump` del contenedor de PostGIS, comprueba que se lee completo, lo sube a `r2:catastro-respaldos/produccion/`, comprueba que llegó igual y borra de R2 lo de más de 30 días. En la VPS deja los 3 últimos en `/root/respaldos/r2` |
+| `catastro-respaldo probar` | Domingos, 5:00 | Baja el último de R2 (falla si tiene más de 48 h), lo restaura en un PostGIS desechable sin red, cuenta filas de usuarios, personas, predios, trámites, recibos y bitácora, y borra el contenedor |
+
+Si cualquiera de los dos falla, manda un correo con Resend a `AVISAR`. Bitácora: `/var/log/catastro-respaldo.log`.
+
+### Instalarlo (una vez)
+
+1. **Cloudflare → R2:** crea el bucket `catastro-respaldos` y un token en *Manage API tokens* con permiso *Object Read & Write* **solo para ese bucket**. Anota el Account ID, el Access Key ID y el Secret Access Key (el secreto se ve una sola vez).
+2. **En la VPS**, desde una copia del repo:
+
+   ```bash
+   install -m 755 infra/respaldo/catastro-respaldo.sh /usr/local/bin/catastro-respaldo
+   install -m 644 infra/respaldo/crontab /etc/cron.d/catastro-respaldo
+   install -m 600 infra/respaldo/catastro-respaldo.env.ejemplo /etc/catastro-respaldo.env
+   nano /etc/catastro-respaldo.env          # llaves del token de R2 y AVISAR
+   catastro-respaldo respaldar && catastro-respaldo probar
+   ```
+
+### Restaurar desde R2
+
+1. Saca antes un respaldo de lo que hay (`catastro-respaldo respaldar`).
+2. Bájalo de R2: `catastro-respaldo lista` muestra los que hay y `catastro-respaldo bajar` trae el último (o `bajar <archivo>`) a `/root/respaldos/r2`.
+3. Con la API detenida (`docker stop catastro-produccion-api-1`): `docker exec -i catastro-produccion-postgis-1 sh -c 'pg_restore --clean --if-exists -U "$POSTGRES_USER" -d catastro' < archivo.dump`, y vuelve a levantar la API.
+
 ## Pendiente
 
-- Respaldo diario fuera de la VPS: los del despliegue viven en la misma máquina.
 - Staging: cabe en la misma VPS con `.env.staging`, otro `DOMINIO` y otros `HTTP_PUERTO`/`HTTPS_PUERTO`, pero dos Caddy no comparten 80/443; haría falta un proxy al frente.
