@@ -12,13 +12,24 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Usuarios: «Invitación pendiente» y «Reenviar invitación» para el personal nuevo (#869)
+
+- **Qué cambió:**
+  - **Ficha de la cuenta:** una cuenta del personal que todavía no elige su contraseña ni ha entrado sale «Invitación pendiente» en vez de «Activo», con la fecha en que vence el enlace (o «El enlace ya venció»). También se ven el celular y si está verificado.
+  - **«Reenviar invitación»:** el Administrador manda un enlace nuevo de 72 h y el anterior deja de servir. Pide segundo factor reciente y queda en la bitácora (`REENVIAR_INVITACION`). No se reenvía a ciudadanos, a cuentas dadas de baja o bloqueadas, ni a quien ya eligió su contraseña (409).
+  - **API:** `POST /usuarios/{id}/invitacion`; `GET /usuarios/{id}` agrega `celular`, `invitacion_pendiente` e `invitacion_vence`.
+- **Por qué:** el personal recién dado de alta salía «Activo» aunque nunca hubiera entrado, y si la invitación vencía o no llegaba, la única salida era «Olvidé mi contraseña» (#869).
+- **Pruebas:** unitarias `AdministracionPruebas.ReenvioDeInvitacion`; integración `AdministracionPruebas.Rf_Adm_01_InvitacionPendienteYReenvio` (pendiente, reenvío que anula el enlace, correo, bitácora, 403, 404, 409) y el reenvío entra en `Rf_Cta_08_AdministrarCuentasPideSegundoFactorReciente`; e2e `invitacion-pendiente.spec.ts`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. Sin migración; los enlaces reenviados siguen sirviendo hasta que venzan.
+
 ## 2026-12-11 · Catálogos: agregar un día inhábil avisa que quedó guardado
 
 - **Qué cambió:** al agregar un día inhábil sale el aviso «Día inhábil agregado: <motivo>», como en las demás ediciones de catálogos. Antes el diálogo se cerraba sin decir nada.
 - **Por qué:** en el recorrido de hoy con `adm@` no quedaba claro si el día se había guardado.
 - **Pruebas:** e2e `dia-inhabil.spec.ts`.
-- **Commit:** `pendiente`.
-- **Cómo revertirlo:** `git revert <hash>`. Solo web.
+- **Commit:** `c6caf70`.
+- **Cómo revertirlo:** `git revert c6caf70`. Solo web.
 
 ## 2026-12-11 · Tarifas: un renglón por concepto, cambiar precio, historial y corregir el cambio programado (#860)
 
