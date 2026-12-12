@@ -61,10 +61,15 @@ export type verificarResponse404 = {
   status: 404
 }
 
+export type verificarResponse429 = {
+  data: Problema
+  status: 429
+}
+
 export type verificarResponseSuccess = (verificarResponse200) & {
   headers: Headers;
 };
-export type verificarResponseError = (verificarResponse404) & {
+export type verificarResponseError = (verificarResponse404 | verificarResponse429) & {
   headers: Headers;
 };
 
