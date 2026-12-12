@@ -53,6 +53,31 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         return (http, await Escenario.PersonaDe(u));
     }
 
+    /// <summary>
+    /// RF-CTA-16: primero se valida la identidad y después se tramita. Sin validarla, la cuenta ciudadana no inicia
+    /// trámites ni ve los suyos ni sus predios (403); validada, sí.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Cta_16_SinValidarLaIdentidadNoSeTramita()
+    {
+        var (http, usuario) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (_, predio) = await Escenario.Predio(await Escenario.PersonaDe(usuario));
+        await Escenario.Sql("UPDATE seguridad.usuario SET identidad_probada = false WHERE usuario_id = @u", new { u = usuario.Valor });
+
+        var (estado, problema) = await Post(http, "/api/v1/tramites", new { tipo = "cedula", predio });
+        Assert.Equal(HttpStatusCode.Forbidden, estado);
+        Assert.Contains("valida tu identidad", problema.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Get(http, "/api/v1/tramites/mios")).Item1);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Get(http, "/api/v1/predios/mios")).Item1);
+        Assert.Equal(0L, await Escenario.Escalar<long>("SELECT count(*) FROM tramites.tramite WHERE solicitante_id = @u", new { u = usuario.Valor }));
+
+        // Un Gestor valida sus documentos: ya ve sus predios y trámites y puede iniciar uno.
+        await Escenario.Sql("UPDATE seguridad.usuario SET identidad_probada = true WHERE usuario_id = @u", new { u = usuario.Valor });
+        Assert.Equal(HttpStatusCode.Created, (await Post(http, "/api/v1/tramites", new { tipo = "cedula", predio })).Item1);
+        Assert.Equal(HttpStatusCode.OK, (await Get(http, "/api/v1/tramites/mios")).Item1);
+        Assert.Equal(HttpStatusCode.OK, (await Get(http, "/api/v1/predios/mios")).Item1);
+    }
+
     [Theory]
     [InlineData("validada", true)]
     [InlineData("por_revisar", true)]

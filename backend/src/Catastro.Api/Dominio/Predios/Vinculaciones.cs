@@ -102,10 +102,7 @@ public sealed class ServicioVinculaciones(Pg pg, IReloj reloj)
             throw new Validacion("folio_recibo", "Escribe el folio del último recibo");
         }
         await using var tx = await pg.Iniciar(ctx, ct);
-        if (actor.Rol == Rol.Moral && !await tx.IdentidadProbada(actor.UsuarioId, ct))
-        {
-            throw new Prohibido("tu cuenta de persona moral aún no está validada");
-        }
+        await tx.ExigirIdentidad(actor, ct);
         // Mismo límite que vincular (EVE-10): un folio que no es de un predio a tu nombre cuenta como intento fallido.
         ReglasPredio.PuedeIntentarVincular(await tx.IntentosFallidosVinculacion(
             actor.UsuarioId, reloj.Ahora().AddMinutes(-ReglasPredio.VentanaVincularMin), ct));

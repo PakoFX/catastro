@@ -3,6 +3,7 @@ using Catastro.Api.Infra;
 using Catastro.Api.Infra.Postgres;
 using Catastro.Core;
 using Catastro.Core.Pagos;
+using Catastro.Core.Predios;
 using Catastro.Core.Puertos;
 using Catastro.Core.Tramites;
 
@@ -18,7 +19,7 @@ public static class ServicioTramites
     /// principal, con fecha límite a 15 días hábiles.
     /// </summary>
     public static async Task<DetalleTramite> Solicitar<TTx>(IAlmacen<TTx> almacen, IReloj reloj, Contexto ctx, TipoTramite tipo, Guid predio, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos
+        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos, IRepoPredios
     {
         ArgumentNullException.ThrowIfNull(almacen);
         ArgumentNullException.ThrowIfNull(reloj);
@@ -29,6 +30,8 @@ public static class ServicioTramites
             throw new Validacion("tipo", "En línea solo se solicita cédula catastral o constancia de no adeudo");
         }
         await using var tx = await almacen.Iniciar(ctx, ct);
+        // RF-CTA-16: antes que buscar el predio, que la RLS oculta a la cuenta sin validar (sería un 404 sin motivo).
+        await tx.ExigirIdentidad(actor, ct);
         var p = await tx.PredioParaTramite(predio, ct) ?? throw new NoEncontrado("predio");
         await tx.BloquearPredio($"predio:{p.PredioId.Valor}", ct);
         if (await tx.TramiteAbierto(p.PredioId, tipo, ct) is { } folioAbierto)
@@ -49,10 +52,12 @@ public static class ServicioTramites
 
     /// <summary>Mis trámites (solicitante) o la bandeja (personal): RLS decide cuáles.</summary>
     public static async Task<Pagina<ResumenTramite>> Listar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, FiltroTramites filtro, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoTramites
+        where TTx : ITransaccion, IRepoTramites, IRepoPredios
     {
         ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(ctx);
         await using var tx = await almacen.Iniciar(ctx, ct);
+        await tx.ExigirIdentidad(ctx.ExigirActor(), ct);
         var pagina = await tx.ListarTramites(filtro, ct);
         await tx.Confirmar(ct);
         return pagina;
