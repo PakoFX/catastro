@@ -83,7 +83,7 @@ Un dato con reglas es un tipo, no un `string` ni un `double`. Viven en `Catastro
 ## Base de datos y RLS
 
 - La app se conecta como `catastro_app`, que NO es dueño de las tablas. El verificador usa `catastro_publico`. El dueño solo migra y siembra.
-- Migraciones solo hacia adelante en `db/migrations/`: **una migración aplicada no se edita**, lo nuevo va en la siguiente. `catastro-api migrar` lleva la cuenta en `_sqlx_migrations` (SHA-384 del archivo con LF).
+- Migraciones solo hacia adelante en `db/migrations/`: **una migración aplicada no se edita**, lo nuevo va en la siguiente. Las nuevas se crean con `make migracion NOMBRE=<qué_cambia>` (`AAAAMMDDHHMM_<qué_cambia>.sql`, fecha y hora UTC): así dos PR en paralelo no toman el mismo número. Las de 4 cifras (hasta la 0140) se quedan como están; la prueba `LasMigracionesNuevasLlevanFecha` rechaza una 0141. `catastro-api migrar` lleva la cuenta en `_sqlx_migrations` (SHA-384 del archivo con LF).
 - SQL plano con Dapper y parámetros `@nombre`. Nunca concatenar datos del cliente al SQL.
 - **UUID v7**: `uuidv7()` en la BD, `Guid.CreateVersion7()` en C#. Las PK internas son `bigint identity`; el UUID es el identificador público.
 - Lecturas pesadas por vistas; las materializadas se refrescan con `auditoria.refrescar_vistas(grupo)`. Fechas legales en hora de Coatzacoalcos; lo demás UTC.

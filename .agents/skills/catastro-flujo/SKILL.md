@@ -41,7 +41,7 @@ Ramas cortas (1–3 días). Una rama = un requisito o una fase. Docs, chore y pr
 
 ## 3. Orden de implementación (de abajo hacia arriba)
 
-1. **Migración** `db/migrations/000N_*.sql` si cambia el modelo (nunca editar 0001–0003). UUID v7, RLS y GRANT para `catastro_app`.
+1. **Migración** si cambia el modelo: `make migracion NOMBRE=<qué_cambia>` crea `db/migrations/AAAAMMDDHHMM_<qué_cambia>.sql` con la fecha y hora UTC. Una migración ya subida no se edita. UUID v7, RLS y GRANT para `catastro_app`.
 2. **`Catastro.Core`**: reglas puras con sus pruebas unitarias.
 3. **API**: repo (`Infra/Postgres/<Modulo>.cs`) → `Servicio.cs` → `<Modulo>Modulo.cs` con `.WithName(...)` y `s.Exigir(...)`.
 4. **Pruebas de la API**: integración contra PostGIS real + una prueba de autorización por cada rol que usa el endpoint. Nombradas con el RF.
