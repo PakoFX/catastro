@@ -12,7 +12,7 @@ import { MarcoTabla } from '@/components/datos/MarcoTabla'
 import { CancelarRecibo } from '@/components/pagos/CancelarRecibo'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { interpretarError } from '@/lib/api/cliente'
+import { interpretarError, textoError } from '@/lib/api/cliente'
 import { getReporteConciliacionQueryOptions, useConciliarAhora, useProponerResolucion, useResolverDiscrepancia } from '@/lib/api/endpoints/pagos/pagos'
 import { formatoFecha, formatoPesos } from '@/lib/formato'
 import { exigirPermiso } from '@/lib/sesion-guardia'
@@ -43,11 +43,13 @@ function Conciliacion() {
   async function correr() {
     try {
       const c = (await conciliar.mutateAsync()).data
-      toast.success(`${c.cargos_por_consultar} cargos por re-consultar en Openpay; ${c.ordenes_expiradas} órdenes vencidas expiradas`)
+      const cargos = c.cargos_por_consultar === 1 ? '1 cargo por re-consultar' : `${c.cargos_por_consultar} cargos por re-consultar`
+      const ordenes = c.ordenes_expiradas === 1 ? '1 orden vencida expirada' : `${c.ordenes_expiradas} órdenes vencidas expiradas`
+      toast.success(`${cargos} en Openpay; ${ordenes}`)
       // El worker re-consulta en segundos: se refresca un poco después.
       setTimeout(() => reporte.refetch(), 4000)
     } catch (e) {
-      toast.error(interpretarError(e).message)
+      toast.error(textoError(e))
     }
   }
 
