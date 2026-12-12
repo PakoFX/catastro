@@ -637,6 +637,35 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.Unauthorized, (await Entra("203.0.113.8")).StatusCode);
     }
 
+    /// <summary>
+    /// #644 (RF-ADM-03): el verificador público se limita por IP; pasado el tope responde 429 sin escribir en
+    /// <c>auditoria.verificacion_qr</c>, y otra IP sigue consultando.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Adm_03_VerificadorLimitaPorIp()
+    {
+        await using var conProxy = api.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter, ComoCaddy>()));
+        using var http = conProxy.CreateClient();
+        var uuid = Guid.CreateVersion7();
+        async Task<HttpResponseMessage> Consulta(string ip)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, U($"/api/v1/verificar/{uuid}"));
+            req.Headers.Add("X-Forwarded-For", ip);
+            return await http.SendAsync(req);
+        }
+        for (var i = 0; i < LimitePorIp.MaxVerificaciones; i++)
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await Consulta("203.0.113.44")).StatusCode);
+        }
+        var pasada = await Consulta("203.0.113.44");
+        Assert.Equal(HttpStatusCode.TooManyRequests, pasada.StatusCode);
+        Assert.Equal("application/problem+json", pasada.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(HttpStatusCode.NotFound, (await Consulta("203.0.113.45")).StatusCode);
+        await using var c = new NpgsqlConnection(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!));
+        Assert.Equal(LimitePorIp.MaxVerificaciones + 1L, await c.ExecuteScalarAsync<long>(
+            "SELECT count(*) FROM auditoria.verificacion_qr WHERE uuid_consultado = @uuid", new { uuid }));
+    }
+
     /// <summary>La petición llega desde la red de Docker, como con Caddy delante.</summary>
     private sealed class ComoCaddy : Microsoft.AspNetCore.Hosting.IStartupFilter
     {

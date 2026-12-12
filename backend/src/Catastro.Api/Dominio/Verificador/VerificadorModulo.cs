@@ -31,7 +31,7 @@ public sealed class VerificadorModulo : IModulo
         ArgumentNullException.ThrowIfNull(api);
         api.MapGet("/verificar/{uuid:guid}", Verificar).WithTags("verificador").WithName("verificar")
             .WithSummary("Estado efectivo de un documento firmado por su UUID público (el del QR). Cada consulta queda registrada.")
-            .ProducesProblem(404);
+            .ProducesProblem(404).ProducesProblem(429).RequireRateLimiting(LimitePorIp.Verificador);
     }
 
     private static byte[] IpAnonima(System.Net.IPAddress ip) =>
