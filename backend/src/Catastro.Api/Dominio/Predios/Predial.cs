@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Catastro.Api.Dominio.Pagos;
 using Catastro.Api.Dominio.Tramites;
 using Catastro.Api.Infra.Postgres;
@@ -29,7 +30,7 @@ public sealed record AdeudoPredial(
     bool PuedeCambiarBimestres = false);
 
 /// <param name="Cuantos">Cuántos bimestres se pagan, empezando por el más viejo.</param>
-public sealed record SolicitudPagoPredial(int Cuantos);
+public sealed record SolicitudPagoPredial([property: JsonNumberHandling(JsonNumberHandling.Strict)] int Cuantos);
 
 /// <summary>RF-PAG-09: el predial se paga en línea por bimestres, del más viejo al más nuevo. El personal solo consulta.</summary>
 public sealed class PredialModulo : IModulo

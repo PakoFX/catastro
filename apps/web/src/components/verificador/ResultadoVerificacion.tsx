@@ -75,7 +75,7 @@ export function ResultadoVerificacion({ verificacion: v }: { verificacion: Verif
         {[
           ['Tipo', TIPOS_DOCUMENTO[v.tipo] ?? v.tipo, false],
           ['Folio', v.folio, true],
-          ['Clave catastral', v.clave ?? '—', true],
+          ...(v.tipo === 'recibo_oficial' ? [] : [['Clave catastral', v.clave ?? '—', true]]),
           ['Emitida', formatoFecha(v.emitido_en), false],
           ['Vigente hasta', v.vigente_hasta ? formatoDia(v.vigente_hasta) : 'Sin vencimiento', false],
         ].map(([dt, dd, mono]) => (

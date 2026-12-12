@@ -3,13 +3,21 @@ import { expect, test, type Page } from '@playwright/test'
 import { sinBrincos } from './sinBrincos'
 
 const UUID = '01a1d405-582f-7a5c-aa4b-0cc1dec0070d'
+const UUID_CEDULA = '01a1d405-582f-7a5c-aa4b-0cc1dec0070e'
 const vigente = {
   resultado: 'vigente',
   tipo: 'recibo_oficial',
   folio: 'REC-2026-0000001',
-  clave: '0104000010100100200006',
+  clave: null,
   emitido_en: '2026-11-13T21:39:03Z',
   vigente_hasta: null,
+}
+const cedula = {
+  ...vigente,
+  tipo: 'cedula',
+  folio: 'CED-2026-0000001',
+  clave: '0104000010100100200006',
+  vigente_hasta: '2027-02-11',
 }
 
 async function simularApi(page: Page, { esperar }: { esperar?: Promise<void> } = {}) {
@@ -17,6 +25,7 @@ async function simularApi(page: Page, { esperar }: { esperar?: Promise<void> } =
   await page.route('**/api/v1/verificar/*', async (r) => {
     await esperar
     if (r.request().url().endsWith(UUID)) await r.fulfill({ json: vigente })
+    else if (r.request().url().endsWith(UUID_CEDULA)) await r.fulfill({ json: cedula })
     else await r.fulfill({ status: 404, contentType: 'application/problem+json', json: { status: 404, title: 'No encontrado' } })
   })
 }
@@ -28,6 +37,16 @@ test('RF-45 · muestra el estado del documento sin datos personales', async ({ p
   await expect(page.getByText('Vigente', { exact: true })).toBeVisible()
   await expect(page.getByText('REC-2026-0000001')).toBeVisible()
   await expect(page.getByText('Sin vencimiento')).toBeVisible()
+  await expect(page.getByText('Clave catastral', { exact: true })).toHaveCount(0)
+})
+
+test('#874 · el verificador conserva la clave catastral de la cédula', async ({ page }) => {
+  await simularApi(page)
+  await page.goto(`/v/${UUID_CEDULA}`)
+  const resultado = page.getByRole('status').filter({ has: page.getByRole('heading', { name: 'Documento auténtico' }) })
+  await expect(resultado.getByText('Cédula catastral', { exact: true })).toBeVisible()
+  await expect(resultado.getByText('Clave catastral', { exact: true })).toBeVisible()
+  await expect(resultado.getByText(cedula.clave, { exact: true })).toBeVisible()
 })
 
 test('#645 · /verificar no promete verificar órdenes de pago', async ({ page }) => {

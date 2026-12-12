@@ -109,6 +109,10 @@ public sealed class EmisionPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         using var anonimo = api.CreateClient();
         var (_, v) = await Get(anonimo, $"/api/v1/verificar/{cedula.Uuid}");
         Assert.Equal(("vigente", "cedula"), (v.GetProperty("resultado").GetString(), v.GetProperty("tipo").GetString()));
+        var claveFirmada = await conexion.ExecuteScalarAsync<string>(
+            "SELECT carga_firmada ->> 'clave' FROM tramites.documento_emitido WHERE uuid_publico = @uuid", new { uuid = cedula.Uuid });
+        Assert.False(string.IsNullOrWhiteSpace(claveFirmada));
+        Assert.Equal(claveFirmada, v.GetProperty("clave").GetString());
         Assert.Equal(HttpStatusCode.NotFound, (await Get(anonimo, $"/api/v1/verificar/{Guid.CreateVersion7()}")).Item1);
 
         // RF-MAP-06: la ficha del predio trae su cédula vigente, también en el visor del personal.

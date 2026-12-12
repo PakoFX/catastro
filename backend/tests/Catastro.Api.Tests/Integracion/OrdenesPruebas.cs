@@ -306,10 +306,31 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True(inicial.GetProperty("listo").GetBoolean());
         var tarifa = inicial.GetProperty("tarifas").EnumerateArray()
             .First(x => Texto(x, "concepto").StartsWith("Plano catastral", StringComparison.Ordinal));
-        var solicitud = new { renglones = new[] { new { tarifa_id = tarifa.GetProperty("tarifa_id").GetInt64(), cantidad = 1 } } };
+        var renglon = new { tarifa_id = tarifa.GetProperty("tarifa_id").GetInt64(), cantidad = 1 };
+        object[] solicitudesInvalidas =
+        [
+            new { },
+            new { renglones = (object?)null },
+            new { renglones = new object?[] { null } },
+            new { renglones = new object?[] { renglon, null } },
+        ];
+        foreach (var invalida in solicitudesInvalidas)
+        {
+            var (estado, problema) = await Pedir(ges, "POST", ruta, invalida);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, estado);
+            Assert.Equal("validacion-fallida", Texto(problema, "type"));
+            Assert.False(string.IsNullOrWhiteSpace(Texto(problema.GetProperty("campos"), "renglones")));
+        }
+        Assert.Equal(JsonValueKind.Null, (await Pedir(ges, "GET", ruta)).Cuerpo.GetProperty("propuesta").ValueKind);
+        await using var db = Dueno();
+        Assert.Equal(0L, await db.ExecuteScalarAsync<long>(
+            "SELECT count(*) FROM pagos.orden_pago o JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio", new { folio }));
+
+        var solicitud = new { renglones = new[] { renglon } };
         var (propuesta, primera) = await Pedir(ges, "POST", ruta, solicitud);
         Assert.Equal(HttpStatusCode.OK, propuesta);
         Assert.Equal("por_autorizar", Texto(primera.GetProperty("propuesta"), "estado"));
+        Assert.Equal(Texto(tarifa, "monto"), Texto(primera.GetProperty("propuesta"), "monto"));
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(adm, "POST", ruta, solicitud)).Estado);
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(adm, "POST", $"{ruta}/decision", new { decision = "autoriza" })).Estado);
         var (estadoAdm, cobrosAdm) = await Pedir(adm, "GET", ruta);
@@ -325,7 +346,6 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var anterior = devuelta.GetProperty("propuesta");
         Assert.Equal(("cancelada", motivo), (Texto(anterior, "estado"), Texto(anterior, "observaciones")));
 
-        await using var db = Dueno();
         const string historial = """
             SELECT o.orden_pago_id, o.estado::text, o.observaciones, o.monto, c.descripcion, c.monto
               FROM pagos.orden_pago o JOIN tramites.tramite t USING (tramite_id)
