@@ -2427,7 +2427,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True(e2 == HttpStatusCode.OK, t.ToString());
         var folio = Texto(t, "folio");
         Assert.Equal(("predial", "por_pagar"), (Texto(t, "tipo"), Texto(t, "estado")));
-        Assert.Equal(folio, Texto((await Pedir(cc, "POST", $"{ruta}/pago", new { cuantos = 1 })).Cuerpo, "folio")); // no se abre otro
+        Assert.Equal(folio, Texto((await Pedir(cc, "POST", $"{ruta}/pago", new { cuantos = 2 })).Cuerpo, "folio")); // mismos bimestres: no se abre otro
         var rutaPago = $"/api/v1/tramites/{folio}/pago";
         var (estadoPago, pago) = await Pedir(cc, "GET", rutaPago);
         Assert.Equal(HttpStatusCode.OK, estadoPago);
