@@ -609,6 +609,28 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(antes + 2, await Correos());
     }
 
+    /// <summary>#872: con sesión y un <c>Origin</c> ajeno, una escritura es 403 y no hace nada; del mismo sitio, procede.</summary>
+    [Fact]
+    public async Task Rf_Cta_872_EscrituraDeOtroSitioSeRechaza()
+    {
+        var (http, _) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        async Task<HttpResponseMessage> Salir(string? origen)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Delete, U("/api/v1/sesiones/actual"));
+            if (origen is not null)
+            {
+                req.Headers.Add("Origin", origen);
+            }
+            return await http.SendAsync(req);
+        }
+        var ajena = await Salir("http://evil.example");
+        Assert.Equal(HttpStatusCode.Forbidden, ajena.StatusCode);
+        Assert.Equal("application/problem+json", ajena.Content.Headers.ContentType?.MediaType);
+        // La sesión sigue viva: la escritura no llegó a ejecutarse.
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync(U("/api/v1/sesiones/actual"))).StatusCode);
+        Assert.True((await Salir($"http://{http.BaseAddress!.Authority}")).IsSuccessStatusCode);
+    }
+
     /// <summary>
     /// #767: los inicios de sesión se limitan por IP. Detrás del proxy cuenta la IP de la persona (X-Forwarded-For), no la de
     /// Caddy: una que se pasa no detiene a las demás.

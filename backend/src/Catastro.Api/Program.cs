@@ -183,6 +183,8 @@ app.UseStatusCodePages(async c =>
         .WriteAsync(new() { HttpContext = c.HttpContext, ProblemDetails = { Status = c.HttpContext.Response.StatusCode } });
 });
 app.UsarSolicitudId();
+// #872: una escritura que llega desde otro sitio (Origin ajeno) es 403 antes de tocar nada.
+app.UsarOrigenEscrituras(config);
 // #691: un NUL en la consulta (?q=%00) es 422 antes de llegar a la base; en el cuerpo lo rechaza TextoSinNul.
 app.Use(async (http, siguiente) =>
 {
