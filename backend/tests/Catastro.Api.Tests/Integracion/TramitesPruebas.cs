@@ -53,6 +53,49 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         return (http, await Escenario.PersonaDe(u));
     }
 
+    [Theory]
+    [InlineData("validada", true)]
+    [InlineData("por_revisar", true)]
+    [InlineData("observada", false)]
+    [InlineData("rechazada", false)]
+    public async Task Rf_Doc_08_ReutilizaIneSegunElEstadoDeMiIdentidad(string estado, bool reutiliza)
+    {
+        var (http, usuario) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (_, predio) = await Escenario.Predio(await Escenario.PersonaDe(usuario));
+        var llave = $"identidad/pruebas/{Guid.CreateVersion7():N}.pdf";
+        await Escenario.Sql(
+            """
+            INSERT INTO seguridad.validacion_identidad (usuario_id, estado, motivo)
+            VALUES (@usuario, @estado, CASE WHEN @estado IN ('observada', 'rechazada') THEN 'Corregir INE' END);
+            INSERT INTO seguridad.documento_identidad (usuario_id, clave, storage_key, sha256, mime, bytes)
+            VALUES (@usuario, 'INE', @llave, @sha, 'application/pdf', @bytes);
+            """,
+            new { usuario = usuario.Valor, estado, llave, sha = System.Security.Cryptography.SHA256.HashData(Pdf), bytes = Pdf.Length });
+
+        var (creada, cedula) = await Post(http, "/api/v1/tramites", new { tipo = "cedula", predio });
+        Assert.Equal(HttpStatusCode.Created, creada);
+        var ine = Documento(cedula, "INE");
+        if (!reutiliza)
+        {
+            Assert.Equal(JsonValueKind.Null, ine.ValueKind);
+            return;
+        }
+
+        Assert.True(ine.GetProperty("de_mi_identidad").GetBoolean());
+        Assert.Equal("pendiente", Texto(ine, "estado"));
+        var (creadaConstancia, constancia) = await Post(http, "/api/v1/tramites", new { tipo = "no_adeudo", predio });
+        Assert.Equal(HttpStatusCode.Created, creadaConstancia);
+        var otraIne = Documento(constancia, "INE");
+        Assert.True(otraIne.GetProperty("de_mi_identidad").GetBoolean());
+        Assert.NotEqual(ine.GetProperty("id").GetInt64(), otraIne.GetProperty("id").GetInt64());
+
+        // Cambiar el documento de la cuenta conserva el archivo de los expedientes ya creados.
+        await Escenario.Sql("DELETE FROM seguridad.documento_identidad WHERE usuario_id = @usuario", new { usuario = usuario.Valor });
+        Assert.True(await Escenario.Escalar<bool>("SELECT seguridad.archivo_en_uso(@llave)", new { llave }));
+        var (_, detalle) = await Get(http, $"/api/v1/tramites/{Texto(cedula, "folio")}");
+        Assert.Equal(ine.GetProperty("id").GetInt64(), Documento(detalle, "INE").GetProperty("id").GetInt64());
+    }
+
     [Fact]
     public async Task Rf_Tra_01_SolicitarCedulaYSeguirla()
     {

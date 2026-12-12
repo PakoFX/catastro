@@ -14953,6 +14953,10 @@
             "type": "integer",
             "format": "int32"
           },
+          "de_mi_identidad": {
+            "type": "boolean",
+            "description": "El expediente reutiliza la INE que el titular adjuntó en Mi identidad."
+          },
           "estado": {
             "type": "string",
             "description": "`en_revision_manual`, `aprobado_manual`, `rechazado`…",

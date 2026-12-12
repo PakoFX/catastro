@@ -50,6 +50,16 @@ async function subirInePdf(page: Page, archivo: { name: string; mimeType: string
 }
 const foto = { name: 'ine.heic', mimeType: 'image/heic', buffer: Buffer.from('ftypheic') }
 
+test('RF-DOC-08 · la INE de Mi identidad cubre el requisito sin subirla otra vez', async ({ page }) => {
+  await simularApi(page, () => ({ ...alta, requisitos: [
+    { ...alta.requisitos[0], documento: { id: 1, estado: 'pendiente', mime: 'application/pdf', bytes: 1200, subido_en: '2026-12-09T15:05:00Z', de_mi_identidad: true } },
+    alta.requisitos[1],
+  ] }))
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  await expect(page.getByText(/INE tomada de «Mi identidad»/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Enviar a revisión' })).toBeEnabled()
+})
+
 test('DIO-10 · RF-DOC-01 · un archivo con formato no válido dice qué formatos se aceptan', async ({ page }) => {
   await simularApi(page, () => alta)
   await page.route(`**/api/v1/tramites/${FOLIO}/documentos`, (r) =>

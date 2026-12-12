@@ -8,7 +8,7 @@ namespace Catastro.Api.Infra.Postgres;
 /// <summary><c>IRepoDocumentos</c>: expediente de un trámite (portado de infra/postgres/documentos.rs). RLS (0014) decide quién ve y revisa.</summary>
 public sealed partial class PgTx : IRepoDocumentos
 {
-    private sealed record FilaDocumento(long DocumentoId, string Clave, string Estado, string Mime, int Bytes, string? MotivoRechazo, DateTime SubidoEn);
+    private sealed record FilaDocumento(long DocumentoId, string Clave, string Estado, string Mime, int Bytes, string? MotivoRechazo, DateTime SubidoEn, bool DeMiIdentidad);
 
     public async Task<(IReadOnlyList<Requisito> Requisitos, IReadOnlyList<DocumentoExpediente> Vigentes)> Expediente(string folio, CancellationToken ct = default)
     {
@@ -46,7 +46,7 @@ public sealed partial class PgTx : IRepoDocumentos
             """
             SELECT DISTINCT ON (doc.tipo_documento_id)
                    doc.documento_id, td.clave, doc.estado::text AS estado, doc.mime, doc.bytes,
-                   doc.motivo_rechazo, doc.subido_en
+                   doc.motivo_rechazo, doc.subido_en, doc.de_mi_identidad
               FROM tramites.documento doc
               JOIN catalogo.tipo_documento td USING (tipo_documento_id)
               JOIN tramites.tramite t ON t.tramite_id = doc.tramite_id
@@ -56,7 +56,7 @@ public sealed partial class PgTx : IRepoDocumentos
             new { folio },
             ct)))
             .Select(d => new DocumentoExpediente(
-                new DocumentoId(d.DocumentoId), d.Clave, EnumBd.Parse<EstadoDocumento>(d.Estado), d.Mime, d.Bytes, d.MotivoRechazo, Utc(d.SubidoEn)))
+                new DocumentoId(d.DocumentoId), d.Clave, EnumBd.Parse<EstadoDocumento>(d.Estado), d.Mime, d.Bytes, d.MotivoRechazo, Utc(d.SubidoEn), d.DeMiIdentidad))
             .ToList();
         return (requisitos, vigentes);
     }
