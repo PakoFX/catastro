@@ -25,6 +25,7 @@ import {
 import type { CasoTramiteOutput, DetalleTramiteOutput } from '@/lib/api/modelos'
 import { formatoClave, formatoDia, formatoFecha } from '@/lib/formato'
 import { motivoCaso } from '@/lib/motivo'
+import { MOTIVOS_RECHAZO_TRAMITE } from '@/lib/motivos-sugeridos'
 import { DIAS_AVISO_PLAZO, estadoTramite, textoPlazo } from '@/lib/tramites'
 
 const MOTIVOS: Record<string, string> = { compra: 'Compra o donación', herencia: 'Herencia', sentencia: 'Sentencia' }
@@ -139,7 +140,7 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
   const dias = t.dias_habiles ?? null
   return (
     <Panel titulo="Caso" className="gap-3">
-      {/* #685: estado y plazo también aquí: la barra queda fija arriba y el encabezado de la ficha se va al bajar. */}
+      {/* #685: estado y plazo también aquí, junto a las acciones. */}
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sd">
         <Chip tono={estado.tono} tamano="chico">{estado.etiqueta}</Chip>
         <span className={dias !== null && dias <= DIAS_AVISO_PLAZO ? 'font-semibold text-destructive' : 'text-muted-foreground'}>
@@ -274,6 +275,10 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
             }
             titulo="Rechazar en definitiva"
             descripcion={`El trámite termina y el solicitante ve el motivo. No se puede reabrir.${t.estado === 'por_pagar' ? ' Su orden de pago se cancela: la referencia ya no se cobra.' : ''}`}
+            cuando={director && t.estado === 'por_autorizar'
+              ? `Solo si no tiene arreglo. Si se puede corregir, usa «${t.tipo === 'cedula' ? 'Devolver al Gestor' : 'Regresar con observaciones'}».`
+              : 'Solo si no tiene arreglo. Si falta o está mal un documento, recházalo en el expediente o pídelo: el trámite sigue abierto.'}
+            sugerencias={MOTIVOS_RECHAZO_TRAMITE}
             confirmar="Rechazar"
             regla={motivoCaso}
             accion={conConflicto(async (motivo: string) => {

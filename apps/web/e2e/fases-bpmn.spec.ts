@@ -538,6 +538,10 @@ test('BPMN D2 · el Director devuelve la cédula y el Gestor recupera la captura
   await page.getByRole('button', { name: 'Devolver al Gestor' }).click()
   const dialogo = page.getByRole('dialog')
   await expect(dialogo.getByRole('heading', { name: `Devolver al Gestor · ${FOLIO}` })).toBeVisible()
+  // Dice cuándo devolver y cuándo rechazar, y sugiere motivos de la captura.
+  await expect(dialogo).toContainText('Devuélvela si el error se puede corregir. Si no tiene arreglo, usa «Rechazar trámite».')
+  await dialogo.getByRole('button', { name: 'Falta capturar una construcción.' }).click()
+  await expect(dialogo.getByLabel('Motivo')).toHaveValue('Falta capturar una construcción.')
   await dialogo.getByLabel('Motivo').fill(motivo)
   await dialogo.getByRole('button', { name: 'Devolver al Gestor' }).click()
   await expect(page.getByText(`${FOLIO} devuelto al Gestor`, { exact: true })).toBeVisible()
