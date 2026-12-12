@@ -61,6 +61,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     [InlineData("/api/v1/ordenes-trabajo/abc")]
     [InlineData("/api/v1/ordenes-trabajo/1.5")]
     [InlineData("/api/v1/no-existe")]
+    [InlineData("/api/v1/documentos/abc/archivo")]
     public async Task RutaInexistenteDaProblemJson(string ruta)
     {
         var (http, _, _) = await Con(api, Rol.Gestor);
@@ -69,6 +70,8 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal("application/problem+json", r.Content.Headers.ContentType?.MediaType);
         var cuerpo = JsonElement.Parse(await r.Content.ReadAsStringAsync());
         Assert.Equal(404, cuerpo.GetProperty("status").GetInt32());
+        // #873: el mismo `type` que los 404 de la API.
+        Assert.Equal("no-encontrado", cuerpo.GetProperty("type").GetString());
     }
 
     private static async Task<JsonElement> Subir(HttpClient http, string folio, string tipo)

@@ -921,9 +921,13 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var mucho = await Get(sv, "/api/v1/predios?por_pagina=101");
         Assert.Equal(HttpStatusCode.UnprocessableEntity, mucho.Estado);
         Assert.True(mucho.Json.GetProperty("campos").TryGetProperty("por_pagina", out _));
-        var mal = await Get(sv, "/api/v1/predios?pagina=x");
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, mal.Estado);
-        Assert.True(mal.Json.GetProperty("campos").TryGetProperty("q", out _));
+        // #873: el error va en el campo que falló.
+        foreach (var (consulta, campo) in new[] { ("pagina=x", "pagina"), ("pagina=-5", "pagina"), ("pagina=999999999999", "pagina"), ("por_pagina=-1", "por_pagina"), ("colonia=abc", "colonia") })
+        {
+            var mal = await Get(sv, $"/api/v1/predios?{consulta}");
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, mal.Estado);
+            Assert.True(mal.Json.GetProperty("campos").TryGetProperty(campo, out _), $"{consulta}: {mal.Json}");
+        }
         var (adm, _) = await Con(Rol.Administrador);
         Assert.Equal(HttpStatusCode.OK, (await Get(adm, "/api/v1/predios")).Estado); // ADR-0011 (MIG-19): el Administrador ve, como el Director
     }
