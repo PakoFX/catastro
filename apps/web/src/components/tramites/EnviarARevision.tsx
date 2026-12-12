@@ -2,6 +2,7 @@ import { Send } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { interpretarError } from '@/lib/api/cliente'
 import { useEnviarARevision } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
@@ -36,14 +37,16 @@ export function EnviarARevision({
     }
   }
 
+  // #857: listo para enviar, el bloque se destaca; quien no veía el botón creía que ya había terminado.
+  const listo = completo && !porAceptar
   return (
-    <div className="flex flex-col gap-2 border-t border-border pt-4">
-      <p className="text-sd text-muted-foreground">
+    <div className={cn('mt-4 flex flex-col gap-2 rounded-md p-4', listo ? 'bg-primary/10 inset-ring-2 inset-ring-primary' : 'inset-ring inset-ring-border')}>
+      <p className={cn('text-sd', listo ? 'font-semibold text-foreground' : 'text-muted-foreground')}>
         {!completo
           ? 'Sube los documentos obligatorios para poder enviarlo.'
           : porAceptar
             ? 'Ya está lo obligatorio. Acepta tu solicitud con el código de tu correo para poder enviarla.'
-            : 'Ya está lo obligatorio. Si necesitas un opcional, como la carta poder, súbelo antes: después ya no se puede.'}
+            : 'Ya está lo obligatorio, pero falta enviarlo: hasta que pulses «Enviar a revisión», nadie lo revisa. Si necesitas un opcional, como la carta poder, súbelo antes: después ya no se puede.'}
       </p>
       <Button className="w-full sm:w-auto sm:self-end" disabled={!completo || porAceptar || enviar.isPending} onClick={() => void alEnviar()}>
         <Send aria-hidden /> {enviar.isPending ? 'Enviando…' : 'Enviar a revisión'}

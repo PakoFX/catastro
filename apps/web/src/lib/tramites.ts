@@ -49,8 +49,8 @@ export const expedienteAprobado = (requisitos: { obligatorio: boolean; documento
 
 /** Estados del documento (RF-DOC-02), como los ve quien consulta el expediente. */
 export const ESTADOS_DOCUMENTO: Record<string, { etiqueta: string; tono: Tono }> = {
-  // #635: subido, pero el expediente todavía no se envía a revisión.
-  pendiente: { etiqueta: 'Sin enviar', tono: 'neutro' },
+  // #635: subido, pero el expediente todavía no se envía a revisión. #857: «Sin enviar» hacía creer que ya estaba.
+  pendiente: { etiqueta: 'Listo · falta enviar', tono: 'neutro' },
   validando: { etiqueta: 'Validando', tono: 'info' },
   en_revision_manual: { etiqueta: 'En revisión', tono: 'info' },
   aprobado_automatico: { etiqueta: 'Aprobado', tono: 'exito' },
