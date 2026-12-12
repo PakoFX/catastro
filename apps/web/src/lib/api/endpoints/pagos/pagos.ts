@@ -377,10 +377,15 @@ export type conciliarAhoraResponse403 = {
   status: 403
 }
 
+export type conciliarAhoraResponse503 = {
+  data: Problema
+  status: 503
+}
+
 export type conciliarAhoraResponseSuccess = (conciliarAhoraResponse200) & {
   headers: Headers;
 };
-export type conciliarAhoraResponseError = (conciliarAhoraResponse401 | conciliarAhoraResponse403) & {
+export type conciliarAhoraResponseError = (conciliarAhoraResponse401 | conciliarAhoraResponse403 | conciliarAhoraResponse503) & {
   headers: Headers;
 };
 

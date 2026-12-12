@@ -1751,4 +1751,103 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, e.SqlState);
         }
     }
+
+    [Theory]
+    [InlineData("openpay")]
+    [InlineData("conexion")]
+    [InlineData("timeout")]
+    public async Task ConciliarAhora_CuandoOpenpayFalla_Responde503YDejaAgendadaLaSiguienteCorrida(string fallo)
+    {
+        Exception error = fallo switch
+        {
+            "openpay" => new ErrorOpenpay(401, 1002, "request", "Authentication failed: secret-key-expired"),
+            "conexion" => new HttpRequestException("No se pudo conectar con sandbox-api.openpay.mx"),
+            _ => new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout of 20 seconds elapsing."),
+        };
+        using var app = api.WithWebHostBuilder(host =>
+            host.ConfigureServices(s => s.AddSingleton<IPasarelaPago>(new PasarelaConciliacionFallida(error))));
+        var (directorApi, _) = await Escenario.ClienteCon(api, Rol.Director);
+        using var sesionOriginal = directorApi;
+        using var director = app.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        director.DefaultRequestHeaders.Add("Cookie", sesionOriginal.DefaultRequestHeaders.GetValues("Cookie"));
+
+        await using var c = Dueno();
+        await c.ExecuteAsync("DELETE FROM auditoria.cola_trabajo WHERE tipo = 'conciliar' AND terminado_en IS NULL");
+
+        using var respuesta = await director.PostAsync("/api/v1/pagos/conciliacion", null);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, respuesta.StatusCode);
+        Assert.Equal("application/problem+json", respuesta.Content.Headers.ContentType?.MediaType);
+        using var json = JsonDocument.Parse(await respuesta.Content.ReadAsStringAsync());
+        var root = json.RootElement;
+        Assert.Equal("no-disponible", root.GetProperty("type").GetString());
+        Assert.Equal(503, root.GetProperty("status").GetInt32());
+        var titulo = root.GetProperty("title").GetString() ?? "";
+        Assert.Contains("03:00", titulo, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret-key-expired", titulo, StringComparison.Ordinal);
+        Assert.DoesNotContain("Authentication failed", titulo, StringComparison.Ordinal);
+
+        // AgendarConciliacion se confirmó antes de consultar Openpay.
+        var programadas = await c.ExecuteScalarAsync<int>(
+            "SELECT count(*) FROM auditoria.cola_trabajo WHERE tipo = 'conciliar' AND terminado_en IS NULL AND ejecutar_en > now()");
+        Assert.True(programadas >= 1);
+    }
+
+    [Fact]
+    public async Task ConciliacionDiaria_LimitaReconsultaDeCompletadosA90Dias()
+    {
+        var (cliente, folio, _) = await TramitePorPagar();
+        using var escenario = cliente;
+        var (estadoOrden, _) = await Pagar(escenario, $"/api/v1/tramites/{folio}/pagos", Nueva(), new { metodo = "store" });
+        Assert.Equal(HttpStatusCode.Created, estadoOrden);
+
+        await using var c = Dueno();
+        var ordenId = await c.ExecuteScalarAsync<long>(
+            """
+            SELECT o.orden_pago_id
+              FROM pagos.orden_pago o JOIN tramites.tramite t USING (tramite_id)
+             WHERE t.folio = @folio ORDER BY o.orden_pago_id DESC LIMIT 1
+            """, new { folio });
+
+        var idAbiertoAntiguo = $"tr{Guid.CreateVersion7():N}";
+        var idCompletadoReciente = $"tr{Guid.CreateVersion7():N}";
+        var idCompletadoEnLimite = $"tr{Guid.CreateVersion7():N}";
+        var idCompletadoFueraLimite = $"tr{Guid.CreateVersion7():N}";
+
+        await c.ExecuteAsync(
+            """
+            INSERT INTO pagos.pago (orden_pago_id, openpay_id, metodo, estado, monto, creado_en, completado_en) VALUES
+              (@ordenId, @idAbiertoAntiguo,        'store', 'in_progress', 100.00, now() - interval '120 days', NULL),
+              (@ordenId, @idCompletadoReciente,    'store', 'completed',   100.00, now() - interval '10 days',  now() - interval '10 days'),
+              (@ordenId, @idCompletadoEnLimite,    'store', 'completed',   100.00, now() - interval '90 days',  now() - interval '89 days 23 hours'),
+              (@ordenId, @idCompletadoFueraLimite, 'store', 'completed',   100.00, now() - interval '91 days',  now() - interval '90 days 5 minutes')
+            """,
+            new { ordenId, idAbiertoAntiguo, idCompletadoReciente, idCompletadoEnLimite, idCompletadoFueraLimite });
+
+        var (director, _) = await Escenario.ClienteCon(api, Rol.Director);
+        using var personal = director;
+        var (estado, _) = await Post(personal, "/api/v1/pagos/conciliacion", new { });
+        Assert.Equal(HttpStatusCode.OK, estado);
+
+        var ids = new[] { idAbiertoAntiguo, idCompletadoReciente, idCompletadoEnLimite, idCompletadoFueraLimite };
+        var encolados = (await c.QueryAsync<string>(
+            """
+            SELECT payload->>'openpay_id'
+              FROM auditoria.cola_trabajo
+             WHERE tipo = 'consultar_cargo' AND terminado_en IS NULL
+               AND payload->>'openpay_id' = ANY(@ids)
+            """, new { ids })).ToHashSet(StringComparer.Ordinal);
+
+        Assert.Contains(idAbiertoAntiguo, encolados);
+        Assert.Contains(idCompletadoReciente, encolados);
+        Assert.Contains(idCompletadoEnLimite, encolados);
+        Assert.DoesNotContain(idCompletadoFueraLimite, encolados);
+    }
+
+    private sealed class PasarelaConciliacionFallida(Exception error) : IPasarelaPago
+    {
+        public Task<CargoPasarela> CrearCargo(SolicitudCargo solicitud, CancellationToken ct = default) => throw error;
+        public Task<CargoPasarela> ConsultarCargo(string openpayId, CancellationToken ct = default) => throw error;
+        public Task<IReadOnlyList<CargoListado>> ListarCargos(DateOnly desde, DateOnly hasta, CancellationToken ct = default) => throw error;
+        public Task<CargoPasarela> Devolver(string openpayId, CancellationToken ct = default) => throw error;
+    }
 }

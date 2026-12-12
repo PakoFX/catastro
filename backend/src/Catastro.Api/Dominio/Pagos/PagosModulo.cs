@@ -153,7 +153,7 @@ internal readonly record struct DatosCargoWebhook(string? Estado, decimal? Impor
 public sealed record ConsultaPagina([property: FromQuery(Name = "pagina")] int? Pagina, [property: FromQuery(Name = "por_pagina")] int? PorPagina);
 
 /// <summary>Pagos en línea, webhook de Openpay y conciliación (RF-PAG). Portado de dominio/pagos/mod.rs.</summary>
-public sealed class PagosModulo : IModulo
+public sealed partial class PagosModulo : IModulo
 {
     private const string Pagar = "pago:pagar:propios";
     private const string GenerarReferenciaPermiso = "pago:referencia:todos";
@@ -227,7 +227,7 @@ public sealed class PagosModulo : IModulo
             .ProducesProblem(401).ProducesProblem(403);
         g.MapPost("/pagos/conciliacion", ConciliarAhora).WithName("conciliar_ahora")
             .WithSummary("Corre la conciliación diaria ahora.")
-            .ProducesProblem(401).ProducesProblem(403);
+            .Produces<CorridaConciliacionDto>(200).ProducesProblem(401).ProducesProblem(403).ProducesProblem(503);
         g.MapPost("/pagos/{pago_id:long}/resolucion", Resolver).WithName("resolver_discrepancia")
             .WithSummary("El Director decide una discrepancia con la propuesta del Gestor: la acepta o la devuelve. Permiso `pago:resolver:todos`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
@@ -423,12 +423,44 @@ public sealed class PagosModulo : IModulo
             r.Siguiente));
     }
 
-    private static async Task<Ok<CorridaConciliacionDto>> ConciliarAhora(Sesion s, ServicioPagos pagos, CancellationToken ct)
+    private static readonly Problema ConciliacionNoDisponible = new(
+        "no-disponible",
+        "No se pudo completar la conciliación con Openpay; la conciliación automática de las 03:00 lo reintentará. Si el problema persiste, revisa la configuración de la pasarela.",
+        StatusCodes.Status503ServiceUnavailable);
+
+    private static async Task<IResult> ConciliarAhora(Sesion s, ServicioPagos pagos, ILogger<PagosModulo> log, CancellationToken ct)
     {
         s.Exigir(ConciliarPermiso);
-        var r = await pagos.ConciliacionDiaria(s.Ctx, comoSistema: false, ct);
-        return TypedResults.Ok(new CorridaConciliacionDto(r.OrdenesExpiradas, r.CargosPorConsultar));
+        try
+        {
+            var r = await pagos.ConciliacionDiaria(s.Ctx, comoSistema: false, ct);
+            return TypedResults.Ok(new CorridaConciliacionDto(r.OrdenesExpiradas, r.CargosPorConsultar));
+        }
+        catch (ErrorOpenpay e)
+        {
+            LogConciliacionErrorOpenpay(log, e.HttpCode, e.ErrorCode, e.Categoria, e.RequestId, e);
+            return TypedResults.Json(ConciliacionNoDisponible, contentType: Problemas.ContentType, statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+        catch (HttpRequestException e)
+        {
+            LogConciliacionErrorConexion(log, e);
+            return TypedResults.Json(ConciliacionNoDisponible, contentType: Problemas.ContentType, statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+        catch (TaskCanceledException e) when (!ct.IsCancellationRequested)
+        {
+            LogConciliacionTimeout(log, e);
+            return TypedResults.Json(ConciliacionNoDisponible, contentType: Problemas.ContentType, statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "conciliación manual falló por error de Openpay {HttpCode}/{ErrorCode} ({Categoria}, request_id={RequestId})")]
+    private static partial void LogConciliacionErrorOpenpay(ILogger log, int httpCode, int errorCode, string categoria, string? requestId, Exception e);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "conciliación manual falló por error de conexión o HTTP con Openpay")]
+    private static partial void LogConciliacionErrorConexion(ILogger log, Exception e);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "conciliación manual falló por timeout al consultar Openpay")]
+    private static partial void LogConciliacionTimeout(ILogger log, Exception e);
 
     private static async Task<Ok<ReciboOficial>> ReciboOficialPorFolio(string folio, Sesion s, ServicioPagos pagos, CancellationToken ct)
     {
