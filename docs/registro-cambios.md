@@ -12,6 +12,16 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · CI: solo corre lo que el cambio toca, e2e en 6 partes y sin apt-get
+
+- **Qué cambió:**
+  - El trabajo «¿Cambia código?» decide por separado si corre el backend (`backend/`, `db/`) y la web (`apps/web/`). `docs/api/` y cualquier otro archivo de código o configuración corren los dos; los documentos, ninguno. Aplica al PR y al push a `develop`, que se compara contra el push anterior (antes corría todo siempre).
+  - Las e2e vuelven a 6 partes y Playwright instala el navegador sin `--with-deps`: la imagen `ubuntu-24.04` ya trae las bibliotecas de Chrome.
+- **Por qué:** GitHub da 20 máquinas a la vez para todo el repo y cada corrida usaba 12: con dos PR al mismo tiempo, uno esperaba más de 4 minutos en cola antes de empezar. Un PR solo de backend ahora usa 3 máquinas y uno solo de web, 9. El `apt-get` de `--with-deps` tardaba unos 30 s en cada parte; compilar el build en cada parte solo tarda unos 6 s, así que no vale la pena compartirlo.
+- **Pruebas:** el CI de este PR (toca `.github/`, así que corre todo).
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
 ## 2026-12-11 · Migraciones: la 0137 de «Accesos» pasa a ser la 0139 (número repetido)
 
 - **Qué cambió:** `0137_intento_acceso_se_bloqueo.sql` se renombra a `0139_intento_acceso_se_bloqueo.sql`. El contenido no cambia.
