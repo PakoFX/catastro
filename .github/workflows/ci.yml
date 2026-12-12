@@ -41,6 +41,33 @@ jobs:
         with:
           fetch-depth: 0
 
+      # AGENTS.md, regla 1: ninguna IA aparece como autora ni colaboradora. Si este paso falla, «¿Cambia código?»
+      # falla y el check obligatorio de la web sale en rojo. Arreglo: rehacer la rama sin esas líneas (cherry-pick a
+      # una rama nueva con `git commit --amend` en local) y abrir otro PR; nunca force push.
+      - name: Sin IA como autora
+        env:
+          EVENTO: ${{ github.event_name }}
+          BASE_PR: ${{ github.event.pull_request.base.sha }}
+          CABEZA_PR: ${{ github.event.pull_request.head.sha }}
+          ANTES: ${{ github.event.before }}
+          TITULO: ${{ github.event.pull_request.title }}
+          CUERPO: ${{ github.event.pull_request.body }}
+        run: |
+          case "$EVENTO" in
+            pull_request) rango="$BASE_PR..$CABEZA_PR" ;;
+            push) git cat-file -e "$ANTES^{commit}" 2>/dev/null && rango="$ANTES..HEAD" || rango="HEAD^!" ;;
+            *) exit 0 ;;
+          esac
+          ia='claude|anthropic|openai|chatgpt|codex|gemini|copilot|cursor|opencode|antigravity'
+          malos=$(git log --format='%h %s%n%b' "$rango" | grep -inE "^co-authored-by:.*($ia)|generated with.*($ia)|🤖" || true)
+          texto=$(printf '%s\n%s\n' "$TITULO" "$CUERPO" | grep -inE "co-authored-by:.*($ia)|generated with.*($ia)|🤖" || true)
+          if [ -n "$malos$texto" ]; then
+            [ -n "$malos" ] && { echo "::error::Commits que mencionan una IA como autora (AGENTS.md, regla 1):"; echo "$malos"; }
+            [ -n "$texto" ] && { echo "::error::El título o la descripción del PR mencionan una IA como autora:"; echo "$texto"; }
+            exit 1
+          fi
+          echo "Ningún commit menciona una IA como autora."
+
       - id: revisar
         env:
           EVENTO: ${{ github.event_name }}

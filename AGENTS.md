@@ -18,7 +18,8 @@ Este archivo es obligatorio. Ninguna IA (Claude, Codex, Gemini, Copilot, Cursor,
 - **Prohibido** agregar `Co-Authored-By:` (o `Co-authored-by:`) con cualquier IA en un commit: ni Claude, ni ChatGPT/Codex, ni Gemini, ni Copilot, ni ninguna otra.
 - **Prohibido** «Generated with …», «🤖», enlaces de sesión, firmas o cualquier mención de una IA o de su empresa (Anthropic, OpenAI, Google, GitHub Copilot…) como autora o colaboradora en commits, etiquetas, PR, issues, comentarios ni documentos.
 - Los commits salen **solo** con la identidad de git de la persona del equipo (`git config user.name` y `user.email`). La IA no la cambia ni inventa otra.
-- Claude Code ya viene configurado para no agregarlas (`.claude/settings.json` del repo). En otras herramientas, la IA quita esas líneas **antes** de hacer el commit. Si ya se subió un commit así, no se reescribe la historia (nada de force push): se avisa y se evita en los siguientes.
+- Claude Code ya viene configurado para no agregarlas (`.claude/settings.json` del repo). En otras herramientas, la IA quita esas líneas **antes** de hacer el commit.
+- **El CI lo revisa:** un PR con un commit, título o descripción que mencione una IA como autora sale en rojo (paso «Sin IA como autora»). Arreglo: rama nueva desde `develop`, `git cherry-pick` de los commits, `git commit --amend` para quitar la línea, y otro PR; nunca force push.
 
 ### 2. Autonomía: si lo puedes hacer y comprobar, hazlo
 
