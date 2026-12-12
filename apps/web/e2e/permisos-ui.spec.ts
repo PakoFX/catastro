@@ -120,7 +120,7 @@ test('#604 · Conciliación distingue permiso de propuesta y propuesta pendiente
   const permisos = ['pago:conciliar:todos']
   await sesion(page, 'GES', permisos)
   await page.route('**/api/v1/pagos/conciliacion', (r) => r.fulfill({ json: {
-    discrepancias: [{ pago_id: 604, folio: FOLIO, openpay_id: 'cargo604', metodo: 'store', monto: '200.00', monto_orden: '150.00', motivo: 'Importe distinto' }],
+    discrepancias: [{ pago_id: 604, folio: FOLIO, openpay_id: 'cargo604', metodo: 'store', monto: '200.00', monto_orden: '150.00', motivo: 'Importe distinto', requiere_confirmar_devolucion: false }],
     cancelaciones: [], cargos_abiertos: 0, siguiente: null,
   } }))
 
