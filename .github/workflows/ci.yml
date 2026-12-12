@@ -94,15 +94,15 @@ jobs:
         working-directory: .
         run: nohup make up AMBIENTE=test > /tmp/base.log 2>&1 &
 
+      # Solo el espaciado (~7 s, sin compilar): los analizadores y el estilo ya los revisa la compilación
+      # (EnforceCodeStyleInBuild y TreatWarningsAsErrors), y backend/.editorconfig no sube ninguna regla a aviso.
+      # El `dotnet format` completo tardaba ~35 s y no encontraba nada más. En local, `make fmt` sigue completo.
+      - name: Formato
+        run: dotnet format whitespace --verify-no-changes --folder
+
       # TreatWarningsAsErrors en Directory.Build.props: un aviso del analizador rompe la compilación.
       - name: Compilación
         run: dotnet build -c Release
-
-      # Después de compilar (ya restauró y no lo repite) y en segundo plano: tarda ~35 s y corre a la par de las pruebas.
-      # «Resultado del formato», al final, espera a que termine y falla si hay algo sin formato.
-      - name: Formato (en segundo plano)
-        run: |
-          ( dotnet format --verify-no-changes --no-restore > /tmp/formato.log 2>&1; echo $? > /tmp/formato.rc ) &
 
       - name: Pruebas unitarias
         run: dotnet test -c Release --no-build --filter "Category!=Integracion"
@@ -118,15 +118,6 @@ jobs:
       # Incluye la prueba de contrato: cada operación coincide con docs/api/openapi.json.
       - name: Pruebas de integración
         run: dotnet test -c Release --no-build --filter "Category=Integracion"
-
-      - name: Resultado del formato
-        if: ${{ !cancelled() }}
-        run: |
-          timeout 300 sh -c 'until [ -f /tmp/formato.rc ]; do sleep 1; done' || { echo "::error::El formato no terminó"; exit 1; }
-          cat /tmp/formato.log
-          rc=$(cat /tmp/formato.rc)
-          [ "$rc" = 0 ] || echo "::error::Hay código sin formato: corre «make fmt» y sube el cambio."
-          exit "$rc"
 
   web-base:
     name: Web · contrato, tipos, unitarias y build
