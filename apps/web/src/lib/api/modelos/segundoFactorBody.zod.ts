@@ -8,7 +8,7 @@
 import * as zod from 'zod';
 
 export const SegundoFactorBody = zod.object({
-  "codigo": zod.string()
+  "codigo": zod.string().describe('Los 6 dígitos de la app autenticadora o un código de recuperación (`XXXX-XXXX`, RF-CTA-15).')
 })
 
 export type SegundoFactorBody = zod.input<typeof SegundoFactorBody>;

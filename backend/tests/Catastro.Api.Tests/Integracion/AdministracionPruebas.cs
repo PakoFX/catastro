@@ -405,8 +405,12 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         var otro = await CrearUsuario(Rol.Director, hash);
         await Escenario.Sql("UPDATE seguridad.usuario SET totp_secreto_cifrado = decode('cafebabe0123', 'hex') WHERE usuario_id = @id", new { id = otro.Id });
         var suSesion = await Sesion(otro.Id, true);
+        await Escenario.Sql(
+            "INSERT INTO seguridad.codigo_recuperacion (usuario_id, codigo_hash) VALUES (@id, decode(repeat('ab', 32), 'hex'))", new { id = otro.Id });
         var totp = $"/api/v1/usuarios/{otro.Id}/totp";
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir("DELETE", totp, cookie)).Estado);
+        // RF-CTA-15 (#889): sus códigos de recuperación se van con la app autenticadora.
+        Assert.Equal(0L, await Escenario.Escalar<long>("SELECT count(*) FROM seguridad.codigo_recuperacion WHERE usuario_id = @id", new { id = otro.Id }));
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir("DELETE", totp, cookie)).Estado);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Get("/api/v1/sesiones/actual", suSesion)).Estado);
         var (e, b) = await Get($"/api/v1/bitacora?entidad=seguridad.usuario&entidad_id={otro.Id}&por_pagina=100", cookie);

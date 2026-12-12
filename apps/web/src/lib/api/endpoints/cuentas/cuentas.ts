@@ -25,6 +25,7 @@ import type {
 } from '@tanstack/react-query';
 
 import {
+  CodigosRecuperacionNuevos,
   CorreoVerificado,
   CuentaCreada,
   EnvioDeCodigo,
@@ -37,6 +38,7 @@ import {
 } from '../../modelos';
 import type {
   CodigoTotp,
+  CodigosRecuperacionNuevosOutput,
   ConfirmarEfirmaSolicitud,
   ConfirmarTotp,
   CorreoVerificadoOutput,
@@ -1403,6 +1405,114 @@ export const useCerrarSesion = <TError = globalThis.Error & { info?: Problema; s
       > => {
       return useMutation(getCerrarSesionMutationOptions(options), queryClient);
     }
+    export type regenerarCodigosRecuperacionResponse200 = {
+  data: CodigosRecuperacionNuevosOutput
+  status: 200
+}
+
+export type regenerarCodigosRecuperacionResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type regenerarCodigosRecuperacionResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type regenerarCodigosRecuperacionResponseSuccess = (regenerarCodigosRecuperacionResponse200) & {
+  headers: Headers;
+};
+export type regenerarCodigosRecuperacionResponseError = (regenerarCodigosRecuperacionResponse403 | regenerarCodigosRecuperacionResponse409) & {
+  headers: Headers;
+};
+
+export const getRegenerarCodigosRecuperacionUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/sesiones/actual/codigos-recuperacion`
+}
+
+/**
+ * @summary RF-CTA-15: 10 códigos de recuperación nuevos; los anteriores dejan de servir. Pide segundo factor reciente.
+ */
+export const regenerarCodigosRecuperacion = async ( options?: RequestInit): Promise<regenerarCodigosRecuperacionResponseSuccess> => {
+
+  const res = await fetch(getRegenerarCodigosRecuperacionUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: regenerarCodigosRecuperacionResponseError['data'], status?: number} = new globalThis.Error();
+    const data : regenerarCodigosRecuperacionResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? CodigosRecuperacionNuevos.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as regenerarCodigosRecuperacionResponseSuccess
+}
+
+
+
+
+
+export const getRegenerarCodigosRecuperacionMutationKey = () => ['regenerarCodigosRecuperacion'] as const;
+
+export const getRegenerarCodigosRecuperacionMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof regenerarCodigosRecuperacion>>, TError,void, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof regenerarCodigosRecuperacion>>, TError,void, TContext> => {
+
+const mutationKey = getRegenerarCodigosRecuperacionMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof regenerarCodigosRecuperacion>>, void> = () => {
+
+
+          return  regenerarCodigosRecuperacion(fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RegenerarCodigosRecuperacionMutationResult = NonNullable<Awaited<ReturnType<typeof regenerarCodigosRecuperacion>>>
+
+    export type RegenerarCodigosRecuperacionMutationError = globalThis.Error & { info?: Problema; status?: number }
+
+
+    /** @summary RF-CTA-15: 10 códigos de recuperación nuevos; los anteriores dejan de servir. Pide segundo factor reciente. */
+export const useRegenerarCodigosRecuperacion = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof regenerarCodigosRecuperacion>>, TError,void, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof regenerarCodigosRecuperacion>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getRegenerarCodigosRecuperacionMutationOptions(options), queryClient);
+    }
     export type segundoFactorResponse204 = {
   data: void
   status: 204
@@ -1434,7 +1544,7 @@ export const getSegundoFactorUrl = () => {
 }
 
 /**
- * @summary Segundo factor de la sesión: código de la app autenticadora.
+ * @summary Segundo factor de la sesión: código de la app autenticadora o uno de recuperación (RF-CTA-15).
  */
 export const segundoFactor = async (codigoTotp: CodigoTotp, options?: RequestInit): Promise<segundoFactorResponseSuccess> => {
 
@@ -1513,7 +1623,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type SegundoFactorMutationError = globalThis.Error & { info?: Problema; status?: number }
     export type SegundoFactorMutationVariables = {data: CodigoTotp}
 
-    /** @summary Segundo factor de la sesión: código de la app autenticadora. */
+    /** @summary Segundo factor de la sesión: código de la app autenticadora o uno de recuperación (RF-CTA-15). */
 export const useSegundoFactor = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof segundoFactor>>, TError,SegundoFactorMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
@@ -1524,9 +1634,9 @@ export const useSegundoFactor = <TError = globalThis.Error & { info?: Problema; 
       > => {
       return useMutation(getSegundoFactorMutationOptions(options), queryClient);
     }
-    export type confirmarTotpResponse204 = {
-  data: void
-  status: 204
+    export type confirmarTotpResponse200 = {
+  data: CodigosRecuperacionNuevosOutput
+  status: 200
 }
 
 export type confirmarTotpResponse409 = {
@@ -1539,7 +1649,7 @@ export type confirmarTotpResponse422 = {
   status: 422
 }
 
-export type confirmarTotpResponseSuccess = (confirmarTotpResponse204) & {
+export type confirmarTotpResponseSuccess = (confirmarTotpResponse200) & {
   headers: Headers;
 };
 export type confirmarTotpResponseError = (confirmarTotpResponse409 | confirmarTotpResponse422) & {
@@ -1555,7 +1665,7 @@ export const getConfirmarTotpUrl = () => {
 }
 
 /**
- * @summary Confirma el enrolamiento con el primer código y eleva la sesión.
+ * @summary Confirma el enrolamiento con el primer código, eleva la sesión y devuelve, una sola vez, los 10 códigos de recuperación (RF-CTA-15).
  */
 export const confirmarTotp = async (confirmarTotpBody: ConfirmarTotp, options?: RequestInit): Promise<confirmarTotpResponseSuccess> => {
 
@@ -1582,7 +1692,7 @@ const res = await fetch(getConfirmarTotpUrl(),
   }
 )
 
-
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
   if (!res.ok) {
 
@@ -1592,7 +1702,8 @@ const res = await fetch(getConfirmarTotpUrl(),
     err.status = res.status;
     throw err;
   }
-  const data: confirmarTotpResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? CodigosRecuperacionNuevos.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as confirmarTotpResponseSuccess
 }
 
@@ -1634,7 +1745,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type ConfirmarTotpMutationError = globalThis.Error & { info?: Problema; status?: number }
     export type ConfirmarTotpMutationVariables = {data: ConfirmarTotp}
 
-    /** @summary Confirma el enrolamiento con el primer código y eleva la sesión. */
+    /** @summary Confirma el enrolamiento con el primer código, eleva la sesión y devuelve, una sola vez, los 10 códigos de recuperación (RF-CTA-15). */
 export const useConfirmarTotp = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmarTotp>>, TError,ConfirmarTotpMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
@@ -1644,6 +1755,113 @@ export const useConfirmarTotp = <TError = globalThis.Error & { info?: Problema; 
         TContext
       > => {
       return useMutation(getConfirmarTotpMutationOptions(options), queryClient);
+    }
+    export type quitarTotpResponse204 = {
+  data: void
+  status: 204
+}
+
+export type quitarTotpResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type quitarTotpResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type quitarTotpResponseSuccess = (quitarTotpResponse204) & {
+  headers: Headers;
+};
+export type quitarTotpResponseError = (quitarTotpResponse403 | quitarTotpResponse409) & {
+  headers: Headers;
+};
+
+export const getQuitarTotpUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/sesiones/actual/totp`
+}
+
+/**
+ * @summary RF-CTA-15: quita la app autenticadora propia y sus códigos de recuperación para configurarla otra vez. Pide segundo factor reciente.
+ */
+export const quitarTotp = async ( options?: RequestInit): Promise<quitarTotpResponseSuccess> => {
+
+  const res = await fetch(getQuitarTotpUrl(),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: quitarTotpResponseError['data'], status?: number} = new globalThis.Error();
+    const data : quitarTotpResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: quitarTotpResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as quitarTotpResponseSuccess
+}
+
+
+
+
+
+export const getQuitarTotpMutationKey = () => ['quitarTotp'] as const;
+
+export const getQuitarTotpMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof quitarTotp>>, TError,void, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof quitarTotp>>, TError,void, TContext> => {
+
+const mutationKey = getQuitarTotpMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof quitarTotp>>, void> = () => {
+
+
+          return  quitarTotp(fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type QuitarTotpMutationResult = NonNullable<Awaited<ReturnType<typeof quitarTotp>>>
+
+    export type QuitarTotpMutationError = globalThis.Error & { info?: Problema; status?: number }
+
+
+    /** @summary RF-CTA-15: quita la app autenticadora propia y sus códigos de recuperación para configurarla otra vez. Pide segundo factor reciente. */
+export const useQuitarTotp = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof quitarTotp>>, TError,void, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof quitarTotp>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getQuitarTotpMutationOptions(options), queryClient);
     }
     export type iniciarTotpResponse200 = {
   data: NuevoTotpOutput

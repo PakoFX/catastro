@@ -15,6 +15,7 @@ namespace Catastro.Api.Infra;
 public sealed class Totp
 {
     private readonly byte[] _llave;
+    private readonly byte[] _llaveCodigos;
 
     public static string GenerarQr(string uri)
     {
@@ -23,7 +24,22 @@ public sealed class Totp
         return Convert.ToBase64String(qr.GetGraphic(6));
     }
 
-    private Totp(byte[] llave) => _llave = llave;
+    private Totp(byte[] llave)
+    {
+        _llave = llave;
+        // Otra llave para otro uso: la de los códigos de recuperación se deriva y no se reutiliza la de AES-GCM.
+        _llaveCodigos = HKDF.DeriveKey(HashAlgorithmName.SHA256, llave, 32, info: "catastro:codigo-recuperacion"u8.ToArray());
+    }
+
+    /// <summary>
+    /// RF-CTA-15 (#889): huella de un código de recuperación ya normalizado (HMAC-SHA-256, 32 bytes). Sin la llave del
+    /// servidor, la huella guardada en la base no sirve para adivinar el código.
+    /// </summary>
+    public byte[] HuellaCodigo(string normalizado)
+    {
+        ArgumentNullException.ThrowIfNull(normalizado);
+        return HMACSHA256.HashData(_llaveCodigos, Encoding.UTF8.GetBytes(normalizado));
+    }
 
     public static Totp DesdeHex(string llave)
     {

@@ -5353,12 +5353,53 @@
         }
       }
     },
+    "/api/v1/sesiones/actual/codigos-recuperacion": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "RF-CTA-15: 10 códigos de recuperación nuevos; los anteriores dejan de servir. Pide segundo factor reciente.",
+        "operationId": "regenerar_codigos_recuperacion",
+        "responses": {
+          "200": {
+            "description": "Los 10 códigos de recuperación; solo se muestran esta vez",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodigosRecuperacionNuevos"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Falta un segundo factor reciente",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No tiene app autenticadora",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sesiones/actual/segundo-factor": {
       "post": {
         "tags": [
           "cuentas"
         ],
-        "summary": "Segundo factor de la sesión: código de la app autenticadora.",
+        "summary": "Segundo factor de la sesión: código de la app autenticadora o uno de recuperación (RF-CTA-15).",
         "operationId": "segundo_factor",
         "requestBody": {
           "content": {
@@ -5402,7 +5443,7 @@
         "tags": [
           "cuentas"
         ],
-        "summary": "Confirma el enrolamiento con el primer código y eleva la sesión.",
+        "summary": "Confirma el enrolamiento con el primer código, eleva la sesión y devuelve, una sola vez, los 10 códigos de recuperación (RF-CTA-15).",
         "operationId": "confirmar_totp",
         "requestBody": {
           "content": {
@@ -5415,8 +5456,15 @@
           "required": true
         },
         "responses": {
-          "204": {
-            "description": "TOTP activo y sesión con segundo factor"
+          "200": {
+            "description": "Los 10 códigos de recuperación; solo se muestran esta vez",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodigosRecuperacionNuevos"
+                }
+              }
+            }
           },
           "409": {
             "description": "Ya tiene TOTP",
@@ -5430,6 +5478,38 @@
           },
           "422": {
             "description": "Código incorrecto",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "RF-CTA-15: quita la app autenticadora propia y sus códigos de recuperación para configurarla otra vez. Pide segundo factor reciente.",
+        "operationId": "quitar_totp",
+        "responses": {
+          "204": {
+            "description": "Sin app autenticadora ni códigos; la sesión sigue"
+          },
+          "403": {
+            "description": "Falta un segundo factor reciente",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No tiene app autenticadora",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13865,6 +13945,22 @@
           }
         }
       },
+      "CodigosRecuperacionNuevos": {
+        "type": "object",
+        "required": [
+          "codigos"
+        ],
+        "properties": {
+          "codigos": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "example": "7K3M-QX9P"
+            },
+            "description": "RF-CTA-15: diez códigos de recuperación de un solo uso. Solo se muestran esta vez."
+          }
+        }
+      },
       "CodigoTotp": {
         "type": "object",
         "required": [
@@ -13873,6 +13969,7 @@
         "properties": {
           "codigo": {
             "type": "string",
+            "description": "Los 6 dígitos de la app autenticadora o un código de recuperación (`XXXX-XXXX`, RF-CTA-15).",
             "example": "123456"
           }
         }
@@ -17577,6 +17674,14 @@
               "null"
             ],
             "description": "Si el Director puede firmar documentos con su llave; `null` en los demás roles (#703)."
+          },
+          "codigos_recuperacion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "RF-CTA-15: códigos de recuperación sin usar; `null` si la cuenta no tiene app autenticadora."
           }
         }
       },

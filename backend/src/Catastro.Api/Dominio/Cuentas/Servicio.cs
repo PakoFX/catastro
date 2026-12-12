@@ -533,16 +533,17 @@ public static class ServicioCuentas
     /// <summary>
     /// RF-CTA-08 paso 2: el primer código válido guarda el secreto (cifrado) y eleva la sesión. Los fallos
     /// cuentan para el bloqueo de 5, igual que en el ingreso, y el código usado ya no vale para verificar.
+    /// RF-CTA-15 (#889): en la misma transacción nacen los códigos de recuperación; se devuelven esta única vez.
     /// </summary>
-    public static async Task ConfirmarTotp<TTx>(IAlmacen<TTx> almacen, Totp totp, IReloj reloj, Contexto ctx, Guid sesionId, string secreto, string codigo, OrigenAcceso origen, CancellationToken ct = default)
+    public static async Task<IReadOnlyList<string>> ConfirmarTotp<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Totp totp, Contexto ctx, Guid sesionId, string secreto, string codigo, OrigenAcceso origen, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoCuentas, IRepoSesiones
     {
         ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(p);
         ArgumentNullException.ThrowIfNull(totp);
-        ArgumentNullException.ThrowIfNull(reloj);
         ArgumentNullException.ThrowIfNull(ctx);
         var usuarioId = ctx.ExigirActor().UsuarioId;
-        var ahora = reloj.Ahora();
+        var ahora = p.Reloj.Ahora();
         await using var tx = await almacen.Iniciar(ctx, ct);
         var u = await tx.UsuarioPorId(usuarioId, ct) ?? throw new NoEncontrado("usuario");
         if (u.TieneTotp)
@@ -566,14 +567,68 @@ public static class ServicioCuentas
             throw new Validacion("codigo", "El código no es correcto");
         }
         await tx.GuardarTotp(usuarioId, totp.Cifrar(secreto!), paso.Value, ct);
+        var codigos = await NuevosCodigos(tx, p, totp, usuarioId, ct);
         u.RegistrarExito();
         await tx.GuardarAcceso(u, ct);
         await tx.ElevarSesion(sesionId, ahora, ct);
         await tx.Confirmar(ct);
+        return codigos;
+    }
+
+    /// <summary>RF-CTA-15: códigos nuevos; en la base quedan solo sus huellas y los anteriores dejan de servir.</summary>
+    private static async Task<IReadOnlyList<string>> NuevosCodigos<TTx>(TTx tx, PuertosCuentas p, Totp totp, UsuarioId usuarioId, CancellationToken ct)
+        where TTx : IRepoCuentas
+    {
+        var codigos = CodigosRecuperacion.Generar(p.Azar);
+        await tx.GuardarCodigosRecuperacion(usuarioId, [.. codigos.Select(c => totp.HuellaCodigo(CodigosRecuperacion.Normalizar(c)!))], ct);
+        return codigos;
+    }
+
+    /// <summary>
+    /// RF-CTA-15 (#889): diez códigos nuevos; los anteriores, usados o no, dejan de servir. Pide un segundo factor
+    /// reciente (la ruta lo revisa) y una app autenticadora activa.
+    /// </summary>
+    public static async Task<IReadOnlyList<string>> RegenerarCodigos<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Totp totp, Contexto ctx, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(p);
+        ArgumentNullException.ThrowIfNull(totp);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var usuarioId = ctx.ExigirActor().UsuarioId;
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var u = await tx.UsuarioPorId(usuarioId, ct) ?? throw new NoEncontrado("usuario");
+        if (!u.TieneTotp)
+        {
+            throw new Conflicto("Primero activa tu app autenticadora");
+        }
+        var codigos = await NuevosCodigos(tx, p, totp, usuarioId, ct);
+        await tx.Confirmar(ct);
+        return codigos;
+    }
+
+    /// <summary>
+    /// RF-CTA-15 (#889): quien entró con un código de recuperación (o cambió de celular) quita su app autenticadora y
+    /// sus códigos para configurarla otra vez. Pide un segundo factor reciente (la ruta lo revisa); la sesión sigue.
+    /// </summary>
+    public static async Task QuitarMiTotp<TTx>(IAlmacen<TTx> almacen, Contexto ctx, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var usuarioId = ctx.ExigirActor().UsuarioId;
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var u = await tx.UsuarioPorId(usuarioId, ct) ?? throw new NoEncontrado("usuario");
+        if (!u.TieneTotp)
+        {
+            throw new Conflicto("No tienes una app autenticadora activa");
+        }
+        await tx.QuitarTotp(usuarioId, ct);
+        await tx.Confirmar(ct);
     }
 
     /// <summary>Datos de la cuenta autenticada para la bienvenida, el menú y los permisos.</summary>
-    public static async Task<(IReadOnlyList<Permiso> Permisos, bool TieneEfirma, string? Nombre, bool? TieneLlaveFirma)> SesionActual<TTx>(
+    public static async Task<(IReadOnlyList<Permiso> Permisos, bool TieneEfirma, string? Nombre, bool? TieneLlaveFirma, int? CodigosRecuperacion)> SesionActual<TTx>(
         IAlmacen<TTx> almacen, Llavero llavero, Contexto ctx, UsuarioId usuarioId, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoCuentas, IRepoSesiones, IRepoEmision
     {
@@ -586,27 +641,47 @@ public static class ServicioCuentas
         var nombre = await tx.NombreDeUsuario(usuarioId, ct);
         // #703: solo el Director firma documentos; a los demás no se les dice nada.
         bool? llave = ctx.ExigirActor().Rol == Rol.Director ? await llavero.De((global::Catastro.Core.Tramites.IRepoEmision)tx, usuarioId, ct) is not null : null;
+        var codigos = await tx.CodigosRecuperacionRestantes(usuarioId, ct);
         await tx.Confirmar(ct);
-        return (permisos, cert is not null, nombre, llave);
+        return (permisos, cert is not null, nombre, llave, codigos);
     }
 
     /// <summary>
     /// Código de la app autenticadora: eleva la sesión. Los fallos cuentan para el bloqueo de 5.
     /// Cada código vale una sola vez (RF-CTA-08): uno ya usado, o de un paso anterior, cuenta como fallo.
+    /// RF-CTA-15 (#889): también vale un código de recuperación sin usar; queda en la bitácora y al dueño le llega un correo.
     /// </summary>
-    public static async Task VerificarSegundoFactor<TTx>(IAlmacen<TTx> almacen, Totp totp, IReloj reloj, Contexto ctx, Guid sesionId, string codigo, OrigenAcceso origen, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoCuentas, IRepoSesiones
+    public static async Task VerificarSegundoFactor<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Totp totp, Contexto ctx, Guid sesionId, string codigo, OrigenAcceso origen, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas, IRepoSesiones, IColaTrabajo, IRepoAdministracion
     {
         ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(p);
         ArgumentNullException.ThrowIfNull(totp);
-        ArgumentNullException.ThrowIfNull(reloj);
         ArgumentNullException.ThrowIfNull(ctx);
         var usuarioId = ctx.ExigirActor().UsuarioId;
-        var ahora = reloj.Ahora();
+        var ahora = p.Reloj.Ahora();
         await using var tx = await almacen.Iniciar(ctx, ct);
         var u = await tx.UsuarioPorId(usuarioId, ct) ?? throw new NoEncontrado("usuario");
         u.PuedeIntentar(ahora);
         var cifrado = await tx.TotpDe(usuarioId, ct) ?? throw new Conflicto("Primero activa tu segundo factor");
+        if (CodigosRecuperacion.Normalizar(codigo) is { } recuperacion)
+        {
+            if (!await tx.UsarCodigoRecuperacion(u.Id, totp.HuellaCodigo(recuperacion), ahora, ct))
+            {
+                await FalloSegundoFactor(tx, u, origen, ahora, ct);
+                await tx.Confirmar(ct);
+                throw new Validacion("codigo", "El código no es correcto");
+            }
+            var restantes = await tx.CodigosRecuperacionRestantes(u.Id, ct) ?? 0;
+            u.RegistrarExito();
+            await tx.GuardarAcceso(u, ct);
+            await tx.ElevarSesion(sesionId, ahora, ct);
+            await tx.RegistrarEventoBitacora(
+                "USAR_CODIGO_RECUPERACION", "seguridad.usuario", u.Id.Valor.ToString(CultureInfo.InvariantCulture), $$"""{"restantes":{{restantes}}}""", ct);
+            await tx.Encolar(Correos.CodigoRecuperacionUsado(u.Correo, restantes, $"{p.UrlPublica}/ingreso"), null, ct);
+            await tx.Confirmar(ct);
+            return;
+        }
         string secreto;
         try
         {

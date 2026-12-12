@@ -309,6 +309,39 @@ public sealed partial class PgTx : IRepoCuentas
         Conexion.ExecuteScalarAsync<byte[]?>(Cmd(
             "SELECT totp_secreto_cifrado FROM seguridad.usuario WHERE usuario_id = @id", new { id = id.Valor }, ct));
 
+    public async Task GuardarCodigosRecuperacion(UsuarioId id, IReadOnlyList<byte[]> huellas, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(huellas);
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            DELETE FROM seguridad.codigo_recuperacion WHERE usuario_id = @id;
+            INSERT INTO seguridad.codigo_recuperacion (usuario_id, codigo_hash) SELECT @id, unnest(@huellas);
+            """, new { id = id.Valor, huellas = huellas.ToArray() }, ct));
+    }
+
+    public async Task<bool> UsarCodigoRecuperacion(UsuarioId id, byte[] huella, DateTimeOffset ahora, CancellationToken ct = default) =>
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE seguridad.codigo_recuperacion SET usado_en = @ahora
+             WHERE usuario_id = @id AND codigo_hash = @huella AND usado_en IS NULL
+            """, new { id = id.Valor, huella, ahora }, ct)) == 1;
+
+    public Task<int?> CodigosRecuperacionRestantes(UsuarioId id, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<int?>(Cmd(
+            """
+            SELECT CASE WHEN u.totp_secreto_cifrado IS NULL THEN NULL
+                        ELSE (SELECT count(*)::int FROM seguridad.codigo_recuperacion c
+                               WHERE c.usuario_id = u.usuario_id AND c.usado_en IS NULL) END
+              FROM seguridad.usuario u WHERE u.usuario_id = @id
+            """, new { id = id.Valor }, ct));
+
+    public Task QuitarTotp(UsuarioId id, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            DELETE FROM seguridad.codigo_recuperacion WHERE usuario_id = @id;
+            UPDATE seguridad.usuario SET totp_secreto_cifrado = NULL, totp_ultimo_paso = NULL WHERE usuario_id = @id;
+            """, new { id = id.Valor }, ct));
+
     public async Task<Guid> CrearRetoEfirma(UsuarioId usuarioId, Guid sesionId, byte[] reto, DateTimeOffset expira, CancellationToken ct = default) =>
         await Conexion.ExecuteScalarAsync<Guid>(Cmd(
             """

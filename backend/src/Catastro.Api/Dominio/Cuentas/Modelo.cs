@@ -175,7 +175,8 @@ public sealed record SolicitudEliminarCuenta(string? Contrasena);
 /// <param name="Permisos">Permisos del rol, <c>recurso:accion:alcance</c>.</param>
 /// <param name="TieneEfirma">La cuenta tiene una e.firma (certificado de prueba) registrada.</param>
 /// <param name="TieneLlaveFirma">#703: si el Director puede firmar con su llave; <c>null</c> en los demás roles.</param>
-public sealed record SesionActual(string Rol, bool Elevada, bool SegundoFactor, bool TieneEfirma, IReadOnlyList<string> Permisos, string? Nombre, bool? TieneLlaveFirma);
+/// <param name="CodigosRecuperacion">RF-CTA-15 (#889): códigos de recuperación sin usar; <c>null</c> si no tiene app autenticadora.</param>
+public sealed record SesionActual(string Rol, bool Elevada, bool SegundoFactor, bool TieneEfirma, IReadOnlyList<string> Permisos, string? Nombre, bool? TieneLlaveFirma, int? CodigosRecuperacion);
 
 /// <param name="Correo">Correo, CURP o RFC de la cuenta (RF-CTA-10).</param>
 public sealed record SolicitudRecuperacion(string Correo);
@@ -195,6 +196,9 @@ public sealed record NuevoTotp(string Secreto, string Uri, string QrPng);
 public sealed record ConfirmarTotp(string Secreto, string Codigo);
 
 public sealed record CodigoTotp(string Codigo);
+
+/// <param name="Codigos">RF-CTA-15 (#889): diez códigos de recuperación de un solo uso. Solo se muestran esta vez.</param>
+public sealed record CodigosRecuperacionNuevos(IReadOnlyList<string> Codigos);
 
 public sealed record SolicitudReenvio(string Correo);
 

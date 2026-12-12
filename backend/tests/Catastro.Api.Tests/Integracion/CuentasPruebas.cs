@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -939,6 +940,82 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     private async Task<bool> SegundoFactor(string cookie) =>
         (await Pedir("GET", "/api/v1/sesiones/actual", cookie)).Cuerpo.GetProperty("segundo_factor").GetBoolean();
 
+    private async Task<int?> CodigosRestantes(string cookie) =>
+        (await Pedir("GET", "/api/v1/sesiones/actual", cookie)).Cuerpo.GetProperty("codigos_recuperacion") is { ValueKind: JsonValueKind.Number } n ? n.GetInt32() : null;
+
+    private static string[] Codigos(JsonElement cuerpo) => [.. cuerpo.GetProperty("codigos").EnumerateArray().Select(c => c.GetString()!)];
+
+    /// <summary>
+    /// RF-CTA-15 (#889): al activar la app autenticadora nacen 10 códigos de recuperación de un solo uso. Con uno se
+    /// entra sin la app (queda en la bitácora y llega un correo), el mismo no sirve dos veces, los fallos suman al
+    /// bloqueo, regenerar invalida los anteriores y quitar la app propia se lleva los códigos. En la base solo hay huellas.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Cta_15_CodigosDeRecuperacion()
+    {
+        FijarReloj();
+        var u = await Usuario(Rol.Director);
+        var (_, cookie) = await Login(u.Correo, Clave);
+        Assert.Null(await CodigosRestantes(cookie!));
+        var secreto = (await Pedir("POST", "/api/v1/sesiones/actual/totp", cookie)).Cuerpo.GetProperty("secreto").GetString()!;
+        var (e, alta) = await Pedir("PUT", "/api/v1/sesiones/actual/totp", cookie, new { secreto, codigo = CodigoActual(secreto) });
+        Assert.Equal(HttpStatusCode.OK, e);
+        var codigos = Codigos(alta);
+        Assert.Equal(10, codigos.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(10, await CodigosRestantes(cookie!));
+
+        // Solo huellas: ni la tabla ni la bitácora tienen el código.
+        Assert.Equal(10L, await Escenario.Escalar<long>(
+            "SELECT count(*) FROM seguridad.codigo_recuperacion WHERE usuario_id = @id AND length(codigo_hash) = 32", new { id = u.Id.Valor }));
+        foreach (var c in codigos)
+        {
+            Assert.Equal(0L, await Escenario.Escalar<long>(
+                """
+                SELECT (SELECT count(*) FROM seguridad.codigo_recuperacion WHERE codigo_hash IN (convert_to(@c, 'UTF8'), convert_to(@n, 'UTF8')))
+                     + (SELECT count(*) FROM auditoria.bitacora WHERE valor_nuevo::text LIKE '%' || @n || '%' OR valor_nuevo::text LIKE '%' || @c || '%')
+                """, new { c, n = c.Replace("-", "", StringComparison.Ordinal) }));
+        }
+
+        // Sesión nueva sin la app: un código de recuperación (como sea que se teclee) eleva la sesión.
+        var (_, otra) = await Login(u.Correo, Clave);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", otra, new { codigo = $" {codigos[0].ToLowerInvariant()} " })).Estado);
+        Assert.True(await SegundoFactor(otra!));
+        Assert.Equal(9, await CodigosRestantes(otra!));
+        Assert.Equal(1L, await Escenario.Escalar<long>(
+            "SELECT count(*) FROM auditoria.bitacora WHERE accion = 'USAR_CODIGO_RECUPERACION' AND entidad_id = @id AND valor_nuevo->>'restantes' = '9'",
+            new { id = u.Id.Valor.ToString(CultureInfo.InvariantCulture) }));
+        Assert.Equal(1L, await Escenario.Escalar<long>(
+            "SELECT count(*) FROM auditoria.cola_trabajo WHERE payload->>'para' = @correo AND payload->>'asunto' LIKE 'Entraste con un código de recuperación%'",
+            new { correo = u.Correo }));
+
+        // El mismo código no sirve otra vez, ni uno inventado; los dos cuentan para el bloqueo.
+        var (_, tercera) = await Login(u.Correo, Clave);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", tercera, new { codigo = codigos[0] })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", tercera, new { codigo = "ZZZZ-ZZZZ" })).Estado);
+        Assert.Equal(2, await IntentosFallidos(u.Id));
+
+        // Regenerar (con el segundo factor reciente de «otra») invalida los anteriores, usados o no.
+        var (er, regenerados) = await Pedir("POST", "/api/v1/sesiones/actual/codigos-recuperacion", otra);
+        Assert.Equal(HttpStatusCode.OK, er);
+        var nuevos = Codigos(regenerados);
+        Assert.Empty(nuevos.Intersect(codigos, StringComparer.Ordinal));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", tercera, new { codigo = codigos[1] })).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", tercera, new { codigo = nuevos[0] })).Estado);
+        Assert.Equal(0, await IntentosFallidos(u.Id));
+
+        // Sin segundo factor reciente no se regenera ni se quita la app.
+        var (_, sinElevar) = await Login(u.Correo, Clave);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", "/api/v1/sesiones/actual/codigos-recuperacion", sinElevar)).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("DELETE", "/api/v1/sesiones/actual/totp", sinElevar)).Estado);
+
+        // Quitar la app propia se lleva los códigos; luego se puede configurar otra vez.
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("DELETE", "/api/v1/sesiones/actual/totp", tercera)).Estado);
+        Assert.Null(await CodigosRestantes(tercera!));
+        Assert.Equal(0L, await Escenario.Escalar<long>("SELECT count(*) FROM seguridad.codigo_recuperacion WHERE usuario_id = @id", new { id = u.Id.Valor }));
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", "/api/v1/sesiones/actual/codigos-recuperacion", tercera)).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir("POST", "/api/v1/sesiones/actual/totp", tercera)).Estado);
+    }
+
     [Fact]
     public async Task Rf_Cta_08_EnrolaVerificaYBloquea()
     {
@@ -954,7 +1031,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.StartsWith("otpauth://totp/", nuevo.GetProperty("uri").GetString(), StringComparison.Ordinal);
         Assert.StartsWith("iVBORw0KGgo", nuevo.GetProperty("qr_png").GetString(), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", "/api/v1/sesiones/actual/totp", cookie, new { secreto, codigo = "000000" })).Estado);
-        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", "/api/v1/sesiones/actual/totp", cookie, new { secreto, codigo = CodigoActual(secreto) })).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir("PUT", "/api/v1/sesiones/actual/totp", cookie, new { secreto, codigo = CodigoActual(secreto) })).Estado);
         Assert.True(await SegundoFactor(cookie!));
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", "/api/v1/sesiones/actual/totp", cookie)).Estado);
 
@@ -1036,7 +1113,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var u = await Usuario(Rol.Director);
         var (_, cookie) = await Login(u.Correo, Clave);
         var secreto = (await Pedir("POST", "/api/v1/sesiones/actual/totp", cookie)).Cuerpo.GetProperty("secreto").GetString()!;
-        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", "/api/v1/sesiones/actual/totp", cookie, new { secreto, codigo = CodigoEn(secreto, -1) })).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir("PUT", "/api/v1/sesiones/actual/totp", cookie, new { secreto, codigo = CodigoEn(secreto, -1) })).Estado);
 
         // El código del enrolamiento no sirve para verificar otra sesión.
         var (_, otra) = await Login(u.Correo, Clave);
@@ -1061,7 +1138,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var u = await Usuario(Rol.Director);
         var (_, cookie) = await Login(u.Correo, Clave);
         var secreto = (await Pedir("POST", "/api/v1/sesiones/actual/totp", cookie)).Cuerpo.GetProperty("secreto").GetString()!;
-        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", "/api/v1/sesiones/actual/totp", cookie, new { secreto, codigo = CodigoEn(secreto, -1) })).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir("PUT", "/api/v1/sesiones/actual/totp", cookie, new { secreto, codigo = CodigoEn(secreto, -1) })).Estado);
 
         var (_, a) = await Login(u.Correo, Clave);
         var (_, b) = await Login(u.Correo, Clave);
