@@ -112,8 +112,8 @@ public sealed record PredioBuscado(
 public sealed record PaginaPredios(IReadOnlyList<PredioBuscado> Elementos, long Total);
 
 /// <summary>
-/// Filtros de <c>GET /predios</c>. Llegan como texto y se leen a mano: un número mal formado es 422 en <c>q</c>,
-/// como el rechazo de <c>Query</c> en Rust (y no el 400 genérico del enlazado).
+/// Filtros de <c>GET /predios</c>. Llegan como texto y se leen a mano: un número mal formado es 422 en su campo
+/// (y no el 400 genérico del enlazado).
 /// </summary>
 /// <param name="Q">Clave (prefijo, solo dígitos), titular, calle o colonia, sin importar acentos. Hasta 100 caracteres.</param>
 /// <param name="Colonia"><c>id</c> de <c>GET /colonias</c>.</param>
@@ -130,12 +130,15 @@ public sealed record ConsultaPredios(
 {
     public FiltroPredios Filtro()
     {
-        static Validacion Invalida() => new("q", "Parámetros de búsqueda inválidos");
+        // #873: el error va en el campo que falló, no en «q».
         long? colonia = Colonia is null ? null
-            : long.TryParse(Colonia, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var c) ? c : throw Invalida();
-        uint Numero(string? v, uint omision) => v is null ? omision
-            : uint.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : throw Invalida();
-        return FiltroPredios.Nuevo(Q, colonia, Numero(Pagina, 1), Numero(PorPagina, 20),
+            : long.TryParse(Colonia, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var c) ? c
+            : throw new Validacion("colonia", "Colonia desconocida");
+        static uint Numero(string? v, uint omision, string campo, string mensaje) => v is null ? omision
+            : uint.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : throw new Validacion(campo, mensaje);
+        return FiltroPredios.Nuevo(Q, colonia,
+            Numero(Pagina, 1, "pagina", "La página empieza en 1"),
+            Numero(PorPagina, 20, "por_pagina", "Entre 1 y 100 resultados por página"),
             Leer<TipoZona>(Zona, "zona", "Zona desconocida"),
             Leer<UsoPredio>(Uso, "uso", "Uso desconocido"),
             Leer<TipoRegistro>(TipoRegistro, "tipo_registro", "Tipo de registro desconocido"));
