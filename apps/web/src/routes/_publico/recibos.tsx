@@ -1,3 +1,4 @@
+import { RequiereIdentidad } from '@/components/acceso/IdentidadPrimero'
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { useQuery } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
@@ -25,7 +26,12 @@ export const Route = createFileRoute('/_publico/recibos')({
   }),
   beforeLoad: ({ context, location }) => exigirSesion(context.queryClient, location.href, PERMISOS_MIS_PREDIOS),
   head: () => ({ meta: [{ title: 'Recibos del predial · Catastro Coatzacoalcos' }] }),
-  component: Recibos,
+  // RF-CTA-16: sin validar la identidad, la cuenta ciudadana ve «Antes valida tu identidad».
+  component: () => (
+    <RequiereIdentidad>
+      <Recibos />
+    </RequiereIdentidad>
+  ),
 })
 
 function Recibos() {

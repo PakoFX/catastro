@@ -17,6 +17,9 @@ for (const [ruta, endpoint] of rutas) {
       },
     }))
     await page.route('**/api/v1/tarifas/vigentes', (peticion) => peticion.fulfill({ json: { elementos: [], total: 0 } }))
+    // RF-CTA-16: con la identidad validada se ve la pantalla; la de /identidad la reemplaza abajo con su error.
+    await page.route('**/api/v1/cuentas/identidad', (peticion) =>
+      peticion.fulfill({ json: { probada: true, tipo_persona: 'fisica', estado: 'validada', motivo: null, documentos: [] } }))
     let status = 500
     await page.route(endpoint, (peticion) => peticion.fulfill({
       status,

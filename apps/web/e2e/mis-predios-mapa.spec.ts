@@ -482,28 +482,16 @@ test('EVE-8 · el diálogo recuerda la última solicitud por nombre y su motivo 
   await expect(dialogo.getByText('El Gestor rechazó el predio que termina en 0008: La INE no corresponde al dueño')).toBeVisible()
 })
 
-test('#688 · RF-VIN-01 · al vincular un predio se quita el aviso de identidad sin recargar', async ({ page }) => {
+test('RF-CTA-16 · sin validar la identidad, «Mis predios» no ofrece vincular: pide validarla primero', async ({ page }) => {
   await simularApi(page)
-  let probada = false
   await page.route('**/api/v1/cuentas/identidad', (r) =>
-    r.fulfill({ json: { estado: 'sin_enviar', probada, tipo_persona: 'fisica', motivo: null, documentos: [] } }),
+    r.fulfill({ json: { estado: 'sin_enviar', probada: false, tipo_persona: 'fisica', motivo: null, documentos: [] } }),
   )
-  await page.route('**/api/v1/predios/vincular/sugerencias', (r) => r.fulfill({ json: { identificador: null, predios: [] } }))
-  await page.route('**/api/v1/predios/vincular', (r) => {
-    probada = true
-    return r.fulfill({ json: mio(B, '0104000010100100700002', 'Juárez') })
-  })
   await page.goto('/mis-predios')
-  const aviso = page.getByText(/sube tu INE para que un Gestor revise tu identidad/)
-  await expect(aviso).toBeVisible({ timeout: 15_000 })
-  await page.getByText('Agregar predios', { exact: true }).click()
-  await page.getByRole('button', { name: 'Vincular predio' }).click()
-  const dialogo = page.getByRole('dialog', { name: 'Vincular un predio' })
-  await dialogo.getByRole('textbox', { name: 'CURP o RFC del propietario' }).fill('LOOA531113HTCPBN07')
-  await dialogo.getByRole('textbox', { name: 'Folio del último recibo predial' }).fill('TES-2026-0001234')
-  await dialogo.getByRole('button', { name: 'Vincular', exact: true }).click()
-  await expect(page.getByText('Predio vinculado')).toBeVisible()
-  await expect(aviso).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Antes valida tu identidad' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('Agregar predios', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Mis predios', level: 1 })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Ir a Mi identidad' })).toHaveAttribute('href', '/identidad')
 })
 
 test('#638 · RF-VIN-01 · con los datos de otra persona se espera a que el dueño acepte', async ({ page }) => {
