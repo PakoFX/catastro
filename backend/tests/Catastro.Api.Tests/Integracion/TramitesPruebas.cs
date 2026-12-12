@@ -393,6 +393,52 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
     }
 
     /// <summary>
+    /// #859: un rechazo hecho por error se deshace mientras el trámite siga en revisión; el documento vuelve a revisión,
+    /// se aprueba y el trámite sigue su camino. Con el trámite en observaciones ya no se deshace (409).
+    /// </summary>
+    [Fact]
+    public async Task Doc_859_ElRechazoPorErrorSeDeshaceMientrasSigaEnRevision()
+    {
+        var (ca, folio, t) = await CedulaEnRevision();
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var ine = Documento(t, "INE").GetProperty("id").GetInt64();
+        var escritura = Documento(t, "ESCRITURA").GetProperty("id").GetInt64();
+        string Revision(long id) => $"/api/v1/tramites/{folio}/documentos/{id}/revision";
+        string Deshacer(long id) => $"/api/v1/tramites/{folio}/documentos/{id}/deshacer-rechazo";
+
+        // Sin rechazo no hay nada que deshacer; el solicitante no deshace nada.
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(ges, Deshacer(ine))).Item1);
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, Revision(ine), new { aprobar = false, motivo = "La copia no se lee" })).Item1);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(ca, Deshacer(ine))).Item1);
+
+        var (ed, d) = await Post(ges, Deshacer(ine));
+        Assert.True(ed == HttpStatusCode.OK, d.ToString());
+        Assert.Equal(("en_revision_manual", "en_revision"), (Texto(Documento(d, "INE"), "estado"), Texto(d, "estado")));
+        var (_, revisiones) = await Get(ges, $"/api/v1/tramites/{folio}/documentos/revisiones");
+        Assert.Contains(revisiones.EnumerateArray(), r => Texto(r, "resultado") == "en_revision_manual" && r.GetProperty("motivo").ValueKind == JsonValueKind.Null);
+
+        // Se aprueba y el trámite sigue el camino normal.
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, Revision(ine), new { aprobar = true })).Item1);
+        var (ea, a) = await Post(ges, Revision(escritura), new { aprobar = true, titular_documento = Texto(t, "titular") });
+        Assert.True(ea == HttpStatusCode.OK, a.ToString());
+        Assert.NotEqual("observaciones", Texto(a, "estado"));
+    }
+
+    /// <summary>#859: en observaciones el solicitante ya fue avisado; el rechazo ya no se deshace.</summary>
+    [Fact]
+    public async Task Doc_859_EnObservacionesElRechazoNoSeDeshace()
+    {
+        var (_, folio, t) = await CedulaEnRevision();
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var ine = Documento(t, "INE").GetProperty("id").GetInt64();
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, $"/api/v1/tramites/{folio}/documentos/{ine}/revision", new { aprobar = false, motivo = "La copia no se lee" })).Item1);
+        var (_, o) = await Post(ges, $"/api/v1/tramites/{folio}/documentos/{Documento(t, "ESCRITURA").GetProperty("id").GetInt64()}/revision",
+            new { aprobar = true, titular_documento = Texto(t, "titular") });
+        Assert.Equal("observaciones", Texto(o, "estado"));
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(ges, $"/api/v1/tramites/{folio}/documentos/{ine}/deshacer-rechazo")).Item1);
+    }
+
+    /// <summary>
     /// #766: el documento pedido por error se retira mientras el solicitante no suba nada; sin otra cosa que corregir,
     /// el trámite vuelve a revisión.
     /// </summary>

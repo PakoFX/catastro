@@ -139,3 +139,27 @@ test('#628 · antes de su fecha, la visita se mueve pero no se registra su resul
   await expect(page.getByRole('button', { name: 'Registrar visita' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Cambiar fecha de visita' })).toHaveCount(0)
 })
+
+test('#859 · un rechazo por error se deshace y el documento vuelve a revisión', async ({ page }) => {
+  const { s, detalle } = await preparar(page, gestor)
+  s.documento = 'rechazado'
+  await page.route(`${TRAMITE}/documentos/9/deshacer-rechazo`, (r) => {
+    s.documento = 'en_revision_manual'
+    return r.fulfill({ json: detalle() })
+  })
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await expect(page.getByRole('button', { name: 'Aprobar Predial' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Deshacer rechazo de Predial' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Deshacer rechazo' }).click()
+  await expect(page.getByText('Predial: vuelve a revisión')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Aprobar Predial' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Deshacer rechazo de Predial' })).toHaveCount(0)
+})
+
+test('#859 · en observaciones el rechazo ya no se deshace', async ({ page }) => {
+  const { s } = await preparar(page, gestor, 'observaciones')
+  s.documento = 'rechazado'
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await expect(page.getByText('Predial', { exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /Deshacer rechazo/ })).toHaveCount(0)
+})

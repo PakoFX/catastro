@@ -11,7 +11,7 @@ export const DocumentoRevision = zod.object({
   "documento_id": zod.int(),
   "clave": zod.string(),
   "nombre": zod.string(),
-  "resultado": zod.string().describe('`aprobado_manual` o `rechazado`.'),
+  "resultado": zod.string().describe('`aprobado_manual`, `rechazado` o `en_revision_manual` (rechazo deshecho, #859).'),
   "motivo": zod.string().nullable().describe('Motivo del rechazo; `null` en una aprobación.'),
   "revisor": zod.string().describe('Nombre del Gestor que revisó.'),
   "revisado_en": zod.iso.datetime({"offset":true}),

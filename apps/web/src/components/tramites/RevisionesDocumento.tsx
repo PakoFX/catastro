@@ -35,7 +35,10 @@ export function RevisionesDocumento({ folio }: { folio: string }) {
       ) : (
         <ol className="flex flex-col gap-3">
           {revisiones.map((r, i) => {
-            const estado = ESTADOS_DOCUMENTO[r.resultado] ?? { etiqueta: r.resultado, tono: 'neutro' as const }
+            // #859: en el historial, volver a revisión es un rechazo deshecho.
+            const estado = r.resultado === 'en_revision_manual'
+              ? { etiqueta: 'Rechazo deshecho', tono: 'info' as const }
+              : ESTADOS_DOCUMENTO[r.resultado] ?? { etiqueta: r.resultado, tono: 'neutro' as const }
             return (
               <li key={`${r.documento_id}-${r.revisado_en}-${i}`} className="border-b pb-3 last:border-0 last:pb-0">
                 <div className="flex flex-wrap items-center gap-2">
