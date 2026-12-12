@@ -305,15 +305,42 @@ public sealed record NuevaTarifa
         {
             throw new Validacion("concepto", "El concepto es obligatorio (hasta 120 caracteres)");
         }
-        // #625: la columna es numeric(12,2); un monto mayor daba 500.
+        ValidarMonto(monto);
+        // La historia no se reescribe: una tarifa nueva rige de hoy en adelante.
+        ValidarInicio(desde, hoy);
+        return new NuevaTarifa(tipo, c, monto, unidad, desde);
+    }
+
+    /// <summary>Hasta cuántos años adelante se programa un precio: más allá es un error de captura (9999-12-31).</summary>
+    public const int AniosAdelante = 2;
+
+    /// <summary>
+    /// Un precio en $0 volvería gratis el trámite sin pasar por las exenciones; si el concepto ya no se cobra, se
+    /// retira. #625: la columna es numeric(12,2); un monto mayor daba 500.
+    /// </summary>
+    public static void ValidarMonto(Dinero monto)
+    {
+        if (monto.ComoDecimal <= 0m)
+        {
+            throw new Validacion("monto", "El monto tiene que ser mayor que $0. Si el concepto ya no se cobra, retíralo");
+        }
         if (monto.ComoDecimal > MontoMaximo)
         {
             throw new Validacion("monto", "El monto no puede pasar de $9,999,999,999.99");
         }
-        // La historia no se reescribe: una tarifa nueva rige de hoy en adelante.
-        return desde < hoy
-            ? throw new Validacion("vigente_desde", "La vigencia no puede empezar antes de hoy")
-            : new NuevaTarifa(tipo, c, monto, unidad, desde);
+    }
+
+    /// <summary>El primer día va de hoy a <see cref="AniosAdelante"/> años adelante.</summary>
+    public static void ValidarInicio(DateOnly desde, DateOnly hoy)
+    {
+        if (desde < hoy)
+        {
+            throw new Validacion("vigente_desde", "La vigencia no puede empezar antes de hoy");
+        }
+        if (desde > hoy.AddYears(AniosAdelante))
+        {
+            throw new Validacion("vigente_desde", $"Solo se programan precios de los próximos {AniosAdelante} años");
+        }
     }
 
     /// <summary>Lo más que cabe en <c>catalogo.tarifa.monto</c> (<c>numeric(12,2)</c>).</summary>

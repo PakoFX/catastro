@@ -17,6 +17,9 @@ public class CatalogosPruebas
         Assert.Throws<Validacion>(() => DiaInhabil.Nuevo(hoy, "Feria", hoy));
         Assert.Throws<Validacion>(() => DiaInhabil.Nuevo(D("2026-12-11"), "  ", hoy));
         Assert.Throws<Validacion>(() => DiaInhabil.Nuevo(D("2026-12-12"), "Sábado", hoy));
+        Assert.Throws<Validacion>(() => DiaInhabil.Nuevo(D("9999-12-31"), "Error de captura", hoy));
+        Assert.Throws<Validacion>(() => DiaInhabil.Nuevo(D("2028-11-14"), "Más de dos años", hoy));
+        DiaInhabil.Nuevo(D("2028-11-13"), "Justo dos años", hoy);
         Assert.Equal("Día de la Virgen", DiaInhabil.Nuevo(D("2026-12-11"), " Día  de la Virgen ", hoy).Motivo);
         Assert.Throws<Conflicto>(() => ReglasCatalogos.PuedeQuitarDia(D("2026-11-02"), hoy));
         ReglasCatalogos.PuedeQuitarDia(D("2026-12-12"), hoy);
