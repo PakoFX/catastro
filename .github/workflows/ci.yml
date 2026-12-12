@@ -1,10 +1,15 @@
 # Lo mismo que `make check` + `make test`, en trabajos paralelos.
 # Corre en cada PR a develop/main, en cada push a develop y antes de desplegar.
 #
-# Para que no tarde:
-# - Un PR que solo cambia documentos (docs/, menos docs/api, y archivos .md) no corre pruebas: los dos checks
-#   obligatorios salen en verde en segundos. Un push a develop o main siempre corre todo.
-# - Las e2e se reparten en 8 máquinas (--shard) con 3 workers cada una y prueban el build servido con `vite preview` (playwright.config.ts). El check obligatorio «Web (contrato, tipos, pruebas, build)»
+# Para que no tarde (GitHub da 20 máquinas a la vez para todo el repo: cada trabajo de más es cola para otro PR):
+# - Solo corre lo que el cambio toca, en el PR y en el push a develop (contra el push anterior):
+#     backend/ o db/          -> solo el backend
+#     apps/web/               -> solo la web (las e2e usan el API simulado: no necesitan el backend)
+#     docs/api/ o cualquier otro archivo de código o configuración (.github/, infra/, Makefile...) -> todo
+#     docs/ (menos docs/api), .md y plantillas de issues -> nada
+#   Un trabajo que se salta cuenta como verde para la protección de las ramas.
+# - Las e2e se reparten en 6 máquinas (--shard) con 3 workers cada una y prueban el build servido con
+#   `vite preview` (playwright.config.ts). El check obligatorio «Web (contrato, tipos, pruebas, build)»
 #   es un trabajo que solo espera a las partes y falla si alguna falló; no cambies su nombre ni el del backend,
 #   porque la protección de develop y main los exige con ese nombre exacto.
 name: CI
@@ -29,7 +34,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      codigo: ${{ steps.revisar.outputs.codigo }}
+      backend: ${{ steps.revisar.outputs.backend }}
+      web: ${{ steps.revisar.outputs.web }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,25 +44,38 @@ jobs:
       - id: revisar
         env:
           EVENTO: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE_PR: ${{ github.event.pull_request.base.sha }}
+          ANTES: ${{ github.event.before }}
         run: |
-          if [ "$EVENTO" != "pull_request" ]; then
-            echo "codigo=true" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          archivos=$(git diff --name-only "$BASE" HEAD)
+          todo() { echo "$1"; echo "backend=true" >> "$GITHUB_OUTPUT"; echo "web=true" >> "$GITHUB_OUTPUT"; exit 0; }
+          case "$EVENTO" in
+            pull_request) base="$BASE_PR" ;;
+            push) base="$ANTES" ;;
+            *) todo "Evento $EVENTO: se corre todo." ;;
+          esac
+          # Rama nueva (before = 000…) o un commit que ya no existe: no hay contra qué comparar.
+          archivos=$(git diff --name-only "$base" HEAD 2>/dev/null) || todo "Sin base para comparar: se corre todo."
           echo "$archivos"
-          # Solo documentos: docs/ (menos docs/api, que es el contrato), cualquier .md y las plantillas de issues.
-          if echo "$archivos" | grep -vE '^(docs/|\.github/ISSUE_TEMPLATE/)|\.md$' | grep -q . || echo "$archivos" | grep -q '^docs/api/'; then
-            echo "codigo=true" >> "$GITHUB_OUTPUT"
-          else
+          # Quita los documentos: docs/ (menos docs/api, que es el contrato), cualquier .md y las plantillas de issues.
+          codigo=$({ echo "$archivos" | grep -E '^docs/api/'; echo "$archivos" | grep -vE '^(docs/|\.github/ISSUE_TEMPLATE/)|\.md$'; } | sed '/^$/d' || true)
+          backend=false; web=false
+          if [ -z "$codigo" ]; then
             echo "Solo documentos: no se corren las pruebas."
-            echo "codigo=false" >> "$GITHUB_OUTPUT"
+          elif echo "$codigo" | grep -qvE '^(backend|db|apps/web)/'; then
+            # docs/api u otro archivo (workflows, infra, Makefile, docker-compose…): puede afectar a los dos.
+            backend=true; web=true
+          else
+            echo "$codigo" | grep -qE '^(backend|db)/' && backend=true
+            echo "$codigo" | grep -qE '^apps/web/' && web=true
           fi
+          echo "backend=$backend web=$web"
+          echo "backend=$backend" >> "$GITHUB_OUTPUT"
+          echo "web=$web" >> "$GITHUB_OUTPUT"
 
   backend:
     name: Backend C# (formato, compilación, pruebas)
     needs: cambios
-    if: needs.cambios.outputs.codigo == 'true'
+    if: needs.cambios.outputs.backend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -101,7 +120,7 @@ jobs:
   web-base:
     name: Web · contrato, tipos, unitarias y build
     needs: cambios
-    if: needs.cambios.outputs.codigo == 'true'
+    if: needs.cambios.outputs.web == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -132,15 +151,15 @@ jobs:
         run: bun run build
 
   e2e:
-    name: Web · e2e (${{ matrix.parte }}/8)
+    name: Web · e2e (${{ matrix.parte }}/6)
     needs: cambios
-    if: needs.cambios.outputs.codigo == 'true'
+    if: needs.cambios.outputs.web == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        parte: [1, 2, 3, 4, 5, 6, 7, 8]
+        parte: [1, 2, 3, 4, 5, 6]
     defaults:
       run:
         working-directory: apps/web
@@ -155,12 +174,13 @@ jobs:
         run: bun install --frozen-lockfile
 
       # Solo el Chromium sin interfaz (headless shell), que es el que usan las pruebas: baja la mitad.
+      # Sin --with-deps: la imagen ubuntu-24.04 ya trae las bibliotecas de Chrome, y el apt-get tardaba ~30 s por parte.
       - name: Navegadores de Playwright
-        run: bun x playwright install --with-deps --only-shell chromium
+        run: bun x playwright install --only-shell chromium
 
       # El API está simulado (page.route): las llaves son falsas, solo prenden el pago con tarjeta.
       - name: Pruebas e2e
-        run: bun run test:e2e --shard=${{ matrix.parte }}/8
+        run: bun run test:e2e --shard=${{ matrix.parte }}/6
         env:
           CI: "true"
           VITE_OPENPAY_MERCHANT_ID: mprueba0000000000000
@@ -173,7 +193,7 @@ jobs:
           path: apps/web/test-results
           retention-days: 7
 
-  # El check obligatorio de la web: pasa si las partes pasaron o si el PR solo cambia documentos.
+  # El check obligatorio de la web: pasa si las partes pasaron o si el cambio no toca la web.
   web:
     name: Web (contrato, tipos, pruebas, build)
     needs: [cambios, web-base, e2e]
@@ -183,11 +203,11 @@ jobs:
     steps:
       - env:
           CAMBIOS: ${{ needs.cambios.result }}
-          CODIGO: ${{ needs.cambios.outputs.codigo }}
+          WEB: ${{ needs.cambios.outputs.web }}
           BASE: ${{ needs.web-base.result }}
           E2E: ${{ needs.e2e.result }}
         run: |
-          echo "cambios=$CAMBIOS codigo=$CODIGO base=$BASE e2e=$E2E"
+          echo "cambios=$CAMBIOS web=$WEB base=$BASE e2e=$E2E"
           [ "$CAMBIOS" = success ] || exit 1
-          [ "$CODIGO" = false ] && exit 0
+          [ "$WEB" = false ] && exit 0
           [ "$BASE" = success ] && [ "$E2E" = success ]
