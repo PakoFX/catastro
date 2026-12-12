@@ -160,7 +160,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 | ID | Requerimiento | Prioridad |
 | --- | --- | --- |
 | RF-VIN-01 | Vincular por CURP o RFC del propietario, nunca solo por nombre. Si son de otra persona, el dueño tiene que aceptarlo desde su cuenta (como en RF-MOR-03); antes no se muestra ningún dato | M |
-| RF-VIN-02 | Pedir un dato que solo el dueño conoce (folio del último recibo predial, en mayúsculas o minúsculas) | M |
+| RF-VIN-02 | Pedir un dato que solo el dueño conoce (folio del último recibo predial, en mayúsculas o minúsculas). Es un atajo, no un requisito: cuando la identidad de la cuenta queda validada (RF-CTA-13), sus predios del padrón aparecen solos, sin folio, y vincular queda para el predio de otra persona | M |
 | RF-VIN-03 | Con varios predios, el ciudadano elige uno por trámite | M |
 | RF-VIN-04 | Copropiedad: titular de mayor porción + «y copropietario(s)» | M |
 
