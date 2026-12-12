@@ -12,12 +12,12 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
-## 2026-12-11 · CI: el formato del backend corre a la par de las pruebas y el despliegue compila las dos imágenes a la vez
+## 2026-12-11 · CI: el formato del backend solo revisa el espaciado y el despliegue compila las dos imágenes a la vez
 
 - **Qué cambió:**
-  - En el trabajo del backend, `dotnet format --verify-no-changes` arranca en segundo plano después de compilar, y el paso «Resultado del formato», al final, falla si hay algo sin formato. Revisa lo mismo que antes.
+  - En el trabajo del backend, el paso «Formato» corre `dotnet format whitespace --verify-no-changes --folder` antes de compilar (~7 s, antes ~35 s). Los analizadores y el estilo ya los revisa la compilación (`EnforceCodeStyleInBuild` y `TreatWarningsAsErrors`), y `backend/.editorconfig` no sube ninguna regla a aviso: el `dotnet format` completo no encontraba nada más. `make fmt` y `make check` siguen con el completo.
   - En «Desplegar», las imágenes de la API y la web se compilan en dos máquinas a la vez (`matrix`) en vez de una tras otra. Mismas etiquetas y misma caché (`scope=api` y `scope=web`).
-- **Por qué:** el formato tardaba ~35 s antes de poder empezar las pruebas: era casi la cuarta parte del trabajo más largo del CI. Las imágenes tardaban ~45 s cada una, en fila. La caché de NuGet no se agregó: el restore tarda 2 s.
+- **Por qué:** el formato tardaba ~35 s antes de poder empezar las pruebas, en el trabajo más largo del CI. Se probó correrlo en segundo plano, pero le quitaba CPU a las pruebas de integración (de 73 s a 123 s). Las imágenes tardaban ~45 s cada una, en fila. La caché de NuGet no se agregó: el restore tarda 2 s.
 - **Pruebas:** el CI de este PR. «Desplegar» se comprueba en el siguiente release a `main`.
 - **Commit:** `pendiente`.
 - **Cómo revertirlo:** `git revert <hash>`. No toca datos.
