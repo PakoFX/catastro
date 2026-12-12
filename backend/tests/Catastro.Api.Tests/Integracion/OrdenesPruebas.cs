@@ -61,6 +61,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     [InlineData("/api/v1/ordenes-trabajo/abc")]
     [InlineData("/api/v1/ordenes-trabajo/1.5")]
     [InlineData("/api/v1/no-existe")]
+    [InlineData("/api/v1/documentos/abc/archivo")]
     public async Task RutaInexistenteDaProblemJson(string ruta)
     {
         var (http, _, _) = await Con(api, Rol.Gestor);
@@ -69,6 +70,8 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal("application/problem+json", r.Content.Headers.ContentType?.MediaType);
         var cuerpo = JsonElement.Parse(await r.Content.ReadAsStringAsync());
         Assert.Equal(404, cuerpo.GetProperty("status").GetInt32());
+        // #873: el mismo `type` que los 404 de la API.
+        Assert.Equal("no-encontrado", cuerpo.GetProperty("type").GetString());
     }
 
     private static async Task<JsonElement> Subir(HttpClient http, string folio, string tipo)
@@ -933,6 +936,45 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await Escenario.AsignarClave(vendidoId);
         var clave = await Escalar<string>("SELECT clave_catastral::text FROM cartografia.predio WHERE predio_id = @vendidoId", new { vendidoId });
         UnoYElRestoConflicto(await AlMismoTiempo(4, () => Pedir(compradorHttp, "POST", "/api/v1/tramites/cambio-propietario", new { clave })));
+    }
+
+    /// <summary>
+    /// #871: un predio no tiene a la vez un movimiento (baja, fusión o subdivisión) y una cédula o constancia en curso.
+    /// Con uno abierto, el otro responde 409; cancelado el primero, el otro procede.
+    /// </summary>
+    [Theory]
+    [InlineData("baja", "cedula")]
+    [InlineData("baja", "no_adeudo")]
+    [InlineData("subdivision", "cedula")]
+    [InlineData("subdivision", "no_adeudo")]
+    public async Task Rf_Mov_871_MovimientoYDocumentoNoConvivenEnUnPredio(string movimiento, string documento)
+    {
+        var (cc, _, ciu) = await Con(api, Rol.Ciudadano);
+        Task<(HttpStatusCode, JsonElement)> PedirMovimiento(Guid predio) =>
+            Pedir(cc, "POST", "/api/v1/tramites/movimiento", new { tipo = movimiento, predios = new[] { predio }, causa = movimiento == "baja" ? "duplicado" : null });
+        Task<(HttpStatusCode, JsonElement)> PedirDocumento(Guid predio) => Pedir(cc, "POST", "/api/v1/tramites", new { tipo = documento, predio });
+
+        // Movimiento abierto → no hay cédula ni constancia; cancelado, sí.
+        var (aId, a) = await Escenario.Predio(ciu);
+        await Escenario.AsignarClave(aId);
+        var (e1, m) = await PedirMovimiento(a);
+        Assert.True(e1 == HttpStatusCode.Created, m.ToString());
+        var (e2, p2) = await PedirDocumento(a);
+        Assert.True(e2 == HttpStatusCode.Conflict, p2.ToString());
+        Assert.Contains(Texto(m, "folio"), p2.ToString(), StringComparison.Ordinal);
+        var (e3, c3) = await Pedir(cc, "POST", $"/api/v1/tramites/{Texto(m, "folio")}/cancelar");
+        Assert.True(e3 == HttpStatusCode.OK, c3.ToString());
+        var (e4, p4) = await PedirDocumento(a);
+        Assert.True(e4 == HttpStatusCode.Created, p4.ToString());
+
+        // Cédula o constancia abierta → no hay movimiento.
+        var (bId, b) = await Escenario.Predio(ciu);
+        await Escenario.AsignarClave(bId);
+        var (e5, d) = await PedirDocumento(b);
+        Assert.True(e5 == HttpStatusCode.Created, d.ToString());
+        var (e6, p6) = await PedirMovimiento(b);
+        Assert.True(e6 == HttpStatusCode.Conflict, p6.ToString());
+        Assert.Contains(Texto(d, "folio"), p6.ToString(), StringComparison.Ordinal);
     }
 
     /// <summary>RF-MOV-05 (movimientos.rs): baja sin adeudo y sin trazo; quien abrió la OT no la autoriza.</summary>

@@ -400,6 +400,10 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         // Aprobarlo otra vez sigue siendo un conflicto; rechazarlo sin motivo, no.
         Assert.Equal(HttpStatusCode.Conflict, (await Post(ges, Revision("INE"), new { aprobar = true })).Item1);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(ges, Revision("INE"), new { aprobar = false, motivo = " " })).Item1);
+        // #876: el motivo tiene tope, como los demás motivos del caso.
+        var (largo, pLargo) = await Post(ges, Revision("INE"), new { aprobar = false, motivo = new string('a', 3000) });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, largo);
+        Assert.True(pLargo.GetProperty("campos").TryGetProperty("motivo", out _), pLargo.ToString());
         var (er, r) = await Post(ges, Revision("INE"), new { aprobar = false, motivo = "La copia no se lee" });
         Assert.True(er == HttpStatusCode.OK, r.ToString());
         Assert.Equal("rechazado", Texto(Documento(r, "INE"), "estado"));

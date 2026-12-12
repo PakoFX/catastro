@@ -38,6 +38,14 @@ public static class ServicioTramites
         {
             throw new Conflicto($"Ya hay un trámite abierto para este predio: {folioAbierto}");
         }
+        // #871: no se emite cédula ni constancia de un predio que se está dando de baja, fusionando o subdividiendo.
+        foreach (var movimiento in TramitesExtensiones.MovimientosDelPredio)
+        {
+            if (await tx.TramiteAbierto(p.PredioId, movimiento, ct) is { } folioMovimiento)
+            {
+                throw new Conflicto($"El predio tiene {movimiento.ConArticulo()} en curso ({folioMovimiento}); espera a que termine para pedir {tipo.ConArticulo()}");
+            }
+        }
         if (tipo == TipoTramite.NoAdeudo && await tx.TieneAdeudoPredial(p.PredioId, ct))
         {
             throw new Conflicto("El predio tiene adeudo de predial; ponte al corriente antes de pedir la constancia");

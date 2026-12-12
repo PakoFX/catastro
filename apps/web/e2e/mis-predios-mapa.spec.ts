@@ -509,3 +509,33 @@ test('#638 · RF-VIN-01 · con los datos de otra persona se espera a que el due�
   await expect(dialogo).toHaveCount(0)
   await expect(page.getByText('Predio vinculado')).toHaveCount(0)
 })
+
+test('#855 · RF-VIN-02 · con la identidad validada, vincular habla solo del predio de otra persona', async ({ page }) => {
+  await simularApi(page)
+  await page.route('**/api/v1/cuentas/identidad', (r) =>
+    r.fulfill({ json: { probada: true, tipo_persona: 'fisica', estado: 'validada', documentos: [] } }),
+  )
+  await page.goto('/mis-predios')
+  await page.getByText('Agregar predios', { exact: true }).click()
+  await expect(page.getByText(/Tus predios del padrón ya aparecen solos/)).toBeVisible()
+  await page.getByRole('button', { name: 'Vincular predio', exact: true }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Vincular un predio' })
+  await expect(dialogo.getByText(/Para el predio de otra persona/)).toBeVisible()
+  await expect(dialogo.getByRole('link', { name: 'Mi identidad' })).toHaveCount(0)
+})
+
+test('#855 · RF-VIN-02 · sin la identidad validada, el diálogo ofrece validarla y deja el folio como atajo', async ({ page }) => {
+  await simularApi(page)
+  await page.route('**/api/v1/cuentas/identidad', (r) =>
+    r.fulfill({ json: { probada: false, tipo_persona: 'fisica', estado: 'sin_enviar', documentos: [] } }),
+  )
+  await page.goto('/mis-predios')
+  await page.getByText('Agregar predios', { exact: true }).click()
+  await expect(page.getByText(/valida tu identidad en «Mi identidad» y aparecerá solo/)).toBeVisible()
+  await page.getByRole('button', { name: 'Vincular predio', exact: true }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Vincular un predio' })
+  await expect(dialogo.getByText(/¿No tienes el recibo\?/)).toBeVisible()
+  await expect(dialogo.getByRole('textbox', { name: 'Folio del último recibo predial' })).toBeVisible()
+  await dialogo.getByRole('link', { name: 'Mi identidad' }).click()
+  await expect(page).toHaveURL(/\/identidad$/)
+})

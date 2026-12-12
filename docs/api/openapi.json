@@ -10060,6 +10060,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Demasiadas consultas desde la misma IP (#644)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
           }
         }
       }
