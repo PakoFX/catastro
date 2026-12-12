@@ -216,3 +216,41 @@ test('el historial largo muestra los 5 pasos más recientes y despliega los ante
   await historial.getByRole('button', { name: 'Ver solo los más recientes' }).click()
   await expect(historial.getByRole('listitem')).toHaveCount(5)
 })
+
+test('al rechazar un documento, las sugerencias llenan el motivo, se editan y no borran lo escrito', async ({ page }) => {
+  await simular(page)
+  let cuerpo: unknown
+  await page.route(`**/api/v1/tramites/${FOLIO}/documentos/*/revision`, (r) => {
+    cuerpo = r.request().postDataJSON()
+    return r.fulfill({ json: detalle([requisito('ESCRITURA', 'Escritura o título de propiedad', 'rechazado')]) })
+  })
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await page.getByRole('button', { name: 'Rechazar Escritura' }).click()
+  const dialogo = page.getByRole('dialog')
+  const motivo = dialogo.getByLabel('Motivo')
+  await expect(dialogo).toContainText('El trámite sigue abierto')
+  await dialogo.getByRole('button', { name: 'La escritura es de otro predio.' }).click()
+  await expect(motivo).toHaveValue('La escritura es de otro predio.')
+  await expect(motivo).toBeFocused()
+  // Otra sugerencia cambia a la anterior; sobre un texto propio, se suma.
+  await dialogo.getByRole('button', { name: 'Al documento le faltan páginas.' }).click()
+  await expect(motivo).toHaveValue('Al documento le faltan páginas. Súbelo completo.')
+  await motivo.fill('Falta la hoja 3.')
+  await dialogo.getByRole('button', { name: 'El archivo no se lee bien.' }).click()
+  await expect(motivo).toHaveValue('Falta la hoja 3. El archivo no se lee bien. Súbelo más claro y completo.')
+  // El diálogo cabe en la pantalla, sin desplazarse de lado.
+  expect(await dialogo.evaluate((n) => n.scrollWidth - n.clientWidth)).toBeLessThanOrEqual(1)
+  await dialogo.getByRole('button', { name: 'Rechazar', exact: true }).click()
+  await expect(dialogo).toHaveCount(0)
+  expect(cuerpo).toMatchObject({ aprobar: false, motivo: 'Falta la hoja 3. El archivo no se lee bien. Súbelo más claro y completo.' })
+})
+
+test('al rechazar el trámite, el diálogo dice cuándo conviene y da motivos', async ({ page }) => {
+  await simular(page)
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await page.getByRole('button', { name: 'Rechazar trámite' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Rechazar en definitiva' })
+  await expect(dialogo).toContainText('Si falta o está mal un documento, recházalo en el expediente o pídelo')
+  await dialogo.getByRole('button', { name: 'El trámite está duplicado' }).click()
+  await expect(dialogo.getByLabel('Motivo')).toHaveValue('El trámite está duplicado: ya hay otro igual para este predio.')
+})

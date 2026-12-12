@@ -23,6 +23,7 @@ import {
 } from '@/lib/api/endpoints/cuentas/cuentas'
 import { formatoFecha } from '@/lib/formato'
 import { ESTADOS_IDENTIDAD, renapo, ultimaDecision } from '@/lib/identidad'
+import { MOTIVOS_IDENTIDAD } from '@/lib/motivos-sugeridos'
 import { exigirPermiso } from '@/lib/sesion-guardia'
 
 export const Route = createFileRoute('/personal/identidades')({
@@ -174,6 +175,8 @@ function Cuenta({ id }: { id: number }) {
               disparador={<Button variant={x.variante}>{x.boton}</Button>}
               titulo={`${x.boton}: ${d.resumen.nombre}`}
               descripcion={x.descripcion}
+              cuando={x.decision === 'observa' ? 'Úsalo si la cuenta puede corregirlo con otro archivo.' : x.decision === 'rechaza' ? 'Solo si no tiene arreglo. Si basta con otro archivo, usa «Pedir corrección».' : undefined}
+              sugerencias={x.decision === 'valida' ? undefined : MOTIVOS_IDENTIDAD[x.decision]}
               confirmar={x.boton}
               variante={x.decision === 'rechaza' ? 'destructive' : 'default'}
               minimo={5}

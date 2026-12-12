@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { interpretarError, textoError } from '@/lib/api/cliente'
 import { getAvisosCasosQueryKey, useRevisarDocumento } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
+import { motivosDocumento } from '@/lib/motivos-sugeridos'
 
 /** RF-DOC-06: la escritura de una cédula o constancia se aprueba cotejando el titular (la regla vive en el servidor). */
 const pideCotejo = (tipo: string, clave: string) => clave === 'ESCRITURA' && (tipo === 'cedula' || tipo === 'no_adeudo')
@@ -94,6 +95,8 @@ export function RevisarDocumento({
         }
         titulo={`Rechazar ${nombre}`}
         descripcion={`${aprobado ? 'Ya estaba aprobado. ' : ''}El solicitante verá este motivo y tendrá que subirlo de nuevo.`}
+        cuando="El trámite sigue abierto: dile qué está mal y qué debe subir."
+        sugerencias={motivosDocumento(clave)}
         confirmar="Rechazar"
         minimo={5}
         accion={(motivo) => enviar(false, motivo).catch(conflicto)}

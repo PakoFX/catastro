@@ -18,6 +18,7 @@ import { getCobrosTramiteQueryKey, getCobrosTramiteQueryOptions, useDecidirCobro
 import type { CobrosTramiteOutput } from '@/lib/api/modelos'
 import { SolicitudCobros, solicitudCobrosRenglonesItemCantidadMax } from '@/lib/api/modelos/solicitudCobros.zod'
 import { formatoPesos } from '@/lib/formato'
+import { MOTIVOS_DEVOLVER_COBROS, MOTIVOS_RECHAZO_TRAMITE } from '@/lib/motivos-sugeridos'
 
 // El total de la pantalla es una estimación. La API vuelve a calcular y valida la propuesta.
 const UMBRAL_CONFIRMACION = 1_000_000n
@@ -244,6 +245,8 @@ export function CobrosMovimiento({ folio, propone, autoriza, onCambio }: { folio
                   }
                 : {
                     minimo: 5,
+                    cuando: d.decision === 'devuelve' ? 'Devuélvelos si solo hay que corregir los cobros. Si el trámite no tiene arreglo, usa «Rechazar trámite».' : 'Solo si no tiene arreglo. Si hay que corregir los cobros, usa «Devolver».',
+                    sugerencias: d.decision === 'devuelve' ? MOTIVOS_DEVOLVER_COBROS : MOTIVOS_RECHAZO_TRAMITE,
                     accion: async (motivo: string) => {
                       const r = await decidir.mutateAsync({ folio, data: { decision: d.decision, motivo } })
                       await guardar(r.data, d.decision === 'devuelve' ? 'Cobros devueltos' : 'Trámite rechazado')
