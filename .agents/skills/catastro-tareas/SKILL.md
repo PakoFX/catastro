@@ -45,7 +45,7 @@ Después de actualizarte desde `develop` (`AGENTS.md`, «Antes de empezar a trab
 
 1. **Busca al dueño** en las tablas de `docs/tareas/README.md`: por requisito de la ERS, carpeta, pantalla, componente o prueba. Lo visual es de Kat y la lógica, del área dueña. Si toca a dos, va con el dueño de la lógica y mencionas al otro en el cuerpo. Si no aparece, sigue la sección 7 del README: nada se queda sin dueño.
 2. **Busca que no exista ya:** `gh issue list --state all --search "<palabras clave>"`. Si existe, comenta lo nuevo en ese issue.
-3. **Si es de otra persona, no lo arregles tú.** Créale el issue asignado:
+3. **Si es de otra persona:** si el arreglo es chico (unas 30 líneas o menos, sin migración, sin rediseñar su pantalla y sin cambiar lo que ella decidió), arréglalo tú en tu PR y avísale en un issue o comentario. Si es más grande, créale el issue asignado:
    ```bash
    gh issue create \
      --title "<Título corto que diga el problema>" \
@@ -55,7 +55,8 @@ Después de actualizarte desde `develop` (`AGENTS.md`, «Antes de empezar a trab
    ```
    GitHub le avisa a esa persona. Dile también a la tuya que lo creaste.
 4. **Si es tuyo,** créalo igual, asignado a tu persona, si no lo vas a arreglar en este momento.
-5. **Si es urgente** (producción caída, datos perdidos o un fallo de seguridad), además del issue dile a tu persona que avise a Pako ya.
+5. **Si es urgente** (producción caída, datos perdidos o un fallo de seguridad), además del issue dile a tu persona que avise al equipo ya. Cualquiera puede atender producción (`AGENTS.md` → «Producción»).
+6. **Módulos de Pako** (mapa, editor, valores, estadísticas, despliegue y lo demás que dice `docs/tareas/README.md`): están abiertos. Cualquiera puede tomar sus issues o arreglarlos sin pedir permiso; comenta en el issue que lo tomas para que nadie lo haga doble.
 
 ## 4. Cuerpo del issue
 
@@ -83,6 +84,6 @@ Cada issue es comprobable: dice dónde está el problema, qué pasa hoy y cómo 
 
 - Los issues son públicos dentro del repo: nada de secretos, contraseñas ni datos personales reales.
 - Sin menciones a IAs como autoras (`AGENTS.md`, regla 1): el issue sale con la cuenta de la persona.
-- Crear, comentar o cerrar issues no necesita PR ni entrada en el registro de cambios. Cambiar de dueño un módulo sí: se cambia `docs/tareas/README.md` en un PR.
+- Crear, comentar o cerrar issues no necesita PR. Cambiar de dueño un módulo sí: se cambia `docs/tareas/README.md` en un PR.
 - «Eso no me tocó» no existe: si algo de las tablas de tu persona falla, es suyo aunque lo haya escrito otra persona.
 - No se cierran ni se reasignan issues de otra persona sin hablarlo con ella.

@@ -1,8 +1,8 @@
 # Guía del equipo: qué cambió y cómo entrar
 
-Estado de la versión 0.8.0 (1 dic 2026). Sirve para las personas y para sus IAs. Detalle: [ERS §14](requerimientos/ERS.md), [ADR-0006](adr/0006-roles-y-flujos-bpmn.md) y [registro de cambios](registro-cambios.md).
+Estado de la versión 0.8.0 (1 dic 2026). Sirve para las personas y para sus IAs. Detalle: [ERS §14](requerimientos/ERS.md), [ADR-0006](adr/0006-roles-y-flujos-bpmn.md), `git log` y los PR.
 
-> **Producción (https://pakofx.online) tiene esto desde la 0.6.0.** Las cuentas de la sección 2 son solo las locales; las de producción las da Pako por privado.
+> **Producción (https://pakofx.online) tiene esto desde la 0.6.0.** Las cuentas de la sección 2 son solo las locales; las de producción las tiene el equipo (pídelas por privado).
 
 ## 1. Actualizar tu copia local
 
@@ -22,7 +22,7 @@ Con `make` (Git Bash, Linux, macOS): `git switch develop && git pull && make up 
 
 Si corres la API dentro de Docker (`catastro-local-api-1`), detenla antes o reconstruye su imagen: la versión vieja no conoce los roles nuevos.
 
-**Subir cambios a `develop`:** no se sube directo. Trabaja en una rama (`feature/<RF>-<tema>` o `bugfix/<tema>`), súbela y abre un PR hacia `develop`. Cuando los dos checks del CI salgan en verde, **tú misma o tú mismo lo fusionas** con «Rebase and merge»; no hace falta esperar a Pako (desde el 6 dic 2026). Si el CI falla, corrige con commits nuevos en la misma rama. A `main` solo llega Pako. Nadie puede hacer force push ni borrar `develop` o `main`.
+**Subir cambios a `develop`:** no se sube directo. Trabaja en una rama (`feature/<RF>-<tema>` o `bugfix/<tema>`), súbela y abre un PR hacia `develop`. Cuando los dos checks del CI salgan en verde, **tú misma o tú mismo lo fusionas** con «Rebase and merge». Si el CI falla, corrige con commits nuevos en la misma rama. Cualquiera puede liberar una versión a `main` (skill `catastro-flujo`, «Liberar una versión»). Nadie puede hacer force push ni borrar `develop` o `main`.
 
 Para que `mor@` quede ligada a la notaría de prueba, corre después los datos (si ya los tienes, no se regeneran):
 
@@ -62,8 +62,8 @@ Este archivo, el repo, los issues y los PR son visibles para más gente y **git 
 
 | Qué | Dónde está | Cómo se comparte |
 | --- | --- | --- |
-| Contraseña de las cuentas de producción | `DEMO_CONTRASENA`, en el `.env` del servidor | Pako, por privado |
-| `.env` con llaves de sandbox (Openpay, Resend, R2) | Tu PC, ignorado por git | Pako, por privado |
+| Contraseña de las cuentas de producción | `DEMO_CONTRASENA`, en el `.env` del servidor | Entre el equipo, por privado |
+| `.env` con llaves de sandbox (Openpay, Resend, R2) | Tu PC, ignorado por git | Entre el equipo, por privado |
 | Secretos TOTP | La app autenticadora de cada quien | No se comparten |
 | Llave de firma | `secrets/`, ignorado por git | No se comparte |
 
@@ -119,7 +119,7 @@ Las tareas de cada quien son los [issues de GitHub](https://github.com/PakoFX/ca
 | --- | --- | --- |
 | 1. Portal y pantallas | Kat | Imagen del sitio (colores, inicio con foto y menos vino); pantallas del ciudadano (inicio, Mis predios, Mis trámites, Recibos, pago, perfil) y del personal (bandeja, visor, usuarios, roles, bitácora, estadísticas, catálogos, valores, tarifas); el flujo de iniciar un trámite; tablero por rol; Ayuda con guía por trámite y preguntas frecuentes |
 | 2. Seguridad y control | César | Cuentas (registro, ingreso, recuperación, segundo factor, e.firma); roles y permisos en la base y la API; separación de funciones; firma y validez de documentos; modelo de datos y revisión de seguridad |
-| 3. Mapa y cartografía | Pako | Mapa del ciudadano y visor municipal; editor de predios; zonas, valores del suelo y estadísticas en el mapa; despliegue, servidor y pruebas de carga |
+| 3. Mapa y cartografía | Pako (abierto: cualquiera puede trabajarlo) | Mapa del ciudadano y visor municipal; editor de predios; zonas, valores del suelo y estadísticas en el mapa; despliegue, servidor y pruebas de carga |
 | 4. Predios y movimientos | Eve | Vincular predios (con copropiedad); altas, bajas, fusiones y subdivisiones; cambio de propietario con oposición; predios de terceros (notarías, cartas poder); bienes públicos, ejidos e instituciones; estado del predial por predio; historial de dueños y movimientos de cada predio |
 | 5. Trámites del ciudadano | Diony | Cédula y constancia de no adeudo; expediente y documentos; revisión automática (QR de la INE); folio, acuse y fecha límite en días hábiles; aceptación de la constancia por correo; seguimiento y cancelación; avisos por correo |
 | 6. Atención del personal y administración | Miguel | Bandeja de los gestores; reparto automático y reasignación; revisión, autorización y emisión de la cédula; usuarios del personal, catálogos, tarifas, calendario, cola de trabajos y bitácora |
@@ -127,17 +127,17 @@ Las tareas de cada quien son los [issues de GitHub](https://github.com/PakoFX/ca
 
 Las pantallas son de Kat en lo visual y del área dueña en lo que hacen: si Kat rediseña Mis predios, la lógica sigue siendo de Eve. Se ponen de acuerdo antes de tocar el mismo archivo.
 
-Las fases 11 a 16 de [PLAN.md](../PLAN.md) están cerradas. Siguen abiertas las casillas anteriores (RENAPO, e.firma del personal, estrés). Si nadie la tiene tomada (revisa las ramas y los PR abiertos), tómala y avisa al equipo; no hace falta preguntarle a Pako. No entran el chat ni la asesoría.
+Las fases 11 a 16 de [PLAN.md](../PLAN.md) están cerradas. Siguen abiertas las casillas anteriores (RENAPO, e.firma del personal, estrés). Si nadie la tiene tomada (revisa las ramas y los PR abiertos), tómala y avisa al equipo. No entran el chat ni la asesoría.
 
 ## 6. Para las IAs
 
-- Lee [AGENTS.md](../AGENTS.md) primero y cumple sus «Reglas obligatorias para toda IA»: nunca aparecer como coautora (`Co-Authored-By`) y, antes de trabajar, bajar lo último de `develop`. Trabaja en local, en una rama desde `develop`, y detente al abrir el PR. Lo fusiona su persona cuando el CI está en verde; la IA solo lo hace si su persona se lo pide.
+- Lee [AGENTS.md](../AGENTS.md) primero y cumple sus «Reglas obligatorias para toda IA»: nunca aparecer como coautora (`Co-Authored-By`) y, antes de trabajar, bajar lo último de `develop`. Trabaja en local, en una rama desde `develop`, y detente al abrir el PR. Lo fusiona su persona cuando el CI está en verde; la IA solo lo hace si su persona se lo pide. Al empezar, limpia las ramas de su persona (regla 4).
 - Los roles `VEN`, `EDI`, `NOT`, `ANA`, `AUT` y `CAJ` **ya no existen**: no los uses en código, pruebas ni SQL. En C#: `Rol.Gestor`, `Rol.Moral`.
 - Las migraciones nuevas se crean con `make migracion NOMBRE=<qué_cambia>`: llevan la fecha y hora UTC en el nombre (`AAAAMMDDHHMM_<qué_cambia>.sql`), así dos personas no toman el mismo número. Las de 4 cifras (hasta la 0140) se quedan como están y no se editan.
 - Los pasos del Gestor sobre un trámite llaman a `ServicioCasos.Llevar`; no lo saltes. La revisión de documentos usa `LlevarDocumento`, que no reasigna el caso.
 - Si la ERS §14 contradice otra sección, manda la 14 en las fases ya cerradas.
 - Nunca escribas en git contraseñas de producción, `.env`, llaves ni secretos TOTP. Si te las dan, no las repitas en commits, PR ni documentos.
-- No entres a producción ni publiques a `main`.
+- Producción y `main`: cualquiera del equipo puede desplegar y operar la base; la IA solo lo hace cuando su persona se lo pide, con las reglas de [AGENTS.md](../AGENTS.md) («Producción»).
 
 ## 7. Si algo falla
 

@@ -1,7 +1,7 @@
 # main -> produccion en la VPS (Git Flow, ADR-0003 y ADR-0004).
 #   1. Las pruebas NO corren aquí: ya pasaron en el PR a main (protege main para exigirlo).
 #   2. Compila las imágenes de la API y la web en runners de GitHub, en paralelo, y las sube a GHCR
-#      con la etiqueta = SHA (la VPS no compila Rust).
+#      con la etiqueta = SHA (la VPS no compila).
 #   3. En el runner self-hosted de la VPS: checkout de ese SHA, enlaza .env.produccion
 #      y secrets/ (viven fuera del workspace) y corre `make desplegar` bajando esas imágenes.
 # Para regresar a una versión anterior: "Run workflow" con `etiqueta` = SHA viejo
