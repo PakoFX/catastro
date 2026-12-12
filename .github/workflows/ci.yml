@@ -98,9 +98,11 @@ jobs:
       - name: Compilación
         run: dotnet build -c Release
 
-      # Después de compilar: ya restauró y no lo repite.
-      - name: Formato
-        run: dotnet format --verify-no-changes --no-restore
+      # Después de compilar (ya restauró y no lo repite) y en segundo plano: tarda ~35 s y corre a la par de las pruebas.
+      # «Resultado del formato», al final, espera a que termine y falla si hay algo sin formato.
+      - name: Formato (en segundo plano)
+        run: |
+          ( dotnet format --verify-no-changes --no-restore > /tmp/formato.log 2>&1; echo $? > /tmp/formato.rc ) &
 
       - name: Pruebas unitarias
         run: dotnet test -c Release --no-build --filter "Category!=Integracion"
@@ -116,6 +118,15 @@ jobs:
       # Incluye la prueba de contrato: cada operación coincide con docs/api/openapi.json.
       - name: Pruebas de integración
         run: dotnet test -c Release --no-build --filter "Category=Integracion"
+
+      - name: Resultado del formato
+        if: ${{ !cancelled() }}
+        run: |
+          timeout 300 sh -c 'until [ -f /tmp/formato.rc ]; do sleep 1; done' || { echo "::error::El formato no terminó"; exit 1; }
+          cat /tmp/formato.log
+          rc=$(cat /tmp/formato.rc)
+          [ "$rc" = 0 ] || echo "::error::Hay código sin formato: corre «make fmt» y sube el cambio."
+          exit "$rc"
 
   web-base:
     name: Web · contrato, tipos, unitarias y build
