@@ -8,6 +8,33 @@ using Dapper;
 
 namespace Catastro.Api.Dominio.Pagos;
 
+public sealed class ManejadorAvisarDevolucion(PgSistema sistema, ICorreos correos, Configuracion config) : IManejadorTrabajo
+{
+    public string Tipo => "avisar_devolucion";
+
+    private sealed record Fila(long TramiteId, string Folio, decimal Monto);
+
+    public async Task Ejecutar(Trabajo trabajo, CancellationToken ct)
+    {
+        var pagoId = ((AvisarDevolucion)trabajo).PagoId;
+        await using var tx = await sistema.Iniciar(Contexto.Sistema(), ct);
+        var pago = await tx.Conexion.QuerySingleOrDefaultAsync<Fila>(tx.Cmd(
+            """
+            SELECT t.tramite_id, t.folio, p.monto
+              FROM pagos.pago p JOIN pagos.orden_pago o USING (orden_pago_id)
+              JOIN tramites.tramite t USING (tramite_id)
+             WHERE p.pago_id = @id AND p.estado = 'refunded'
+            """, new { id = pagoId.Valor }, ct));
+        var correo = pago is null ? null : await tx.CorreoSolicitante(new TramiteId(pago.TramiteId), ct);
+        await tx.Confirmar(ct);
+        if (pago is not null && correo is { } para)
+        {
+            await correos.Enviar(Correos.DevolucionRealizada(para, pagoId, pago.Folio, Dinero.Nuevo(pago.Monto),
+                $"{config.UrlPublica.TrimEnd('/')}/mis-tramites/{pago.Folio}"), ct);
+        }
+    }
+}
+
 /// <summary>
 /// Avisa por correo al solicitante que se canceló el recibo oficial de su trámite. Igual que
 /// <c>avisar_tramite</c>: el correo se busca al enviar y solo si está verificado; si no, no se manda nada.

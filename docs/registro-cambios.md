@@ -12,6 +12,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Devolución manual de pagos SPEI y tienda al rechazar un trámite: cancela el recibo y conserva el historial para el ciudadano (#693)
+
+- **Qué cambió:**
+  - **Base (`0140_devolucion_manual.sql`):** agrega `pagos.registrar_devolucion_manual(p_pago, p_nota)` (`SECURITY DEFINER`) y ajusta `pagos.fn_pago_solo_sistema()` para permitir que el Director registre la devolución externa de un pago `bank_account` o `store` con devolución pedida y propuesta de otra persona, pasando el pago a `refunded`, cancelando su recibo oficial y documento emitido.
+  - **API y correos (`Dominio/Pagos/*`, `Infra/Postgres/Pagos.cs`, `Correos.cs`, `docs/api/openapi.json`):** `ResolverDiscrepancia` registra la devolución manual y encola el aviso al ciudadano; el historial de pagos sigue visible en el trámite rechazado con estado de devolución.
+  - **Web (`HistorialPago.tsx`, `mis-tramites/$folio.tsx`, `conciliacion.tsx`, modelos Zod):** muestra el historial del pago y estado de devolución en el expediente del ciudadano, y permite al Director registrar la devolución manual desde conciliación.
+- **Por qué:** al rechazar un trámite ya pagado por SPEI o tienda (#693), el recibo oficial seguía vigente y el ciudadano dejaba de ver el rastro de su pago y devolución.
+- **Pruebas:** `OrdenesPruebas`, `InfraCuentasPruebas` y e2e `cancelar-recibo.spec.ts` y `recuadro-pago.spec.ts`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. La función `pagos.registrar_devolucion_manual` de la 0140 queda sin uso si se revierte.
+
 ## 2026-12-11 · CI: el formato del backend solo revisa el espaciado y el despliegue compila las dos imágenes a la vez
 
 - **Qué cambió:**

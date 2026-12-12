@@ -471,6 +471,21 @@ public sealed partial class PgTx
 
     private sealed record FilaCargo(string OpenpayId, string Metodo, string Estado, decimal Monto, string? Referencia, string? UrlComprobante, DateTime CreadoEn);
 
+    private sealed record FilaCargoHistorico(decimal Monto, string Metodo, string Estado, DateTime? CompletadoEn, string? Devolucion);
+
+    public async Task<IReadOnlyList<CargoHistorico>> HistorialDePagos(TramiteId tramite, CancellationToken ct) =>
+        [.. (await Conexion.QueryAsync<FilaCargoHistorico>(Cmd(
+            """
+            SELECT p.monto, p.metodo::text, p.estado::text, p.completado_en,
+                   CASE WHEN p.estado = 'refunded' THEN 'hecha'
+                        WHEN p.devolucion_pedida_en IS NOT NULL AND p.resuelto_en IS NOT NULL THEN 'sin_confirmacion'
+                        WHEN p.devolucion_pedida_en IS NOT NULL THEN 'en_proceso' END AS devolucion
+              FROM pagos.pago p JOIN pagos.orden_pago o USING (orden_pago_id)
+             WHERE o.tramite_id = @id AND p.estado IN ('completed', 'refunded')
+             ORDER BY coalesce(p.completado_en, p.creado_en) DESC, p.pago_id DESC
+            """, new { id = tramite.Valor }, ct))).Select(f => new CargoHistorico(
+                Dinero.Nuevo(f.Monto), f.Metodo, f.Estado, f.CompletadoEn is { } fecha ? Utc(fecha) : null, f.Devolucion))];
+
     /// <summary>Cargos de la orden, del más reciente al más viejo.</summary>
     public async Task<IReadOnlyList<CargoResumen>> Cargos(OrdenPagoId orden, CancellationToken ct = default) =>
         [.. (await Conexion.QueryAsync<FilaCargo>(Cmd(
@@ -557,19 +572,41 @@ public sealed partial class PgTx
         return new CorridaConciliacion(r.Expiradas, r.Consultas);
     }
 
-    private sealed record FilaDiscrepancia(long PagoId, string OpenpayId, string Folio, string Metodo, decimal Monto, decimal MontoOrden, DateTime? CompletadoEn, string Motivo, string? Propuesta, long? PropuestaPor);
+    private sealed record FilaDiscrepancia(long PagoId, string OpenpayId, string Folio, string Metodo, decimal Monto, decimal MontoOrden, DateTime? CompletadoEn, string Motivo, string? Propuesta, long? PropuestaPor, bool RequiereConfirmarDevolucion);
 
-    public async Task<IReadOnlyList<Discrepancia>> Discrepancias(CancellationToken ct = default) =>
+    public async Task<IReadOnlyList<Discrepancia>> Discrepancias(PagoId? pago = null, CancellationToken ct = default) =>
         [.. (await Conexion.QueryAsync<FilaDiscrepancia>(Cmd(
             """
-            SELECT pago_id, openpay_id, folio, metodo, monto, monto_orden, completado_en, motivo, propuesta, propuesta_por
-              FROM pagos.v_discrepancia ORDER BY completado_en DESC NULLS LAST
+            SELECT d.pago_id, d.openpay_id, d.folio, d.metodo, d.monto, d.monto_orden, d.completado_en, d.motivo,
+                   d.propuesta, d.propuesta_por,
+                   (p.devolucion_pedida_en IS NOT NULL AND d.metodo IN ('bank_account', 'store')) AS requiere_confirmar_devolucion
+              FROM pagos.v_discrepancia d JOIN pagos.pago p USING (pago_id)
+             WHERE @pago IS NULL OR d.pago_id = @pago
+             ORDER BY d.completado_en DESC NULLS LAST
             """,
-            null,
+            new { pago = pago?.Valor },
             ct))).Select(f => new Discrepancia(
                 new PagoId(f.PagoId), f.OpenpayId, f.Folio, f.Metodo, Dinero.Nuevo(f.Monto), Dinero.Nuevo(f.MontoOrden),
                 f.CompletadoEn is { } c ? Utc(c) : null, f.Motivo, f.Propuesta,
-                f.PropuestaPor is { } q ? new UsuarioId(q) : null))];
+                f.PropuestaPor is { } q ? new UsuarioId(q) : null, f.RequiereConfirmarDevolucion))];
+
+    public Task<string?> BloquearEstadoPago(PagoId pago, CancellationToken ct) =>
+        Conexion.QuerySingleOrDefaultAsync<string>(Cmd(
+            "SELECT estado::text FROM pagos.pago WHERE pago_id = @id FOR UPDATE", new { id = pago.Valor }, ct));
+
+    public Task<bool> DevolucionManualSolicitada(PagoId pago, CancellationToken ct) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT devolucion_pedida_en IS NOT NULL AND metodo IN ('bank_account', 'store') FROM pagos.pago WHERE pago_id = @id",
+            new { id = pago.Valor }, ct));
+
+    public Task<bool> DevolucionSolicitada(PagoId pago, CancellationToken ct) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT devolucion_pedida_en IS NOT NULL FROM pagos.pago WHERE pago_id = @id",
+            new { id = pago.Valor }, ct));
+
+    public Task<bool> ConfirmarDevolucionManual(PagoId pago, string nota, CancellationToken ct) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT pagos.registrar_devolucion_manual(@id, @nota)", new { id = pago.Valor, nota }, ct));
 
     /// <summary>Folios de recibos con una cancelación pedida, del más viejo al más reciente.</summary>
     public async Task<IReadOnlyList<string>> CancelacionesPedidas(CancellationToken ct = default) =>

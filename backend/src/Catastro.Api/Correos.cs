@@ -1,4 +1,5 @@
 using System.Text;
+using Catastro.Core;
 using Catastro.Core.Puertos;
 using Catastro.Core.Tramites;
 using Catastro.Core.Valores;
@@ -413,10 +414,18 @@ public static class Correos
             : null;
     }
 
-    /// <summary>
-    /// Aviso al solicitante: se canceló el recibo oficial de su trámite (RF-PAG-07). Como los demás avisos, solo
-    /// folios y tipo: el motivo y el detalle no viajan por correo.
-    /// </summary>
+    /// <summary>Avisa al solicitante que se registró la devolución de un cargo.</summary>
+    public static EnviarCorreo DevolucionRealizada(Correo para, PagoId pago, string folio, Dinero monto, string enlace) => new Plantilla(
+        $"Devolución hecha · {folio}",
+        "Devolución hecha",
+        [$"Se registró la devolución de ${monto} MXN para el trámite {folio}."],
+        ("Ver mi trámite", enlace),
+        "Recibes este aviso porque iniciaste el trámite en el Catastro Municipal de Coatzacoalcos.").Mensaje(para) with
+    {
+        ClaveEnvio = $"devolucion:{enlace}:{pago}"
+    };
+
+    /// <summary>Avisa que se canceló el recibo oficial. El motivo queda en el expediente.</summary>
     public static EnviarCorreo AvisoReciboCancelado(Correo para, string folioRecibo, string folioTramite, TipoTramite tipo, string enlace) => new Plantilla(
         $"Se canceló tu recibo oficial · {folioRecibo}",
         "Se canceló tu recibo oficial",
@@ -478,7 +487,8 @@ public sealed partial class Resend(HttpClient http, string llave, string remiten
     public static string LlaveIdempotencia(EnviarCorreo m)
     {
         ArgumentNullException.ThrowIfNull(m);
-        var bytes = System.Text.Encoding.UTF8.GetBytes(string.Join('\0', m.Para.Valor, m.Asunto, m.Html, m.Texto));
+        var contenido = m.ClaveEnvio ?? string.Join('\0', m.Para.Valor, m.Asunto, m.Html, m.Texto);
+        var bytes = System.Text.Encoding.UTF8.GetBytes(contenido);
         return "correo-" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
     }
 

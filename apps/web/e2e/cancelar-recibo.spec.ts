@@ -112,3 +112,33 @@ test('RF-PAG-07 · sin permisos de recibos no aparece el panel', async ({ page }
   await expect(page.getByRole('heading', { name: 'Conciliación de pagos' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Cancelar un recibo oficial' })).toHaveCount(0)
 })
+
+test('#693 · el Director certifica una devolución ya realizada', async ({ page }) => {
+  await simularApi(page, director)
+  const solicitudes: unknown[] = []
+  await page.route('**/api/v1/pagos/conciliacion', (r) => r.fulfill({
+    json: solicitudes.length ? reporte : {
+      ...reporte,
+      discrepancias: [{
+        pago_id: 693, openpay_id: 'cargo-693', folio: 'CAT-2026-000123', metodo: 'bank_account',
+        monto: '500.00', monto_orden: '500.00', completado_en: '2026-11-16T21:39:03Z',
+        motivo: 'Se rechazó sin hacer el plano: devolver', propuesta: 'La devolución fue realizada',
+        requiere_confirmar_devolucion: true,
+      }],
+    },
+  }))
+  await page.route('**/api/v1/pagos/693/resolucion', async (r) => {
+    solicitudes.push(r.request().postDataJSON())
+    await r.fulfill({ status: 204 })
+  })
+  const confirmar = 'Confirmar devolución realizada'
+  await page.goto('/personal/conciliacion')
+  await page.getByRole('button', { name: confirmar }).click()
+  const dialogo = page.getByRole('dialog')
+  await expect(dialogo.getByText(/Confirma que ya se devolvieron \$500\.00/)).toBeVisible()
+  expect(solicitudes).toEqual([])
+  await dialogo.getByLabel('Motivo').fill('Devolución externa verificada')
+  await dialogo.getByRole('button', { name: confirmar, exact: true }).click()
+  await expect(page.getByRole('button', { name: confirmar })).toHaveCount(0)
+  expect(solicitudes).toEqual([{ acepta: true, nota: 'Devolución externa verificada', confirma_devolucion: true }])
+})

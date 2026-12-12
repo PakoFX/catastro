@@ -9,6 +9,7 @@ import * as zod from 'zod';
 
 export const ResolverDiscrepanciaBody = zod.object({
   "acepta": zod.boolean().describe('`false` devuelve la propuesta al Gestor.'),
+  "confirma_devolucion": zod.boolean().optional().describe('Confirma que el dinero ya fue devuelto. Se exige en la resolución manual.'),
   "nota": zod.string().describe('Mínimo 5 caracteres. Queda en la bitácora.')
 })
 

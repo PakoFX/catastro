@@ -13,6 +13,7 @@ using Catastro.Core.Puertos;
 using Catastro.Core.Valores;
 using Dapper;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 
 namespace Catastro.Api.Tests.Integracion;
@@ -108,9 +109,9 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     }
 
     /// <summary>El solicitante paga por SPEI y Openpay (falso) lo confirma.</summary>
-    private async Task Pagar(HttpClient ciudadano, string folio)
+    private async Task Pagar(HttpClient ciudadano, string folio, string metodo = "bank_account")
     {
-        using var req = new HttpRequestMessage(HttpMethod.Post, U($"/api/v1/tramites/{folio}/pagos")) { Content = JsonContent.Create(new { metodo = "bank_account" }) };
+        using var req = new HttpRequestMessage(HttpMethod.Post, U($"/api/v1/tramites/{folio}/pagos")) { Content = JsonContent.Create(new { metodo }) };
         req.Headers.Add("Idempotency-Key", Guid.CreateVersion7().ToString());
         var (e, c) = await Leer(await ciudadano.SendAsync(req));
         Assert.True(e == HttpStatusCode.Created, c.ToString());
@@ -1705,7 +1706,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         }
     }
 
-    private async Task<(HttpClient Ciudadano, string Folio, long Ot)> AltaPagada(HttpClient ges, HttpClient dir, object? metodo = null, string tipoPredio = "urbano", string superficie = "64", long? calleId = null, long[]? entreCalles = null)
+    private async Task<(HttpClient Ciudadano, string Folio, long Ot)> AltaPagada(HttpClient ges, HttpClient dir, object? metodo = null, string tipoPredio = "urbano", string superficie = "64", long? calleId = null, long[]? entreCalles = null, string metodoReferencia = "bank_account")
     {
         var (cc, _, _) = await Con(api, Rol.Ciudadano);
         var colonia = await Colonia();
@@ -1721,7 +1722,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{ruta}/decision", new { decision = "autoriza" })).Estado);
         if (metodo is null)
         {
-            await Pagar(cc, folio);
+            await Pagar(cc, folio, metodoReferencia);
         }
         else
         {
@@ -2207,6 +2208,8 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal("rechazado", Texto((await Pedir(cc, "GET", $"/api/v1/tramites/{folio}")).Cuerpo, "estado"));
         var pago = await Escalar<long>("SELECT pago_id FROM pagos.pago JOIN pagos.orden_pago USING (orden_pago_id) JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio", new { folio });
         Assert.Equal("Se rechazó sin hacer el plano: devolver", await Escalar<string>("SELECT motivo FROM pagos.v_discrepancia WHERE pago_id = @pago", new { pago }));
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir(ges, "POST", $"/api/v1/pagos/{pago}/propuesta", new { nota = "Esperar la devolución automática" })).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"/api/v1/pagos/{pago}/resolucion", new { acepta = true, nota = "Cerrar devolución de tarjeta" })).Estado);
         var devolver = api.Services.GetServices<Catastro.Api.Trabajos.IManejadorTrabajo>().Single(m => m.Tipo == "devolver_cargo");
         await devolver.Ejecutar(new Catastro.Core.Puertos.DevolverCargo(new PagoId(pago)), CancellationToken.None);
         await devolver.Ejecutar(new Catastro.Core.Puertos.DevolverCargo(new PagoId(pago)), CancellationToken.None);
@@ -2224,6 +2227,101 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "PUT", $"/api/v1/ordenes-trabajo/{ot3}/trazo", new { poligonos = new[] { await Rect(mx + 2, my + 2, mx + 10, my + 10) } })).Estado);
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir(dir, "POST", $"/api/v1/ordenes-trabajo/{ot3}/rechazar", new { motivo = "No procede" })).Estado);
         Assert.Equal(0L, await Escalar<long>("SELECT count(*) FROM pagos.pago JOIN pagos.orden_pago USING (orden_pago_id) JOIN tramites.tramite USING (tramite_id) WHERE folio = @f AND devolucion_pedida_en IS NOT NULL", new { f = folio3 }));
+    }
+
+    [Theory]
+    [InlineData("bank_account", true, false)]
+    [InlineData("store", false, false)]
+    [InlineData("store", true, true)]
+    public async Task Issue693_RegistroManualDevolucion(string metodo, bool emitirAntes, bool openpayPrimero)
+    {
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (dir, director, persona) = await Con(api, Rol.Director);
+        var (cc, folio, ot) = await AltaPagada(ges, dir, metodoReferencia: metodo);
+        var pago = await Escalar<long>("""
+            SELECT p.pago_id FROM pagos.pago p JOIN pagos.orden_pago o USING (orden_pago_id)
+              JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio
+            """, new { folio });
+        var pagoId = new PagoId(pago);
+        var servicios = api.Services;
+        var emisor = new EmisorRecibos(servicios.GetRequiredService<PgSistema>(), await Escenario.LlaveDe(director),
+            servicios.GetRequiredService<IArchivos>(), servicios.GetRequiredService<Typst>(),
+            servicios.GetRequiredService<Configuracion>(), NullLogger<EmisorRecibos>.Instance);
+        var recibo = emitirAntes ? await emisor.Emitir(pagoId) : null;
+        var rechazo = await Pedir(dir, "POST", $"/api/v1/ordenes-trabajo/{ot}/rechazar", new { motivo = "No se realizó el plano" });
+        Assert.Equal(HttpStatusCode.NoContent, rechazo.Estado);
+
+        var rutaPago = $"/api/v1/tramites/{folio}/pago";
+        var (_, pendiente) = await Pedir(cc, "GET", rutaPago);
+        var cargo = Assert.Single(pendiente.GetProperty("historial").EnumerateArray());
+        Assert.Equal(metodo, Texto(cargo, "metodo"));
+        Assert.Equal("en_proceso", Texto(cargo, "devolucion"));
+        var monto = Texto(cargo, "monto");
+        var ruta = $"/api/v1/pagos/{pago}";
+        var confirmacion = new { acepta = true, confirma_devolucion = true, nota = "Devolución externa verificada" };
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"{ruta}/resolucion", confirmacion)).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir(ges, "POST", $"{ruta}/propuesta", new { nota = "Se realizó la devolución" })).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(ges, "POST", $"{ruta}/resolucion", confirmacion)).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(dir, "POST", $"{ruta}/resolucion", new { acepta = true, confirmacion.nota })).Estado);
+        var contexto = new Contexto(new Actor(director, persona, Rol.Director), Guid.CreateVersion7());
+        await using (var tx = await api.Pg.Iniciar(contexto))
+        {
+            var bloqueo = await Assert.ThrowsAsync<PostgresException>(() => tx.Conexion.ExecuteAsync(tx.Cmd(
+                "UPDATE pagos.pago SET estado = 'refunded' WHERE pago_id = @pago", new { pago })));
+            Assert.Equal("P0020", bloqueo.SqlState);
+        }
+        await using (var tx = await api.Pg.Iniciar(contexto))
+        {
+            Assert.True(await tx.ConfirmarDevolucionManual(pagoId, confirmacion.nota, CancellationToken.None));
+            // Sin commit, todos los efectos de la operación se revierten.
+        }
+        Assert.Equal("completed", await Escalar<string>("SELECT estado::text FROM pagos.pago WHERE pago_id = @pago", new { pago }));
+        if (recibo is not null)
+        {
+            var (_, antes) = await Pedir(cc, "GET", $"/api/v1/verificar/{recibo.Uuid}");
+            Assert.Equal("vigente", Texto(antes, "resultado"));
+        }
+
+        var cargoExterno = await Escalar<string>("SELECT openpay_id FROM pagos.pago WHERE pago_id = @pago", new { pago });
+        var pasarela = (PasarelaFalsa)servicios.GetRequiredService<IPasarelaPago>();
+        var conciliacion = servicios.GetRequiredService<ServicioPagos>();
+        if (openpayPrimero)
+        {
+            Assert.True(pasarela.FijarEstado(cargoExterno, EstadoCargo.Refunded));
+            Assert.Equal(new Conciliacion.Avanzo(EstadoCargo.Refunded),
+                await conciliacion.ConciliarCargo(Contexto.Sistema(), cargoExterno, CancellationToken.None));
+        }
+        var decisiones = await Task.WhenAll(
+            Pedir(dir, "POST", $"{ruta}/resolucion", confirmacion),
+            Pedir(dir, "POST", $"{ruta}/resolucion", confirmacion));
+        Assert.Equal(openpayPrimero ? 0 : 1, decisiones.Count(d => d.Estado == HttpStatusCode.NoContent));
+        Assert.Equal(openpayPrimero ? 2 : 1, decisiones.Count(d => d.Estado == HttpStatusCode.Conflict));
+        var quienConfirmo = await Escalar<long?>("SELECT resuelto_por FROM pagos.pago WHERE pago_id = @pago AND resuelto_en IS NOT NULL", new { pago });
+        Assert.Equal(openpayPrimero ? null : director.Valor, quienConfirmo);
+        Assert.True(pasarela.FijarEstado(cargoExterno, EstadoCargo.Refunded));
+        Assert.IsType<Conciliacion.SinCambio>(await conciliacion.ConciliarCargo(Contexto.Sistema(), cargoExterno, CancellationToken.None));
+        Assert.Equal(1L, await Escalar<long>("""
+            SELECT count(*) FROM auditoria.cola_trabajo
+             WHERE tipo = 'avisar_devolucion' AND payload->>'pago_id' = @pago::text
+            """, new { pago }));
+
+        var (_, final) = await Pedir(cc, "GET", rutaPago);
+        var devuelto = Assert.Single(final.GetProperty("historial").EnumerateArray());
+        Assert.Equal("refunded", Texto(devuelto, "estado"));
+        Assert.Equal("hecha", Texto(devuelto, "devolucion"));
+        Assert.Equal(monto, Texto(devuelto, "monto"));
+        if (recibo is not null)
+        {
+            var (estado, verificacion) = await Pedir(cc, "GET", $"/api/v1/verificar/{recibo.Uuid}");
+            Assert.Equal(HttpStatusCode.OK, estado);
+            Assert.Equal("cancelado", Texto(verificacion, "resultado"));
+            Assert.True(await Escalar<bool>("SELECT cancelado_en IS NOT NULL FROM pagos.recibo_oficial WHERE pago_id = @pago", new { pago }));
+        }
+        else
+        {
+            await new ManejadorEmitirRecibo(emisor).Ejecutar(new EmitirRecibo(pagoId), CancellationToken.None);
+            Assert.Equal(0L, await Escalar<long>("SELECT count(*) FROM pagos.recibo_oficial WHERE pago_id = @pago", new { pago }));
+        }
     }
 
     /// <summary>RF-CAS-01..03: un caso lo lleva un Gestor; pide documentos, programa la visita y registra su resultado.</summary>

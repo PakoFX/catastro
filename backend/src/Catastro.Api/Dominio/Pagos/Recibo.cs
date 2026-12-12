@@ -17,7 +17,10 @@ namespace Catastro.Api.Dominio.Pagos;
 /// </summary>
 public sealed partial class EmisorRecibos(PgSistema pg, IFirmador firmador, IArchivos archivos, Typst typst, Configuracion config, ILogger<EmisorRecibos> log)
 {
-    public async Task<ReciboEmitido> Emitir(PagoId pago, CancellationToken ct = default)
+    public async Task<ReciboEmitido> Emitir(PagoId pago, CancellationToken ct = default) =>
+        await EmitirSiCorresponde(pago, ct) ?? throw new NoEncontrado("pago completado");
+
+    internal async Task<ReciboEmitido?> EmitirSiCorresponde(PagoId pago, CancellationToken ct)
     {
         var ctx = Contexto.Sistema();
         DatosRecibo datos;
@@ -25,9 +28,14 @@ public sealed partial class EmisorRecibos(PgSistema pg, IFirmador firmador, IArc
         (short Id, UsuarioId Titular) llave;
         await using (var tx = await pg.Iniciar(ctx, ct))
         {
+            var estado = await tx.BloquearEstadoPago(pago, ct);
             if (await tx.ReciboDePago(pago, ct) is { } ya)
             {
                 return ya;
+            }
+            if (estado == "refunded")
+            {
+                return null;
             }
             datos = await tx.DatosRecibo(pago, ct) ?? throw new NoEncontrado("pago completado");
             llave = await tx.LlaveVigente(firmador.Kid, ct) ?? throw new ErrorInfra($"la llave {firmador.Kid} no está vigente en seguridad.llave_firma");
@@ -48,8 +56,16 @@ public sealed partial class EmisorRecibos(PgSistema pg, IFirmador firmador, IArc
         await using var tx2 = await pg.Iniciar(ctx, ct);
         if (!await tx2.GuardarRecibo(pago, datos.TramiteId, datos.PredioId, uuid, folio, TipoRecibo(datos.TipoTramite), pdfLlave, sha, carga, firma, llave.Id, llave.Titular, ct))
         {
-            // Otra corrida ganó: el PDF subido queda huérfano.
-            return await tx2.ReciboDePago(pago, ct) ?? throw new NoEncontrado("recibo");
+            // Otra corrida emitió el recibo o el cargo se devolvió mientras se generaba el PDF.
+            if (await tx2.ReciboDePago(pago, ct) is { } existente)
+            {
+                return existente;
+            }
+            if (await tx2.BloquearEstadoPago(pago, ct) == "refunded")
+            {
+                return null;
+            }
+            throw new NoEncontrado("recibo");
         }
         // #770: con el recibo ya guardado se avisa del pago: el predial termina con él; lo demás sigue su curso.
         await tx2.Encolar(new AvisarTramite(datos.TramiteId, datos.TipoTramite == TipoTramite.Predial ? EstadoTramite.Emitido : EstadoTramite.Pagado), null, ct);
@@ -106,7 +122,8 @@ public sealed class ManejadorEmitirRecibo(EmisorRecibos emisor) : IManejadorTrab
 {
     public string Tipo => "emitir_recibo";
 
-    public Task Ejecutar(Trabajo trabajo, CancellationToken ct) => emisor.Emitir(((EmitirRecibo)trabajo).PagoId, ct);
+    public Task Ejecutar(Trabajo trabajo, CancellationToken ct) =>
+        emisor.EmitirSiCorresponde(((EmitirRecibo)trabajo).PagoId, ct);
 }
 
 /// <summary>Trabajo <c>consultar_cargo</c>: lo encola el webhook; re-consulta a Openpay y aplica.</summary>

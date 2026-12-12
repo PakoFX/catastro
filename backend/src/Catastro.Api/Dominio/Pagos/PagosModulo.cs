@@ -39,6 +39,8 @@ public sealed record OrdenTramite(string Estado, DateTimeOffset FechaLimite);
 
 public sealed record CargoTramite(string OpenpayId, string Metodo, string Estado, Dinero Monto, string? Referencia, string? UrlComprobante, DateTimeOffset CreadoEn);
 
+public sealed record CargoHistorico(Dinero Monto, string Metodo, string Estado, DateTimeOffset? CompletadoEn, string? Devolucion);
+
 public sealed record ReciboTramite(string Folio, Guid Uuid, bool Cancelado);
 
 public sealed record ReciboDelTramiteDto(string Folio, DateTimeOffset EmitidoEn, string Estado, string TipoRecibo, bool PdfDisponible);
@@ -46,7 +48,7 @@ public sealed record ReciboDelTramiteDto(string Folio, DateTimeOffset EmitidoEn,
 /// <summary>Cuánto cuesta el trámite y cómo van sus intentos de pago.</summary>
 /// <param name="Explicacion">Por qué se cobra la diferencia de un alta: el terreno medido es más grande que la escritura (#490).</param>
 public sealed record PagoTramite(bool Exento, Dinero Monto, IReadOnlyList<ConceptoPago> Conceptos, OrdenTramite? Orden, IReadOnlyList<CargoTramite> Cargos, ReciboTramite? Recibo, string? Explicacion,
-    Dinero Subtotal, IReadOnlyList<ImpuestoPago> Impuestos)
+    Dinero Subtotal, IReadOnlyList<ImpuestoPago> Impuestos, IReadOnlyList<CargoHistorico> Historial)
 {
     public static PagoTramite De(EstadoPago e)
     {
@@ -61,7 +63,8 @@ public sealed record PagoTramite(bool Exento, Dinero Monto, IReadOnlyList<Concep
             e.Recibo is { } r ? new ReciboTramite(r.Folio, r.Uuid, r.Cancelado) : null,
             e.Explicacion,
             e.Monto, // El catálogo actual no agrega impuestos al importe de los conceptos.
-            e.Exento ? [] : ImpuestoPago.DelTramite(e.Tipo));
+            e.Exento ? [] : ImpuestoPago.DelTramite(e.Tipo),
+            e.Historial);
     }
 }
 
@@ -81,7 +84,7 @@ public sealed record CargoCreado(
     // snake_case daría "url3ds"; el contrato (y el front, para 3D Secure) usa "url_3ds".
     [property: System.Text.Json.Serialization.JsonPropertyName("url_3ds")] string? Url3ds);
 
-public sealed record DiscrepanciaPago(long PagoId, string OpenpayId, string Folio, string Metodo, Dinero Monto, Dinero MontoOrden, DateTimeOffset? CompletadoEn, string Motivo, string? Propuesta);
+public sealed record DiscrepanciaPago(long PagoId, string OpenpayId, string Folio, string Metodo, Dinero Monto, Dinero MontoOrden, DateTimeOffset? CompletadoEn, string Motivo, string? Propuesta, bool RequiereConfirmarDevolucion);
 
 /// <param name="Cancelaciones">Folios de recibos con una cancelación pedida, en espera del Director.</param>
 public sealed record ReporteConciliacion(
@@ -94,7 +97,7 @@ public sealed record PropuestaDiscrepancia(string Nota);
 
 /// <param name="Acepta"><c>false</c> devuelve la propuesta al Gestor.</param>
 /// <param name="Nota">Por qué (mínimo 5 caracteres). Queda en la bitácora.</param>
-public sealed record ResolucionDiscrepancia(bool Acepta, string Nota);
+public sealed record ResolucionDiscrepancia(bool Acepta, string Nota, bool ConfirmaDevolucion = false);
 
 /// <summary>Recibo oficial: qué ampara y si sigue vigente. Sin datos personales.</summary>
 /// <param name="Estado"><c>vigente</c> o <c>cancelado</c>.</param>
@@ -175,6 +178,7 @@ public sealed class PagosModulo : IModulo
         servicios.AddSingleton<IManejadorTrabajo, Tramites.ManejadorDevolverCargo>();
         servicios.AddSingleton<IManejadorTrabajo, Predios.ManejadorRefrescarAdeudos>();
         servicios.AddSingleton<IManejadorTrabajo, ManejadorAvisarReciboCancelado>();
+        servicios.AddSingleton<IManejadorTrabajo, ManejadorAvisarDevolucion>();
         if (LlaveLocal.DesdeEntorno() is not null)
         {
             servicios.AddSingleton<EmisorRecibos>();
@@ -413,7 +417,7 @@ public sealed class PagosModulo : IModulo
         s.Exigir(ConciliarPermiso);
         var r = await pagos.Reporte(s.Ctx, ct);
         return TypedResults.Ok(new ReporteConciliacion(
-            [.. r.Discrepancias.Select(d => new DiscrepanciaPago(d.PagoId.Valor, d.OpenpayId, d.Folio, d.Metodo, d.Monto, d.MontoOrden, d.CompletadoEn, d.Motivo, d.Propuesta))],
+            [.. r.Discrepancias.Select(d => new DiscrepanciaPago(d.PagoId.Valor, d.OpenpayId, d.Folio, d.Metodo, d.Monto, d.MontoOrden, d.CompletadoEn, d.Motivo, d.Propuesta, d.RequiereConfirmarDevolucion))],
             r.Cancelaciones,
             r.CargosAbiertos,
             r.Siguiente));
@@ -454,7 +458,7 @@ public sealed class PagosModulo : IModulo
     private static async Task<NoContent> Resolver([FromRoute(Name = "pago_id")] long pagoId, ResolucionDiscrepancia r, Sesion s, ServicioPagos pagos, CancellationToken ct)
     {
         s.Exigir(ResolverPermiso);
-        await pagos.ResolverDiscrepancia(s.Ctx, new PagoId(pagoId), r.Acepta, r.Nota, ct);
+        await pagos.ResolverDiscrepancia(s.Ctx, new PagoId(pagoId), r.Acepta, r.Nota, r.ConfirmaDevolucion, ct);
         return TypedResults.NoContent();
     }
 }
