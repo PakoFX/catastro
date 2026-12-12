@@ -7,4 +7,4 @@ Si encuentras una falla de seguridad (acceso a datos de otra cuenta, saltarse un
 1. **No abras un issue público.** Repórtala en privado desde la pestaña *Security* → [*Report a vulnerability*](https://github.com/PakoFX/catastro/security/advisories/new).
 2. Incluye cómo reproducirla y qué alcance tiene.
 
-La revisamos y, si procede, publicamos el arreglo en una versión nueva con su nota en [`docs/registro-cambios.md`](docs/registro-cambios.md).
+La revisamos y, si procede, publicamos el arreglo en una versión nueva con su nota en [`docs/versiones/`](docs/versiones/).

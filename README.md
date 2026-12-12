@@ -260,9 +260,9 @@ Git Flow (ADR-0003):
 - Commits con Conventional Commits en español: `feat(pagos): agrega cargo SPEI`.
 - Pruebas en verde antes de cada commit; el CI bloquea el PR si algo falla.
 - Nunca push directo a `main` ni a `develop`: las dos están protegidas (PR y CI obligatorios).
-- A `develop` cada quien fusiona su propio PR («Rebase and merge») cuando el CI está en verde; a `main` solo Pako.
-- `main` es producción: solo Pako hace releases y hotfixes. Nadie más (ni su IA) fusiona hacia `main`.
-- Cada cambio agrega su entrada en [`docs/registro-cambios.md`](docs/registro-cambios.md).
+- A `develop` cada quien fusiona su propio PR («Rebase and merge») cuando el CI está en verde.
+- `main` es producción: cualquiera del equipo puede hacer un release o un hotfix; una IA, solo cuando su persona le pide desplegar ([AGENTS.md](AGENTS.md), «Producción»).
+- El PR es el registro del cambio: qué cambia, cómo se probó y qué queda en la base si se revierte.
 - El back-merge se hace desde una rama temporal creada a partir de `main`, no desde `main`: el repositorio borra la rama de origen al fusionar.
 
 ---
@@ -308,7 +308,7 @@ Cada módulo tiene un dueño; las tareas viven en los [issues](https://github.co
 | Plan de implementación | [`PLAN.md`](PLAN.md) |
 | Decisiones (ADR) | [`docs/adr/`](docs/adr/) |
 | Guía del equipo | [`docs/guia-equipo.md`](docs/guia-equipo.md) |
-| Registro de cambios | [`docs/registro-cambios.md`](docs/registro-cambios.md) |
+| Si algo falla | [`docs/problemas-comunes.md`](docs/problemas-comunes.md) |
 | OpenAPI | [`docs/api/openapi.json`](docs/api/openapi.json) |
 | Despliegue | [`docs/despliegue.md`](docs/despliegue.md) |
 | Prototipo de interfaz | [`docs/prototipo/`](docs/prototipo/) |

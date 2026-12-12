@@ -7,15 +7,15 @@ description: Flujo de trabajo del Catastro de punta a punta - cómo tomar una fa
 
 Repo: https://github.com/PakoFX/catastro · Git Flow (`docs/adr/0003-git-flow.md`): integración en `develop`, versiones en `main` · 7 personas.
 
-> **`main` es producción** (https://pakofx.online se despliega solo con cada commit en `main`). Una IA nunca hace push, merge ni PR hacia `main`, ni toca la VPS, la base de producción o el despliegue. Releases y hotfixes: solo Pako, o una IA a la que él se lo pida explícitamente en esa conversación. Lista completa en `AGENTS.md` → «Producción: lo que una IA NUNCA hace».
+> **`main` es producción** (https://pakofx.online se despliega solo con cada commit en `main`). Cualquiera del equipo puede liberar una versión; la IA solo toca `main` cuando su persona le pide desplegar en esa conversación, y antes revisa lo que entra. Reglas completas: `AGENTS.md` → «Producción».
 
 ## 1. Tomar el trabajo
 
-- Se trabaja **en local** (cómo levantarlo: `AGENTS.md` → «Levantar en local») y lo terminado sube en una rama con PR y, con el CI en verde, **lo fusiona quien lo hizo** (no se espera a Pako).
+- Se trabaja **en local** (cómo levantarlo: `AGENTS.md` → «Levantar en local») y lo terminado sube en una rama con PR y, con el CI en verde, **lo fusiona quien lo hizo** (no se espera a nadie).
 - La unidad es una **fase de `PLAN.md`** o un **requisito de la ERS** (`RF-PAG-03`). Una a la vez.
 - Lee el requisito en `docs/requerimientos/ERS.md` (criterio de aceptación, roles, estados) y la pantalla en `docs/prototipo/` si tiene UI.
 - Carga la skill del área: `catastro-backend`, `catastro-frontend`, `catastro-docs`.
-- Si algo de la ERS es ambiguo o choca con el código, **busca primero** en los ADR, el registro de cambios y lo que ya hicieron los demás, y sigue ese patrón. Si aun así no está claro, decide lo más simple coherente con lo existente y explícalo en el PR (o en la ERS o un ADR). No le preguntes a Pako lo que puedes resolver y comprobar tú (ver `AGENTS.md` → «Autonomía»).
+- Si algo de la ERS es ambiguo o choca con el código, **busca primero** en los ADR, `git log` y lo que ya hicieron los demás, y sigue ese patrón. Si aun así no está claro, decide lo más simple coherente con lo existente y explícalo en el PR (o en la ERS o un ADR). No preguntes lo que puedes resolver y comprobar tú (ver `AGENTS.md` → «Autonomía»).
 
 ## 2. Rama (Git Flow)
 
@@ -29,13 +29,13 @@ Ramas cortas (1–3 días). Una rama = un requisito o una fase. Docs, chore y pr
 | Rama | Sale de | PR hacia | Cómo se fusiona |
 | --- | --- | --- | --- |
 | `feature/*`, `bugfix/*` | `develop` | `develop` | «Rebase and merge» (`gh pr merge --rebase`) |
-| `release/X.Y.Z` | `develop` | `main` | merge commit + etiqueta `vX.Y.Z` + back-merge a `develop` · **solo Pako** |
-| `hotfix/X.Y.Z` | `main` | `main` | merge commit + etiqueta `vX.Y.Z` + back-merge a `develop` · **solo Pako** |
+| `release/X.Y.Z` | `develop` | `main` | merge commit + etiqueta `vX.Y.Z` + back-merge a `develop` · cualquiera, cuando su persona lo pide |
+| `hotfix/X.Y.Z` | `main` | `main` | merge commit + etiqueta `vX.Y.Z` + back-merge a `develop` · cualquiera, cuando su persona lo pide |
 
 - Nunca push directo a `main` ni a `develop`: las dos están protegidas (PR y los dos checks de CI, también para admins; sin force push ni borrado).
-- A `develop`, cada quien fusiona su propio PR con «Rebase and merge» cuando el CI está en verde (desde el 6 dic 2026); no hace falta esperar a Pako. Una IA solo fusiona si su persona se lo pide. A `main` solo fusiona Pako.
+- A `develop`, cada quien fusiona su propio PR con «Rebase and merge» cuando el CI está en verde. Una IA solo fusiona si su persona se lo pide. A `main`, solo cuando su persona le pide desplegar (`AGENTS.md` → «Producción»).
 - Nunca `git push --force` ni `--force-with-lease`, ni reescribir commits ya subidos. Si hay que corregir algo después de subir, va en un commit nuevo.
-- No se borran ramas ajenas; cada quien borra la suya al fusionar.
+- No se borran ramas ajenas. Las propias se limpian al empezar cada sesión (`AGENTS.md`, regla 4).
 - En `release/*` solo entran correcciones, número de versión y notas; nada nuevo.
 - Cerrar una fase de `PLAN.md` = abrir `release/X.Y.0`. Un hotfix sube el parche.
 
@@ -52,8 +52,8 @@ Ramas cortas (1–3 días). Una rama = un requisito o una fase. Docs, chore y pr
 ## 4. Antes de commitear (todo en verde)
 
 ```
-cd backend && dotnet format --verify-no-changes && dotnet build && dotnet test
-cd apps/web && bun run typecheck && bun run build
+make check     # formato, compilación sin avisos, unitarias y web (lo mismo que el CI sin base)
+make test      # integración contra PostGIS, si tocaste backend o migraciones
 ```
 
 Con «Rebase and merge» **cada commit** llega solo a `develop`: cada uno debe compilar y pasar las pruebas por sí mismo. Si un commit intermedio rompe algo, se arregla *antes* de subir la rama (reordenar o juntar commits en local está bien; después de subirlos, no).
@@ -67,7 +67,7 @@ Definición de terminado (ERS §11.6):
 - [ ] El endpoint aparece en OpenAPI y el cliente TS/Zod se regeneró
 - [ ] La bitácora registra el cambio cuando el RF lo exige
 - [ ] Docs y diagramas al día
-- [ ] Entrada nueva en `docs/registro-cambios.md` (fecha, qué, por qué, commit `pendiente`, cómo revertirlo)
+- [ ] El PR dice qué cambia, cómo se probó y, si escribe en la base, qué queda al revertirlo
 
 ## 5. Commit
 
@@ -88,21 +88,21 @@ git push -u origin HEAD
 gh pr create --base develop --title "feat(pagos): cargo por SPEI (RF-PAG-03)" --body-file -
 ```
 
-Cuerpo: qué requisito cubre, cómo se probó (comandos y resultado), capturas si hay UI, y la casilla de definición de terminado. Cuando los dos checks de CI están en verde, se fusiona con «Rebase and merge» (`gh pr merge --rebase --delete-branch`): lo hace la persona, o su IA si ella se lo pidió. Si el CI falla, se corrige con commits nuevos en la misma rama. Ya fusionado, se borra la rama local:
+Cuerpo (plantilla `.github/pull_request_template.md`): qué requisito cubre, cómo se probó (comandos y resultado), capturas si hay UI, qué queda en la base si se revierte y la casilla de definición de terminado. El PR es el registro del cambio: no hay otro archivo que llenar. Cuando los dos checks de CI están en verde, se fusiona con «Rebase and merge» (`gh pr merge --rebase --delete-branch`): lo hace la persona, o su IA si ella se lo pidió. Si el CI falla, se corrige con commits nuevos en la misma rama. Ya fusionado, se borra la rama local:
 
 ```
 git switch develop && git pull && git branch -d feature/RF-PAG-03-spei
 git fetch --prune                        # limpia las remotas ya borradas
 ```
 
-## 6b. Liberar una versión (solo Pako)
+## 6b. Liberar una versión
 
-Esto despliega a producción. Una IA solo lo hace si Pako se lo pide explícitamente en esa conversación; si no, se detiene y le pasa estos pasos.
+Esto despliega a producción. Lo hace cualquiera del equipo; una IA, solo si su persona se lo pide en esa conversación, y antes de fusionar hace la revisión de `AGENTS.md` → «Producción».
 
 ```
 git switch develop && git pull && git switch -c release/0.6.0
 # versión en Catastro.Api.csproj, Catastro.Datagen.csproj, package.json, openapi.json y cliente (make openapi);
-# notas en docs/versiones/v0.6.0.md y entrada en docs/registro-cambios.md
+# notas en docs/versiones/v0.6.0.md (la lista sale de los PR fusionados desde la versión anterior)
 gh pr create --base main --title "release: 0.6.0"            # CI en verde; merge commit, sin squash
 gh pr merge --merge                                           # aquí arranca el despliegue
 git fetch && git tag -a v0.6.0 -m "v0.6.0" origin/main && git push origin v0.6.0

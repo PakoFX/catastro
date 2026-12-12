@@ -35,14 +35,14 @@ cd ~/actions-runner && sudo ./svc.sh install && sudo ./svc.sh start   # que arra
 
 Si agregaste el usuario al grupo `docker` con el runner ya corriendo, reinícialo (`sudo ./svc.sh stop && sudo ./svc.sh start`).
 
-El runner usa las etiquetas por omisión `self-hosted, Linux, X64`. Solo lo usa el job de despliegue; CI corre en los runners de GitHub. **El repo debe seguir privado**: un runner self-hosted en un repo público ejecutaría código de cualquier PR.
+El runner usa las etiquetas por omisión `self-hosted, Linux, X64`. Solo lo usa el job de despliegue; CI corre en los runners de GitHub. > **Riesgo abierto:** el repo es público y el runner vive en la VPS. Cualquier colaborador (o un PR de afuera que alguien apruebe) puede escribir un workflow con `runs-on: self-hosted` y correr código en la VPS, incluido leer `.env.produccion`. Arreglo pendiente: desplegar desde los runners de GitHub por SSH, con la llave en el ambiente `produccion` limitado a `main`, y quitar este runner. Mientras tanto: no apruebes workflows de PR de gente de fuera del equipo y revisa cualquier cambio a `.github/workflows/`.
 
 ### Secretos del ambiente
 
 Viven en una carpeta fija, fuera del workspace del runner (que se limpia en cada despliegue). Por omisión `~/catastro` del usuario del runner; puede ser un clon del repo, así ahí mismo corres `make logs`, `make sembrar`, etc.:
 
 ```bash
-git clone https://github.com/WanderTheWeeb/catastro.git ~/catastro   # pide usuario + token de GitHub
+git clone https://github.com/PakoFX/catastro.git ~/catastro
 cd ~/catastro
 cp .env.example .env.produccion && chmod 600 .env.produccion
 ```
@@ -63,7 +63,6 @@ Edita `.env.produccion`. Lo mínimo:
 | `R2_*` | token de R2 con acceso solo al bucket `catastro-produccion` |
 | `RESEND_API_KEY`, `CORREO_REMITENTE` | dominio verificado en Resend |
 | `OPENPAY_*` | **solo sandbox** |
-| `RUST_LOG` | `catastro_api=info,tower_http=info` |
 
 Las `DATABASE_URL*` del archivo no se usan en la VPS: el compose arma las suyas con las contraseñas de arriba.
 
@@ -71,7 +70,7 @@ Las `DATABASE_URL*` del archivo no se usan en la VPS: el compose arma las suyas 
 
 ## 2. GitHub (una vez)
 
-*Settings → Environments → New environment* `produccion`. En *Deployment branches* limítalo a `main` (y si quieres, exige aprobación manual). El dominio lo toma del `.env.produccion` de la VPS. Variable opcional del environment:
+*Settings → Environments → New environment* `produccion`. Hoy no tiene reglas; lo correcto es limitarlo a `main` en *Deployment branches* (pendiente, junto con el arreglo del runner). El dominio lo toma del `.env.produccion` de la VPS. Variable opcional del environment:
 
 | Nombre | Valor |
 | --- | --- |
@@ -104,7 +103,7 @@ No hace falta ningún secret: el job usa el `GITHUB_TOKEN` para el checkout y pa
 | Ver logs | `make logs AMBIENTE=produccion S=api` (o `S=web`), desde `~/catastro`. Los del despliegue: pestaña Actions |
 | Estado | `make ps AMBIENTE=produccion` |
 | Consola SQL | `make psql AMBIENTE=produccion` |
-| Desplegar a mano (sin GHCR) | `make desplegar AMBIENTE=produccion` en la VPS: compila ahí, corre `make check` antes (necesita Rust y Bun) |
+| Desplegar a mano (sin GHCR) | `make desplegar AMBIENTE=produccion` en la VPS: compila ahí, corre `make check` antes (necesita el SDK de .NET 10 y Bun) |
 | Webhook de Openpay | `https://<DOMINIO>/api/v1/...` con `OPENPAY_WEBHOOK_USER`/`_PASSWORD` |
 
 ## Pendiente
