@@ -100,20 +100,19 @@ git fetch --prune                        # limpia las remotas ya borradas
 Esto despliega a producción. Lo hace cualquiera del equipo; una IA, solo si su persona se lo pide en esa conversación, y antes de fusionar hace la revisión de `AGENTS.md` → «Producción».
 
 ```
-git switch develop && git pull && git switch -c release/0.6.0
-# versión en Catastro.Api.csproj, Catastro.Datagen.csproj, package.json, openapi.json y cliente (make openapi);
-# notas en docs/versiones/v0.6.0.md (la lista sale de los PR fusionados desde la versión anterior)
-gh pr create --base main --title "release: 0.6.0"            # CI en verde; merge commit, sin squash
-gh pr merge --merge                                           # aquí arranca el despliegue
-git fetch && git tag -a v0.6.0 -m "v0.6.0" origin/main && git push origin v0.6.0
-# back-merge desde una rama TEMPORAL, nunca con --head main (el repo borra la rama de origen al fusionar)
-git push origin origin/main:refs/heads/chore/back-merge-v0.6.0
-gh pr create --base develop --head chore/back-merge-v0.6.0 --title "chore: back-merge de v0.6.0 a develop"
+make liberar VERSION=1.2.0          # rama release/1.2.0 desde develop: versión en los 5 archivos, cliente regenerado,
+                                    # notas en docs/versiones/v1.2.0.md (PR y migraciones que entran) y PR hacia main
+gh pr checks <N> --watch            # CI en verde
+# revisión de AGENTS.md → «Producción»: migraciones que entran, contrato, qué PR van
+gh pr merge <N> --merge             # merge commit, sin squash ni rebase: aquí arranca el despliegue
+make liberar-cerrar VERSION=1.2.0   # etiqueta v1.2.0, release en GitHub y PR de back-merge a develop
+gh pr merge <back-merge> --merge    # con el CI en verde; también con merge commit
 ```
 
-Después: revisar que «Desplegar» terminó en verde y que https://pakofx.online/api/v1/openapi.json diga la versión nueva. Para regresar: Actions → «Desplegar» → *Run workflow* con el SHA de la versión anterior.
-
-Hotfix igual, pero sale de `main` (`hotfix/0.6.1`).
+- Para ensayar sin subir nada: `SIN_SUBIR=1 scripts/liberar.sh preparar 1.2.0` (deja el commit en la rama local; bórrala después).
+- Las notas que genera traen la lista de PR; si quieres, agrégale arriba un resumen de «Lo principal» antes de fusionar.
+- Después: «Desplegar» en verde (`gh run list --workflow desplegar.yml -L 1`) y https://pakofx.online/api/v1/salud/lista responde. Para regresar: Actions → «Desplegar» → *Run workflow* con el SHA de la versión anterior.
+- **Hotfix:** rama `hotfix/1.2.1` desde `origin/main`, el arreglo y el cambio de versión a mano (los mismos 5 archivos y `make openapi`), PR hacia `main` con merge commit, y luego `make liberar-cerrar VERSION=1.2.1`.
 
 ## 7. Cerrar una fase
 
