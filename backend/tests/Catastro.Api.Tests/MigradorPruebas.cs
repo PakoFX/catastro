@@ -30,4 +30,24 @@ public sealed class MigradorPruebas
             .Select(g => $"{g.Key:0000}: {string.Join(", ", g.Select(m => m.Descripcion))}");
         Assert.Empty(repetidos);
     }
+
+    /// <summary>
+    /// Desde la 0140 las migraciones nuevas llevan la fecha y hora UTC en que se crearon (<c>AAAAMMDDHHMM_nombre.sql</c>,
+    /// <c>make migracion NOMBRE=…</c>): dos PR en paralelo ya no toman el mismo número. Los números de 4 cifras se
+    /// quedan como están, pero no se agrega uno nuevo.
+    /// </summary>
+    [Fact]
+    public void LasMigracionesNuevasLlevanFecha()
+    {
+        const long ultimaConNumero = 140;
+        var malas = Migrador.Leer(Migrador.Carpeta())
+            .Where(m => m.Version > ultimaConNumero && !FechaValida(m.Version))
+            .Select(m => $"{m.Version}: {m.Descripcion} (usa make migracion NOMBRE=…)");
+        Assert.Empty(malas);
+
+        static bool FechaValida(long version) =>
+            DateTime.TryParseExact(version.ToString(System.Globalization.CultureInfo.InvariantCulture), "yyyyMMddHHmm",
+                System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var f)
+            && f >= new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Unspecified);
+    }
 }

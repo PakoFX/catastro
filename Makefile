@@ -96,6 +96,12 @@ mapa: ## Levanta Martin (teselas públicas); requiere cartografía cargada
 # ---------------------------------------------------------------------
 #  Base de datos
 # ---------------------------------------------------------------------
+migracion: ## Crea una migración nueva con fecha y hora UTC: make migracion NOMBRE=algo_que_cambia
+	@[ -n "$(NOMBRE)" ] || { echo "  Falta el nombre: make migracion NOMBRE=algo_que_cambia"; exit 1; }
+	@f="db/migrations/$$(date -u +%Y%m%d%H%M)_$(NOMBRE).sql"; \
+	  [ ! -e "$$f" ] || { echo "  Ya existe $$f"; exit 1; }; \
+	  printf -- '-- %s\n' "$(NOMBRE)" > "$$f" && echo "  $$f"
+
 migrar: ## Aplica las migraciones pendientes (con el dueño de las tablas)
 ifneq ($(filter staging produccion,$(AMBIENTE)),)
 	$(COMPOSE) run --rm migraciones
