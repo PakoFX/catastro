@@ -22,6 +22,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Pruebas:** unitarias `AdministracionPruebas.ReenvioDeInvitacion`; integración `AdministracionPruebas.Rf_Adm_01_InvitacionPendienteYReenvio` (pendiente, reenvío que anula el enlace, correo, bitácora, 403, 404, 409) y el reenvío entra en `Rf_Cta_08_AdministrarCuentasPideSegundoFactorReciente`; e2e `invitacion-pendiente.spec.ts`.
 - **Commit:** `pendiente`.
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. Sin migración; los enlaces reenviados siguen sirviendo hasta que venzan.
+## 2026-12-11 · Migraciones: la 0137 de «Accesos» pasa a ser la 0139 (número repetido)
+
+- **Qué cambió:** `0137_intento_acceso_se_bloqueo.sql` se renombra a `0139_intento_acceso_se_bloqueo.sql`. El contenido no cambia.
+- **Por qué:** dos PR tomaron el número 0137 casi a la vez (`0137_bitacora_con_rls`, que entró antes, y la de «Accesos»). La prueba `NingunNumeroDeMigracionSeRepite` dejó a `develop` en rojo, y en las bases donde ya estaba la de bitácora, la de «Accesos» nunca se aplicaba (al bloquear una cuenta, el intento `se_bloqueo` no cabía en el `CHECK`).
+- **Qué hacer en local:** `make migrar`. Si tu base aplicó la de «Accesos» como 0137, el migrador va a decir que la 0137 cambió: `make borrar` y `make all` (borra tus datos locales). La 0139 es idempotente: borra y vuelve a crear el mismo `CHECK`.
+- **Commit:** `ce97b7e`.
+- **Cómo revertirlo:** no se revierte: volvería a dejar dos 0137.
 
 ## 2026-12-11 · Catálogos: agregar un día inhábil avisa que quedó guardado
 
