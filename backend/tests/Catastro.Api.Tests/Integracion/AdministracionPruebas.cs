@@ -828,6 +828,13 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", ruta, c, new { permisos = originales.Append("usuario:administrar:todos") })).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", ruta, c, new { permisos = originales.Append("pago:pagar:propios") })).Estado); // #815
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", "/api/v1/roles/DIR/permisos", c, new { permisos = PermisosDe(roles, "DIR").Append("trabajo:administrar:todos") })).Estado);
+        // #863: el ciudadano y la persona moral no reciben ningún permiso del personal.
+        foreach (var (rol, permiso) in new[] { ("CIU", "bitacora:leer:todos"), ("CIU", "predio:ver:todos"), ("MOR", "cedula:firmar:todos"), ("MOR", "tramite:solicitar:a_nombre") })
+        {
+            var (estado, problema) = await Pedir("PUT", $"/api/v1/roles/{rol}/permisos", c, new { permisos = PermisosDe(roles, rol).Append(permiso) });
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, estado);
+            Assert.Contains("Separación de funciones", problema.GetProperty("campos").GetProperty("permisos").GetString(), StringComparison.Ordinal);
+        }
         // Agregar y devolver: solo se agrega para no estorbar a otras pruebas que usen GES.
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", ruta, c, new { permisos = originales.Append("bitacora:leer:todos") })).Estado);
         Assert.Contains("bitacora:leer:todos", PermisosDe((await Get("/api/v1/roles", c)).Cuerpo, "GES"));
@@ -1013,6 +1020,11 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
     [InlineData("DIR", "usuario:administrar:todos")]
     [InlineData("DIR", "catalogo:administrar:todos")]
     [InlineData("DIR", "trabajo:administrar:todos")]
+    [InlineData("CIU", "bitacora:leer:todos")] // #863
+    [InlineData("CIU", "predio:ver:todos")]
+    [InlineData("CIU", "tramite:solicitar:a_nombre")]
+    [InlineData("MOR", "cedula:firmar:todos")]
+    [InlineData("MOR", "predio:trazar:ot")]
     public async Task Rf_Rol_02_LaBaseNoRecibePermisosProhibidos(string clave, string permiso)
     {
         await using var d = Dueno();
