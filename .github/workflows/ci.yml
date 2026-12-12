@@ -8,7 +8,7 @@
 #     docs/api/ o cualquier otro archivo de código o configuración (.github/, infra/, Makefile...) -> todo
 #     docs/ (menos docs/api), .md y plantillas de issues -> nada
 #   Un trabajo que se salta cuenta como verde para la protección de las ramas.
-# - Las e2e se reparten en 6 máquinas (--shard) con 3 workers cada una y prueban el build servido con
+# - Las e2e se reparten en 8 máquinas (--shard) con 3 workers cada una y prueban el build servido con
 #   `vite preview` (playwright.config.ts). El check obligatorio «Web (contrato, tipos, pruebas, build)»
 #   es un trabajo que solo espera a las partes y falla si alguna falló; no cambies su nombre ni el del backend,
 #   porque la protección de develop y main los exige con ese nombre exacto.
@@ -151,7 +151,7 @@ jobs:
         run: bun run build
 
   e2e:
-    name: Web · e2e (${{ matrix.parte }}/6)
+    name: Web · e2e (${{ matrix.parte }}/8)
     needs: cambios
     if: needs.cambios.outputs.web == 'true'
     runs-on: ubuntu-24.04
@@ -159,7 +159,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parte: [1, 2, 3, 4, 5, 6]
+        parte: [1, 2, 3, 4, 5, 6, 7, 8]
     defaults:
       run:
         working-directory: apps/web
@@ -180,7 +180,7 @@ jobs:
 
       # El API está simulado (page.route): las llaves son falsas, solo prenden el pago con tarjeta.
       - name: Pruebas e2e
-        run: bun run test:e2e --shard=${{ matrix.parte }}/6
+        run: bun run test:e2e --shard=${{ matrix.parte }}/8
         env:
           CI: "true"
           VITE_OPENPAY_MERCHANT_ID: mprueba0000000000000
