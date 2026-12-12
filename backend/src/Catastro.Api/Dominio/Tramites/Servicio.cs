@@ -360,6 +360,39 @@ public static class ServicioTramites
     /// Ventanilla aprueba o rechaza un documento (RF-DOC-05). Al revisar el último, el trámite pasa solo:
     /// todo aprobado → por pagar (o por autorizar si es exento o es un movimiento); algo rechazado → observaciones.
     /// </summary>
+    /// <summary>
+    /// #859 (RF-DOC-05): el Gestor deshace un rechazo hecho por error; el documento vuelve a revisión manual. Solo mientras
+    /// el trámite siga en revisión (en observaciones el solicitante ya fue avisado) y nadie haya subido otro archivo para
+    /// ese requisito. Queda en el historial de revisiones y en la bitácora.
+    /// </summary>
+    public static async Task<DetalleTramite> DeshacerRechazo<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, DocumentoId documento, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirActor();
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+        if (t.Estado != EstadoTramite.EnRevision)
+        {
+            throw new Conflicto("El trámite ya no está en revisión: el solicitante ya recibió las observaciones");
+        }
+        await ServicioCasos.LlevarDocumento(tx, t, actor, ct);
+        var doc = await tx.DocumentoParaActualizar(t.Id, documento, ct) ?? throw new NoEncontrado("documento");
+        if (doc.Estado != EstadoDocumento.Rechazado)
+        {
+            throw new Conflicto("Ese documento no está rechazado");
+        }
+        if (await tx.HayDocumentoPosterior(t.Id, doc, ct))
+        {
+            throw new Conflicto("El solicitante ya subió otro archivo para ese requisito");
+        }
+        await tx.GuardarEstadoDocumento(doc.Id, Documentos.Aplicar(doc.Estado, new EventoDocumento.DeshacerRechazo(), actor), ct);
+        var d = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
+        await tx.Confirmar(ct);
+        return d;
+    }
+
     public static async Task<DetalleTramite> RevisarDocumento<TTx>(IAlmacen<TTx> almacen, IReloj reloj, string urlPublica, Contexto ctx, string folio, DocumentoId documento, EventoDocumento evento, string? titularDocumento = null, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoTramites, IRepoDocumentos, IRepoAperturaMovimientos, IColaTrabajo
     {

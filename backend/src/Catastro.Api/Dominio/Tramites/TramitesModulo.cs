@@ -87,6 +87,9 @@ public sealed class TramitesModulo : IModulo
         g.MapPost("/{folio}/documentos/{id:long}/revision", RevisarDocumento).WithName("revisar_documento")
             .WithSummary("Ventanilla aprueba o rechaza (con motivo) un documento en revisión manual.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapPost("/{folio}/documentos/{id:long}/deshacer-rechazo", DeshacerRechazo).WithName("deshacer_rechazo_documento")
+            .WithSummary("Ventanilla deshace un rechazo hecho por error: el documento vuelve a revisión mientras el trámite siga en revisión.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapGet("/{folio}/documentos/revisiones", RevisionesDocumentos).WithName("revisiones_documentos")
             .WithSummary("Historial de aprobaciones y rechazos manuales de los documentos del trámite.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
@@ -186,6 +189,12 @@ public sealed class TramitesModulo : IModulo
         EventoDocumento evento = r.Aprobar ? new EventoDocumento.AprobarManual() : new EventoDocumento.Rechazar(r.Motivo ?? "");
         return TypedResults.Ok(DetalleTramiteDto.De(
             await ServicioTramites.RevisarDocumento(pg, reloj, config.UrlPublica, s.Ctx, folio, new DocumentoId(id), evento, r.TitularDocumento, ct)));
+    }
+
+    private static async Task<Ok<DetalleTramiteDto>> DeshacerRechazo(string folio, long id, Sesion s, Pg pg, CancellationToken ct)
+    {
+        s.Exigir(Revisar);
+        return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.DeshacerRechazo(pg, s.Ctx, folio, new DocumentoId(id), ct)));
     }
 
     private static async Task<Ok<IReadOnlyList<DocumentoRevisionDto>>> RevisionesDocumentos(string folio, Sesion s, Pg pg, CancellationToken ct)

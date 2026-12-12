@@ -1946,6 +1946,130 @@ export const useRevisarDocumento = <TError = globalThis.Error & { info?: Problem
       > => {
       return useMutation(getRevisarDocumentoMutationOptions(options), queryClient);
     }
+    export type deshacerRechazoDocumentoResponse200 = {
+  data: DetalleTramiteOutput
+  status: 200
+}
+
+export type deshacerRechazoDocumentoResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type deshacerRechazoDocumentoResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type deshacerRechazoDocumentoResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type deshacerRechazoDocumentoResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type deshacerRechazoDocumentoResponseSuccess = (deshacerRechazoDocumentoResponse200) & {
+  headers: Headers;
+};
+export type deshacerRechazoDocumentoResponseError = (deshacerRechazoDocumentoResponse401 | deshacerRechazoDocumentoResponse403 | deshacerRechazoDocumentoResponse404 | deshacerRechazoDocumentoResponse409) & {
+  headers: Headers;
+};
+
+export const getDeshacerRechazoDocumentoUrl = (folio: string,
+    id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/documentos/${id}/deshacer-rechazo`
+}
+
+/**
+ * @summary Ventanilla deshace un rechazo hecho por error (#859): el documento vuelve a revisión manual. Solo con el
+trámite en revisión y sin otro archivo subido para ese requisito. Permiso `documento:revisar:todos`.
+ */
+export const deshacerRechazoDocumento = async (folio: string,
+    id: number, options?: RequestInit): Promise<deshacerRechazoDocumentoResponseSuccess> => {
+
+  const res = await fetch(getDeshacerRechazoDocumentoUrl(folio,id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: deshacerRechazoDocumentoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : deshacerRechazoDocumentoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? DetalleTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as deshacerRechazoDocumentoResponseSuccess
+}
+
+
+
+
+
+export const getDeshacerRechazoDocumentoMutationKey = () => ['deshacerRechazoDocumento'] as const;
+
+export const getDeshacerRechazoDocumentoMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deshacerRechazoDocumento>>, TError,DeshacerRechazoDocumentoMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof deshacerRechazoDocumento>>, TError,DeshacerRechazoDocumentoMutationVariables, TContext> => {
+
+const mutationKey = getDeshacerRechazoDocumentoMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deshacerRechazoDocumento>>, DeshacerRechazoDocumentoMutationVariables> = (props) => {
+          const {folio,id} = props ?? {};
+
+          return  deshacerRechazoDocumento(folio,id,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeshacerRechazoDocumentoMutationResult = NonNullable<Awaited<ReturnType<typeof deshacerRechazoDocumento>>>
+
+    export type DeshacerRechazoDocumentoMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type DeshacerRechazoDocumentoMutationVariables = {folio: string;id: number}
+
+    /**
+ * @summary Ventanilla deshace un rechazo hecho por error (#859): el documento vuelve a revisión manual. Solo con el
+trámite en revisión y sin otro archivo subido para ese requisito. Permiso `documento:revisar:todos`.
+ */
+export const useDeshacerRechazoDocumento = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deshacerRechazoDocumento>>, TError,DeshacerRechazoDocumentoMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deshacerRechazoDocumento>>,
+        TError,
+        DeshacerRechazoDocumentoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeshacerRechazoDocumentoMutationOptions(options), queryClient);
+    }
     export type revisionesDocumentosResponse200 = {
   data: DocumentoRevisionOutput[]
   status: 200

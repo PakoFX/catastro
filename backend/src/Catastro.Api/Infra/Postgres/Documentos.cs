@@ -172,6 +172,18 @@ public sealed partial class PgTx : IRepoDocumentos
         return f is null ? null : (f.Clave, f.Titular);
     }
 
+    public Task<bool> HayDocumentoPosterior(TramiteId tramite, Documento documento, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(documento);
+        return Conexion.ExecuteScalarAsync<bool>(Cmd(
+            """
+            SELECT EXISTS (SELECT 1 FROM tramites.documento
+                            WHERE tramite_id = @tramite AND tipo_documento_id = @tipo AND documento_id > @id)
+            """,
+            new { tramite = tramite.Valor, tipo = documento.TipoDocumentoId, id = documento.Id.Valor },
+            ct));
+    }
+
     public async Task GuardarEstadoDocumento(DocumentoId id, CambioDocumento cambio, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(cambio);
