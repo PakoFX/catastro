@@ -112,6 +112,9 @@ public static class Documentos
     public static string Texto(this EstadoDocumento e) => EnumBd.Texto(e);
 
     /// <summary><c>actor = null</c> es el worker. Aprobar/rechazar a mano solo el gestor (RF-DOC-05).</summary>
+    /// <summary>#876: lo mismo que pide la web al rechazar un documento.</summary>
+    public const int MotivoRechazoMinimo = 5;
+
     public static CambioDocumento Aplicar(EstadoDocumento estado, EventoDocumento evento, Actor? actor)
     {
         ArgumentNullException.ThrowIfNull(evento);
@@ -144,9 +147,15 @@ public static class Documentos
             // #766: lo aprobado también se rechaza con su motivo, si el Gestor se equivocó (el servicio exige el trámite en revisión).
             case (EstadoDocumento.EnRevisionManual or EstadoDocumento.AprobadoAutomatico or EstadoDocumento.AprobadoManual, EventoDocumento.Rechazar r):
                 var motivo = (r.Motivo ?? "").Trim();
-                return motivo.Length == 0
-                    ? throw new Validacion("motivo", "El motivo de rechazo es obligatorio")
-                    : new CambioDocumento(EstadoDocumento.Rechazado, actor?.UsuarioId, motivo);
+                // #876: el ciudadano lo lee y se copia a la línea de tiempo; mismo tope que los demás motivos del caso.
+                var largo = motivo.EnumerateRunes().Count();
+                return largo switch
+                {
+                    0 => throw new Validacion("motivo", "El motivo de rechazo es obligatorio"),
+                    < MotivoRechazoMinimo => throw new Validacion("motivo", $"Escribe al menos {MotivoRechazoMinimo} caracteres"),
+                    > MotivoCaso.Maximo => throw new Validacion("motivo", $"Máximo {MotivoCaso.Maximo} caracteres"),
+                    _ => new CambioDocumento(EstadoDocumento.Rechazado, actor?.UsuarioId, motivo),
+                };
             case (EstadoDocumento.AprobadoAutomatico or EstadoDocumento.AprobadoManual, EventoDocumento.Vencer):
                 a = EstadoDocumento.Vencido;
                 break;
