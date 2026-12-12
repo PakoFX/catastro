@@ -42,7 +42,28 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
         public long SesionesActivas { get; init; }
         public DateTime? EliminadaEn { get; init; }
         public string[] Permisos { get; init; } = [];
+        public string? Celular { get; init; }
+        public string RolBase { get; init; } = "";
+        public bool YaEligioContrasena { get; init; }
+        public DateTime? InvitacionVence { get; init; }
     }
+
+    private sealed class FilaAdmInvitacion
+    {
+        public string Correo { get; init; } = "";
+        public string RolNombre { get; init; } = "";
+        public string RolBase { get; init; } = "";
+        public bool YaEligioContrasena { get; init; }
+    }
+
+    /// <summary>#869: si la cuenta ya entró alguna vez o ya usó un enlace para elegir su contraseña.</summary>
+    private const string SqlYaEligioContrasena = """
+        (EXISTS (SELECT 1 FROM seguridad.sesion s WHERE s.usuario_id = u.usuario_id)
+         OR EXISTS (SELECT 1 FROM seguridad.token_un_uso t
+                     WHERE t.usuario_id = u.usuario_id AND t.proposito = 'recuperar_password' AND t.usado_en IS NOT NULL))
+        """;
+
+    private static bool EsPersonal(string rolBase) => EnumBd.TryParse<Rol>(rolBase, out var r) && r.EsPersonal();
 
     private sealed class FilaAdmObjetivo
     {
@@ -113,7 +134,7 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
     public async Task<UsuarioDetalle?> DetalleUsuarioAdmin(UsuarioId id, CancellationToken ct = default)
     {
         var f = await Conexion.QuerySingleOrDefaultAsync<FilaAdmDetalle>(Cmd(
-            """
+            $"""
             SELECT v.usuario_id, v.nombre, v.correo, v.rol, v.rol_nombre, v.estado, v.tiene_totp, v.tiene_efirma,
                    v.ultimo_acceso, v.creado_en, v.correo_verificado,
                    v.celular_verificado, v.intentos_fallidos,
@@ -122,14 +143,37 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
                      WHERE s.usuario_id = v.usuario_id AND s.revocada_en IS NULL AND s.expira > now()
                        AND s.ultimo_uso > now() - interval '30 minutes') AS sesiones_activas,
                    ARRAY(SELECT rp.permiso FROM seguridad.rol_permiso rp JOIN seguridad.rol r USING (rol_id)
-                          WHERE r.clave = v.rol ORDER BY rp.permiso) AS permisos
-              FROM seguridad.v_usuario_admin v WHERE v.usuario_id = @id
+                          WHERE r.clave = v.rol ORDER BY rp.permiso) AS permisos,
+                   u.celular, rb.base::text AS rol_base,
+                   {SqlYaEligioContrasena} AS ya_eligio_contrasena,
+                   (SELECT max(t.expira) FROM seguridad.token_un_uso t
+                     WHERE t.usuario_id = u.usuario_id AND t.proposito = 'recuperar_password'
+                       AND t.usado_en IS NULL AND t.anulado_en IS NULL AND t.expira > now()) AS invitacion_vence
+              FROM seguridad.v_usuario_admin v
+              JOIN seguridad.usuario u ON u.usuario_id = v.usuario_id
+              JOIN seguridad.rol rb ON rb.clave = v.rol
+             WHERE v.usuario_id = @id
             """,
             new { id = id.Valor },
             ct));
         return f is null ? null : new UsuarioDetalle(
             f.Resumen(), f.CorreoVerificado, f.CelularVerificado, f.IntentosFallidos,
-            f.BloqueadoHasta is { } b ? Utc(b) : null, f.SesionesActivas, f.Permisos, f.EliminadaEn is { } e ? Utc(e) : null);
+            f.BloqueadoHasta is { } b ? Utc(b) : null, f.SesionesActivas, f.Permisos, f.EliminadaEn is { } e ? Utc(e) : null,
+            f.Celular, EsPersonal(f.RolBase) && !f.YaEligioContrasena, f.InvitacionVence is { } iv ? Utc(iv) : null);
+    }
+
+    public async Task<DatosInvitacion?> DatosInvitacion(UsuarioId id, CancellationToken ct = default)
+    {
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaAdmInvitacion>(Cmd(
+            $"""
+            SELECT u.correo, r.nombre AS rol_nombre, r.base::text AS rol_base,
+                   {SqlYaEligioContrasena} AS ya_eligio_contrasena
+              FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id)
+             WHERE u.usuario_id = @id
+            """,
+            new { id = id.Valor },
+            ct));
+        return f is null ? null : new DatosInvitacion(f.Correo, f.RolNombre, EsPersonal(f.RolBase), f.YaEligioContrasena);
     }
 
     public Task<bool> EsDirector(UsuarioId id, CancellationToken ct = default) =>

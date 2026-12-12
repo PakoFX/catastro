@@ -5303,6 +5303,127 @@ export const useDecidirReactivacion = <TError = globalThis.Error & { info?: Prob
       > => {
       return useMutation(getDecidirReactivacionMutationOptions(options), queryClient);
     }
+    export type reenviarInvitacionResponse204 = {
+  data: void
+  status: 204
+}
+
+export type reenviarInvitacionResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type reenviarInvitacionResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type reenviarInvitacionResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type reenviarInvitacionResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type reenviarInvitacionResponseSuccess = (reenviarInvitacionResponse204) & {
+  headers: Headers;
+};
+export type reenviarInvitacionResponseError = (reenviarInvitacionResponse401 | reenviarInvitacionResponse403 | reenviarInvitacionResponse404 | reenviarInvitacionResponse409) & {
+  headers: Headers;
+};
+
+export const getReenviarInvitacionUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/usuarios/${id}/invitacion`
+}
+
+/**
+ * @summary Reenvía la invitación de 72 h a una cuenta del personal que todavía no elige su contraseña; el enlace anterior deja de servir. Queda en la bitácora (#869).
+Permiso `usuario:administrar:todos` y segundo factor reciente.
+ */
+export const reenviarInvitacion = async (id: number, options?: RequestInit): Promise<reenviarInvitacionResponseSuccess> => {
+
+  const res = await fetch(getReenviarInvitacionUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: reenviarInvitacionResponseError['data'], status?: number} = new globalThis.Error();
+    const data : reenviarInvitacionResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: reenviarInvitacionResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as reenviarInvitacionResponseSuccess
+}
+
+
+
+
+
+export const getReenviarInvitacionMutationKey = () => ['reenviarInvitacion'] as const;
+
+export const getReenviarInvitacionMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reenviarInvitacion>>, TError,ReenviarInvitacionMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof reenviarInvitacion>>, TError,ReenviarInvitacionMutationVariables, TContext> => {
+
+const mutationKey = getReenviarInvitacionMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reenviarInvitacion>>, ReenviarInvitacionMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  reenviarInvitacion(id,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReenviarInvitacionMutationResult = NonNullable<Awaited<ReturnType<typeof reenviarInvitacion>>>
+
+    export type ReenviarInvitacionMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type ReenviarInvitacionMutationVariables = {id: number}
+
+    /**
+ * @summary Reenvía la invitación de 72 h a una cuenta del personal que todavía no elige su contraseña; el enlace anterior deja de servir. Queda en la bitácora (#869).
+Permiso `usuario:administrar:todos` y segundo factor reciente.
+ */
+export const useReenviarInvitacion = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reenviarInvitacion>>, TError,ReenviarInvitacionMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reenviarInvitacion>>,
+        TError,
+        ReenviarInvitacionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReenviarInvitacionMutationOptions(options), queryClient);
+    }
     export type desbloquearResponse204 = {
   data: void
   status: 204

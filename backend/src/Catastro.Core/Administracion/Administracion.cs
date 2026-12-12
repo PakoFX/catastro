@@ -57,7 +57,16 @@ public sealed record UsuarioDetalle(
     DateTimeOffset? BloqueadoHasta,
     long SesionesActivas,
     IReadOnlyList<string> Permisos,
-    DateTimeOffset? EliminadaEn = null);
+    DateTimeOffset? EliminadaEn = null,
+    string? Celular = null,
+    bool InvitacionPendiente = false,
+    DateTimeOffset? InvitacionVence = null);
+
+/// <summary>
+/// #869: lo que hace falta para reenviar la invitación de una cuenta del personal. <c>YaEligioContrasena</c> es
+/// verdadero si alguna vez usó un enlace para elegir su contraseña o entró al sistema.
+/// </summary>
+public sealed record DatosInvitacion(string Correo, string RolNombre, bool EsPersonal, bool YaEligioContrasena);
 
 /// <summary>MIG-5 (#237): nombre de una persona física, ya sin espacios sobrantes.</summary>
 public sealed record NombreEditado(string Nombre, string PrimerApellido, string? SegundoApellido);
@@ -527,6 +536,35 @@ public static class ReglasAdministracion
         NoDadoDeBaja(objetivo);
     }
 
+    /// <summary>#869: horas que dura el enlace de invitación del personal (alta y reenvío).</summary>
+    public const int HorasInvitacion = 72;
+
+    /// <summary>
+    /// #869: solo se reenvía la invitación a una cuenta del personal activa que todavía no elige su contraseña.
+    /// Quien ya la eligió y la olvidó usa «Olvidé mi contraseña».
+    /// </summary>
+    public static void ValidarReenvioInvitacion(Objetivo objetivo, DatosInvitacion invitacion)
+    {
+        ArgumentNullException.ThrowIfNull(objetivo);
+        ArgumentNullException.ThrowIfNull(invitacion);
+        if (objetivo.Eliminada || objetivo.Estado == EstadoUsuario.Baja)
+        {
+            throw new Conflicto("La cuenta está dada de baja: no se le reenvía la invitación");
+        }
+        if (!invitacion.EsPersonal)
+        {
+            throw new Conflicto("Solo el personal recibe invitación; el ciudadano usa «Olvidé mi contraseña»");
+        }
+        if (objetivo.Estado == EstadoUsuario.Bloqueada)
+        {
+            throw new Conflicto("La cuenta está bloqueada: desbloquéala antes de reenviar la invitación");
+        }
+        if (invitacion.YaEligioContrasena)
+        {
+            throw new Conflicto("Ya eligió su contraseña. Si la olvidó, que use «Olvidé mi contraseña»");
+        }
+    }
+
     public static void ValidarReinicioTotp(Objetivo objetivo)
     {
         ArgumentNullException.ThrowIfNull(objetivo);
@@ -695,6 +733,9 @@ public interface IRepoAdministracion
     /// <summary>MIG-5 (#237): cambia el nombre (persona física) y el celular, que vuelve a quedar sin verificar.</summary>
     /// <remarks><c>false</c> si los datos ya eran esos.</remarks>
     Task<bool> EditarDatosUsuario(UsuarioId id, NombreEditado? nombre, string? celular, CancellationToken ct = default);
+
+    /// <summary>#869: correo, rol y si ya eligió su contraseña; <c>null</c> si la cuenta no existe.</summary>
+    Task<DatosInvitacion?> DatosInvitacion(UsuarioId id, CancellationToken ct = default);
 
     /// <summary>#703: si su rol es Director o se creó a partir de él.</summary>
     Task<bool> EsDirector(UsuarioId id, CancellationToken ct = default);

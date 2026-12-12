@@ -182,6 +182,20 @@ public class AdministracionPruebas
         Assert.Throws<Conflicto>(() => ReglasAdministracion.ValidarReinicioTotp(o with { TieneTotp = false }));
     }
 
+    /// <summary>#869: la invitación solo se reenvía a personal activo que todavía no elige su contraseña.</summary>
+    [Fact]
+    public void ReenvioDeInvitacion()
+    {
+        var o = new Objetivo(new UsuarioId(7), "GES", EstadoUsuario.Verificada, null, false, false, false);
+        var inv = new DatosInvitacion("a@b.mx", "Gestor", EsPersonal: true, YaEligioContrasena: false);
+        ReglasAdministracion.ValidarReenvioInvitacion(o, inv);
+        Assert.Throws<Conflicto>(() => ReglasAdministracion.ValidarReenvioInvitacion(o, inv with { YaEligioContrasena = true }));
+        Assert.Throws<Conflicto>(() => ReglasAdministracion.ValidarReenvioInvitacion(o, inv with { EsPersonal = false }));
+        Assert.Throws<Conflicto>(() => ReglasAdministracion.ValidarReenvioInvitacion(o with { Estado = EstadoUsuario.Baja }, inv));
+        Assert.Throws<Conflicto>(() => ReglasAdministracion.ValidarReenvioInvitacion(o with { Eliminada = true }, inv));
+        Assert.Throws<Conflicto>(() => ReglasAdministracion.ValidarReenvioInvitacion(o with { Estado = EstadoUsuario.Bloqueada }, inv));
+    }
+
     [Fact]
     public void MotivoRecortado()
     {

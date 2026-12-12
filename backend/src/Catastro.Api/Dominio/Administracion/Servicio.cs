@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Catastro.Api.Dominio.Cuentas;
 using Catastro.Api.Infra;
 using Catastro.Core;
 using Catastro.Core.Administracion;
@@ -244,6 +245,26 @@ public static class ServicioAdministracion
         await tx.CerrarReactivacion(id, true, motivo.Texto, ct);
         await tx.RegistrarEventoBitacora("REACTIVAR", Usuario, Id(id), Json(new Dictionary<string, string> { ["motivo"] = motivo.Texto }), ct);
         await tx.Encolar(Correos.ReactivacionDecidida(Correo.Nuevo(await tx.CorreoDeUsuario(id, ct)), true, motivo.Texto, $"{urlPublica.TrimEnd('/')}/ingreso", bloqueada), null, ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>
+    /// #869: manda otra vez la invitación a una cuenta del personal que todavía no elige su contraseña. El enlace
+    /// anterior deja de servir (<c>CrearToken</c> anula los que no se usaron) y el nuevo dura 72 h.
+    /// </summary>
+    public static async Task ReenviarInvitacion<TTx>(IAlmacen<TTx> a, PuertosCuentas p, Contexto ctx, UsuarioId id, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion, IRepoCuentas, IColaTrabajo
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(p);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var o = await tx.ObjetivoAdmin(id, ct) ?? throw new NoEncontrado("usuario");
+        var invitacion = await tx.DatosInvitacion(id, ct) ?? throw new NoEncontrado("usuario");
+        ReglasAdministracion.ValidarReenvioInvitacion(o, invitacion);
+        var token = p.Azar.Token();
+        await tx.CrearToken(id, PropositoToken.RecuperarPassword, Hash.Sha256(token), p.Reloj.Ahora().AddHours(ReglasAdministracion.HorasInvitacion), ct);
+        await tx.Encolar(Correos.Invitacion(Correo.Desde(invitacion.Correo), invitacion.RolNombre, $"{p.UrlPublica}/restablecer?token={token}"), null, ct);
+        await tx.RegistrarEventoBitacora("REENVIAR_INVITACION", Usuario, Id(id), "{}", ct);
         await tx.Confirmar(ct);
     }
 

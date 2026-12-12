@@ -297,6 +297,9 @@ public sealed record UsuarioFila(long Id, string Nombre, string Correo, RolRef R
 /// <param name="Permisos">Permisos de su rol.</param>
 /// <param name="TieneLlaveFirma">#703: si el Director puede firmar con su llave; <c>null</c> en los demás roles.</param>
 /// <param name="EliminadaEn">#837: cuándo la eliminó su dueño; <c>null</c> si no. Una cuenta eliminada no se reactiva.</param>
+/// <param name="Celular">#869: celular de la cuenta (se verifica aparte, ver <c>CelularVerificado</c>).</param>
+/// <param name="InvitacionPendiente">#869: cuenta del personal que todavía no elige su contraseña ni ha entrado.</param>
+/// <param name="InvitacionVence">#869: cuándo vence el enlace vigente para elegir la contraseña; <c>null</c> si no hay uno.</param>
 public sealed record UsuarioDetalleDto(
     UsuarioFila Usuario,
     bool CorreoVerificado,
@@ -306,12 +309,16 @@ public sealed record UsuarioDetalleDto(
     long SesionesActivas,
     IReadOnlyList<string> Permisos,
     bool? TieneLlaveFirma,
-    DateTimeOffset? EliminadaEn)
+    DateTimeOffset? EliminadaEn,
+    string? Celular,
+    bool InvitacionPendiente,
+    DateTimeOffset? InvitacionVence)
 {
     public static UsuarioDetalleDto De(UsuarioDetalle d, bool? tieneLlaveFirma)
     {
         ArgumentNullException.ThrowIfNull(d);
-        return new(UsuarioFila.De(d.Resumen), d.CorreoVerificado, d.CelularVerificado, d.IntentosFallidos, d.BloqueadoHasta, d.SesionesActivas, d.Permisos, tieneLlaveFirma, d.EliminadaEn);
+        return new(UsuarioFila.De(d.Resumen), d.CorreoVerificado, d.CelularVerificado, d.IntentosFallidos, d.BloqueadoHasta, d.SesionesActivas, d.Permisos, tieneLlaveFirma, d.EliminadaEn,
+            d.Celular, d.InvitacionPendiente, d.InvitacionVence);
     }
 }
 
