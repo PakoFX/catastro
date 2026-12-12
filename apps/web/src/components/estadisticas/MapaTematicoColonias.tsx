@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { z } from 'zod'
 
 import { plegarCreditos } from '@/components/mapa/creditos'
-import { CENTRO, ESTILO, LIMITES, verFondo } from '@/components/mapa/estilo'
+import { COLONIAS, ESTILO, LIMITES, verFondo } from '@/components/mapa/estilo'
 import { colorDeToken, useTemaOscuro } from '@/lib/tema'
 
 type ValorColonia = { intensidad: number; etiqueta: string }
@@ -49,8 +49,9 @@ export function MapaTematicoColonias({ titulo, descripcion, valores, sinDatos, l
           { id: 'colonias-borde', type: 'line', source: 'colonias', 'source-layer': 'colonias', paint: { 'line-width': 1 } },
         ],
       },
-      center: CENTRO,
-      zoom: 14.5,
+      // #866: abre con todas las colonias a la vista, para compararlas sin alejar el mapa.
+      bounds: COLONIAS,
+      fitBoundsOptions: { padding: 16 },
       ...LIMITES,
       attributionControl: { compact: true },
     })
@@ -64,7 +65,10 @@ export function MapaTematicoColonias({ titulo, descripcion, valores, sinDatos, l
     })
     m.on('mouseleave', 'colonias-relleno', () => setPunta(undefined))
     m.on('load', () => setMapa(m))
-    return () => m.remove()
+    // #866: si el recuadro cambia de tamaño (pestaña que se muestra, primera carga), el lienzo lo sigue.
+    const observador = new ResizeObserver(() => m.resize())
+    observador.observe(nodo.current!)
+    return () => (observador.disconnect(), m.remove())
   }, [])
 
   useEffect(() => {

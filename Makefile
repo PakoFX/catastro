@@ -140,7 +140,9 @@ ifneq ($(filter staging produccion,$(AMBIENTE)),)
 	$(error pagar no corre en $(AMBIENTE): ahí paga Openpay)
 endif
 	@[ -n "$(FOLIO)" ] || { echo "  Falta el folio: make pagar FOLIO=CAT-2026-000001"; exit 1; }
-	@$(CARGA_ENV) PERMITIR_DEMO=1 dotnet run --project backend/src/Catastro.Api -- pagar "$(FOLIO)"
+	@# #866: con la API corriendo sus DLL están ocupados; se usa lo ya compilado y solo se compila si no hay nada.
+	@[ -f backend/src/Catastro.Api/bin/Debug/net10.0/Catastro.Api.dll ] || dotnet build backend/src/Catastro.Api -v q
+	@$(CARGA_ENV) PERMITIR_DEMO=1 dotnet run --no-build --project backend/src/Catastro.Api -- pagar "$(FOLIO)"
 
 llave: ## Llave Ed25519 de desarrollo (secrets/, fuera del repo) del Director demo; otro Director: make llave CORREO=... KID=...
 ifneq ($(filter staging produccion,$(AMBIENTE)),)
