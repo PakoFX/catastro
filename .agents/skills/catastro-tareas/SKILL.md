@@ -86,4 +86,4 @@ Cada issue es comprobable: dice dónde está el problema, qué pasa hoy y cómo 
 - Sin menciones a IAs como autoras (`AGENTS.md`, regla 1): el issue sale con la cuenta de la persona.
 - Crear, comentar o cerrar issues no necesita PR. Cambiar de dueño un módulo sí: se cambia `docs/tareas/README.md` en un PR.
 - «Eso no me tocó» no existe: si algo de las tablas de tu persona falla, es suyo aunque lo haya escrito otra persona.
-- No se cierran ni se reasignan issues de otra persona sin hablarlo con ella.
+- No se cierran ni se reasignan issues de otra persona sin hablarlo con ella. Los de Pako se pueden tomar (comenta en el issue que lo tomas); se cierran solos con el PR que los arregla.

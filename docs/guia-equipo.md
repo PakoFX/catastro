@@ -113,7 +113,7 @@ Genera `efirma-<cuenta>.cer` y `efirma-<cuenta>.key` (PKCS8 **sin cifrar**; FIEL
 
 Las tareas de cada quien son los [issues de GitHub](https://github.com/PakoFX/catastro/issues), asignados a su dueño. Quién es dueño de cada parte está en [tareas/README.md](tareas/README.md).
 
-**Quién lleva qué.** Si algo es del área de otra persona, créale un issue asignado a esa persona en vez de cambiarlo tú. El detalle completo, pieza por pieza (requisitos, carpetas, pantallas, pruebas y documentos), está en [tareas/README.md](tareas/README.md): si choca con esta tabla, manda el README.
+**Quién lleva qué.** Si algo es del área de otra persona y el arreglo es chico (unas 30 líneas o menos, sin migración ni rediseño), arréglalo y avísale; si es más grande, créale un issue asignado. Lo de Pako está abierto: cualquiera puede trabajarlo. El detalle completo, pieza por pieza (requisitos, carpetas, pantallas, pruebas y documentos), está en [tareas/README.md](tareas/README.md): si choca con esta tabla, manda el README.
 
 | Área | Persona | Qué abarca |
 | --- | --- | --- |

@@ -772,7 +772,7 @@ catastro/
 
 ### 11.5 Git Flow y CI
 
-- **Git Flow (ADR-0003):** La rama `main` solo recibe `release/X.Y.Z` y `hotfix/X.Y.Z` mediante merge commit y etiqueta `vX.Y.Z`, con back-merge a `develop`. El trabajo diario sale de `develop` y vuelve a `develop` por Pull Request con squash. Nunca push directo a `main` ni a `develop`.
+- **Git Flow (ADR-0003):** La rama `main` solo recibe `release/X.Y.Z` y `hotfix/X.Y.Z` mediante merge commit y etiqueta `vX.Y.Z`, con back-merge a `develop`. El trabajo diario sale de `develop` y vuelve a `develop` por Pull Request con «Rebase and merge». Nunca push directo a `main` ni a `develop`.
 - Ramas temáticas con prefijo según alcance: `feature/RF-PAG-03-spei`, `feature/RF-MAP-02-zoom` o `bugfix/<tema>`. La rama se borra al fusionarse.
 - **Conventional Commits** con descripción imperativa en español (`feat(pagos): agrega cargo SPEI`, `feat(visor): agrega visor catastral municipal`).
 - **CI:** Formato (`cargo fmt --check`), linter (`cargo clippy -D warnings`), pruebas con PostGIS en contenedor (`cargo test`), lint y build del frontend (`bun run build`), validación de OpenAPI sincronizado (`make check`) y escenarios de humo de k6.

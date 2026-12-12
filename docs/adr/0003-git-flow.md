@@ -21,7 +21,7 @@ Se adopta **Git Flow**:
 
 Reglas:
 
-- Nadie hace push directo a `main` ni a `develop`: todo entra por PR con CI/pruebas en verde y una revisión.
+- Nadie hace push directo a `main` ni a `develop`: todo entra por PR con CI/pruebas en verde y una revisión. *Actualización 2026-12-11: ya no se exige revisión humana; basta el CI en verde. Hacia `main`, la IA de quien despliega revisa migraciones, contrato y lo que entra (AGENTS.md, «Producción»).*
 - `feature/*` y `bugfix/*` se fusionan a `develop` con **squash** (un commit Conventional por PR). *Actualización 2026-11-25 (#70): desde entonces con «Rebase and merge»; cada commit llega por separado y debe pasar las pruebas solo.*
 - `release/*` y `hotfix/*` se fusionan a `main` con **merge commit** (sin squash), se etiqueta `vX.Y.Z` en `main` y se regresa el mismo merge a `develop`.
 - La rama se borra al fusionarse (local y remota).

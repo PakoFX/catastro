@@ -112,7 +112,7 @@ gh pr merge <back-merge> --merge    # con el CI en verde; también con merge com
 - Para ensayar sin subir nada: `SIN_SUBIR=1 scripts/liberar.sh preparar 1.2.0` (deja el commit en la rama local; bórrala después).
 - Las notas que genera traen la lista de PR; si quieres, agrégale arriba un resumen de «Lo principal» antes de fusionar.
 - Después: «Desplegar» en verde (`gh run list --workflow desplegar.yml -L 1`) y https://pakofx.online/api/v1/salud/lista responde. Para regresar: Actions → «Desplegar» → *Run workflow* con el SHA de la versión anterior.
-- **Hotfix:** rama `hotfix/1.2.1` desde `origin/main`, el arreglo y el cambio de versión a mano (los mismos 5 archivos y `make openapi`), PR hacia `main` con merge commit, y luego `make liberar-cerrar VERSION=1.2.1`.
+- **Hotfix:** `git switch -c hotfix/1.2.1 origin/main`, el arreglo y el cambio de versión a mano (los mismos 5 archivos y `make openapi`), `git push -u origin HEAD`, `gh pr create --base main`, fusionar con `gh pr merge <N> --merge` y luego `make liberar-cerrar VERSION=1.2.1`.
 
 ## 7. Cerrar una fase
 

@@ -47,24 +47,19 @@ Si la IA no puede actualizar (sin red, conflictos que no entiende, cambios sin g
 
 ### 4. Ramas: que no se queden tiradas
 
-Al empezar la sesión, la IA revisa las ramas **de su persona** (las que ella creó o donde ella hizo los commits), en local y en GitHub:
-
-```bash
-yo=$(git config user.email)
-git for-each-ref refs/remotes/origin refs/heads --format='%(refname:short) %(authoremail) %(committerdate:relative)' | grep "$yo"
-gh pr list --author @me --state all --limit 50
-git cherry origin/develop <rama>     # «-» = ya está en develop; «+» = trabajo que no ha entrado
-```
+Al empezar la sesión, la IA revisa las ramas **de su persona** con `bash scripts/mis-ramas.sh` (solo lee). El script lista las ramas de GitHub cuyos commits fuera de `develop` son todos del correo de git de la persona, con su PR, cuántos commits le faltan por entrar a `develop` (`git cherry`: reconoce los que entraron con «Rebase and merge») y el SHA del último commit. Nunca lista `main` ni `develop`.
 
 | Cómo está la rama | Qué hace la IA |
 | --- | --- |
-| Su PR ya se fusionó o se cerró | La borra en GitHub y en local (`git push origin --delete <rama>` y `git branch -D <rama>`) |
-| Sin PR, y todos sus commits ya están en `develop` (solo «-» en `git cherry`) | La borra |
-| Sin PR, con trabajo terminado y que pasa las pruebas | La pone al día con `develop` y abre su PR |
-| Dos ramas de lo mismo | Pasa los commits a una (`git cherry-pick`), abre un PR y borra la otra |
-| Trabajo a medias que ya no sirve (lo reemplazó otro cambio, quedó obsoleto o lleva semanas sin moverse) | La borra |
+| PENDIENTES = 0 (todo ya está en `develop`), con o sin PR | La borra: `git push origin --delete <rama>` y, si existe en local, `git branch -d <rama>` |
+| PR abierto | No la toca, salvo ponerla al día con `develop` si su persona sigue en ella |
+| Sin PR, con trabajo terminado que pasa las pruebas | La pone al día con `develop` y abre su PR |
+| Dos ramas de lo mismo | Pasa los commits a una (`git cherry-pick`), abre su PR y borra la otra |
+| PR cerrado sin fusionar, o trabajo a medias que ya no sirve (lo reemplazó otro cambio o lleva semanas sin moverse) | La borra, después de anotar en su respuesta el nombre y el SHA |
 
-Antes de borrar una rama que tenía commits que no están en `develop`, la IA le dice a su persona qué borró y el SHA de su último commit: con `git push origin <sha>:refs/heads/<rama>` se recupera. **Nunca toca ramas de otra persona**: si ve una que parece abandonada, se lo dice a su persona para que avise a su dueño.
+- Antes de borrar una rama con PENDIENTES > 0, la IA anota su nombre y su SHA en la respuesta a su persona. Se recupera con `git push origin <sha>:refs/heads/<rama>` desde esa misma computadora (el commit queda en ella unas semanas después de borrarse en GitHub).
+- En local: `git branch -d` (no `-D`) para las que ya entraron. Si una rama local tiene commits que nunca se subieron, no la borra: se los dice a su persona.
+- **Nunca toca ramas de otra persona** (el script no las muestra). Si ve una que parece abandonada, se lo dice a su persona para que avise a su dueño.
 
 ## Producción
 
@@ -80,22 +75,29 @@ Antes de borrar una rama que tenía commits que no están en `develop`, la IA le
 Cuando le piden desplegar, antes de fusionar la IA comprueba y le resume a su persona:
 
 1. El CI del PR a `main` está en verde.
-2. **Migraciones nuevas** desde la última versión (`git diff --stat v<última>..HEAD -- db/migrations`): ninguna borra datos o columnas (`DROP`, `DELETE`, `TRUNCATE`, `ALTER … DROP`) sin que la persona lo sepa y lo acepte. El despliegue hace un respaldo antes de migrar, pero regresar de versión no deshace migraciones.
-3. El contrato y el cliente están al día (`docs/api/openapi.json`, `make openapi`) y la versión está cambiada en todos los archivos (skill `catastro-flujo`, «Liberar una versión»).
+2. **Migraciones nuevas** desde la última versión: las lee completas (`git diff v<última>..HEAD -- db/migrations`), no solo sus nombres. Si alguna borra o cambia datos o columnas (`DROP`, `DELETE`, `TRUNCATE`, `UPDATE` masivo, `ALTER … DROP`, `ALTER … TYPE`), le dice cuál y qué hace, y **espera a que su persona diga que sí** antes de fusionar. El despliegue saca un respaldo antes de migrar, pero regresar de versión no deshace migraciones.
+3. El contrato y el cliente están al día (`docs/api/openapi.json`, `make openapi`) y la versión está cambiada en todos los archivos (`make liberar` lo hace; skill `catastro-flujo`, «Liberar una versión»).
 4. Qué entra: la lista de PR desde la última versión.
 
-Después de fusionar: espera a que «Desplegar» termine en verde y comprueba https://pakofx.online/api/v1/salud/lista. Si algo salió mal, regresa a la versión anterior (Actions → «Desplegar» → *Run workflow* con el SHA que funcionaba) y se lo dice a su persona.
+Después de fusionar: espera a que «Desplegar» termine en verde y comprueba https://pakofx.online/api/v1/salud/lista. Si algo salió mal, le dice a su persona qué falló, qué migraciones ya corrieron y el SHA de la versión anterior, y propone regresar (Actions → «Desplegar» → *Run workflow* con ese SHA). Regresa solo si su persona dice que sí.
 
 ### La base de producción y la VPS
 
 - **Un cambio de datos que se puede escribir como migración va como migración** (PR → `develop` → versión). Así queda probado, revisado y en git.
-- Si hay que escribir a mano (`make psql AMBIENTE=produccion` en la VPS), **primero un respaldo** (`make respaldar AMBIENTE=produccion`). Luego: `BEGIN;`, el cambio, un `SELECT` que muestre que quedó bien y cuántas filas tocó, y solo entonces `COMMIT;`. Si tocó más filas de las esperadas, `ROLLBACK;`.
-- Nunca `DROP`, `TRUNCATE` ni `DELETE` sin `WHERE` en producción sin decirle a su persona exactamente qué se va a borrar y que ella diga que sí.
+- Cada operación en producción necesita su propia petición de la persona: que haya pedido desplegar no da permiso para escribir en la base, y al revés.
+- Si hay que escribir a mano en la VPS:
+  1. **Primero un respaldo:** `make respaldar AMBIENTE=produccion`.
+  2. `make psql AMBIENTE=produccion` entra como `catastro_app` (con RLS y sin permiso de borrar); para escribir lo que la app no puede, `DUENO=1`.
+  3. Primero un `SELECT` con el mismo `WHERE`, para ver qué filas va a tocar y cuántas.
+  4. `BEGIN;`, el cambio, otra vez el `SELECT` para ver que quedó bien y el número de filas, y **para**: le muestra el resultado a su persona. Solo con su sí, `COMMIT;`; si no, o si tocó más filas de las esperadas, `ROLLBACK;`.
+- Nunca `DROP`, `TRUNCATE`, ni `DELETE` o `UPDATE` sin `WHERE`, en producción, sin decirle a su persona exactamente qué se va a borrar o cambiar y que ella diga que sí.
 - `.env.produccion` se lee y se edita en la VPS; nunca se copia fuera de ella ni se sube a git.
+- Los arreglos chicos en módulos ajenos y los «módulos abiertos» de Pako (regla 2) son para código que entra por PR a `develop`. Producción, la VPS y `.github/workflows/` siguen esta sección.
 
 ### Lo que nadie hace, ni con permiso
 
 - `git push --force` (ni `--force-with-lease`) ni reescribir historia ya subida.
+- `make borrar AMBIENTE=produccion`, `make reconstruir AMBIENTE=produccion`, ni pasar `CONFIRMAR=produccion` a mano: borran la base de producción. Para regresar a un respaldo se restaura (`docs/despliegue.md`, «Restaurar un respaldo»).
 - Subir secretos: `.env*`, `*.key`, `*.pem`, llaves de Openpay, R2 o Resend. Si un secreto aparece en un diff, la IA se detiene y avisa.
 - Usar Openpay fuera del sandbox o guardar datos de tarjeta.
 - Mencionar una IA como autora (regla 1).
@@ -195,5 +197,6 @@ cd apps/web && bun dev                    # :5173, proxy /api -> :8080
 Repo: https://github.com/PakoFX/catastro. Git Flow (ADR-0003): el trabajo diario sale de `develop` y vuelve a `develop` por PR; `main` solo recibe `release/X.Y.Z` y `hotfix/X.Y.Z` (ver «Producción»).
 
 - `develop` y `main` están protegidas: nadie sube directo, todo entra por PR con los dos checks del CI en verde; sin force push ni borrado.
-- Se fusiona con «Rebase and merge»: cada commit llega por separado, así que **cada commit compila y pasa las pruebas por sí solo** (si uno rompe algo, se corrige en la rama local antes de subirla, nunca con force push después).
+- Hacia `develop` se fusiona con «Rebase and merge»: cada commit llega por separado, así que **cada commit compila y pasa las pruebas por sí solo** (si uno rompe algo, se corrige en la rama local antes de subirla, nunca con force push después).
+- Hacia `main` (release, hotfix) y los back-merge a `develop`: «Create a merge commit» (`gh pr merge <N> --merge`).
 - Conventional Commits con descripción en español (`feat(pagos): agrega cargo SPEI`). La rama se borra al fusionarse.
