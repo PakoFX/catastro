@@ -616,7 +616,9 @@ test('KAT-11: el expediente del personal se recupera de un error de carga', asyn
   if (info.project.name === 'escritorio') {
     await page.getByRole('tab', { name: 'Captura de la cédula' }).click()
     const anchoPanel = async (titulo: string) => (await page.getByRole('heading', { name: titulo, exact: true }).locator('..').boundingBox())!.width
-    expect(await anchoPanel('Cédula')).toBeGreaterThan(await anchoPanel('Historial'))
+    // #861: la captura va en la columna ancha, junto al historial; los datos de la solicitud, en la angosta.
+    expect(await anchoPanel('Cédula')).toBeGreaterThan(await anchoPanel('Datos de la solicitud'))
+    expect(await anchoPanel('Cédula')).toBe(await anchoPanel('Historial'))
   }
 })
 
