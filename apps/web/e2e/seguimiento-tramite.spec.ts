@@ -133,3 +133,27 @@ test('Tarea 6 · el renglón de quién autorizó está siempre y el Gestor no se
     },
   )
 })
+
+// El personal ve también «Revisión de documentos», entre el expediente y el historial.
+for (const [quien, sesion, ruta, siguiente] of [['el ciudadano', ciudadano, `/mis-tramites/${FOLIO}`, 'Historial'], ['el Director', director, `/personal/bandeja/${FOLIO}`, 'Revisión de documentos']] as const) {
+  test(`#861 · a 1280 px ${quien} ve el historial bajo el expediente y los datos cortos en la columna angosta`, async ({ page }, info) => {
+    test.skip(info.project.name === 'telefono', 'En teléfono es una sola columna, sin cambios')
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await simularApi(page, sesion, () => detalle(comoCiudadano, { gestor: null, director: null }, 'en_revision'))
+    await page.goto(ruta)
+    const panel = (titulo: string) => page.getByRole('heading', { name: titulo, exact: true }).locator('..')
+    await expect(panel('Historial')).toBeVisible()
+    const expediente = (await panel('Expediente').boundingBox())!
+    const historial = (await panel('Historial').boundingBox())!
+    const datos = (await panel('Datos de la solicitud').boundingBox())!
+    // Columna ancha: expediente e historial, uno bajo otro con el espacio de siempre (antes quedaba un hueco).
+    expect(historial.x).toBe(expediente.x)
+    expect(historial.width).toBe(expediente.width)
+    const despues = (await panel(siguiente).boundingBox())!
+    expect(despues.x).toBe(expediente.x)
+    expect(Math.round(despues.y - expediente.y - expediente.height)).toBe(24)
+    // Columna angosta, a la derecha: los datos de la solicitud.
+    expect(datos.x).toBeGreaterThan(expediente.x + expediente.width)
+    expect(datos.width).toBeLessThan(expediente.width)
+  })
+}

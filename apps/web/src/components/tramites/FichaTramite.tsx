@@ -88,8 +88,11 @@ export function FichaTramite({
 
       {barra}
 
-      <div className="grid items-start gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] md:grid-rows-[min-content_1fr]">
-        <div className="min-w-0">
+      {/* #861: lo largo y lo que más se lee va en la columna ancha (expediente, revisiones, historial y el trabajo del caso); los
+        bloques cortos, en la angosta. Antes la izquierda solo tenía el expediente y debajo quedaba un hueco. En teléfono,
+        una sola columna en el mismo orden. */}
+      <div className="grid items-start gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div className="@container flex min-w-0 flex-col gap-6">
           {captura ? (
             // forceMount: lo capturado no se pierde al cambiar de pestaña.
             <Tabs defaultValue={captura.primero ? 'captura' : 'expediente'}>
@@ -113,12 +116,14 @@ export function FichaTramite({
           ) : (
             expediente
           )}
-        </div>
-        <div className="@container flex min-w-0 flex-col gap-6 md:col-start-2 md:row-span-2 md:row-start-1">
+          {revisionesDocumento}
           <Panel titulo="Historial">
             {historial ?? <Historial eventos={t.eventos} />}
           </Panel>
-          {revisionesDocumento}
+          {/* Después del historial, como ya iba en teléfono: al firmar o enviar, lo que cambia aquí no mueve lo de arriba (RF-TRA-09). */}
+          {trabajo}
+        </div>
+        <div className="@container flex min-w-0 flex-col gap-6">
           <Panel titulo="Datos de la solicitud">
             <dl className="grid gap-2 text-sd">
               <div>
@@ -137,7 +142,6 @@ export function FichaTramite({
           {t.estado === 'emitido' && (t.tipo === 'cedula' || t.tipo === 'no_adeudo') && <DocumentoEmitido folio={t.folio} tipo={t.tipo} audiencia={audiencia} />}
           {TIPOS_CON_ACUSE.has(t.tipo) && <AcuseRecibo folio={t.folio} />}
         </div>
-        {trabajo && <div className="@container flex min-w-0 flex-col gap-6 md:col-start-1">{trabajo}</div>}
       </div>
     </>
   )
