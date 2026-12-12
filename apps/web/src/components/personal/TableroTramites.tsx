@@ -146,7 +146,7 @@ export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR' | 'ADM';
 /** #683: lo que le asignaron o le quitaron al Gestor en los últimos días, con quién y por qué. */
 function AvisosDeCasos() {
   const avisos = useQuery(getAvisosCasosQueryOptions())
-  const lista = avisos.data?.data ?? []
+  const lista = (avisos.data?.data ?? []).filter((aviso) => !aviso.documentos_corregidos)
   return (
     <Panel titulo="Asignaciones recientes" className="min-w-0">
       {avisos.isError ? <p className="text-sd text-muted-foreground">No se pudieron consultar tus asignaciones.</p>

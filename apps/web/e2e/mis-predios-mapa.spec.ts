@@ -55,6 +55,20 @@ async function simularApi(page: Page) {
 const mapa = (page: Page) => page.getByRole('region', { name: /Mapa de tus predios/ })
 const panel = (page: Page) => page.getByRole('region', { name: 'Mis predios' })
 
+test('Una cuenta sin predios puede identificar cómo agregar uno', async ({ page }) => {
+  await simularApi(page)
+  await page.route('**/api/v1/predios/mios', (r) => r.fulfill({ json: [] }))
+  await page.goto('/mis-predios')
+  await expect(page.getByRole('link', { name: 'Mis recibos', exact: true })).toHaveAttribute('href', '/recibos')
+  await expect(panel(page).getByText(/Abre «Agregar predios» sobre el mapa/)).toBeVisible()
+  await page.getByText('Agregar predios', { exact: true }).click()
+  await expect(page.getByText(/Si ya está a tu nombre en el padrón/)).toBeVisible()
+  await expect(page.getByText(/Si aún no está en el padrón/)).toBeVisible()
+  await expect(page.getByText(/Si está registrado a nombre de otra persona/)).toBeVisible()
+  await page.getByRole('button', { name: 'Vincular predio', exact: true }).click()
+  await expect(page.getByRole('dialog').getByText(/copia el folio del último recibo predial/)).toBeVisible()
+})
+
 test('RF-MAP-04 · el mapa llena la pantalla bajo el encabezado, sin pie de página, y el panel flota encima', async ({ page }) => {
   await simularApi(page)
   await page.goto('/mis-predios')
@@ -480,7 +494,7 @@ test('#688 · RF-VIN-01 · al vincular un predio se quita el aviso de identidad 
     return r.fulfill({ json: mio(B, '0104000010100100700002', 'Juárez') })
   })
   await page.goto('/mis-predios')
-  const aviso = page.getByText('valida tu identidad para verlos', { exact: false })
+  const aviso = page.getByText(/sube tu INE para que un Gestor revise tu identidad/)
   await expect(aviso).toBeVisible({ timeout: 15_000 })
   await page.getByText('Agregar predios', { exact: true }).click()
   await page.getByRole('button', { name: 'Vincular predio' }).click()

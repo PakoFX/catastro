@@ -20,6 +20,7 @@ const TIPOS_CON_ACUSE = new Set(['cedula', 'no_adeudo', 'alta', 'cambio_propieta
 /**
  * Detalle de un trámite. `children` = acciones del trámite según quien lo ve (cancelar…);
  * `accionesDocumento` = lo que puede hacer en cada renglón del expediente (subir, revisar);
+ * `envioExpediente` = acción del solicitante al pie de los documentos;
  * `ayuda` = texto del aviso de arriba cuando el del estado no basta;
  * `responsables` = renglones extra de la ficha que solo ve el personal (quién autorizó).
  * #685, para el personal: `barra` = estado, plazo, responsable y acciones del caso, fija arriba; `historial` = una sola
@@ -30,6 +31,7 @@ export function FichaTramite({
   tramite: t,
   ayuda,
   accionesDocumento,
+  envioExpediente,
   revisionesDocumento,
   responsables,
   trabajo,
@@ -42,6 +44,7 @@ export function FichaTramite({
   tramite: DetalleTramiteOutput
   ayuda?: string
   accionesDocumento?: (r: RequisitoTramiteOutput) => ReactNode
+  envioExpediente?: ReactNode
   revisionesDocumento?: ReactNode
   responsables?: ReactNode
   trabajo?: ReactNode
@@ -60,6 +63,7 @@ export function FichaTramite({
       <Requisitos folio={t.folio} requisitos={t.requisitos} acciones={accionesDocumento} />
       <PredialConsultado predial={t.predial} />
       <p className="mt-3 text-sd text-muted-foreground">PDF, JPG o PNG de hasta 15 MB.</p>
+      {envioExpediente}
     </Panel>
   )
   return (

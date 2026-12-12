@@ -102,6 +102,29 @@ test('#683 · el inicio del Gestor dice qué casos le asignaron o le quitaron', 
   await expect(page.getByRole('link', { name: FOLIO })).toHaveAttribute('href', `/personal/bandeja/${FOLIO}`)
 })
 
+test('La campanita del Gestor abre el expediente corregido', async ({ page }) => {
+  await preparar(page, gestor)
+  await page.route('**/api/v1/panel/resumen', (r) => r.fulfill({ json: {} }))
+  await page.route('**/api/v1/tramites?**', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+  await page.route('**/api/v1/casos/avisos', (r) => r.fulfill({ json: [{
+    folio: FOLIO, tipo: 'cedula', recibido: true, documentos_corregidos: true, creado_en: '2026-12-11T15:00:00Z',
+  }] }))
+  await page.goto('/personal')
+  await page.getByRole('button', { name: /Notificaciones, hay documentos corregidos/ }).click()
+  const lista = page.getByRole('dialog', { name: 'Notificaciones' })
+  await lista.getByRole('link', { name: new RegExp(`Documentos corregidos · ${FOLIO}`) }).click()
+  await expect(page).toHaveURL(`/personal/bandeja/${FOLIO}`)
+  await expect(lista).toHaveCount(0)
+})
+
+test('Dirección tiene campanita aunque su rol no revise documentos', async ({ page }) => {
+  await preparar(page, director)
+  await page.route('**/api/v1/panel/resumen', (r) => r.fulfill({ json: {} }))
+  await page.goto('/personal')
+  await page.getByRole('button', { name: 'Notificaciones', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'Notificaciones' }).getByText('No tienes notificaciones.')).toBeVisible()
+})
+
 test('#628 · antes de su fecha, la visita se mueve pero no se registra su resultado', async ({ page }) => {
   await preparar(page, gestor)
   const visita = { id: 3, programada: new Date(Date.now() + 5 * 86_400_000).toISOString(), nota: null, procede: null, resultado: null, realizada_en: null }

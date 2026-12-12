@@ -542,7 +542,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
     {
         var (ca, a) = await Ciudadano();
         var (cb, _) = await Ciudadano();
-        var (ven, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (ven, gestor) = await Escenario.ClienteCon(api, Rol.Gestor);
         var (_, predio) = await Escenario.Predio(a);
         var (e, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio });
         Assert.Equal(HttpStatusCode.Created, e);
@@ -567,6 +567,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         Assert.Equal("recibido", t.GetProperty("estado").GetString()); // DIO-11: no pasa solo
         t = await Escenario.EnviarARevision(ca, folio);
         Assert.Equal("en_revision_manual", Documento(t, "INE").GetProperty("estado").GetString());
+        await Escenario.Sql("UPDATE tramites.tramite SET asignado_a = @gestor WHERE folio = @folio", new { gestor = gestor.Valor, folio });
         Assert.Equal(HttpStatusCode.Conflict, (await Subir(ca, folio, "INE", Pdf)).Item1);
 
         // El archivo: lo ve el solicitante y ventanilla; nadie más.
@@ -586,13 +587,25 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         Assert.Equal("observaciones", t.GetProperty("estado").GetString());
         Assert.Equal("La escritura está ilegible", Documento(t, "ESCRITURA").GetProperty("motivo_rechazo").GetString());
 
+        async Task<bool> HayCorreccion(HttpClient quien)
+        {
+            var (estado, avisos) = await Get(quien, "/api/v1/casos/avisos");
+            Assert.Equal(HttpStatusCode.OK, estado);
+            return avisos.EnumerateArray().Any(aviso => Texto(aviso, "folio") == folio && aviso.GetProperty("documentos_corregidos").GetBoolean());
+        }
+        Assert.False(await HayCorreccion(ven));
+
         // Corrige: vuelve a revisión y, aprobado, queda por pagar.
         (_, t) = await Subir(ca, folio, "ESCRITURA", Pdf);
         Assert.Equal("en_revision", t.GetProperty("estado").GetString());
+        Assert.True(await HayCorreccion(ven));
+        var (otroGestor, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        Assert.False(await HayCorreccion(otroGestor));
         var nuevo = Documento(t, "ESCRITURA").GetProperty("id").GetInt64();
         Assert.NotEqual(escritura, nuevo);
         (_, t) = await Post(ven, Revision(nuevo), new { aprobar = true, titular_documento = Texto(t, "titular") });
         Assert.Equal("por_pagar", t.GetProperty("estado").GetString());
+        Assert.False(await HayCorreccion(ven));
         Assert.Equal(HttpStatusCode.Conflict, (await Subir(ca, folio, "CARTA_PODER", Pdf)).Item1); // por pagar ya no recibe documentos
     }
 

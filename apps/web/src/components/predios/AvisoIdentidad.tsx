@@ -7,7 +7,7 @@ import { consultaSesion, esPersonal } from '@/lib/sesion'
 
 const TEXTOS: Record<string, string> = {
   por_revisar: 'Tus documentos de identidad están en revisión: los revisa un Gestor y te avisamos por correo.',
-  observada: 'Hay que corregir tus documentos de identidad.',
+  observada: 'Abre «Mi identidad», lee el motivo de la observación y reemplaza el archivo que te pidieron corregir.',
   rechazada: 'No pudimos validar tu identidad. Acude al Catastro con tu identificación oficial: ahí revisan tu caso y pueden validarte o pedirte otros documentos.',
 }
 
@@ -23,8 +23,8 @@ export function AvisoIdentidad() {
   if (!i || i.probada) return null
   const sinEnviar =
     i.tipo_persona === 'moral'
-      ? 'Falta validar a tu empresa: hasta entonces no puedes ver predios ni iniciar trámites.'
-      : 'Si tienes predios en el padrón, vincula uno con su recibo o valida tu identidad para verlos.'
+      ? 'Para ver los predios de tu empresa e iniciar trámites, abre «Mi identidad» y sube el acta constitutiva, la identificación y el poder del representante y la constancia del RFC.'
+      : 'Si ya tienes predios a tu nombre y no tienes el último recibo predial, abre «Mi identidad» y sube tu INE para que un Gestor revise tu identidad.'
   return (
     <p role="status" className="rounded-md border border-warning-fg/30 bg-warning-bg p-4 text-warning-fg">
       {TEXTOS[i.estado] ?? sinEnviar}{' '}

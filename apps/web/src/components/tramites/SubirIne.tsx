@@ -16,25 +16,28 @@ export function SubirIne({
   clave,
   nombre,
   reemplazo,
+  etiqueta,
   onSubido,
 }: {
   folio: string
   clave: string
   nombre: string
   reemplazo?: boolean
+  etiqueta?: string
   onSubido: (t: DetalleTramiteOutput) => void
 }) {
   const { subir, ocupado } = useSubirArchivo({ folio, clave, nombre, onSubido })
-  return <DialogoIne nombre={nombre} reemplazo={reemplazo} ocupado={ocupado} subir={subir} />
+  return <DialogoIne nombre={nombre} reemplazo={reemplazo} etiqueta={etiqueta} ocupado={ocupado} subir={subir} />
 }
 
 /**
  * DIO-8: la INE se sube por los dos lados. Dos fotos, que se unen en una, o un PDF que ya los trae. `subir` responde
  * si se recibió; también lo usa «Mi identidad» (#679).
  */
-export function DialogoIne({ nombre, reemplazo, ocupado, subir }: {
+export function DialogoIne({ nombre, reemplazo, etiqueta, ocupado, subir }: {
   nombre: string
   reemplazo?: boolean
+  etiqueta?: string
   ocupado: boolean
   subir: (archivo: File) => Promise<boolean>
 }) {
@@ -79,7 +82,7 @@ export function DialogoIne({ nombre, reemplazo, ocupado, subir }: {
     <Dialog open={abierto} onOpenChange={cambiar}>
       <DialogTrigger asChild>
         <Button variant={reemplazo ? 'outline' : 'default'}>
-          <Upload aria-hidden /> {reemplazo ? 'Subir de nuevo' : 'Subir'}
+          <Upload aria-hidden /> {etiqueta ?? (reemplazo ? 'Subir de nuevo' : 'Subir')}
           <span className="sr-only"> {nombre}</span>
         </Button>
       </DialogTrigger>

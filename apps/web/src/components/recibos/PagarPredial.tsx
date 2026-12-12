@@ -29,7 +29,7 @@ export function PagarPredial({ predio }: { predio: string }) {
         {interpretarError(consulta.error).message}
       </p>
     )
-  if (!a) return <Skeleton className="h-40 w-full" />
+  if (!a) return <Skeleton className="h-14 w-full" />
   if (a.folio_en_curso)
     return (
       <Panel titulo="Pagar predial">
@@ -43,7 +43,7 @@ export function PagarPredial({ predio }: { predio: string }) {
       </Panel>
     )
   if (a.bimestres.length === 0) {
-    if (ficha.isPending) return <Skeleton className="h-40 w-full" />
+    if (ficha.isPending) return <Skeleton className="h-14 w-full" />
 
     return (
       <p role="status" className="rounded-md bg-success-bg p-4 text-success-fg">

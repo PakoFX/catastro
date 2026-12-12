@@ -1,9 +1,23 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
+test('Con sesión, la imagen de Inicio se ajusta al contenido de bienvenida', async ({ page }) => {
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: {
+    rol: 'CIU', elevada: false, segundo_factor: false, tiene_efirma: false, nombre: 'Ana', permisos: ['predio:ver:propios'],
+  } }))
+  await page.goto('/')
+
+  const portada = page.getByRole('region', { name: 'BIENVENIDO, Ana' })
+  await expect(portada.getByRole('link', { name: 'Ir a mis predios' })).toBeVisible()
+  const borde = (await portada.boundingBox())!
+  const boton = (await portada.getByRole('link', { name: 'Ir a mis predios' }).boundingBox())!
+  const margen = borde.y + borde.height - (boton.y + boton.height)
+  expect(margen).toBeGreaterThanOrEqual(52)
+  expect(margen).toBeLessThanOrEqual(84)
+})
+
 test('Ayuda está en un botón fijo fuera del encabezado', async ({ page }) => {
   await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({ status: 401 }))
-  await page.route('https://api.open-meteo.com/v1/forecast?**', (ruta) => ruta.fulfill({ status: 503 }))
   await page.goto('/')
 
   const ayuda = page.getByRole('link', { name: 'Ayuda', exact: true })
@@ -29,7 +43,6 @@ test('Ayuda está en un botón fijo fuera del encabezado', async ({ page }) => {
 
 test('las fichas de Inicio son tarjetas legibles en tema claro y oscuro, en una cuadrícula de tres columnas', async ({ page }) => {
   await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({ status: 401 }))
-  await page.route('https://api.open-meteo.com/v1/forecast?**', (ruta) => ruta.fulfill({ status: 503 }))
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto('/')
 
@@ -78,25 +91,14 @@ test('las seis fichas de servicios se leen y enlazan desde la portada', async ({
   await expect(page.getByRole('link', { name: 'Solicitar trámite' })).toHaveAttribute('href', '/mis-predios?tipo=fusion')
 })
 
-test('la fecha y el clima de Coatzacoalcos aparecen encima de la portada', async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2026-12-08T03:00:00Z'))
+test('Inicio abre directamente en la portada sin fecha ni clima', async ({ page }) => {
   await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({ status: 401 }))
-  await page.route('**/api/v1/tarifas/vigentes', (ruta) => ruta.fulfill({ json: { elementos: [], total: 0 } }))
-  await page.route('https://api.open-meteo.com/v1/forecast?**', (ruta) =>
-    ruta.fulfill({ json: { current: { temperature_2m: 27.4, weather_code: 95, is_day: 0 } } }))
   await page.goto('/')
 
-  const fecha = page.locator('time[datetime="2026-12-07"]')
-  await expect(fecha).toHaveText('lunes 7 de diciembre de 2026')
-  await expect(fecha).toBeInViewport({ ratio: 1 })
-  await expect(page.getByText('27 °C · Tormenta')).toBeInViewport({ ratio: 1 })
-  expect(await fecha.evaluate((elemento) => {
-    const portada = document.querySelector('[aria-labelledby="portada-titulo"]')
-    return portada !== null && elemento.getBoundingClientRect().bottom <= portada.getBoundingClientRect().top
-  })).toBe(true)
-  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+  await expect(page.getByRole('heading', { name: 'El Catastro de Coatzacoalcos a tu alcance' })).toBeVisible()
+  await expect(page.locator('main time')).toHaveCount(0)
+  await expect(page.getByText(/Clima actual|Consultando clima|Clima no disponible/)).toHaveCount(0)
 })
-
 
 test('KAT-1: el codigo del QR escrito en la portada abre el documento', async ({ page }) => {
   const codigo = '01a1d405-582f-7a5c-aa4b-0cc1dec0070d'
@@ -143,7 +145,6 @@ test('KAT-2: Ayuda busca en el texto de las respuestas', async ({ page }) => {
 
 test('KAT-15 · el pie lleva a las fichas sin recargar y el tema dice si está activo', async ({ page }) => {
   await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({ status: 401 }))
-  await page.route('https://api.open-meteo.com/v1/forecast?**', (ruta) => ruta.fulfill({ status: 503 }))
   await page.goto('/')
   // Si la página se recargara, esta marca se perdería.
   await page.evaluate(() => Object.assign(window, { sinRecargar: true }))

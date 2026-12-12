@@ -27,9 +27,10 @@ function queSigue(i: { tipo_persona: string; estado: string; probada: boolean } 
   if (i?.probada) return i.tipo_persona === 'moral' ? 'Tu empresa está validada: ya puedes ver tus predios e iniciar trámites.' : 'Tu identidad está validada: ya ves los predios que están a tu nombre.'
   if (i?.estado === 'por_revisar') return 'Recibimos tus documentos. Los revisa un Gestor y te avisamos por correo cuando termine.'
   if (i?.estado === 'rechazada') return 'No pudimos validar tu identidad con estos documentos. Acude al Catastro con tu identificación oficial: ahí revisan tu caso y pueden validarte o pedirte otros documentos.'
+  if (i?.estado === 'observada') return 'Lee el motivo de la observación debajo y reemplaza el documento señalado. Cuando todos los documentos estén completos, un Gestor volverá a revisarlos.'
   return i?.tipo_persona === 'moral'
-    ? 'Hasta que validemos a tu empresa no puedes ver predios ni iniciar trámites.'
-    : 'Para ver los predios que ya están a tu nombre, vincula uno con el folio de su recibo o valida tu identidad aquí.'
+    ? 'Sube el acta constitutiva, la identificación y el poder del representante legal y la constancia del RFC. Cuando un Gestor valide a tu empresa, podrás ver sus predios e iniciar trámites.'
+    : 'En la lista de documentos, abre la opción para subir tu INE y toma una foto del frente y otra del reverso. Asegúrate de que los códigos QR se lean. Un Gestor la revisará y te avisaremos por correo. Si tienes el último recibo predial, también puedes vincular el predio desde «Mis predios».'
 }
 
 /** RF-CTA-13, RF-MOR-01/02: documentos de identidad de la cuenta y en qué van. */
@@ -96,7 +97,7 @@ function MiIdentidad() {
             <p className="text-sd text-muted-foreground">
               {i.estado === 'por_revisar'
                 ? 'PDF, JPG o PNG de hasta 15 MB. Si cambias un archivo, reemplaza al anterior y conservas tu lugar en la fila.'
-                : 'PDF, JPG o PNG de hasta 15 MB. Al completarlos pasan a revisión.'}
+                : 'Sube un archivo por cada documento marcado como «Falta». Usa PDF, JPG o PNG de hasta 15 MB. Al completar la lista, los documentos pasan a revisión.'}
             </p>
           </Panel>
         </>

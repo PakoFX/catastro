@@ -27,15 +27,23 @@ export function AccionesMisPredios({
         Agregar predios
       </summary>
       {/* #773: el menú no pasa del ancho de la pantalla y los botones bajan de renglón en vez de cortarse. */}
-      <div className="absolute top-full left-0 mt-2 grid w-80 max-w-[calc(100vw-1.5rem)] gap-2 rounded-lg border bg-card p-3 shadow-md lg:inset-auto lg:right-0 lg:bottom-full lg:mb-2 [&>button]:h-auto [&>button]:min-h-12 [&>button]:justify-start [&>button]:px-4 [&>button]:py-2 [&>button]:text-left [&>button]:whitespace-normal">
+      <div className="absolute top-full left-0 mt-2 grid max-h-[calc(100dvh-13rem)] w-96 max-w-[calc(100vw-1.5rem)] gap-2 overflow-y-auto rounded-lg border bg-card p-3 shadow-md lg:inset-auto lg:right-0 lg:bottom-full lg:mb-2 [&>button]:h-auto [&>button]:min-h-12 [&>button]:justify-start [&>button]:px-4 [&>button]:py-2 [&>button]:text-left [&>button]:whitespace-normal">
+        {puedeVincular && <>
+          <p className="text-sd text-muted-foreground">Si ya está a tu nombre en el padrón, usa la CURP o RFC del propietario y el folio del último recibo predial.</p>
+          <DialogoVincular onVinculado={onVinculado} />
+        </>}
         {puedeAlta && (
           <>
+            <p className="mt-1 text-sd text-muted-foreground">Si aún no está en el padrón, prepara el domicilio, la ubicación y la superficie de la escritura para solicitar el alta.</p>
             <DialogoAlta onSolicitado={onSolicitado} />
+            <p className="mt-1 text-sd text-muted-foreground">Si está registrado a nombre de otra persona y lo adquiriste por compra, donación, herencia o sentencia, ten a la mano la clave catastral de 22 dígitos.</p>
             <DialogoCompra onSolicitado={onSolicitado} />
-            {rol === 'MOR' && <DialogoAltaDeOtro onSolicitado={onSolicitado} />}
+            {rol === 'MOR' && <>
+              <p className="mt-1 text-sd text-muted-foreground">Si representas a otra persona y su predio aún no está registrado, prepara sus datos y el instrumento público o la carta poder notariada.</p>
+              <DialogoAltaDeOtro onSolicitado={onSolicitado} />
+            </>}
           </>
         )}
-        {puedeVincular && <DialogoVincular onVinculado={onVinculado} />}
       </div>
     </details>
   )

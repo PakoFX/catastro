@@ -9,12 +9,12 @@ import { formatoClave, formatoDireccion } from '@/lib/formato'
 export function ListaMisPredios({
   predios,
   seleccionado,
-  puedeVincular,
+  puedeAgregar,
   onSeleccionar,
 }: {
   predios?: MiPredioOutput[]
   seleccionado?: string
-  puedeVincular: boolean
+  puedeAgregar: boolean
   onSeleccionar: (uuid: string) => void
 }) {
   const id = useId()
@@ -23,7 +23,7 @@ export function ListaMisPredios({
     return (
       <p className="rounded-md border border-dashed border-border p-6 text-center text-b1 text-muted-foreground">
         Aún no tienes predios vinculados.
-        {puedeVincular && ' Usa «Vincular predio» con tu CURP o RFC y el folio de tu último recibo predial.'}
+        {puedeAgregar && ' Abre «Agregar predios» sobre el mapa y elige la opción que corresponda a tu caso.'}
       </p>
     )
 

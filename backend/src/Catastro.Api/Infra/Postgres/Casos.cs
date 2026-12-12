@@ -39,14 +39,15 @@ public sealed partial class PgTx : IRepoDevolucion
             """,
             new { id = tramite.Valor }, ct));
 
-    private sealed record FilaAvisoCaso(string Folio, string Tipo, bool Recibido, string? Por, string? Lleva, string? Motivo, DateTime CreadoEn);
+    private sealed record FilaAvisoCaso(string Folio, string Tipo, bool Recibido, string? Por, string? Lleva, string? Motivo, DateTime CreadoEn, bool DocumentosCorregidos);
 
     /// <summary>#683: los casos que le dieron o le quitaron al Gestor en los últimos 3 días y siguen así.</summary>
     public async Task<IReadOnlyList<AvisoCaso>> AvisosDeMisCasos(UsuarioId yo, CancellationToken ct = default) =>
         [.. (await Conexion.QueryAsync<FilaAvisoCaso>(Cmd(
             $"""
+            WITH asignaciones AS (
             SELECT t.folio, t.tipo::text AS tipo, m.a = @yo AS recibido, nullif({NombreDe("pp")}, '') AS por, nullif({NombreDe("pl")}, '') AS lleva,
-                   m.motivo, m.creado_en
+                   m.motivo, m.creado_en, false AS documentos_corregidos
               FROM tramites.caso_movimiento m
               JOIN tramites.tramite t USING (tramite_id)
               LEFT JOIN seguridad.usuario up ON up.usuario_id = m.por
@@ -59,9 +60,37 @@ public sealed partial class PgTx : IRepoDevolucion
                AND NOT EXISTS (SELECT 1 FROM tramites.caso_movimiento n
                                 WHERE n.tramite_id = m.tramite_id AND n.movimiento_id > m.movimiento_id AND (n.a = @yo OR n.de = @yo))
              ORDER BY m.creado_en DESC LIMIT 10
+            ), correcciones AS (
+            SELECT t.folio, t.tipo::text AS tipo, true AS recibido, NULL::text AS por, NULL::text AS lleva,
+                   NULL::text AS motivo, ultimo.creado_en, true AS documentos_corregidos
+              FROM tramites.tramite t
+              JOIN LATERAL (
+                   SELECT e.de_estado, e.a_estado, e.creado_en, e.usuario_id
+                     FROM tramites.tramite_evento e WHERE e.tramite_id = t.tramite_id
+                    ORDER BY e.evento_id DESC LIMIT 1
+              ) ultimo ON ultimo.de_estado = 'observaciones' AND ultimo.a_estado = 'en_revision'
+                       AND ultimo.usuario_id = t.solicitante_id
+             WHERE t.asignado_a = @yo AND t.estado = 'en_revision'
+               AND EXISTS (
+                   SELECT 1 FROM tramites.documento d
+                    WHERE d.tramite_id = t.tramite_id AND d.estado = 'en_revision_manual'
+                      AND d.subido_en >= (
+                          SELECT max(e.creado_en) FROM tramites.tramite_evento e
+                           WHERE e.tramite_id = t.tramite_id AND e.a_estado = 'observaciones'
+                      )
+                      AND NOT EXISTS (SELECT 1 FROM tramites.documento nuevo
+                                       WHERE nuevo.tramite_id = d.tramite_id AND nuevo.tipo_documento_id = d.tipo_documento_id
+                                         AND nuevo.documento_id > d.documento_id)
+               )
+             ORDER BY ultimo.creado_en DESC LIMIT 10
+            )
+            SELECT * FROM correcciones
+            UNION ALL
+            SELECT * FROM asignaciones
+            ORDER BY documentos_corregidos DESC, creado_en DESC, folio
             """,
             new { yo = yo.Valor }, ct)))
-            .Select(f => new AvisoCaso(f.Folio, EnumBd.Parse<TipoTramite>(f.Tipo), f.Recibido, f.Por, f.Lleva, f.Motivo, Utc(f.CreadoEn)))];
+            .Select(f => new AvisoCaso(f.Folio, EnumBd.Parse<TipoTramite>(f.Tipo), f.Recibido, f.Por, f.Lleva, f.Motivo, Utc(f.CreadoEn), f.DocumentosCorregidos))];
 
     /// <summary>#683: a quién se le manda correo por un movimiento del caso (solo el sistema).</summary>
     public async Task<IReadOnlyList<(string Correo, bool Recibe, string Folio)>> AvisosDeCaso(long movimiento, CancellationToken ct = default) =>

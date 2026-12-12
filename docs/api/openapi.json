@@ -11267,7 +11267,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "RF-CAS-05 y RF-CAS-06: casos que le asignaron o le quitaron al Gestor en los últimos 3 días. Permiso `documento:revisar:todos`.",
+        "summary": "Asignaciones recientes y expedientes corregidos pendientes de revisión del Gestor. Permiso `documento:revisar:todos`.",
         "operationId": "avisos_casos",
         "responses": {
           "200": {
@@ -19948,6 +19948,10 @@
         ],
         "type": "object",
         "properties": {
+          "documentos_corregidos": {
+            "type": "boolean",
+            "description": "El solicitante envió sus correcciones y el expediente espera revisión del Gestor asignado."
+          },
           "folio": {
             "type": "string"
           },

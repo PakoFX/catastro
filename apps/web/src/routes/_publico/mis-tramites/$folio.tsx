@@ -81,6 +81,9 @@ function MiTramite() {
       ) : (
         <FichaTramite
           tramite={t}
+          envioExpediente={puedeSubir && t.estado === 'recibido' && (
+            <EnviarARevision folio={folio} completo={completo} porAceptar={porAceptar} onEnviado={actualizar} />
+          )}
           ayuda={puedeSubir && t.estado === 'recibido' && completo && !porAceptar ? 'Ya puedes enviarlo a revisión cuando quieras.' : t.estado === 'pagado' && ['alta', 'fusion', 'subdivision'].includes(t.tipo) ? 'Pago confirmado; sigue el trazo del predio y la autorización de Dirección.' : undefined}
           accionesDocumento={(r) => {
             const estado = r.documento?.estado
@@ -90,7 +93,9 @@ function MiTramite() {
             const Subir = r.clave === 'INE' ? SubirIne : SubirDocumento
             return (
               <>
-                <Subir folio={folio} clave={r.clave} nombre={r.nombre} reemplazo={!!estado} onSubido={actualizar} />
+                <Subir folio={folio} clave={r.clave} nombre={r.nombre} reemplazo={!!estado}
+                  etiqueta={sinEnviar ? 'Cambiar archivo' : estado === 'rechazado' ? 'Subir versión corregida' : estado === 'vencido' ? 'Subir documento vigente' : undefined}
+                  onSubido={actualizar} />
                 {sinEnviar && r.documento && <QuitarDocumento folio={folio} id={r.documento.id} nombre={r.nombre} onQuitado={actualizar} />}
               </>
             )
@@ -107,7 +112,6 @@ function MiTramite() {
           )}
           {vePagos && <RecibosDelTramite folio={folio} consulta={recibos} />}
           <DatosCaso folio={folio} />
-          {puedeSubir && t.estado === 'recibido' && <EnviarARevision folio={folio} completo={completo} porAceptar={porAceptar} onEnviado={actualizar} />}
           {t.tipo === 'no_adeudo' && t.estado === 'recibido' && <AceptarConstancia folio={folio} onAceptada={actualizar} />}
           <CancelarTramite tramite={t} onCancelado={actualizar} />
         </FichaTramite>

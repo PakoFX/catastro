@@ -1,15 +1,14 @@
 import { Send } from 'lucide-react'
 import { toast } from 'sonner'
 
-import { Panel } from '@/components/datos/Panel'
 import { Button } from '@/components/ui/button'
 import { interpretarError } from '@/lib/api/cliente'
 import { useEnviarARevision } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
 
 /**
- * DIO-11 (RF-DOC-01): el solicitante manda su expediente a revisión. El panel está mientras el trámite sigue en
- * «recibido» y el botón se activa con lo obligatorio completo (y la constancia aceptada): así nada se mueve al completarlo.
+ * DIO-11 (RF-DOC-01): el solicitante manda su expediente a revisión. La acción está mientras el trámite sigue en
+ * «recibido» y el botón se activa con lo obligatorio completo (y la constancia aceptada).
  */
 export function EnviarARevision({
   folio,
@@ -38,18 +37,17 @@ export function EnviarARevision({
   }
 
   return (
-    <Panel titulo="Enviar a revisión">
-      {/* Tres renglones reservados: el texto cambia y el botón no se mueve. */}
-      <p className="min-h-[3lh] text-sd">
+    <div className="flex flex-col gap-2 border-t border-border pt-4">
+      <p className="text-sd text-muted-foreground">
         {!completo
           ? 'Sube los documentos obligatorios para poder enviarlo.'
           : porAceptar
             ? 'Ya está lo obligatorio. Acepta tu solicitud con el código de tu correo para poder enviarla.'
             : 'Ya está lo obligatorio. Si necesitas un opcional, como la carta poder, súbelo antes: después ya no se puede.'}
       </p>
-      <Button className="w-full" disabled={!completo || porAceptar || enviar.isPending} onClick={() => void alEnviar()}>
+      <Button className="w-full sm:w-auto sm:self-end" disabled={!completo || porAceptar || enviar.isPending} onClick={() => void alEnviar()}>
         <Send aria-hidden /> {enviar.isPending ? 'Enviando…' : 'Enviar a revisión'}
       </Button>
-    </Panel>
+    </div>
   )
 }

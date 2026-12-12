@@ -56,6 +56,7 @@ function MisPredios() {
   const geometrias = useQuery(getMisGeometriasQueryOptions())
   const predios = lista.data?.data
   const vePrediosPropios = sesion.permisos.includes('predio:ver:propios')
+  const puedeAgregar = sesion.permisos.includes('tramite:solicitar:propios') || sesion.permisos.includes('predio:vincular:propios')
   // La API de seguimientos exige ver predios propios y reserva la solicitud a personas morales.
   const puedeSeguir = vePrediosPropios && sesion.rol === 'MOR'
   // Al llegar desde una ficha pública se espera que la persona elija el predio.
@@ -101,7 +102,7 @@ function MisPredios() {
               <h1 id="titulo-mis-predios" className="font-serif text-h2">
                 Mis predios
               </h1>
-              <p className="text-sd text-muted-foreground">Consulta la ficha de cada predio y ubícalo en el mapa.</p>
+              <p className="text-sd text-muted-foreground">Elige un predio en la lista o en el mapa para consultar su ficha, iniciar un trámite o revisar su historial.</p>
             </div>
             <Button type="button" size="sm" variant="ghost"
               className={panelVisible ? undefined : 'bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground'}
@@ -129,7 +130,7 @@ function MisPredios() {
               <ErrorPredios mensaje="No se pudo cargar la lista de predios." consulta={lista} />
             ) : (
               <ListaMisPredios predios={predios} seleccionado={seleccionado}
-                puedeVincular={sesion.permisos.includes('predio:vincular:propios')} onSeleccionar={seleccionar} />
+                puedeAgregar={puedeAgregar} onSeleccionar={seleccionar} />
             )}
           </div>
           {tipo && seleccionado && (

@@ -70,7 +70,7 @@ test('#773 · a 360 px el encabezado del ciudadano ocupa dos renglones y conserv
   await page.goto('/')
   const encabezado = page.getByRole('banner')
   const menu = encabezado.getByRole('navigation', { name: 'Principal' })
-  await expect(menu.getByRole('link')).toHaveText(['Inicio', 'Verificar documento', 'Mis predios', 'Mis trámites', 'Recibos', 'Mi identidad'])
+  await expect(menu.getByRole('link')).toHaveText(['Inicio', 'Verificar documento', 'Mis predios', 'Mis trámites', 'Mis recibos', 'Mi identidad'])
   const cerrar = encabezado.getByRole('button', { name: 'Cerrar sesión' })
   await expect(cerrar).toBeVisible()
   await expect(encabezado.getByText(moral.nombre, { exact: true })).toBeVisible()

@@ -4,6 +4,7 @@ import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
 import { Button } from '@/components/ui/button'
 import { useCancelar } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
+import { cn } from '@/lib/utils'
 
 const hora = new Intl.DateTimeFormat('es-MX', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/Mexico_City' })
 
@@ -20,8 +21,8 @@ export function CancelarTramite({ tramite: t, onCancelado }: { tramite: DetalleT
   }
 
   return (
-    // Alto reservado: al vencer la hora, el motivo ocupa el lugar del botón y lo de abajo no se mueve.
-    <div role="status" className="flex min-h-24 flex-col gap-2 text-sd">
+    // En revisión, el motivo sustituye el botón y su aviso de hora límite.
+    <div role="status" className={cn('flex flex-col gap-2 text-sd', t.estado === 'en_revision' && 'min-h-24')}>
       {c.puede ? (
         <>
           <DialogoMotivo

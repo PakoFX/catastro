@@ -13,6 +13,7 @@ import { consultaSesion, esPersonal } from '@/lib/sesion'
 import { Contenedor } from './Contenedor'
 import { BarraAccesibilidad } from './BarraAccesibilidad'
 import { CuentaEncabezado } from './CuentaEncabezado'
+import { NotificacionesCiudadanas } from './NotificacionesCiudadanas'
 
 const enlace = 'shrink-0 rounded-md px-2.5 whitespace-nowrap py-1.5 text-sd font-semibold text-ink transition-colors hover:bg-app-surface hover:text-brand-wine focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-wine [&.active]:bg-app-surface [&.active]:text-brand-wine dark:text-card-foreground dark:hover:bg-secondary dark:hover:text-foreground dark:focus-visible:outline-ring dark:[&.active]:bg-secondary dark:[&.active]:text-foreground'
 
@@ -41,7 +42,7 @@ export function Encabezado() {
       <BarraAccesibilidad />
       <div className="bg-card">
         {/* #773: en teléfono va como la barra del personal: logotipo y cuenta en un renglón y los enlaces en una tira que se desliza de lado. */}
-        <Contenedor className="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-1 py-2">
+        <Contenedor className="flex min-h-16 flex-wrap items-center gap-x-2 gap-y-1 py-2 md:gap-x-4">
           <Link to="/" className="flex shrink-0 items-center rounded-md focus-visible:outline-2 focus-visible:outline-brand-wine dark:focus-visible:outline-ring">
             <span className="sr-only">Ir al inicio:</span>
             <img src={logo} alt="Gobierno de Coatzacoalcos" width={360} height={79} className="h-8 w-auto md:h-auto md:w-[min(68vw,280px)] dark:hidden" />
@@ -55,18 +56,21 @@ export function Encabezado() {
             <Link to="/verificar" className={enlace} activeProps={{ className: 'active' }}>Verificar documento</Link>
             {vePredios && <Link to="/mis-predios" search={{}} className={enlace} activeProps={{ className: 'active' }}>Mis predios</Link>}
             {veTramites && <Link to="/mis-tramites" search={{ pagina: 1 }} className={enlace} activeProps={{ className: 'active' }}>Mis trámites</Link>}
-            {vePredios && <Link to="/recibos" search={{}} className={enlace} activeProps={{ className: 'active' }}>Recibos</Link>}
+            {vePredios && <Link to="/recibos" search={{}} className={enlace} activeProps={{ className: 'active' }}>Mis recibos</Link>}
             {vePredios && !personal && <Link to="/identidad" className={enlace} activeProps={{ className: 'active' }}>Mi identidad</Link>}
             {personal && !verificando && <Button asChild className="shrink-0"><Link to="/personal">Ir al backoffice</Link></Button>}
           </nav>
           {!(personal && !verificando) && (
-            <div className="ml-auto flex min-w-0 items-center md:ml-0">
+            <div className="ml-auto flex min-w-0 flex-1 items-center justify-end md:ml-0 md:flex-none">
               {sesion && verificando ? (
                 <Button onClick={() => cerrar.mutate()} disabled={cerrar.isPending}>
                   Cancelar inicio de sesión
                 </Button>
               ) : sesion ? (
-                <CuentaEncabezado nombre={sesion.nombre?.trim() || 'Mi cuenta'} cerrando={cerrar.isPending} cerrar={() => cerrar.mutate()} />
+                <>
+                  {!personal && <NotificacionesCiudadanas puedeConsultar={!!veTramites} />}
+                  <CuentaEncabezado nombre={sesion.nombre?.trim() || 'Mi cuenta'} cerrando={cerrar.isPending} cerrar={() => cerrar.mutate()} />
+                </>
               ) : <Button asChild><Link to="/ingreso">Iniciar sesión</Link></Button>}
             </div>
           )}

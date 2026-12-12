@@ -8,8 +8,6 @@ for (const [rol, nombre] of [
   ['ADM', 'María Flores'],
 ]) {
   test(`el inicio de ${rol} muestra el nombre de la cuenta`, async ({ page }) => {
-    await page.route('https://api.open-meteo.com/v1/forecast?**', (ruta) =>
-      ruta.fulfill({ json: { current: { temperature_2m: 27.4, weather_code: 3, is_day: 1 } } }))
     await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({
       json: { rol, nombre, elevada: true, segundo_factor: true, tiene_efirma: false, permisos: [] },
     }))
@@ -20,27 +18,11 @@ for (const [rol, nombre] of [
 
     const saludo = page.getByRole('heading', { name: `Bienvenido, ${nombre}`, level: 1 })
     await expect(saludo).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Fecha', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'Clima actual', exact: true })).toHaveCount(0)
     if (rol === 'ADM') await expect(page.getByRole('region', { name: 'Bandeja de trabajo' })).toHaveCount(0)
 
     if (rol === 'DIR') {
-      const fecha = page.getByRole('region', { name: 'Fecha' })
-      const clima = page.getByRole('region', { name: 'Clima actual' })
-      await expect(fecha.locator('time')).toBeVisible()
-      await expect(clima.getByText('27 °C')).toBeVisible()
-      const medidasFecha = await fecha.boundingBox()
-      const medidasClima = await clima.boundingBox()
-      expect(medidasFecha?.height).toBe(medidasClima?.height)
-      expect(medidasFecha!.height).toBeLessThan(100)
-      expect(medidasFecha?.width).toBe(medidasClima?.width)
-      if ((page.viewportSize()?.width ?? 0) >= 1024) {
-        const encabezado = await saludo.locator('..').boundingBox()
-        expect(medidasFecha!.height).toBeCloseTo(encabezado!.height, 1)
-      }
-      const fondo = await fecha.evaluate((elemento) => getComputedStyle(elemento).backgroundColor)
-      await expect(clima).toHaveCSS('background-color', fondo)
-      await expect(clima).toHaveCSS('border-left-width', '2px')
-      expect(medidasClima?.x).toBeCloseTo(medidasFecha!.x + medidasFecha!.width, 1)
-
       const solicitudes = page.getByRole('listitem').filter({ hasText: 'Solicitudes en 24 h' }).locator(':scope > div')
       const latencia = page.getByRole('listitem').filter({ hasText: 'Latencia p95' }).locator(':scope > div')
       await expect(solicitudes).toBeVisible()
@@ -62,7 +44,6 @@ for (const rol of ['GES', 'DIR', 'ADM'] as const) {
     await page.route('**/api/v1/sesiones/actual', (peticion) => peticion.fulfill({
       json: { rol, nombre: 'Personal demo', elevada: true, segundo_factor: true, tiene_efirma: false, permisos },
     }))
-    await page.route('https://api.open-meteo.com/v1/forecast?**', (peticion) => peticion.fulfill({ status: 503 }))
     await page.route('**/api/v1/tramites?**', (peticion) => peticion.fulfill({ json: { elementos: [], total: 0 } }))
     let responder = () => {}
     const espera = new Promise<void>((resolver) => { responder = resolver })
@@ -183,8 +164,6 @@ test('KAT-29: el Administrador consulta casos recientes y vencidos desde la port
   await page.route('**/api/v1/panel/resumen', (peticion) => peticion.fulfill({
     json: { usuarios: { por_rol_estado: [], altas_30_dias: [] } },
   }))
-  await page.route('https://api.open-meteo.com/v1/forecast?**', (peticion) =>
-    peticion.fulfill({ json: { current: { temperature_2m: 27.4, weather_code: 3, is_day: 1 } } }))
 
   const elementos = [
     { folio: 'CAT-2026-000052', tipo: 'cedula', estado: 'por_autorizar', titular: 'Titular reciente', fecha_solicitud: '2026-12-09T12:00:00Z', fecha_limite: '2026-12-15', dias_habiles: 3 },

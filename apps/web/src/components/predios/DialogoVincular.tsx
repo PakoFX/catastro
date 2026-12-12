@@ -60,7 +60,7 @@ export function DialogoVincular({ onVinculado }: { onVinculado: (predio: MiPredi
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Vincular un predio</DialogTitle>
-          <DialogDescription>Usa los datos del propietario como aparecen en el padrón y el folio de su último recibo predial.</DialogDescription>
+          <DialogDescription>Escribe la CURP o RFC del propietario y copia el folio del último recibo predial. Luego elige «Vincular».</DialogDescription>
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
