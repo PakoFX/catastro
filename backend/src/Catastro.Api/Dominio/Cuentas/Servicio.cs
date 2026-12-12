@@ -147,6 +147,30 @@ public static class ServicioCuentas
     }
 
     /// <summary>
+    /// #869 (RF-ADM-01): el administrador reenvía la invitación de alguien del personal que todavía no elige su contraseña.
+    /// El enlace anterior queda anulado y el nuevo vale 72 h. Queda en la bitácora.
+    /// </summary>
+    public static async Task ReenviarInvitacion<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, UsuarioId id, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas, IRepoAdministracion, IColaTrabajo
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(p);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var d = await tx.DetalleUsuarioAdmin(id, ct) ?? throw new NoEncontrado("usuario");
+        if (d.InvitacionVence is null)
+        {
+            throw new Conflicto("Esta cuenta no tiene una invitación pendiente: ya eligió su contraseña o no fue invitada");
+        }
+        var token = p.Azar.Token();
+        var vence = p.Reloj.Ahora().AddHours(72);
+        await tx.CrearToken(id, PropositoToken.RecuperarPassword, Hash.Sha256(token), vence, ct);
+        await tx.Encolar(Correos.Invitacion(Correo.Nuevo(d.Resumen.Correo), d.Resumen.RolNombre, $"{p.UrlPublica}/restablecer?token={token}"), null, ct);
+        await tx.RegistrarEventoBitacora("REENVIAR_INVITACION", "seguridad.usuario", id.Valor.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string> { ["vence"] = vence.ToString("O", System.Globalization.CultureInfo.InvariantCulture) }), ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>
     /// RF-CTA-04: el enlace del correo activa la cuenta. Un solo uso, 24 h. La primera vez llega la bienvenida.
     /// #681: el mismo enlace, ya usado y con el correo confirmado, responde <c>true</c> (ya estaba verificado) sin
     /// cambiar nada; un token que no existe o venció sin usarse sigue siendo error.
