@@ -28,6 +28,7 @@ import {
   useReiniciarEfirma,
   useReactivarUsuario,
   useReiniciarTotp,
+  useReenviarInvitacion,
 } from '@/lib/api/endpoints/administracion/administracion'
 import { formatoFecha } from '@/lib/formato'
 import { idDeRuta } from '@/lib/parametros'
@@ -64,6 +65,7 @@ function DetalleUsuario() {
   const reiniciarEfirma = useReiniciarEfirma()
   const generarLlave = useGenerarLlaveFirma()
   const cerrarSesiones = useCerrarSesionesUsuario()
+  const reenviarInvitacion = useReenviarInvitacion()
   const [rol, setRol] = useState<string>()
   const opcionesRol = useOpcionesRol()
 
@@ -86,7 +88,12 @@ function DetalleUsuario() {
           <p className="text-muted-foreground">{u.correo}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <Chip tono={estado.tono}>{estado.etiqueta}</Chip>
+          {/* #869: el personal que todavía no elige su contraseña no está «activo» aún. */}
+          {d.invitacion_pendiente && u.estado !== 'baja' ? (
+            <Chip tono="aviso">Invitación pendiente</Chip>
+          ) : (
+            <Chip tono={estado.tono}>{estado.etiqueta}</Chip>
+          )}
           {/* MIG-7 (#240) */}
           <Button asChild variant="outline">
             <Link to="/personal/bitacora" search={{ vista: 'cambios', usuario: u.id, pagina: 1 }}>
@@ -103,6 +110,15 @@ function DetalleUsuario() {
           <Dato t="e.firma">{u.tiene_efirma ? 'Registrada' : 'Sin registrar'}</Dato>
           {d.tiene_llave_firma != null && <Dato t="Llave de firma">{d.tiene_llave_firma ? 'Vigente' : 'Sin generar'}</Dato>}
           <Dato t="Correo verificado">{d.correo_verificado ? 'Sí' : 'No'}</Dato>
+          <Dato t="Celular">
+            {d.celular ?? 'Sin registrar'}
+            {d.celular && (d.celular_verificado ? ' · verificado' : ' · sin verificar')}
+          </Dato>
+          {d.invitacion_pendiente && (
+            <Dato t="Invitación">
+              {d.invitacion_vence ? `Sin usar · el enlace vence el ${formatoFecha(d.invitacion_vence)}` : 'El enlace ya venció; reenvíala'}
+            </Dato>
+          )}
           <Dato t="Último acceso">{formatoFecha(u.ultimo_acceso)}</Dato>
           <Dato t="Alta">{formatoFecha(u.creado_en)}</Dato>
           <Dato t="Sesiones activas">{d.sesiones_activas}</Dato>
@@ -183,6 +199,16 @@ function DetalleUsuario() {
                 confirmar="Bloquear"
                 minimo={5}
                 accion={(motivo) => bloquear.mutateAsync({ id, data: { motivo } }).then(conAviso('Cuenta bloqueada'))}
+              />
+            )}
+            {d.invitacion_pendiente && u.estado !== 'bloqueado' && (
+              <DialogoMotivo
+                disparador={<Button variant="outline">Reenviar invitación</Button>}
+                titulo="Reenviar la invitación"
+                descripcion={`Le llega a ${u.correo} un enlace nuevo de 72 horas para elegir su contraseña; el anterior deja de servir.`}
+                confirmar="Reenviar"
+                variante="default"
+                accion={() => reenviarInvitacion.mutateAsync({ id }).then(refrescarDetalle('Invitación reenviada'))}
               />
             )}
             {u.tiene_totp && (

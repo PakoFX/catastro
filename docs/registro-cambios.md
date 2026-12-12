@@ -12,12 +12,22 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Usuarios: «Invitación pendiente» y «Reenviar invitación» para el personal nuevo (#869)
+
+- **Qué cambió:**
+  - **Ficha de la cuenta:** una cuenta del personal que todavía no elige su contraseña ni ha entrado sale «Invitación pendiente» en vez de «Activo», con la fecha en que vence el enlace (o «El enlace ya venció»). También se ven el celular y si está verificado.
+  - **«Reenviar invitación»:** el Administrador manda un enlace nuevo de 72 h y el anterior deja de servir. Pide segundo factor reciente y queda en la bitácora (`REENVIAR_INVITACION`). No se reenvía a ciudadanos, a cuentas dadas de baja o bloqueadas, ni a quien ya eligió su contraseña (409).
+  - **API:** `POST /usuarios/{id}/invitacion`; `GET /usuarios/{id}` agrega `celular`, `invitacion_pendiente` e `invitacion_vence`.
+- **Por qué:** el personal recién dado de alta salía «Activo» aunque nunca hubiera entrado, y si la invitación vencía o no llegaba, la única salida era «Olvidé mi contraseña» (#869).
+- **Pruebas:** unitarias `AdministracionPruebas.ReenvioDeInvitacion`; integración `AdministracionPruebas.Rf_Adm_01_InvitacionPendienteYReenvio` (pendiente, reenvío que anula el enlace, correo, bitácora, 403, 404, 409) y el reenvío entra en `Rf_Cta_08_AdministrarCuentasPideSegundoFactorReciente`; e2e `invitacion-pendiente.spec.ts`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. Sin migración; los enlaces reenviados siguen sirviendo hasta que venzan.
 ## 2026-12-11 · Migraciones: la 0137 de «Accesos» pasa a ser la 0139 (número repetido)
 
 - **Qué cambió:** `0137_intento_acceso_se_bloqueo.sql` se renombra a `0139_intento_acceso_se_bloqueo.sql`. El contenido no cambia.
 - **Por qué:** dos PR tomaron el número 0137 casi a la vez (`0137_bitacora_con_rls`, que entró antes, y la de «Accesos»). La prueba `NingunNumeroDeMigracionSeRepite` dejó a `develop` en rojo, y en las bases donde ya estaba la de bitácora, la de «Accesos» nunca se aplicaba (al bloquear una cuenta, el intento `se_bloqueo` no cabía en el `CHECK`).
 - **Qué hacer en local:** `make migrar`. Si tu base aplicó la de «Accesos» como 0137, el migrador va a decir que la 0137 cambió: `make borrar` y `make all` (borra tus datos locales). La 0139 es idempotente: borra y vuelve a crear el mismo `CHECK`.
-- **Commit:** `pendiente`.
+- **Commit:** `ce97b7e`.
 - **Cómo revertirlo:** no se revierte: volvería a dejar dos 0137.
 
 ## 2026-12-11 · Catálogos: agregar un día inhábil avisa que quedó guardado
