@@ -193,6 +193,14 @@ capturas: ## Capturas del README desde la app local (antes: make all); escriben 
 
 # ---------------------------------------------------------------------
 PERFIL ?= humo
+liberar: ## Prepara una versión: rama release, versión, notas y PR a main. make liberar VERSION=1.2.0
+	@[ -n "$(VERSION)" ] || { echo "  Falta la versión: make liberar VERSION=1.2.0"; exit 1; }
+	@bash scripts/liberar.sh preparar $(VERSION)
+
+liberar-cerrar: ## Tras fusionar el release a main: etiqueta, release en GitHub y back-merge. make liberar-cerrar VERSION=1.2.0
+	@[ -n "$(VERSION)" ] || { echo "  Falta la versión: make liberar-cerrar VERSION=1.2.0"; exit 1; }
+	@bash scripts/liberar.sh cerrar $(VERSION)
+
 estres: ## Prueba de carga k6: PERFIL=humo|carga|estres|pico|resistencia (ERS §10.4)
 	@if [ "$(AMBIENTE)" = produccion ]; then echo "  No se estresa producción. Usa AMBIENTE=staging."; exit 1; fi
 	@mkdir -p tests/k6/resultados

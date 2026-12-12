@@ -170,6 +170,7 @@ make test                                  # pruebas sobre una base desechable e
 make check                                 # lo que corre CI sin base: formato, compilación, unitarias y web
 make migracion NOMBRE=<qué_cambia>         # crea db/migrations/AAAAMMDDHHMM_<qué_cambia>.sql
 make openapi                               # regenera el cliente de la web desde docs/api/openapi.json
+make liberar VERSION=X.Y.Z                 # release: rama, versión, notas y PR a main (luego make liberar-cerrar)
 make up|down|reiniciar|logs|ps|borrar AMBIENTE=local|test|staging|produccion
 make estres PERFIL=humo|carga|estres|pico|resistencia AMBIENTE=staging
 cd apps/web && bun dev                    # :5173, proxy /api -> :8080
