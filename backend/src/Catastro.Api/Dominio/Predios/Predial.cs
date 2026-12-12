@@ -19,7 +19,14 @@ public sealed record BimestreAdeudado(long Id, short Ejercicio, short Periodo, D
 
 /// <param name="Bimestres">Los que faltan por pagar desde la adquisición y dentro de los últimos 30 bimestres (lo más viejo prescribe), del más viejo al más nuevo.</param>
 /// <param name="FolioEnCurso">Pago que ya empezaste; se termina desde ahí.</param>
-public sealed record AdeudoPredial(IReadOnlyList<BimestreAdeudado> Bimestres, Dinero Total, string? FolioEnCurso);
+/// <param name="OrdenVencida">Indica si la orden del pago en curso ya venció y se puede abrir otra.</param>
+/// <param name="PuedeCambiarBimestres">Indica si la orden está viva sin cargos abiertos y el solicitante puede cambiar los bimestres.</param>
+public sealed record AdeudoPredial(
+    IReadOnlyList<BimestreAdeudado> Bimestres,
+    Dinero Total,
+    string? FolioEnCurso,
+    bool OrdenVencida = false,
+    bool PuedeCambiarBimestres = false);
 
 /// <param name="Cuantos">Cuántos bimestres se pagan, empezando por el más viejo.</param>
 public sealed record SolicitudPagoPredial(int Cuantos);
@@ -67,8 +74,26 @@ public sealed class ServicioPredial(Pg pg, IReloj reloj)
         }
         var b = await tx.BimestresAdeudados(p.PredioId, ct);
         var folio = await tx.TramiteAbierto(p.PredioId, TipoTramite.Predial, ct);
+        var ordenVencida = false;
+        var puedeCambiarBimestres = false;
+        if (folio is not null && await tx.TramiteParaActualizar(folio, ct) is { } abierto)
+        {
+            var orden = await tx.OrdenDelTramite(abierto.Id, ct);
+            var ahora = reloj.Ahora();
+            var cargos = orden is null ? [] : await tx.Cargos(orden.Id, ct);
+            var esDelActor = ctx.Actor is { } actor && abierto.SolicitanteId == actor.UsuarioId;
+            var vivo = orden is { Estado: EstadoOrdenPago.Pendiente } o && o.FechaLimite > ahora;
+            var tieneCargosAbiertos = cargos.Any(c => c.Estado is EstadoCargo.InProgress or EstadoCargo.ChargePending);
+            var tarjetaEnCurso = cargos.Any(c =>
+                c.Estado is EstadoCargo.InProgress or EstadoCargo.ChargePending && c.CreadoEn > ahora.AddMinutes(-ServicioPagos.MinutosTarjetaEnCurso));
+            ordenVencida = esDelActor && !tarjetaEnCurso && (
+                orden is null
+                || orden.Estado == EstadoOrdenPago.Expirada
+                || (orden.Estado == EstadoOrdenPago.Pendiente && orden.FechaLimite <= ahora));
+            puedeCambiarBimestres = esDelActor && vivo && !tieneCargosAbiertos && b.Count > 0;
+        }
         await tx.Confirmar(ct);
-        return new AdeudoPredial(b, Dinero.Sumar(b.Select(x => x.Saldo)), folio);
+        return new AdeudoPredial(b, Dinero.Sumar(b.Select(x => x.Saldo)), folio, ordenVencida, puedeCambiarBimestres);
     }
 
     public async Task<DetalleTramite> Abrir(Contexto ctx, Guid uuid, int cuantos, CancellationToken ct)
@@ -87,26 +112,6 @@ public sealed class ServicioPredial(Pg pg, IReloj reloj)
         {
             throw new Conflicto("Otra persona ya está pagando el predial de este predio");
         }
-        if (await tx.TramiteAbierto(p.PredioId, TipoTramite.Predial, ct) is { } folioAbierto)
-        {
-            var abierto = await tx.TramiteParaActualizar(folioAbierto, ct) ?? throw new NoEncontrado("trámite");
-            var orden = await tx.OrdenDelTramite(abierto.Id, ct);
-            var vivo = orden is { Estado: EstadoOrdenPago.Pendiente } o && o.FechaLimite > reloj.Ahora();
-            // Una orden vencida ya no acepta SPEI ni tienda; solo se espera a una tarjeta recién enviada.
-            var enCurso = orden is not null && (await tx.Cargos(orden.Id, ct)).Any(c =>
-                c.Estado is EstadoCargo.InProgress or EstadoCargo.ChargePending && c.CreadoEn > reloj.Ahora().AddMinutes(-ServicioPagos.MinutosTarjetaEnCurso));
-            if (vivo || enCurso || abierto.SolicitanteId != actor.UsuarioId)
-            {
-                var d0 = await tx.DetalleTramite(folioAbierto, ct) ?? throw new NoEncontrado("trámite");
-                await tx.Confirmar(ct);
-                return d0;
-            }
-            // La orden venció sin pago: se cierra y se abre otra con la deuda de hoy.
-            if (!await tx.GuardarEstadoTramite(abierto, abierto.Transicionar(EventoTramite.ExpirarOrden, null, null), ct))
-            {
-                throw new Conflicto("El pago cambió mientras tanto; vuelve a intentarlo");
-            }
-        }
         var bimestres = await tx.BimestresAdeudados(p.PredioId, ct);
         if (bimestres.Count == 0)
         {
@@ -116,6 +121,57 @@ public sealed class ServicioPredial(Pg pg, IReloj reloj)
         {
             throw new Validacion("cuantos", $"Elige de 1 a {bimestres.Count} bimestres");
         }
+        var elegidos = bimestres.Take(cuantos).ToList();
+        if (await tx.TramiteAbierto(p.PredioId, TipoTramite.Predial, ct) is { } folioAbierto)
+        {
+            var abierto = await tx.TramiteParaActualizar(folioAbierto, ct) ?? throw new NoEncontrado("trámite");
+            var orden = await tx.OrdenDelTramite(abierto.Id, ct);
+            var ahora = reloj.Ahora();
+            var cargos = orden is null ? [] : await tx.Cargos(orden.Id, ct);
+            var vivo = orden is { Estado: EstadoOrdenPago.Pendiente } o && o.FechaLimite > ahora;
+            var tieneCargosAbiertos = cargos.Any(c => c.Estado is EstadoCargo.InProgress or EstadoCargo.ChargePending);
+            // Una orden vencida ya no acepta SPEI ni tienda; solo se espera a una tarjeta recién enviada.
+            var tarjetaEnCurso = cargos.Any(c =>
+                c.Estado is EstadoCargo.InProgress or EstadoCargo.ChargePending && c.CreadoEn > ahora.AddMinutes(-ServicioPagos.MinutosTarjetaEnCurso));
+
+            if (abierto.SolicitanteId != actor.UsuarioId || orden is { Estado: EstadoOrdenPago.Pagada or EstadoOrdenPago.PorAutorizar })
+            {
+                var d0 = await tx.DetalleTramite(folioAbierto, ct) ?? throw new NoEncontrado("trámite");
+                await tx.Confirmar(ct);
+                return d0;
+            }
+            if (vivo)
+            {
+                var conceptosActuales = await tx.ConceptosDeOrden(orden!.Id, ct);
+                if (MismosConceptos(conceptosActuales, elegidos))
+                {
+                    var d0 = await tx.DetalleTramite(folioAbierto, ct) ?? throw new NoEncontrado("trámite");
+                    await tx.Confirmar(ct);
+                    return d0;
+                }
+                if (tieneCargosAbiertos)
+                {
+                    throw new Conflicto("Ya hay un intento de pago en curso; termínalo o espera a que venza");
+                }
+            }
+            else if (tarjetaEnCurso)
+            {
+                var d0 = await tx.DetalleTramite(folioAbierto, ct) ?? throw new NoEncontrado("trámite");
+                await tx.Confirmar(ct);
+                return d0;
+            }
+
+            if (orden is { Estado: EstadoOrdenPago.Pendiente })
+            {
+                orden.Aplicar(new EventoOrden.Expirar(), null);
+                await tx.GuardarOrden(orden, ct);
+            }
+            // La orden venció sin pago o el solicitante cambió los bimestres sin cargos abiertos: se cierra y se abre otra.
+            if (!await tx.GuardarEstadoTramite(abierto, abierto.Transicionar(EventoTramite.ExpirarOrden, null, null), ct))
+            {
+                throw new Conflicto("El pago cambió mientras tanto; vuelve a intentarlo");
+            }
+        }
         var hoy = reloj.Hoy();
         var (id, folio) = await tx.CrearTramite(
             new NuevoTramite(TipoTramite.Predial, actor.UsuarioId, p.TitularId, [p.PredioId], hoy.AddDays(ServicioPagos.VigenciaOrdenHoras / 24)), ct);
@@ -124,11 +180,15 @@ public sealed class ServicioPredial(Pg pg, IReloj reloj)
         {
             throw new Conflicto("El pago cambió mientras tanto; vuelve a intentarlo");
         }
-        await tx.CrearOrdenPredial(id, [.. bimestres.Take(cuantos)], reloj.Ahora().AddHours(ServicioPagos.VigenciaOrdenHoras), ct);
+        await tx.CrearOrdenPredial(id, elegidos, reloj.Ahora().AddHours(ServicioPagos.VigenciaOrdenHoras), ct);
         var d = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
         await tx.Confirmar(ct);
         return d;
     }
+
+    private static bool MismosConceptos(IReadOnlyList<Concepto> actuales, List<BimestreAdeudado> elegidos) =>
+        actuales.Count == elegidos.Count
+        && actuales.Zip(elegidos).All(p => p.First.HistorialId == p.Second.Id && p.First.Monto == p.Second.Saldo);
 }
 
 /// <summary>

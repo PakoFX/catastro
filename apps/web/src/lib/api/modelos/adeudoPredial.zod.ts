@@ -15,7 +15,9 @@ export const AdeudoPredial = zod.object({
   "saldo": zod.string()
 })).describe('Los que faltan por pagar desde la adquisición y dentro de los últimos 30 bimestres (lo más viejo prescribe), del más viejo al más nuevo.'),
   "total": zod.string(),
-  "folio_en_curso": zod.string().nullish().describe('Pago que ya empezaste; se termina desde ahí.')
+  "folio_en_curso": zod.string().nullish().describe('Pago que ya empezaste; se termina desde ahí.'),
+  "orden_vencida": zod.boolean().optional().describe('Indica si la orden del pago en curso ya venció y se puede abrir otra.'),
+  "puede_cambiar_bimestres": zod.boolean().optional().describe('Indica si la orden está viva sin cargos abiertos y el solicitante puede cambiar los bimestres.')
 })
 
 export type AdeudoPredial = zod.input<typeof AdeudoPredial>;

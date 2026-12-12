@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { interpretarError } from '@/lib/api/cliente'
+import { interpretarError, textoError } from '@/lib/api/cliente'
 import { getFichaQueryOptions } from '@/lib/api/endpoints/predios/predios'
 import { getAdeudoPredialQueryOptions, usePagarPredial } from '@/lib/api/endpoints/recibos/recibos'
 import { formatoPesos } from '@/lib/formato'
@@ -19,6 +19,7 @@ export function PagarPredial({ predio }: { predio: string }) {
   const consulta = useQuery(getAdeudoPredialQueryOptions(predio))
   const pagar = usePagarPredial()
   const [elegidos, setElegidos] = useState<number>()
+  const [cambiando, setCambiando] = useState(false)
   const a = consulta.data?.data
   const ficha = useQuery(getFichaQueryOptions(predio, {
     query: { enabled: !!a && !a.folio_en_curso && a.bimestres.length === 0 },
@@ -30,18 +31,32 @@ export function PagarPredial({ predio }: { predio: string }) {
       </p>
     )
   if (!a) return <Skeleton className="h-14 w-full" />
-  if (a.folio_en_curso)
+  if (a.folio_en_curso && !cambiando) {
+    if (a.orden_vencida)
+      return (
+        <Panel titulo="Pagar predial">
+          <p>Tu orden de pago anterior venció.</p>
+          <BotonOtro predio={predio} cuantos={a.bimestres.length} />
+        </Panel>
+      )
     return (
       <Panel titulo="Pagar predial">
         <p>Ya empezaste un pago.</p>
-        <Button asChild className="self-start">
-          <Link to="/mis-tramites/$folio/pago" params={{ folio: a.folio_en_curso }}>
-            Continuar con el pago
-          </Link>
-        </Button>
-        <BotonOtro predio={predio} cuantos={a.bimestres.length} />
+        <div className="flex flex-wrap gap-2">
+          <Button asChild>
+            <Link to="/mis-tramites/$folio/pago" params={{ folio: a.folio_en_curso }}>
+              Continuar con el pago
+            </Link>
+          </Button>
+          {a.puede_cambiar_bimestres && (
+            <Button type="button" variant="outline" onClick={() => setCambiando(true)}>
+              Cambiar lo que voy a pagar
+            </Button>
+          )}
+        </div>
       </Panel>
     )
+  }
   if (a.bimestres.length === 0) {
     if (ficha.isPending) return <Skeleton className="h-14 w-full" />
 
@@ -64,7 +79,7 @@ export function PagarPredial({ predio }: { predio: string }) {
       const { data } = await pagar.mutateAsync({ uuid: predio, data: { cuantos } })
       await navegar({ to: '/mis-tramites/$folio/pago', params: { folio: data.folio } })
     } catch (e) {
-      toast.error(interpretarError(e).message)
+      toast.error(textoError(e))
     }
   }
   const nombre = (n: number) => `Predial ${a.bimestres[n]!.ejercicio}, bimestre ${a.bimestres[n]!.periodo}`
@@ -89,9 +104,16 @@ export function PagarPredial({ predio }: { predio: string }) {
         <p className="font-semibold">
           {cuantos} {cuantos === 1 ? 'bimestre' : 'bimestres'} · {formatoPesos(total.toFixed(2))}
         </p>
-        <Button disabled={pagar.isPending} onClick={() => void abrir()}>
-          {pagar.isPending ? 'Abriendo…' : 'Continuar al pago'}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button disabled={pagar.isPending} onClick={() => void abrir()}>
+            {pagar.isPending ? 'Abriendo…' : 'Continuar al pago'}
+          </Button>
+          {cambiando && (
+            <Button type="button" variant="ghost" disabled={pagar.isPending} onClick={() => setCambiando(false)}>
+              Cancelar
+            </Button>
+          )}
+        </div>
       </div>
       <p className="text-sd text-muted-foreground">
         Se pagan del más viejo ({nombre(0)}) al más nuevo.
@@ -112,7 +134,7 @@ function BotonOtro({ predio, cuantos }: { predio: string; cuantos: number }) {
       onClick={() =>
         void pagar.mutateAsync({ uuid: predio, data: { cuantos } }).then(
           ({ data }) => navegar({ to: '/mis-tramites/$folio/pago', params: { folio: data.folio } }),
-          (e) => toast.error(interpretarError(e).message),
+          (e) => toast.error(textoError(e)),
         )
       }
     >
