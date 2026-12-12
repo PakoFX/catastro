@@ -1,4 +1,4 @@
-# /etc/cron.d/catastro-respaldo (hora UTC; Coatzacoalcos es UTC-6)
-# Respaldo diario a las 3:30 y prueba de restauración los domingos a las 5:00 (hora de Coatzacoalcos).
-30 9 * * * root /usr/local/bin/catastro-respaldo respaldar >> /var/log/catastro-respaldo.log 2>&1
-0 11 * * 0 root /usr/local/bin/catastro-respaldo probar >> /var/log/catastro-respaldo.log 2>&1
+# /etc/cron.d/catastro-respaldo. Hora de la VPS (America/Mexico_City, la misma de Coatzacoalcos).
+# Respaldo diario a las 3:30 y prueba de restauración los domingos a las 5:00.
+30 3 * * * root /usr/local/bin/catastro-respaldo respaldar >> /var/log/catastro-respaldo.log 2>&1
+0 5 * * 0 root /usr/local/bin/catastro-respaldo probar >> /var/log/catastro-respaldo.log 2>&1
