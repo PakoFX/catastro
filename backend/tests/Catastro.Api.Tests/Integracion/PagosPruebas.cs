@@ -197,11 +197,15 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (_, recibos) = await Get(ca, $"/api/v1/tramites/{folio}/recibos");
         Assert.Equal("Impuesto predial", Assert.Single(recibos.EnumerateArray()).GetProperty("tipo_recibo").GetString());
         using var anonimo = api.CreateClient();
-        Assert.Equal("vigente", (await Get(anonimo, $"/api/v1/verificar/{recibo.Uuid}")).Item2.GetProperty("resultado").GetString());
+        var (estadoVigente, vigente) = await Get(anonimo, $"/api/v1/verificar/{recibo.Uuid}");
+        Assert.Equal((HttpStatusCode.OK, "vigente"), (estadoVigente, vigente.GetProperty("resultado").GetString()));
+        Assert.Equal(JsonValueKind.Null, vigente.GetProperty("clave").ValueKind);
 
         Falsa.FijarEstado(id, EstadoCargo.Refunded);
         Assert.Equal(new Conciliacion.Avanzo(EstadoCargo.Refunded), await Pagos.ConciliarCargo(ctx, id, CancellationToken.None));
-        Assert.Equal("cancelado", (await Get(anonimo, $"/api/v1/verificar/{recibo.Uuid}")).Item2.GetProperty("resultado").GetString());
+        var (estadoCancelado, cancelado) = await Get(anonimo, $"/api/v1/verificar/{recibo.Uuid}");
+        Assert.Equal((HttpStatusCode.OK, "cancelado"), (estadoCancelado, cancelado.GetProperty("resultado").GetString()));
+        Assert.Equal(JsonValueKind.Null, cancelado.GetProperty("clave").ValueKind);
         Assert.True(await bd.ExecuteScalarAsync<bool>(saldo, new { historial }));
         Assert.Null(await bd.ExecuteScalarAsync<string?>("SELECT folio_recibo FROM padron.historial_predial WHERE historial_id = @historial", new { historial }));
         Assert.Equal("Cargo devuelto en Openpay", await bd.ExecuteScalarAsync<string>("SELECT motivo_cancelacion FROM pagos.recibo_oficial WHERE pago_id = @pago", new { pago }));
@@ -1277,10 +1281,12 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             "SELECT carga_firmada::text, firma FROM tramites.documento_emitido WHERE uuid_publico = @u", new { u = primero.Uuid });
         var carga = CargaFirmada.DesdeJson(cargaJson);
         Assert.Equal(("recibo_oficial", Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes))), (carga.Tipo, carga.Sha256));
+        Assert.False(string.IsNullOrWhiteSpace(carga.Clave));
         Assert.True(Ed25519.Verificar(firmador.ClavePublica, carga.Canonica(), firma));
         using var anonimo = api.CreateClient();
         var (ev, v) = await Get(anonimo, $"/api/v1/verificar/{primero.Uuid}");
         Assert.Equal((HttpStatusCode.OK, "vigente", "recibo_oficial"), (ev, v.GetProperty("resultado").GetString(), v.GetProperty("tipo").GetString()));
+        Assert.Equal(JsonValueKind.Null, v.GetProperty("clave").ValueKind);
     }
 
     /// <summary>Llave nueva del Director (titular) y un emisor de recibos como el del worker.</summary>
@@ -1961,7 +1967,21 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             """,
             new { predioId });
 
-        var (st1, t1) = await Post(ciudadano, $"/api/v1/predios/{predio}/predial/pago", new { cuantos = 1 });
+        var ruta = $"/api/v1/predios/{predio}/predial";
+        foreach (var cuantos in new[] { "\"1\"", "1.5", "null", "99999999999" })
+        {
+            using var cuerpo = new StringContent($$"""{"cuantos":{{cuantos}}}""", Encoding.UTF8, "application/json");
+            using var respuesta = await ciudadano.PostAsync(U($"{ruta}/pago"), cuerpo);
+            var (estado, problema) = await Leer(respuesta);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, estado);
+            Assert.Equal("application/problem+json", respuesta.Content.Headers.ContentType?.MediaType);
+            Assert.False(string.IsNullOrWhiteSpace(problema.GetProperty("campos").GetProperty("cuantos").GetString()));
+        }
+        var (estadoInicial, adeudoInicial) = await Get(ciudadano, ruta);
+        Assert.Equal(HttpStatusCode.OK, estadoInicial);
+        Assert.Equal(JsonValueKind.Null, adeudoInicial.GetProperty("folio_en_curso").ValueKind);
+
+        var (st1, t1) = await Post(ciudadano, $"{ruta}/pago", new { cuantos = 1 });
         Assert.Equal(HttpStatusCode.OK, st1);
         var folio1 = t1.GetProperty("folio").GetString()!;
 

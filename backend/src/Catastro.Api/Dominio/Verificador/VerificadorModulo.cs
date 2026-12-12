@@ -72,8 +72,9 @@ public sealed class VerificadorModulo : IModulo
                 (true, "cancelado") => "cancelado",
                 _ => "vigente",
             };
+            var clave = f.Tipo == "recibo_oficial" ? null : f.Clave;
             respuesta = new VerificacionDocumento(
-                resultado, f.Tipo, f.Folio, f.Clave, new DateTimeOffset(DateTime.SpecifyKind(f.EmitidoEn, DateTimeKind.Utc)), f.VigenteHasta);
+                resultado, f.Tipo, f.Folio, clave, new DateTimeOffset(DateTime.SpecifyKind(f.EmitidoEn, DateTimeKind.Utc)), f.VigenteHasta);
         }
         await c.ExecuteAsync(new CommandDefinition(
             """

@@ -68,7 +68,11 @@ public sealed class CobrosModulo : IModulo
     private static async Task<Ok<CobrosTramite>> ProponerCobros(string folio, SolicitudCobros c, Sesion s, ServicioCobros cobros, CancellationToken ct)
     {
         s.Exigir(Proponer);
-        return TypedResults.Ok(await cobros.Proponer(s.Ctx, folio, [.. (c.Renglones ?? []).Select(r => new RenglonCobro(r.TarifaId, r.Cantidad))], ct));
+        if (c.Renglones is null || c.Renglones.Any(r => r is null))
+        {
+            throw new Validacion("renglones", "Los renglones deben contener conceptos válidos");
+        }
+        return TypedResults.Ok(await cobros.Proponer(s.Ctx, folio, [.. c.Renglones.Select(r => new RenglonCobro(r.TarifaId, r.Cantidad))], ct));
     }
 
     private static async Task<Ok<CobrosTramite>> Decidir(string folio, SolicitudDecisionCobros c, Sesion s, ServicioCobros cobros, CancellationToken ct)
