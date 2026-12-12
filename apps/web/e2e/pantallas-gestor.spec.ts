@@ -118,7 +118,7 @@ test('#685 · las pestañas de la bandeja cambian de quién son los casos', asyn
   await expect(page).toHaveURL(/caso=libres/)
 })
 
-test('#685 · en el detalle, las acciones del caso van arriba y hay un solo historial', async ({ page, isMobile }) => {
+test('#685 · en el detalle, las acciones del caso van arriba y hay un solo historial', async ({ page }) => {
   await simular(page)
   await page.goto(`/personal/bandeja/${FOLIO}`)
   const barra = page.locator('section', { has: page.getByRole('heading', { name: 'Caso', exact: true }) })
@@ -135,11 +135,12 @@ test('#685 · en el detalle, las acciones del caso van arriba y hay un solo hist
   await expect(page.getByText(`${gestor.nombre} tomó el caso.`)).toBeVisible()
   // El Gestor no se repite en los datos de la solicitud.
   await expect(page.locator('dl > div').filter({ has: page.locator('dt', { hasText: /^Gestor$/ }) })).toHaveCount(0)
-  if (!isMobile) {
-    // En escritorio la barra se queda arriba al bajar.
-    await page.mouse.wheel(0, 2000)
-    await expect(barra.getByRole('button', { name: 'Soltar caso' })).toBeInViewport()
-  }
+  // La barra ya no se queda fija al bajar (flotaba encima del expediente y del historial): sube con la página.
+  const antes = (await barra.boundingBox())!.y
+  await page.mouse.wheel(0, 2000)
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+  const bajado = await page.evaluate(() => window.scrollY)
+  expect(Math.round(antes - (await barra.boundingBox())!.y)).toBe(Math.round(bajado))
 })
 
 test('#685 · la captura de la cédula va en su pestaña y abre primero si el expediente ya está aprobado', async ({ page }) => {
@@ -193,4 +194,25 @@ test('#685 · a 1280 px el menú «Agregar predios» del ciudadano cabe en la ve
   expect(caja.x).toBeGreaterThanOrEqual(0)
   expect(caja.x + caja.width).toBeLessThanOrEqual(1280)
   expect(caja.y).toBeGreaterThanOrEqual(0)
+})
+
+test('el historial largo muestra los 5 pasos más recientes y despliega los anteriores', async ({ page }) => {
+  await simular(page)
+  const movimientos = Array.from({ length: 6 }, (_, i) => ({
+    tipo: i % 2 ? 'soltar' : 'tomar', por: gestor.nombre, de: null, a: gestor.nombre, motivo: i % 2 ? 'Se cubre otra zona' : null,
+    creado_en: `2026-12-0${i + 2}T11:00:00Z`,
+  }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: { ...caso, movimientos } }))
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  const historial = page.locator('section', { has: page.getByRole('heading', { name: 'Historial', exact: true }) })
+  // 2 estados del trámite + 6 movimientos del caso = 8 pasos: se ven los 5 más recientes.
+  await expect(historial.getByRole('listitem')).toHaveCount(5)
+  await expect(historial.getByText('Recibido', { exact: true })).toHaveCount(0)
+  const ver = historial.getByRole('button', { name: 'Ver los 3 pasos anteriores' })
+  await expect(ver).toHaveAttribute('aria-expanded', 'false')
+  await ver.click()
+  await expect(historial.getByRole('listitem')).toHaveCount(8)
+  await expect(historial.getByText('Recibido', { exact: true })).toBeVisible()
+  await historial.getByRole('button', { name: 'Ver solo los más recientes' }).click()
+  await expect(historial.getByRole('listitem')).toHaveCount(5)
 })

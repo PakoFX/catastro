@@ -105,10 +105,9 @@ function TramiteBandeja() {
           responsables={<Responsables gestor={CERRADOS.includes(t.estado) ? t.gestor : undefined} director={t.director} />}
           historial={<HistorialConCaso folio={folio} eventos={t.eventos} />}
           barra={
-            // #685: las acciones del caso, fijas arriba en tableta y escritorio; en teléfono, justo debajo del estado.
-            <div className="z-10 md:sticky md:top-0">
-              <CasoTramite tramite={t} gestor={puedeRevisar} director={puedeFirmar} onCambio={() => detalle.refetch()} />
-            </div>
+            // #685: las acciones del caso van arriba, justo debajo del estado. Ya no se quedan fijas al bajar: el panel
+            // flotaba encima del expediente y del historial y tapaba lo que se estaba leyendo.
+            <CasoTramite tramite={t} gestor={puedeRevisar} director={puedeFirmar} onCambio={() => detalle.refetch()} />
           }
           captura={capturaCedula ? { titulo: 'Captura de la cédula', contenido: <CapturaCedula key={`captura-${t.estado}`} folio={folio} edita={edita} onEnviada={actualizar} />, primero: t.estado !== 'en_revision' || expedienteAprobado(t.requisitos) } : undefined}
           accionesDocumento={(r) => {
