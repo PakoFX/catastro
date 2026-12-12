@@ -142,3 +142,45 @@ test('#693 · el Director certifica una devolución ya realizada', async ({ page
   await expect(page.getByRole('button', { name: confirmar })).toHaveCount(0)
   expect(solicitudes).toEqual([{ acepta: true, nota: 'Devolución externa verificada', confirma_devolucion: true }])
 })
+
+test('#694 · las cancelaciones pendientes son botones que llenan y consultan el recibo', async ({ page }) => {
+  await simularApi(page, director, { ...vigente, cancelacion_pedida: 'Cobro duplicado' })
+  await page.route('**/api/v1/pagos/conciliacion', (r) => r.fulfill({
+    json: { ...reporte, cancelaciones: [FOLIO, 'REC-2026-0000452'] },
+  }))
+  await page.goto('/personal/conciliacion')
+  const boton = page.getByRole('button', { name: FOLIO, exact: true })
+  await expect(boton).toBeVisible()
+  await expect(page.getByRole('button', { name: 'REC-2026-0000452', exact: true })).toBeVisible()
+  await boton.click()
+  await expect(page.getByLabel('Folio del recibo')).toHaveValue(FOLIO)
+  await expect(page.getByText('CAT-2026-000123')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Autorizar cancelación' })).toBeVisible()
+})
+
+test('#694 · Conciliar ahora usa singular correcto y muestra el error 503 de Openpay', async ({ page }) => {
+  await simularApi(page, director)
+  let intentos = 0
+  await page.route('**/api/v1/pagos/conciliacion', (r) => {
+    if (r.request().method() === 'POST') {
+      intentos += 1
+      if (intentos === 1) return r.fulfill({ json: { ordenes_expiradas: 1, cargos_por_consultar: 1 } })
+      return r.fulfill({
+        status: 503,
+        contentType: 'application/problem+json',
+        json: {
+          type: 'no-disponible',
+          title: 'No se pudo completar la conciliación con Openpay; la conciliación automática de las 03:00 lo reintentará. Si el problema persiste, revisa la configuración de la pasarela.',
+          status: 503,
+        },
+      })
+    }
+    return r.fulfill({ json: reporte })
+  })
+  await page.goto('/personal/conciliacion')
+  const boton = page.getByRole('button', { name: 'Conciliar ahora' })
+  await boton.click()
+  await expect(page.getByText('1 cargo por re-consultar en Openpay; 1 orden vencida expirada')).toBeVisible()
+  await boton.click()
+  await expect(page.getByText(/conciliación automática de las 03:00 lo reintentará/)).toBeVisible()
+})
