@@ -35,11 +35,14 @@ export function AccionesMisPredios({
       <div className="absolute top-full left-0 mt-2 grid max-h-[calc(100dvh-13rem)] w-96 max-w-[calc(100vw-1.5rem)] gap-2 overflow-y-auto rounded-lg border bg-card p-3 shadow-md lg:inset-auto lg:right-0 lg:bottom-full lg:mb-2 [&>button]:h-auto [&>button]:min-h-12 [&>button]:justify-start [&>button]:px-4 [&>button]:py-2 [&>button]:text-left [&>button]:whitespace-normal">
         {puedeVincular && <>
           <p className="text-sd text-muted-foreground">
-            {probada
+            {probada && rol !== 'MOR'
+              ? // #959: un ciudadano solo vincula predios a su nombre.
+                'Tus predios del padrón ya aparecen solos porque validaste tu identidad. Si falta uno a tu nombre, vincúlalo con tu CURP o RFC y el folio de su último recibo predial.'
+              : probada
               ? 'Tus predios del padrón ya aparecen solos porque validaste tu identidad. Vincula aquí solo el predio de otra persona: le pediremos que lo acepte desde su cuenta.'
               : 'Si ya está a tu nombre en el padrón, valida tu identidad en «Mi identidad» y aparecerá solo. Si tienes el último recibo predial, vincúlalo ahora con la CURP o RFC del propietario y el folio.'}
           </p>
-          <DialogoVincular probada={probada} onVinculado={onVinculado} />
+          <DialogoVincular probada={probada} ajenos={rol === 'MOR'} onVinculado={onVinculado} />
         </>}
         {puedeAlta && (
           <>
