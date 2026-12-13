@@ -99,7 +99,14 @@ test('RF-MAP · el mapa del visor llena el área de contenido y el panel flota e
   expect(Math.abs(mapa!.x - main!.x)).toBeLessThan(2)
   expect(Math.abs(mapa!.y - main!.y)).toBeLessThan(2)
   expect(Math.abs(mapa!.width - main!.width)).toBeLessThan(2)
-  expect(Math.abs(mapa!.height - main!.height)).toBeLessThan(2)
+  const leyenda = page.getByRole('list', { name: 'Simbología del mapa' })
+  await expect(leyenda).toBeInViewport({ ratio: 1 })
+  for (const texto of ['Colonia', 'Región', 'Manzana', 'Selección', 'Casa']) {
+    await expect(leyenda.getByText(texto, { exact: true })).toBeVisible()
+  }
+  const caja = (await leyenda.boundingBox())!
+  expect(caja.y).toBeCloseTo(mapa!.y + mapa!.height, 0)
+  expect(caja.y + caja.height).toBeCloseTo(main!.y + main!.height, 0)
   const alto = page.viewportSize()!.height
   expect(main!.y + main!.height).toBeGreaterThan(alto - 80) // solo queda abajo la franja de «PROTOTIPO ACADÉMICO»
   // El panel queda dentro del mapa, encima.
@@ -249,7 +256,10 @@ test('#718 · las capas fuera de su zoom lo avisan y la leyenda trae las categor
   for (const capa of ['Colonias', 'Manzanas', 'Nombres de calles', 'Lotes / Casas']) {
     await expect(capas.locator('label').filter({ hasText: capa })).toContainText('(se ve al acercar)')
   }
-  await page.getByText('Leyenda', { exact: true }).click()
+  const muestra = page.getByRole('list', { name: 'Simbología del mapa' }).getByText('Colonia', { exact: true }).locator('span span')
+  const color = await muestra.evaluate((el) => getComputedStyle(el).borderTopColor)
+  await page.getByRole('button', { name: 'Satelital' }).click()
+  await expect(muestra).not.toHaveCSS('border-top-color', color)
   for (const categoria of ['Casa', 'Edificio', 'Comercio', 'Industria', 'Público', 'Escuela', 'En obra', 'Baldío']) {
     await expect(page.getByRole('listitem').filter({ hasText: new RegExp(`^${categoria}$`) })).toBeVisible()
   }

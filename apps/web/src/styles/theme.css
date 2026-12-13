@@ -131,6 +131,8 @@
    * Cuatro variantes por categoría para que dos predios vecinos no salgan iguales. Son colores de
    * datos (paleta de fachadas), no de la interfaz: valen igual en ambos temas.
    */
+  --mapa-colonia: #005da6;
+  --mapa-colonia-satelite: #ffdf38;
   --mapa-baldio: #d3e0bc;
   --mapa-vidrio: #354c61;
   --mapa-losa: #d8d3c9;
@@ -166,6 +168,7 @@
 }
 
 .dark {
+  --mapa-colonia: #82ccff;
   /* Tokens semánticos · oscuro (verde) */
   --background: oklch(0.2075 0.0365 185.40);                    /* pverde-950 #001D1A */
   --foreground: oklch(0.9821 0.0000 89.88);                    /* neutro-200 #F9F9F9 */

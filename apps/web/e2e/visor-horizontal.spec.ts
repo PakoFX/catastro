@@ -53,7 +53,7 @@ test('#719 · en tema oscuro los controles del mapa toman los colores del tema',
   expect(await estilo(plano)).not.toBe(await estilo(satelital))
 })
 
-for (const [ancho, alto] of [[1280, 800], [390, 844]] as const) {
+for (const [ancho, alto] of [[1280, 800], [980, 650], [390, 844]] as const) {
   test(`#773 · a ${ancho} px ni el aviso de inclinar ni la Ayuda tapan los créditos del mapa`, async ({ page }) => {
     await abrir(page, 'claro', ancho, alto)
     const creditos = page.locator('.maplibregl-ctrl-attrib').first()
@@ -61,6 +61,11 @@ for (const [ancho, alto] of [[1280, 800], [390, 844]] as const) {
     const c = (await creditos.boundingBox())!
     const ayuda = (await page.getByRole('link', { name: 'Ayuda' }).boundingBox())!
     expect(encima(c, ayuda)).toBe(false)
+    const leyenda = page.getByRole('list', { name: 'Simbología del mapa' })
+    await expect(leyenda).toBeVisible()
+    for (const item of await leyenda.getByRole('listitem').all()) {
+      expect(encima((await item.boundingBox())!, ayuda)).toBe(false)
+    }
     const aviso = page.getByText('Inclina el mapa para ver los volúmenes', { exact: false })
     if (await aviso.isVisible()) expect(encima(c, (await aviso.boundingBox())!)).toBe(false)
   })
