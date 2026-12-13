@@ -136,6 +136,23 @@ test('#916 · la campanita del Gestor avisa de los trámites nuevos, libres o qu
   await expect(page).toHaveURL('/personal/bandeja/CAT-2026-000916')
 })
 
+test('#926 · el Director ve en su tablero y en la campana a quién pidió soltar un caso', async ({ page }) => {
+  await preparar(page, { ...director, permisos: [...director.permisos, 'caso:reasignar:todos'] })
+  await page.route('**/api/v1/panel/resumen', (r) => r.fulfill({ json: {} }))
+  await page.route('**/api/v1/tramites?**', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+  await page.route('**/api/v1/casos/solicitudes-soltar', (r) => r.fulfill({ json: [
+    { folio: FOLIO, tipo: 'cedula', gestor_id: 7, gestor: 'Gema Gestora', abiertos: 6, motivo: 'Tengo demasiados casos', pedido_en: '2026-12-12T15:00:00Z' },
+  ] }))
+  await page.goto('/personal')
+  const panel = page.getByRole('heading', { name: 'Solicitudes para soltar casos' }).locator('..')
+  await expect(panel).toContainText('Gema Gestora · 6 casos abiertos')
+  await expect(panel).toContainText('Tengo demasiados casos')
+  await page.getByRole('button', { name: /Notificaciones, hay solicitudes para soltar casos/ }).click()
+  const lista = page.getByRole('dialog', { name: 'Notificaciones' })
+  await lista.getByRole('link', { name: new RegExp(`Solicitud para soltar · ${FOLIO}`) }).click()
+  await expect(page).toHaveURL(`/personal/bandeja/${FOLIO}`)
+})
+
 test('Dirección tiene campanita aunque su rol no revise documentos', async ({ page }) => {
   await preparar(page, director)
   await page.route('**/api/v1/panel/resumen', (r) => r.fulfill({ json: {} }))

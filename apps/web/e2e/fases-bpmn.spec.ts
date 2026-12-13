@@ -631,7 +631,7 @@ test('BPMN D2 · el Director devuelve la cédula y el Gestor recupera la captura
   await expect(page.getByText(`El Director lo devolvió: ${motivo}`)).toBeVisible()
 })
 
-test('RF-CAS-01 · el Gestor suelta su caso con motivo y queda en el historial del caso', async ({ page }) => {
+test('RF-CAS-01 · el Gestor pide soltar su caso con motivo, lo sigue llevando y queda en el historial (#926)', async ({ page }) => {
   await sesion(page, 'GES', ['tramite:ver:todos', 'documento:revisar:todos'])
   await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite('en_revision') }))
   const tomo = { tipo: 'tomar', de: null, a: 'Gema Gestora', por: 'Gema Gestora', motivo: null, creado_en: '2026-12-07T15:00:00Z' }
@@ -640,14 +640,16 @@ test('RF-CAS-01 · el Gestor suelta su caso con motivo y queda en el historial d
   await page.route(`**/api/v1/tramites/${FOLIO}/caso**`, (r) => {
     if (!r.request().url().endsWith('/soltar')) return r.fulfill({ json: { ...caso, asignado: 'Gema Gestora', mio: true, movimientos: [tomo] } })
     cuerpo = r.request().postDataJSON()
-    const solto = { tipo: 'soltar', de: 'Gema Gestora', a: null, por: 'Gema Gestora', motivo, creado_en: '2026-12-07T16:00:00Z' }
-    return r.fulfill({ json: { ...caso, movimientos: [tomo, solto] } })
+    const pidio = { tipo: 'pedir_soltar', de: 'Gema Gestora', a: null, por: 'Gema Gestora', motivo, creado_en: '2026-12-07T16:00:00Z' }
+    return r.fulfill({ json: { ...caso, asignado: 'Gema Gestora', mio: true, movimientos: [tomo, pidio],
+      soltar_pedido: { gestor: 'Gema Gestora', motivo, pedido_en: '2026-12-07T16:00:00Z' } } })
   })
   await page.goto(`/personal/bandeja/${FOLIO}`)
   await expect(page.getByText('Gema Gestora tomó el caso.')).toBeVisible()
-  await page.getByRole('button', { name: 'Soltar caso' }).click()
+  await page.getByRole('button', { name: 'Pedir soltar el caso' }).click()
   const dialogo = page.getByRole('dialog')
-  const confirmar = dialogo.getByRole('button', { name: 'Soltar caso' })
+  await expect(dialogo).toContainText('Mientras tanto lo sigues llevando.')
+  const confirmar = dialogo.getByRole('button', { name: 'Enviar solicitud' })
   await confirmar.click()
   await expect(dialogo.getByText('Explícalo con al menos 2 palabras y 10 caracteres')).toBeVisible()
   expect(cuerpo).toBeUndefined()
@@ -659,10 +661,46 @@ test('RF-CAS-01 · el Gestor suelta su caso con motivo y queda en el historial d
   expect(cuerpo).toBeUndefined()
   await campo.pressSequentially('Regreso por la tarde')
   await confirmar.press('Enter')
-  await expect(page.getByText('Está libre.')).toBeVisible()
-  await expect(page.getByText('Gema Gestora soltó el caso.')).toBeVisible()
+  await expect(page.getByText('Lo llevas tú.')).toBeVisible()
+  await expect(page.getByText('Lo sigues llevando hasta que el Director decida.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Pedir soltar el caso' })).toHaveCount(0)
+  await expect(page.getByText('Gema Gestora pidió soltar el caso.')).toBeVisible()
   await expect(page.getByText('Motivo: Me toca ventanilla Regreso por la tarde')).toBeVisible()
   expect(cuerpo).toEqual({ motivo })
+})
+
+test('RF-CAS-06 · el Director aprueba que un Gestor suelte su caso y lo da a otro, o lo rechaza con motivo (#926)', async ({ page }) => {
+  await sesion(page, 'DIR', ['tramite:ver:todos', 'caso:reasignar:todos'])
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite('en_revision') }))
+  const pedido = { gestor: 'Gema Gestora', motivo: 'Tengo demasiados casos esta semana', pedido_en: '2026-12-07T16:00:00Z' }
+  let pendiente = true
+  const cuerpos: unknown[] = []
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({
+    json: { ...caso, asignado: pendiente ? 'Gema Gestora' : 'Hugo Gestor', mio: false, soltar_pedido: pendiente ? pedido : null },
+  }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso/soltar/decision`, (r) => {
+    cuerpos.push(r.request().postDataJSON())
+    pendiente = false
+    return r.fulfill({ json: { ...caso, asignado: 'Hugo Gestor', mio: false, soltar_pedido: null } })
+  })
+  await page.route('**/api/v1/casos/gestores**', (r) => r.fulfill({ json: [{ id: 8, nombre: 'Hugo Gestor', abiertos: 2, recibidos_mes: 4 }] }))
+  await page.route('**/api/v1/casos/solicitudes-soltar', (r) => r.fulfill({ json: [] }))
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  const panel = page.locator('section', { has: page.getByRole('heading', { name: 'Solicitud para soltar el caso' }) })
+  await expect(panel).toContainText('Gema Gestora pidió soltarlo')
+  await expect(panel).toContainText('Tengo demasiados casos esta semana')
+
+  // Rechazar pide motivo; aprobar sin elegir deja que el sistema elija.
+  await panel.getByRole('button', { name: 'Rechazar' }).click()
+  const dialogo = page.getByRole('dialog')
+  await dialogo.getByRole('button', { name: 'Rechazar' }).click()
+  await expect(dialogo.getByText('Explícalo con al menos 2 palabras y 10 caracteres')).toBeVisible()
+  expect(cuerpos).toEqual([])
+  await page.keyboard.press('Escape')
+  await panel.getByRole('button', { name: 'Aprobar' }).click()
+  await expect(page.getByText(`${FOLIO} pasó a Hugo Gestor`)).toBeVisible()
+  expect(cuerpos).toEqual([{ aprobar: true, gestor: null }])
+  await expect(page.getByRole('heading', { name: 'Solicitud para soltar el caso' })).toHaveCount(0)
 })
 
 test('RF-CAS-01 · la bandeja dice quién lleva cada caso y los días hábiles que le quedan', async ({ page }) => {

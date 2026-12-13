@@ -161,6 +161,8 @@ test('KAT-29: el Administrador consulta casos recientes y vencidos desde la port
       permisos: ['tramite:ver:todos', 'caso:reasignar:todos', 'usuario:administrar:todos'],
     },
   }))
+  // #926: la campana del Administrador consulta las solicitudes para soltar casos.
+  await page.route('**/api/v1/casos/solicitudes-soltar', (peticion) => peticion.fulfill({ json: [] }))
   await page.route('**/api/v1/panel/resumen', (peticion) => peticion.fulfill({
     json: { usuarios: { por_rol_estado: [], altas_30_dias: [] } },
   }))

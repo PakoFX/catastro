@@ -149,16 +149,19 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
       </p>
       <div className="flex flex-wrap items-center gap-3">
         <p className="wrap-anywhere text-b1">{propio && !c.asignado ? 'Lo abriste tú.' : gestor && c.mio ? 'Lo llevas tú.' : c.asignado ? `Gestor asignado: ${c.asignado}.` : gestor ? 'Está libre.' : 'El caso aún no tiene Gestor asignado.'}</p>
+        {/* #926: el Gestor pide soltarlo; lo sigue llevando hasta que el Director decide. */}
         {gestor && (c.mio ? (
-          <DialogoMotivo
-            disparador={<Button variant="outline">Soltar caso</Button>}
-            titulo="Soltar caso"
-            descripcion="El caso queda libre para otro Gestor; si nadie lo toma en un día hábil, se reparte solo. El motivo queda en el historial del caso."
-            confirmar="Soltar caso"
-            variante="default"
-            regla={motivoCaso}
-            accion={conConflicto(async (motivo: string) => listo((await soltar.mutateAsync({ folio, data: { motivo } })).data, 'Caso libre'))}
-          />
+          !c.soltar_pedido && (
+            <DialogoMotivo
+              disparador={<Button variant="outline">Pedir soltar el caso</Button>}
+              titulo="Pedir soltar el caso"
+              descripcion="El Director decide: si lo aprueba, el caso pasa a otro Gestor; si no, sigue contigo. Mientras tanto lo sigues llevando. El motivo queda en el historial del caso."
+              confirmar="Enviar solicitud"
+              variante="default"
+              regla={motivoCaso}
+              accion={conConflicto(async (motivo: string) => listo((await soltar.mutateAsync({ folio, data: { motivo } })).data, 'Solicitud enviada al Director'))}
+            />
+          )
         ) : (
           !propio && !c.asignado && (
             <Button disabled={tomar.isPending} onClick={() => directo(tomar.mutateAsync({ folio }), 'El caso es tuyo')}>
@@ -167,6 +170,11 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
           )
         ))}
       </div>
+      {gestor && c.mio && c.soltar_pedido && (
+        <p className="wrap-anywhere text-b1">
+          <span className="font-semibold">Pediste soltarlo el {formatoFecha(c.soltar_pedido.pedido_en)}:</span> {c.soltar_pedido.motivo}. Lo sigues llevando hasta que el Director decida.
+        </p>
+      )}
       {c.devolucion && (
         <p className="text-b1">
           <span className="font-semibold">El Director lo devolvió:</span> {c.devolucion}
