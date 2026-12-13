@@ -9,7 +9,7 @@ import { Panel } from '@/components/datos/Panel'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getPropuestasValorQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
 import { getIdentidadesQueryOptions } from '@/lib/api/endpoints/cuentas/cuentas'
-import { getAvisosCasosQueryOptions, getBandejaQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
+import { getAvisosCasosQueryOptions, getBandejaQueryOptions, getSolicitudesSoltarCasosQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
 import type { ResumenTramiteOutput } from '@/lib/api/modelos'
 import { formatoDia, formatoFecha } from '@/lib/formato'
 import { TIPOS_TRAMITE, textoPlazo } from '@/lib/tramites'
@@ -133,6 +133,7 @@ export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR' | 'ADM';
             <Link to="/personal/bandeja" search={{ estado: 'por_autorizar', pagina: 1 }} className={enlace}>Ver trámites por autorizar</Link>
           </Bloque>
         )}
+        {rol === 'DIR' && permisos.includes('caso:reasignar:todos') && <SolicitudesSoltar />}
         {!gestor && <Bloque titulo="Casos vencidos" casos={porVencer} vacio="No hay casos vencidos." mostrarPlazo />}
       </div>
       {hayMasCasos && (
@@ -140,6 +141,32 @@ export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR' | 'ADM';
           search={{ caso: gestor ? 'mios' : undefined, pagina: 1 }} className={enlace}>Consultar la bandeja completa</Link>.</p>
       )}
     </section>
+  )
+}
+
+/** #926 (RF-CAS-06): los Gestores que pidieron soltar un caso; el Director lo decide en el expediente. */
+function SolicitudesSoltar() {
+  const solicitudes = useQuery(getSolicitudesSoltarCasosQueryOptions())
+  const lista = solicitudes.data?.data ?? []
+  return (
+    <Panel titulo="Solicitudes para soltar casos" className="min-w-0">
+      {solicitudes.isError ? <ErrorConsulta consulta={solicitudes} />
+        : solicitudes.isPending ? <p role="status" className="text-sd text-muted-foreground">Consultando solicitudes…</p>
+          : lista.length > 0 ? (
+            <ul className="divide-y divide-border">
+              {lista.map((s) => (
+                <li key={s.folio} className="flex min-w-0 flex-col gap-1 py-2 text-sd">
+                  <Link to="/personal/bandeja/$folio" params={{ folio: s.folio }} className={enlace}>{s.folio}</Link>
+                  <p className="font-semibold">
+                    {s.gestor} · {s.abiertos} {s.abiertos === 1 ? 'caso abierto' : 'casos abiertos'}
+                  </p>
+                  <p className="wrap-anywhere">{s.motivo}</p>
+                  <p className="text-muted-foreground">{TIPOS_TRAMITE[s.tipo] ?? s.tipo} · {formatoFecha(s.pedido_en)}</p>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="text-sd text-muted-foreground">Ningún Gestor ha pedido soltar un caso.</p>}
+    </Panel>
   )
 }
 
@@ -158,7 +185,7 @@ function AvisosDeCasos() {
                 <li key={a.folio} className="flex min-w-0 flex-col gap-1 py-2 text-sd">
                   <Link to="/personal/bandeja/$folio" params={{ folio: a.folio }} className={enlace}>{a.folio}</Link>
                   <p className="font-semibold">
-                    {a.recibido ? `Te lo asignó ${a.por ?? 'el reparto automático'}` : a.lleva ? `Ahora lo lleva ${a.lleva}` : 'Ya no lo llevas: está libre'}
+                    {a.soltar_rechazado ? `${a.por ?? 'El Director'} no aprobó que lo soltaras` : a.recibido ? `Te lo asignó ${a.por ?? 'el reparto automático'}` : a.lleva ? `Ahora lo lleva ${a.lleva}` : 'Ya no lo llevas: está libre'}
                   </p>
                   {a.motivo && <p className="wrap-anywhere">{a.motivo}</p>}
                   <p className="text-muted-foreground">{formatoFecha(a.creado_en)}</p>

@@ -16,6 +16,7 @@ import { SubirDocumento } from '@/components/tramites/SubirDocumento'
 import { DeshacerRechazo } from '@/components/tramites/DeshacerRechazo'
 import { RevisarDocumento } from '@/components/tramites/RevisarDocumento'
 import { HistorialConCaso } from '@/components/tramites/HistorialCaso'
+import { DecidirSoltarCaso } from '@/components/tramites/DecidirSoltarCaso'
 import { ReasignarCaso } from '@/components/tramites/ReasignarCaso'
 import { RevisionesDocumento } from '@/components/tramites/RevisionesDocumento'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -139,7 +140,10 @@ function TramiteBandeja() {
                   onCambio={() => detalle.refetch()} />
               )}
               {reasigna && !['emitido', 'rechazado', 'vencido', 'cancelado'].includes(t.estado) && (
-                <ReasignarCaso folio={folio} asignado={t.asignado} onCambio={() => detalle.refetch()} />
+                <>
+                  <DecidirSoltarCaso folio={folio} onCambio={() => detalle.refetch()} />
+                  <ReasignarCaso folio={folio} asignado={t.asignado} onCambio={() => detalle.refetch()} />
+                </>
               )}
               {(edita || puedeFirmar) && t.tipo === 'alta' && ['pagado', 'por_autorizar', 'emitido'].includes(t.estado) && (
                 <CapturaCedula key={`captura-${t.estado}`} folio={folio} edita={edita} deOficio={deOficio} onEnviada={actualizar} />

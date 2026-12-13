@@ -122,7 +122,7 @@ test('#685 · en el detalle, las acciones del caso van arriba y hay un solo hist
   await simular(page)
   await page.goto(`/personal/bandeja/${FOLIO}`)
   const barra = page.locator('section', { has: page.getByRole('heading', { name: 'Caso', exact: true }) })
-  await expect(barra.getByRole('button', { name: 'Soltar caso' })).toBeVisible()
+  await expect(barra.getByRole('button', { name: 'Pedir soltar el caso' })).toBeVisible()
   await expect(barra).toContainText('Quedan 2 días hábiles')
   // Antes, en el teléfono, las acciones quedaban a unos 2,500 px, debajo del historial y los datos; ahora, justo
   // debajo del estado del trámite.

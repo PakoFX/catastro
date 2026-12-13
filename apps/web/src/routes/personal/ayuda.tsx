@@ -43,9 +43,9 @@ const SECCIONES: { titulo: string; preguntas: { pregunta: string; respuesta: Rea
         pregunta: '¿Cómo le paso un caso a un compañero?',
         respuesta: (
           <p>
-            Pulsa <strong>Soltar</strong> y escribe el motivo: el caso vuelve a quedar libre para que otro lo tome (o para
-            el reparto). Si debe ir a una persona en particular, pídele al Director que lo reasigne; él también deja el
-            motivo.
+            Pulsa <strong>Pedir soltar el caso</strong> y escribe el motivo. Lo sigues llevando hasta que el Director decida:
+            si lo aprueba, el caso pasa en ese momento al compañero que él elija (o al que elija el sistema); si no, sigue
+            contigo y te llega su motivo en los avisos. Así ningún caso se queda sin quién lo atienda.
           </p>
         ),
       },
