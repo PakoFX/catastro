@@ -4,15 +4,31 @@ import type { StyleSpecification } from 'maplibre-gl'
 import { entorno } from '@/lib/entorno'
 import { colorDeToken } from '@/lib/tema'
 
+import { zoomMinimo } from './alejamiento'
+
 // Centro del levantamiento catastral (db/predios_coatza_poligonos.geojson). Sin predios, el mapa abre aquí.
 export const CENTRO: [number, number] = [-94.4706, 18.1447]
-/**
- * No se aleja ni se arrastra fuera del municipio (todo lo de INEGI, con ~2 km de margen): sin esto
- * el mapa se pierde en un fondo vacío.
- */
 /** #866: extensión de todas las colonias del padrón (cartografía de INEGI), para abrir los mapas por colonia completos. */
 export const COLONIAS: [[number, number], [number, number]] = [[-94.603, 18.075], [-94.257, 18.191]]
-export const LIMITES = { maxBounds: [[-94.63, 18.05], [-94.23, 18.22]] as [[number, number], [number, number]], minZoom: 11 }
+/**
+ * #912: no se arrastra fuera del municipio. El polígono del municipio es todo lo de INEGI con ~1 km de margen
+ * (`Datagen/Reales.cs`: -94.612, 18.066, -94.248, 18.201); aquí ~500 m más. El `minZoom` fijo es solo el piso
+ * antes de medir el contenedor: `limitarAlejamiento` lo sube según el tamaño del mapa.
+ */
+export const LIMITES = { maxBounds: [[-94.617, 18.061], [-94.243, 18.206]] as [[number, number], [number, number]], minZoom: 11 }
+
+/**
+ * #912: al máximo alejamiento la mancha urbana cubre todo el mapa. Tope en `ZOOM.municipioHasta` para que el límite
+ * municipal se siga viendo en pantallas grandes. Se recalcula si cambia el contenedor (girar el teléfono, el panel).
+ */
+export function limitarAlejamiento(m: maplibregl.Map) {
+  const ajustar = () => {
+    const c = m.getContainer()
+    if (c.clientWidth && c.clientHeight) m.setMinZoom(zoomMinimo(c.clientWidth, c.clientHeight, LIMITES.minZoom, ZOOM.municipioHasta))
+  }
+  ajustar()
+  m.on('resize', ajustar)
+}
 /** Teselas filtradas por RLS. Plano pinta cuerpos y Satelital piezas, ambos desde z13. */
 const teselasPredios = (base: Base) => {
   const fondo = base === 'satelite' ? 'satelital' : 'plano'

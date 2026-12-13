@@ -529,3 +529,17 @@ test('#855 · RF-VIN-02 · con la identidad validada, vincular habla solo del pr
   await expect(dialogo.getByText(/Para el predio de otra persona/)).toBeVisible()
   await expect(dialogo.getByRole('link', { name: 'Mi identidad' })).toHaveCount(0)
 })
+
+test('RF-MAP-01 · #912 al alejar hasta el tope, la ciudad sigue llenando el mapa', async ({ page }) => {
+  await simularApi(page)
+  await page.route('**/api/v1/predios/mios', (r) => r.fulfill({ json: [] }))
+  await page.goto('/mis-predios')
+  // Abre en z14. Con el tope viejo (z11) hacían falta tres clics; ahora el mínimo es el zoom con el que la mancha
+  // urbana cubre el mapa (~12 en escritorio y en el teléfono), así que al segundo clic ya no se aleja más.
+  const alejar = page.getByRole('button', { name: 'Zoom out' })
+  await expect(alejar).toBeEnabled({ timeout: 15_000 })
+  await alejar.click()
+  await expect(alejar).toBeEnabled()
+  await alejar.click()
+  await expect(alejar).toBeDisabled()
+})

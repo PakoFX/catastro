@@ -14,7 +14,7 @@ import {
 import { TerraDrawMapLibreGLAdapter } from 'terra-draw-maplibre-gl-adapter'
 
 import { plegarCreditos } from '@/components/mapa/creditos'
-import { type Base, CENTRO, ESTILO, LIMITES, pintarCartografia, verFondo, ZOOM } from '@/components/mapa/estilo'
+import { type Base, CENTRO, ESTILO, LIMITES, limitarAlejamiento, pintarCartografia, verFondo, ZOOM } from '@/components/mapa/estilo'
 import { Button } from '@/components/ui/button'
 import { entorno } from '@/lib/entorno'
 import { redondearVertice, type Vertice } from '@/lib/ordenes'
@@ -126,6 +126,7 @@ export function MapaEditor({
     const m = new maplibregl.Map({ container: nodo.current!, style: ESTILO_EDITOR, center: CENTRO, zoom: 17, ...LIMITES, attributionControl: { compact: true } })
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
     plegarCreditos(m)
+    limitarAlejamiento(m)
     let d: TerraDraw | undefined
     // #572: el editor se arma con el estilo, no con «load». «load» espera a que se dibujen todas las teselas; con una red
     // lenta, o con el WebGL por software del CI atorado, no llegaba, y faltaban el punto del ciudadano, el dibujo y el
