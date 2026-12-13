@@ -5,6 +5,7 @@
 | ERS (fuente de verdad) | [requerimientos/ERS.md](requerimientos/ERS.md) · original: https://claude.ai/artifact/AL5TwCcAMN6KKEBAAiSWWe |
 | Descripción inicial (antecedente) | [requerimientos/descripcion-proyecto.pdf](requerimientos/descripcion-proyecto.pdf) |
 | Prototipo de alta fidelidad | [prototipo/](prototipo/) · original: https://claude.ai/artifact/AVWN5fa7bf5nLjYh2n6jcY |
+| Prototipos de fichas #920 | [A: tarjetas agrupadas](prototipo/Servicios-A-Tarjetas.dc.html) · [B: lista tipo catálogo](prototipo/Servicios-B-Catalogo.dc.html) |
 | Design System (SND) | https://claude.ai/artifact/7Ywoj4biPk9aWZjA7zEXuw · tokens en `apps/web/src/styles/theme.css` |
 | Arquitectura y tecnologías | [arquitectura.md](arquitectura.md) · PDF formal: [especificacion/arquitectura.tex](especificacion/arquitectura.tex) · diagrama: [diagramas/arquitectura.svg](diagramas/arquitectura.svg) |
 | Guía del equipo (qué cambió, cuentas locales, qué no va en git) | [guia-equipo.md](guia-equipo.md) |
