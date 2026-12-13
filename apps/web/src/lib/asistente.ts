@@ -5,6 +5,7 @@ import { FICHAS_SERVICIOS, tipoServicio, type TipoServicio } from './fichas-serv
 const final = z.object({
   opcion: z.string().min(1),
   texto: z.string().min(1),
+  conGestor: z.string().min(1).optional(),
   destino: z.enum(['ficha', 'predio', 'pago', 'seguimiento', 'verificar', 'otro']),
   tipo: tipoServicio.optional(),
 }).refine((f) => (f.destino === 'ficha') === !!f.tipo)
@@ -51,7 +52,12 @@ export const opciones = z.array(z.union([grupo, final])).parse([
   },
   { opcion: '¿Cómo va mi trámite?', destino: 'seguimiento', texto: 'Busca el número de tu trámite en Mis trámites. Abre el expediente para ver si falta algo.' },
   { opcion: 'Quiero revisar un documento con código QR', destino: 'verificar', texto: 'Ten a la mano el documento o su enlace. Puedes comprobarlo sin crear una cuenta.' },
-  { opcion: 'Mi caso es otro / No sé qué necesito', destino: 'otro', texto: 'Llama a Catastro para explicar tu caso. También puedes consultar las preguntas frecuentes.' },
+  {
+    opcion: 'Mi caso es otro / No sé qué necesito',
+    destino: 'otro',
+    conGestor: 'Escribe tu duda sin incluir datos personales. Si ya tienes una consulta general abierta, puedes revisarla ahí.',
+    texto: 'Llama a Catastro para explicar tu caso. También puedes consultar las preguntas frecuentes.',
+  },
 ])
 
 export type Respuesta = z.infer<typeof final>

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { getMiIdentidadQueryOptions } from '@/lib/api/endpoints/cuentas/cuentas'
 import { MiIdentidad } from '@/lib/api/modelos/miIdentidad.zod'
 import { opciones, type Respuesta } from '@/lib/asistente'
-import { puedeAbrirServicio } from '@/lib/roles'
+import { PERMISOS_MIS_TRAMITES, puedeAbrirServicio, tieneAlgunPermiso } from '@/lib/roles'
 import { consultaSesion, esPersonal } from '@/lib/sesion'
 
 export function Contacto() {
@@ -26,8 +26,15 @@ function Resultado({ respuesta }: { respuesta: Respuesta }) {
   const identidad = useQuery({ ...getMiIdentidadQueryOptions(), enabled: !!sesion && !personal, retry: false })
   const datos = MiIdentidad.safeParse(identidad.data?.data)
 
+  if (destino === 'otro' && (cuenta.isPending || (sesion && !personal && identidad.isPending))) {
+    return <p role="status">Revisando tu cuenta…</p>
+  }
+  const conGestor = destino === 'otro' && sesion && !personal && datos.success && datos.data.probada
+    && tieneAlgunPermiso(sesion, PERMISOS_MIS_TRAMITES)
+
   function siguiente() {
     if (destino === 'verificar') return <Link to="/verificar">Verificar documento</Link>
+    if (conGestor) return <Link to="/mis-consultas">Hablar con un Gestor</Link>
     if (destino === 'otro' || personal) return <Link to="/ayuda">Consultar la Ayuda</Link>
     if (cuenta.isPending || (sesion && identidad.isPending)) return null
     if (!sesion) return <Link to="/registro">Crear mi cuenta</Link>
@@ -41,8 +48,8 @@ function Resultado({ respuesta }: { respuesta: Respuesta }) {
   const accion = siguiente()
   return (
     <>
-      <p className="max-w-prose text-lg">{texto}</p>
-      {destino === 'otro' && <Contacto />}
+      <p className="max-w-prose text-lg">{conGestor ? respuesta.conGestor ?? texto : texto}</p>
+      {destino === 'otro' && !conGestor && <Contacto />}
       <div className="flex flex-wrap gap-3">
         {accion ? <Button asChild>{accion}</Button> : <p role="status">Revisando tu cuenta…</p>}
         {tipo && <Button variant="outline" asChild><Link to="/servicios/$tipo" params={{ tipo }}>Ver requisitos</Link></Button>}
