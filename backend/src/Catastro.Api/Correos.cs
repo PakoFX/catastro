@@ -208,6 +208,20 @@ public static class Correos
          "Revisa que haya Gestores activos que ya hayan entrado al sistema con su segundo factor. El reparto lo vuelve a intentar cada hora."],
         ("Ver la bandeja", enlace), "Recibes este aviso porque diriges o administras el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
 
+    /// <summary>#923 (RF-CAS-07): al Gestor, cuando le llega una consulta o un mensaje nuevo. El texto se lee dentro del sistema.</summary>
+    public static EnviarCorreo ConsultaParaGestor(Correo para, bool nueva, string? folio, string enlace) => new Plantilla(
+        $"{(nueva ? "Consulta nueva" : "Mensaje nuevo en una consulta")}{(folio is null ? "" : $" · {folio}")}", nueva ? "Tienes una consulta nueva" : "Te escribieron en una consulta",
+        [folio is null ? "Un ciudadano tiene una duda general y te tocó atenderla." : $"El solicitante del trámite {folio} tiene una duda.",
+         $"Contéstale lo antes posible: el plazo de respuesta es de {Core.Tramites.ReglasConsulta.DiasRespuesta} días hábiles."],
+        ("Ver la consulta", enlace), "Recibes este aviso porque atiendes trámites en el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
+
+    /// <summary>#923 (RF-CAS-07): al ciudadano, cuando el Gestor le contesta. Sin el contenido: solo el enlace.</summary>
+    public static EnviarCorreo ConsultaRespondida(Correo para, string? folio, string enlace) => new Plantilla(
+        $"Te respondió un Gestor{(folio is null ? "" : $" · {folio}")} · Catastro de Coatzacoalcos", "Te respondió un Gestor",
+        [folio is null ? "Un Gestor del Catastro contestó tu consulta." : $"Un Gestor del Catastro contestó tu consulta sobre el trámite {folio}.",
+         "Entra al portal para leer su respuesta."],
+        ("Ver la respuesta", enlace), "Recibes este aviso porque escribiste una consulta en el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
+
     /// <summary>RF-CAS-03: fecha de la visita. El domicilio no viaja por correo.</summary>
     public static EnviarCorreo Visita(Correo para, string folio, string cuando, string enlace) => new Plantilla(
         $"Programamos una visita · {folio}", "Programamos una visita",
