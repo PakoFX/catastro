@@ -12,7 +12,7 @@ const TEXTOS: Record<string, string> = {
 }
 
 /**
- * RF-CTA-13, RF-MOR-02: recuerda que la cuenta todavía no prueba quién es. La validación es un estado de la cuenta y
+ * RF-CTA-13, RF-CTA-16: recuerda que la cuenta todavía no prueba quién es. La validación es un estado de la cuenta y
  * no un trámite (sin folio, plazo ni cobro): por eso no sale en la lista de «Mis trámites», sino este aviso (#687).
  */
 export function AvisoIdentidad() {
@@ -24,7 +24,7 @@ export function AvisoIdentidad() {
   const sinEnviar =
     i.tipo_persona === 'moral'
       ? 'Para ver los predios de tu empresa e iniciar trámites, abre «Mi identidad» y sube el acta constitutiva, la identificación y el poder del representante y la constancia del RFC.'
-      : 'Si ya tienes predios a tu nombre y no tienes el último recibo predial, abre «Mi identidad» y sube tu INE para que un Gestor revise tu identidad.'
+      : 'Para ver tus predios y recibos e iniciar trámites, primero abre «Mi identidad» y sube tu INE para que un Gestor valide tu identidad.'
   return (
     <p role="status" className="rounded-md border border-warning-fg/30 bg-warning-bg p-4 text-warning-fg">
       {TEXTOS[i.estado] ?? sinEnviar}{' '}
