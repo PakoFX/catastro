@@ -37,7 +37,7 @@ Cada persona y su IA trabajan por su cuenta; nadie espera el visto bueno de otra
 
 1. Revisa que no haya cambios sin guardar (`git status`). Si los hay, pregunta qué hacer con ellos; no los borra ni los descarta.
 2. Baja lo nuevo: `git fetch origin --prune` y luego `git switch develop && git pull`.
-3. Si va a seguir en una rama propia, la pone al día con `develop` (`git switch <rama> && git merge develop`) y resuelve los conflictos antes de seguir.
+3. Si va a seguir en una rama propia que **todavía no se ha subido**, la pone al día con `git switch <rama> && git rebase develop` y resuelve los conflictos antes de seguir. **Nunca `git merge develop` en una rama:** el commit de merge hace que «Rebase and merge» reaplique los commits uno por uno sobre el `develop` nuevo y GitHub no puede rebasarlos. Una rama que **ya está subida** no se pone al día: el CI del PR ya la prueba combinada con el `develop` actual y GitHub no exige que esté al día. Si su PR marca conflicto: rama nueva desde `develop`, `git cherry-pick` de sus commits, se resuelve ahí, PR nuevo y se cierra el viejo (nunca force push).
 4. Aplica lo que haya cambiado: `make migrar` si hay migraciones nuevas y `bun install` en `apps/web` si cambió `package.json`.
 5. Le resume a su persona lo que entró a `develop` desde la última vez (`git log --oneline <commit de antes>..develop`).
 6. Revisa los issues abiertos de su persona y los de todos (skill `catastro-tareas`).
@@ -52,8 +52,8 @@ Al empezar la sesión, la IA revisa las ramas **de su persona** con `bash script
 | Cómo está la rama | Qué hace la IA |
 | --- | --- |
 | PENDIENTES = 0 (todo ya está en `develop`), con o sin PR | La borra: `git push origin --delete <rama>` y, si existe en local, `git branch -d <rama>` |
-| PR abierto | No la toca, salvo ponerla al día con `develop` si su persona sigue en ella |
-| Sin PR, con trabajo terminado que pasa las pruebas | La pone al día con `develop` y abre su PR |
+| PR abierto | No la toca ni le hace merge de `develop`. Si el PR marca conflicto, la pasa a una rama nueva desde `develop` con `git cherry-pick` (paso 3 de la sección 3) |
+| Sin PR, con trabajo terminado que pasa las pruebas | Si no se ha subido, `git rebase develop`; si ya está subida, la deja como está. Abre su PR |
 | Dos ramas de lo mismo | Pasa los commits a una (`git cherry-pick`), abre su PR y borra la otra |
 | PR cerrado sin fusionar, o trabajo a medias que ya no sirve (lo reemplazó otro cambio o lleva semanas sin moverse) | La borra, después de anotar en su respuesta el nombre y el SHA |
 
