@@ -70,15 +70,15 @@ test('#604 · Persona moral con instrumento puede solicitar documentos y consult
 const menus = [
   {
     rol: 'GES', permisos: ['tramite:ver:todos', 'documento:revisar:todos', 'predio:trazar:ot', 'pago:conciliar:todos'],
-    enlaces: ['Inicio', 'Bandeja de trámites', 'Revisión de documentos', 'Editor cartográfico', 'Pagos y conciliación'],
+    enlaces: ['Inicio', 'Bandeja de trámites', 'Revisión de documentos', 'Editor cartográfico', 'Consultas de ciudadanos', 'Pagos y conciliación'],
   },
   {
     rol: 'DIR', permisos: ['tramite:ver:todos', 'cedula:firmar:todos', 'movimiento:autorizar:todos'],
-    enlaces: ['Inicio', 'Bandeja de trámites', 'Firma de cédulas', 'Autorización de trazos'],
+    enlaces: ['Inicio', 'Bandeja de trámites', 'Firma de cédulas', 'Autorización de trazos', 'Consultas de ciudadanos'],
   },
   {
     rol: 'ADM', permisos: ['usuario:administrar:todos', 'tramite:ver:todos', 'caso:reasignar:todos', 'predio:ver:todos'],
-    enlaces: ['Inicio', 'Visor cartográfico', 'Bandeja de trámites', 'Órdenes de trabajo', 'Usuarios y roles'],
+    enlaces: ['Inicio', 'Visor cartográfico', 'Bandeja de trámites', 'Órdenes de trabajo', 'Consultas de ciudadanos', 'Usuarios y roles'],
   },
 ]
 

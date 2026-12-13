@@ -98,6 +98,18 @@ const SECCIONES: { titulo: string; preguntas: { pregunta: string; respuesta: Rea
     titulo: 'Estados y plazos',
     preguntas: [
       {
+        pregunta: '¿Cómo contesto las consultas de los ciudadanos?',
+        respuesta: (
+          <p>
+            En «Consultas de ciudadanos» están las que atiendes y las libres; también te llegan a la campana y por correo. La de
+            un trámite la atiende quien lleva el caso; la general se reparte. Contesta en 2 días hábiles como máximo (pasado eso
+            sale «Atrasada»). Es una guía: no pidas datos personales y, si hace falta un trámite, pega el enlace de su pantalla
+            (por ejemplo /tramites/cedula). El ciudadano escribe por turnos y hasta 5 veces; ciérrala con una nota cuando quede
+            resuelta. Se cierra sola cuando el trámite termina.
+          </p>
+        ),
+      },
+      {
         pregunta: '¿Qué significa cada estado y el plazo de 15 días hábiles?',
         respuesta: (
           <div className="space-y-2">

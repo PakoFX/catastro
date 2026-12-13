@@ -10,6 +10,7 @@ import { seCobra } from '@/components/pagos/seCobra'
 import { RecibosDelTramite } from '@/components/recibos/RecibosDelTramite'
 import { AceptarConstancia } from '@/components/tramites/AceptarConstancia'
 import { CancelarTramite } from '@/components/tramites/CancelarTramite'
+import { DudaTramite } from '@/components/consultas/DudaTramite'
 import { DatosCaso } from '@/components/tramites/CasoTramite'
 import { EnviarARevision } from '@/components/tramites/EnviarARevision'
 import { FichaTramite } from '@/components/tramites/FichaTramite'
@@ -21,7 +22,7 @@ import { getTarifasVigentesQueryOptions } from '@/lib/api/endpoints/administraci
 import { getRecibosTramiteQueryOptions } from '@/lib/api/endpoints/pagos/pagos'
 import { getCasoTramiteQueryOptions, getDetalleQueryKey, getDetalleQueryOptions, getMisTramitesQueryKey } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
-import { PERMISOS_MIS_TRAMITES, tieneAlgunPermiso } from '@/lib/roles'
+import { PERMISOS_MIS_TRAMITES, esPersonal, tieneAlgunPermiso } from '@/lib/roles'
 import { exigirSesion } from '@/lib/sesion-guardia'
 import { expedienteCompleto } from '@/lib/tramites'
 
@@ -118,6 +119,8 @@ function MiTramite() {
           )}
           {vePagos && <RecibosDelTramite folio={folio} consulta={recibos} />}
           <DatosCaso folio={folio} />
+          {/* #923: la duda la atiende el Gestor del caso; el personal no escribe consultas. */}
+          {!esPersonal(sesion.rol) && !['emitido', 'rechazado', 'vencido', 'cancelado'].includes(t.estado) && <DudaTramite folio={folio} />}
           {t.tipo === 'no_adeudo' && t.estado === 'recibido' && <AceptarConstancia folio={folio} onAceptada={actualizar} />}
           <CancelarTramite tramite={t} onCancelado={actualizar} />
         </FichaTramite>

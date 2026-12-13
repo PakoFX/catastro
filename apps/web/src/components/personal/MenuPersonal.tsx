@@ -12,6 +12,7 @@ import {
   type LucideIcon,
   Map,
   MapPinned,
+  MessageCircleQuestion,
   ScrollText,
   Settings2,
   UserCheck,
@@ -30,6 +31,7 @@ type Ruta =
   | '/personal/bandeja'
   | '/personal/ordenes'
   | '/personal/identidades'
+  | '/personal/consultas'
   | '/personal/valores'
   | '/personal/trabajos'
   | '/personal/webhooks'
@@ -60,6 +62,7 @@ const SECCIONES: Seccion[] = [
   { titulo: 'Autorización de trazos', icono: MapPinned, permiso: 'movimiento:autorizar:todos', ruta: '/personal/ordenes', search: { estado: 'por_autorizar' } },
   // #816: quien solo puede leer la lista (el Administrador) también la encuentra; los mismos permisos que pide la ruta.
   { titulo: 'Órdenes de trabajo', icono: ClipboardList, permiso: PERMISOS_LISTA_ORDENES, ruta: '/personal/ordenes', respaldo: true },
+  { titulo: 'Consultas de ciudadanos', icono: MessageCircleQuestion, permiso: 'tramite:ver:todos', ruta: '/personal/consultas' },
   { titulo: 'Identidades por validar', icono: UserCheck, permiso: 'identidad:validar:todos', ruta: '/personal/identidades' },
   { titulo: 'Proponer zonas y valores', icono: Coins, permiso: 'valor:proponer:todos', ruta: '/personal/valores' },
   { titulo: 'Autorizar zonas y valores', icono: Coins, permiso: 'valor:autorizar:todos', ruta: '/personal/valores' },
