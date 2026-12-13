@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-// #687 · RF-CTA-13: la validación de identidad es un estado de la cuenta, no un trámite. Su aviso sale en el inicio,
+// #687 · RF-CTA-13: la validación de identidad es un estado de la cuenta, no un trámite. En el inicio salen los pasos (#913),
 // «Mi identidad» está en el menú y tiene «Regresar». RF-CTA-16: sin validar, Mis predios, Mis trámites y Mis recibos
 // muestran «Antes valida tu identidad». API simulada (page.route), sin base.
 
@@ -101,10 +101,28 @@ test('#687 · validada, «Mi identidad» abierta directo regresa a «Mis predios
   await expect(page.getByRole('main').getByRole('link', { name: /^(Regresar|Mis predios)$/ })).toHaveAttribute('href', '/mis-predios')
 })
 
-test('#687 · el inicio muestra el aviso de identidad a la cuenta que aún no la valida', async ({ page }) => {
+test('#913 · el inicio muestra los pasos en orden a la cuenta que aún no valida su identidad', async ({ page }) => {
   await simular(page)
   await page.goto('/')
-  await expect(page.getByRole('status').filter({ hasText: 'documentos de identidad' })).toBeVisible()
+  const pasos = page.getByRole('region', { name: 'Para empezar, sigue estos pasos' })
+  await expect(pasos.getByRole('listitem')).toHaveCount(4)
+  await expect(pasos.locator('[aria-current="step"]')).toContainText('Un Gestor los revisa y te avisamos por correo')
+  await expect(pasos.getByRole('listitem').last()).toContainText('Haz tus trámites')
+})
+
+test('#913 · con un documento observado, el paso de la identidad lleva a corregirlo', async ({ page }) => {
+  await simular(page, ciudadano, { ...enRevision, estado: 'observada' })
+  await page.goto('/')
+  const pasos = page.getByRole('region', { name: 'Para empezar, sigue estos pasos' })
+  await pasos.getByRole('link', { name: 'Corregir mis documentos' }).click()
+  await expect(page).toHaveURL(/\/identidad$/)
+})
+
+test('#913 · validada, el inicio ya no muestra los pasos', async ({ page }) => {
+  await simular(page, ciudadano, validada)
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Trámites en línea' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Para empezar, sigue estos pasos' })).toHaveCount(0)
 })
 
 test('#687 · el personal no ve «Mi identidad» ni pide el estado de identidad', async ({ page }) => {
