@@ -703,6 +703,36 @@ test('RF-CAS-06 · el Director aprueba que un Gestor suelte su caso y lo da a ot
   await expect(page.getByRole('heading', { name: 'Solicitud para soltar el caso' })).toHaveCount(0)
 })
 
+test('#927 · la bandeja va por prioridad, dice cuánto lleva cada caso y se puede ordenar por recientes', async ({ page }) => {
+  await sesion(page, 'GES', ['tramite:ver:todos', 'documento:revisar:todos'])
+  const consultas: string[] = []
+  await page.route((u) => u.pathname === '/api/v1/tramites', (r) => {
+    consultas.push(new URL(r.request().url()).search)
+    return r.fulfill({
+      json: {
+        elementos: [
+          { ...tramite('en_revision'), folio: 'CAT-2026-000927', dias_habiles: 1, dias_transcurridos: 14, prioridad: 'urgente', mio: true },
+          { ...tramite('en_revision'), folio: 'CAT-2026-000928', dias_habiles: 14, dias_transcurridos: 1, documento_esperando: 3, prioridad: 'alta', mio: true },
+          { ...tramite('en_revision'), folio: 'CAT-2026-000929', dias_habiles: 15, dias_transcurridos: 0, prioridad: 'normal', mio: true },
+        ],
+        total: 3,
+      },
+    })
+  })
+  await page.goto('/personal/bandeja')
+  const fila = (folio: string) => page.getByRole('row', { name: new RegExp(folio.slice(-6)) })
+  await expect(fila('CAT-2026-000927')).toContainText('Urgente')
+  await expect(fila('CAT-2026-000927')).toContainText('lleva 14 días hábiles')
+  await expect(fila('CAT-2026-000928')).toContainText('Alta')
+  await expect(fila('CAT-2026-000928')).toContainText('Documento esperando revisión desde hace 3 días hábiles')
+  await expect(fila('CAT-2026-000929')).toContainText('llegó hoy')
+  await expect(fila('CAT-2026-000929')).not.toContainText('Normal')
+  expect(consultas.at(-1)).not.toContain('orden=')
+  await page.getByLabel('Ordenar por').click()
+  await page.getByRole('option', { name: 'Más recientes' }).click()
+  await expect.poll(() => consultas.at(-1)).toContain('orden=recientes')
+})
+
 test('RF-CAS-01 · la bandeja dice quién lleva cada caso y los días hábiles que le quedan', async ({ page }) => {
   await sesion(page, 'DIR', ['tramite:ver:todos', 'cedula:firmar:todos'])
   const fila = (folio: string, asignado: string | null, dias_habiles: number | null, estado = 'en_revision') => ({

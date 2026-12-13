@@ -105,6 +105,13 @@ const SECCIONES: { titulo: string; preguntas: { pregunta: string; respuesta: Rea
               Cada trámite tiene 15 días hábiles desde la solicitud; la bandeja marca los que vencen pronto o ya vencieron.
               Los días inhábiles del catálogo no cuentan.
             </p>
+            <p>
+              La bandeja va por prioridad. <strong>Urgente</strong>: la cédula o la constancia vencida o con 3 días hábiles o
+              menos (también te llega en la campana). <strong>Alta</strong>: ya pasó más de la mitad del plazo, un documento
+              espera revisión desde hace 2 días hábiles o más, o un movimiento (alta, fusión, subdivisión, baja o cambio de
+              propietario) lleva 10 días hábiles o más. Dentro de cada una va primero el que vence antes. Si prefieres verlos
+              por fecha, elige «Más recientes» en «Ordenar por».
+            </p>
             <ul className="list-disc space-y-1 pl-5">
               {Object.values(ESTADOS_TRAMITE).map((e) => (
                 <li key={e.etiqueta}>
