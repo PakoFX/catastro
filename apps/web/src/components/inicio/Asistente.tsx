@@ -4,10 +4,12 @@ import { useLayoutEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { getMiIdentidadQueryOptions } from '@/lib/api/endpoints/cuentas/cuentas'
+import { getMisTramitesQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
 import { MiIdentidad } from '@/lib/api/modelos/miIdentidad.zod'
 import { opciones, type Respuesta } from '@/lib/asistente'
 import { PERMISOS_MIS_TRAMITES, puedeAbrirServicio, tieneAlgunPermiso } from '@/lib/roles'
 import { consultaSesion, esPersonal } from '@/lib/sesion'
+import { ESTADOS_CON_GESTOR, TIPOS_TRAMITE } from '@/lib/tramites'
 
 export function Contacto() {
   return (
@@ -26,15 +28,22 @@ function Resultado({ respuesta }: { respuesta: Respuesta }) {
   const identidad = useQuery({ ...getMiIdentidadQueryOptions(), enabled: !!sesion && !personal, retry: false })
   const datos = MiIdentidad.safeParse(identidad.data?.data)
 
-  if (destino === 'otro' && (cuenta.isPending || (sesion && !personal && identidad.isPending))) {
+  const puedeGestor = destino === 'otro' && !!sesion && !personal && datos.success && datos.data.probada
+    && tieneAlgunPermiso(sesion, PERMISOS_MIS_TRAMITES)
+  // #956: «Hablar con un Gestor» solo con un trámite que ya está en revisión; la API pone la misma regla.
+  const abiertos = useQuery({ ...getMisTramitesQueryOptions({ abiertos: true, por_pagina: 100 }), enabled: puedeGestor })
+  const enRevision = (abiertos.data?.data.elementos ?? []).filter((t) => ESTADOS_CON_GESTOR.includes(t.estado))
+
+  if (destino === 'otro' && (cuenta.isPending || (sesion && !personal && identidad.isPending) || (puedeGestor && abiertos.isPending))) {
     return <p role="status">Revisando tu cuenta…</p>
   }
-  const conGestor = destino === 'otro' && sesion && !personal && datos.success && datos.data.probada
-    && tieneAlgunPermiso(sesion, PERMISOS_MIS_TRAMITES)
+  const conGestor = puedeGestor && enRevision.length > 0
 
   function siguiente() {
     if (destino === 'verificar') return <Link to="/verificar">Verificar documento</Link>
-    if (conGestor) return <Link to="/mis-consultas">Hablar con un Gestor</Link>
+    const [unico, ...otros] = enRevision
+    if (conGestor && unico && otros.length === 0) return <Link to="/mis-consultas" search={{ folio: unico.folio }}>Hablar con un Gestor</Link>
+    if (conGestor) return null
     if (destino === 'otro' || personal) return <Link to="/ayuda">Consultar la Ayuda</Link>
     if (cuenta.isPending || (sesion && identidad.isPending)) return null
     if (!sesion) return <Link to="/registro">Crear mi cuenta</Link>
@@ -50,8 +59,18 @@ function Resultado({ respuesta }: { respuesta: Respuesta }) {
     <>
       <p className="max-w-prose text-lg">{conGestor ? respuesta.conGestor ?? texto : texto}</p>
       {destino === 'otro' && !conGestor && <Contacto />}
+      {conGestor && enRevision.length > 1 && (
+        <div className="flex flex-col gap-2">
+          <p className="font-semibold">¿Sobre cuál trámite es tu duda?</p>
+          {enRevision.map((t) => (
+            <Button key={t.folio} variant="outline" className="h-auto min-h-12 justify-start px-4 py-3 text-left text-base whitespace-normal" asChild>
+              <Link to="/mis-consultas" search={{ folio: t.folio }}>{TIPOS_TRAMITE[t.tipo] ?? t.tipo} · {t.folio}</Link>
+            </Button>
+          ))}
+        </div>
+      )}
       <div className="flex flex-wrap gap-3">
-        {accion ? <Button asChild>{accion}</Button> : <p role="status">Revisando tu cuenta…</p>}
+        {accion ? <Button asChild>{accion}</Button> : !conGestor && <p role="status">Revisando tu cuenta…</p>}
         {tipo && <Button variant="outline" asChild><Link to="/servicios/$tipo" params={{ tipo }}>Ver requisitos</Link></Button>}
       </div>
     </>

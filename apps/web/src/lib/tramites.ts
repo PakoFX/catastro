@@ -27,6 +27,9 @@ export const ESTADOS_TRAMITE: Record<string, { etiqueta: string; tono: Tono; ayu
   cancelado: { etiqueta: 'Cancelado', tono: 'neutro', ayuda: 'Lo cancelaste.' },
 }
 
+/** #956: «Hablar con un Gestor» solo con un trámite ya en revisión y sin terminar (la API pone la misma regla). */
+export const ESTADOS_CON_GESTOR = ['en_revision', 'observaciones', 'por_pagar', 'pagado', 'por_autorizar']
+
 /** RF-CAS-01: desde cuántos días hábiles restantes se avisa en rojo que el plazo de 15 vence pronto. */
 export const DIAS_AVISO_PLAZO = 3
 

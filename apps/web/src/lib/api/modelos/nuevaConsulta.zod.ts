@@ -10,7 +10,7 @@ import * as zod from 'zod';
 export const NuevaConsulta = zod.object({
   "folio": zod.string().nullish(),
   "texto": zod.string().describe('De 2 a 1000 caracteres. Sin datos personales.')
-}).describe('#923: con `folio`, sobre ese trámite (la atiende su Gestor); sin él, general (se reparte).')
+}).describe('#923, #956: `folio` del trámite, que debe estar en revisión; lo atiende su Gestor o, si aún no tiene, se reparte. Sin `folio` responde 422: ya no hay consultas generales.')
 
 export type NuevaConsulta = zod.input<typeof NuevaConsulta>;
 export type NuevaConsultaOutput = zod.output<typeof NuevaConsulta>;

@@ -31,7 +31,7 @@ async function comoCiudadano(page: Page) {
   await page.route('**/api/v1/tarifas/vigentes', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
 }
 
-test('#923 · desde su trámite, el ciudadano escribe su duda con el aviso de datos y de espera, y espera su turno', async ({ page }) => {
+test('#956 · desde el asistente llega con el folio, escribe su duda con el aviso de datos y de espera, y espera su turno', async ({ page }) => {
   await comoCiudadano(page)
   let abiertas: object[] = []
   let cuerpo: unknown = null
@@ -44,10 +44,12 @@ test('#923 · desde su trámite, el ciudadano escribe su duda con el aviso de da
   })
   await page.route('**/api/v1/consultas/7', (r) => r.fulfill({ json: consulta() }))
 
+  // #956: el expediente ya no ofrece la duda; se llega desde el asistente.
   await page.goto(`/mis-tramites/${FOLIO}`)
-  const panel = page.getByRole('region', { name: '¿Tienes una duda sobre este trámite?' })
-    .or(page.getByRole('heading', { name: '¿Tienes una duda sobre este trámite?' }).locator('..'))
-    .first()
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(page.getByLabel('Tu duda')).toHaveCount(0)
+  await page.goto(`/mis-consultas?folio=${FOLIO}`)
+  const panel = page.getByText(`Tu duda sobre ${FOLIO}`, { exact: true }).locator('..')
   await expect(panel.getByRole('note')).toContainText('No escribas datos personales')
   await expect(panel).toContainText('Puede tardar hasta 2 días hábiles')
   await panel.getByLabel('Tu duda').fill('  ¿Qué documento me falta?  ')
@@ -61,9 +63,9 @@ test('#923 · desde su trámite, el ciudadano escribe su duda con el aviso de da
   await expect(page.getByLabel('Tu mensaje')).toHaveCount(0)
   await expect(page.getByText('Esperando respuesta')).toBeVisible()
 
-  // De vuelta en el trámite, ya no ofrece otra: lleva a la abierta.
-  await page.goto(`/mis-tramites/${FOLIO}`)
-  await expect(page.getByRole('link', { name: 'Ver tu consulta' })).toHaveAttribute('href', '/mis-consultas/7')
+  // De vuelta, ya no ofrece otra sobre ese trámite: lleva a la abierta.
+  await page.goto(`/mis-consultas?folio=${FOLIO}`)
+  await expect(page.getByRole('link', { name: 'Síguela aquí' })).toHaveAttribute('href', '/mis-consultas/7')
   await expect(page.getByLabel('Tu duda')).toHaveCount(0)
 })
 

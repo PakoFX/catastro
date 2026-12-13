@@ -42,6 +42,7 @@ for (const probada of [false, true]) {
     await page.route('**/api/v1/cuentas/identidad', (r) => r.fulfill({ json: {
       probada, tipo_persona: 'fisica', estado: probada ? 'validada' : 'por_revisar', motivo: null, documentos: [], datos: datosCuenta,
     } }))
+    await page.route('**/api/v1/tramites/mios?**', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
     await page.goto('/')
     await page.getByRole('button', { name: '¿Te ayudo?' }).press('Enter')
     const dialogo = page.getByRole('dialog')
@@ -51,8 +52,9 @@ for (const probada of [false, true]) {
     for (const { inicio, fin } of caminos) {
       if (inicio) await dialogo.getByRole('button', { name: inicio }).press('Enter')
       await dialogo.getByRole('button', { name: fin.opcion, exact: true }).press('Enter')
-      if (fin.destino === 'otro' && !probada) await expect(dialogo.locator('a[href^="tel:"]')).toBeVisible()
-      const rutas = { verificar: '/verificar', otro: probada ? '/mis-consultas' : '/ayuda', pago: '/recibos', seguimiento: '/mis-tramites', ficha: fin.tipo === 'recibos' ? '/recibos' : '/mis-predios', predio: '/mis-predios' }
+      // #956: sin un trámite en revisión no se ofrece hablar con un Gestor, aunque la identidad esté validada.
+      if (fin.destino === 'otro') await expect(dialogo.locator('a[href^="tel:"]')).toBeVisible()
+      const rutas = { verificar: '/verificar', otro: '/ayuda', pago: '/recibos', seguimiento: '/mis-tramites', ficha: fin.tipo === 'recibos' ? '/recibos' : '/mis-predios', predio: '/mis-predios' }
       const ruta = probada || ['verificar', 'otro'].includes(fin.destino) ? rutas[fin.destino] : '/identidad'
       await expect(dialogo.locator('a[href^="/"]').first()).toHaveAttribute('href', new RegExp('^' + ruta + '(\\?|$)'))
       await dialogo.getByRole('button', { name: 'Regresar' }).press('Enter')
@@ -61,20 +63,43 @@ for (const probada of [false, true]) {
   })
 }
 
-test('#922 · una empresa validada llega desde el asistente a la consulta general', async ({ page }) => {
+const tramiteDe = (folio: string, estado: string) => ({
+  folio, tipo: 'cedula', estado, titular: 'EMPRESA', fecha_solicitud: '2026-12-09T15:00:00Z', fecha_limite: '2027-01-12',
+})
+
+async function comoEmpresa(page: import('@playwright/test').Page, tramites: object[]) {
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: {
     rol: 'MOR', nombre: 'Empresa', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['tramite:solicitar:instrumento'],
   } }))
   await page.route('**/api/v1/cuentas/identidad', (r) => r.fulfill({ json: {
     probada: true, tipo_persona: 'moral', estado: 'validada', motivo: null, documentos: [], datos: datosMoral,
   } }))
+  await page.route('**/api/v1/tramites/mios?**', (r) => r.fulfill({ json: { elementos: tramites, total: tramites.length } }))
   await page.route('**/api/v1/consultas**', (r) => r.fulfill({ json: [] }))
   await page.goto('/')
   const zona = page.getByRole('region', { name: 'Orientación' })
-  const enlace = zona.getByRole('link', { name: 'Hablar con un Gestor' })
-  await expect(enlace).toHaveCount(0)
   await zona.getByRole('button', { name: /Mi caso es otro/ }).click()
-  await enlace.click()
-  await expect(page).toHaveURL('/mis-consultas')
-  await expect(page.getByText('Nueva consulta general', { exact: true })).toBeVisible()
+  return zona
+}
+
+test('#956 · sin trámite en revisión (solo uno recibido) no se ofrece hablar con un Gestor', async ({ page }) => {
+  const zona = await comoEmpresa(page, [tramiteDe('CAT-2026-000101', 'recibido')])
+  await expect(zona.locator('a[href^="tel:"]')).toBeVisible()
+  await expect(zona.getByRole('link', { name: 'Hablar con un Gestor' })).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Hablar con un Gestor' })).toHaveCount(0)
+})
+
+test('#956 · con un trámite en revisión, el asistente lleva a escribirle a su Gestor', async ({ page }) => {
+  const zona = await comoEmpresa(page, [tramiteDe('CAT-2026-000101', 'recibido'), tramiteDe('CAT-2026-000102', 'en_revision')])
+  await zona.getByRole('link', { name: 'Hablar con un Gestor' }).click()
+  await expect(page).toHaveURL('/mis-consultas?folio=CAT-2026-000102')
+  await expect(page.getByText('Tu duda sobre CAT-2026-000102', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Tu duda')).toBeVisible()
+})
+
+test('#956 · con varios trámites en revisión, pregunta sobre cuál', async ({ page }) => {
+  const zona = await comoEmpresa(page, [tramiteDe('CAT-2026-000102', 'en_revision'), tramiteDe('CAT-2026-000103', 'por_pagar')])
+  await expect(zona.getByText('¿Sobre cuál trámite es tu duda?')).toBeVisible()
+  await zona.getByRole('link', { name: /CAT-2026-000103/ }).click()
+  await expect(page).toHaveURL('/mis-consultas?folio=CAT-2026-000103')
 })

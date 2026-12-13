@@ -11,18 +11,18 @@ import { getConsultasQueryKey, useAbrirConsulta } from '@/lib/api/endpoints/tram
 
 import { AVISO_ESPERA, AvisoDatos, TEXTO_MAXIMO } from './Conversacion'
 
-/** #923: el ciudadano escribe su duda; con `folio`, sobre ese trámite (la atiende su Gestor), sin él, general. */
-export function NuevaConsulta({ folio }: { folio?: string }) {
+/** #923, #956: el ciudadano escribe su duda sobre un trámite en revisión; la atiende su Gestor. */
+export function NuevaConsulta({ folio }: { folio: string }) {
   const queryClient = useQueryClient()
   const navegar = useNavigate()
   const abrir = useAbrirConsulta()
   const [texto, setTexto] = useState('')
-  const id = folio ? `duda-${folio}` : 'duda-general'
+  const id = `duda-${folio}`
 
   function enviar() {
     const t = texto.trim()
     if (t.length < 2) return void toast.error('Escribe tu duda')
-    void abrir.mutateAsync({ data: { folio: folio ?? null, texto: t } }).then(async (r) => {
+    void abrir.mutateAsync({ data: { folio, texto: t } }).then(async (r) => {
       await queryClient.invalidateQueries({ queryKey: getConsultasQueryKey() })
       toast.success('Enviamos tu duda a un Gestor')
       await navegar({ to: '/mis-consultas/$id', params: { id: r.data.id } })

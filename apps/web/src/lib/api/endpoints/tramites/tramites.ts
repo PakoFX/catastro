@@ -296,7 +296,7 @@ export const getAbrirConsultaUrl = () => {
 }
 
 /**
- * @summary RF-CAS-07 (#923): el ciudadano con la identidad probada abre una consulta, de un trámite suyo o general.
+ * @summary RF-CAS-07 (#923): el ciudadano con la identidad probada abre una consulta sobre un trámite suyo que ya está en revisión (#956: ya no hay consultas generales).
  */
 export const abrirConsulta = async (nuevaConsulta: NuevaConsulta, options?: RequestInit): Promise<abrirConsultaResponseSuccess> => {
 
@@ -376,7 +376,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type AbrirConsultaMutationError = globalThis.Error & { info?: Problema; status?: number }
     export type AbrirConsultaMutationVariables = {data: NuevaConsulta}
 
-    /** @summary RF-CAS-07 (#923): el ciudadano con la identidad probada abre una consulta, de un trámite suyo o general. */
+    /** @summary RF-CAS-07 (#923): el ciudadano con la identidad probada abre una consulta sobre un trámite suyo que ya está en revisión (#956: ya no hay consultas generales). */
 export const useAbrirConsulta = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof abrirConsulta>>, TError,AbrirConsultaMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
