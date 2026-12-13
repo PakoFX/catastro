@@ -78,7 +78,14 @@ test('RF-MAP-04 · el mapa llena la pantalla bajo el encabezado, sin pie de pág
   const m = (await mapa(page).boundingBox())!
   expect(m.x).toBe(0)
   expect(Math.round(m.width)).toBe(ventana.width)
-  expect(Math.round(m.y + m.height)).toBe(ventana.height)
+  const leyenda = page.getByRole('list', { name: 'Simbología del mapa' })
+  await expect(leyenda).toBeInViewport({ ratio: 1 })
+  for (const texto of ['Colonia', 'Región', 'Manzana', 'Selección', 'Casa', 'Predio propio']) {
+    await expect(leyenda.getByText(texto, { exact: true })).toBeVisible()
+  }
+  const caja = (await leyenda.boundingBox())!
+  expect(caja.y).toBeCloseTo(m.y + m.height, 0)
+  expect(caja.y + caja.height).toBeCloseTo(ventana.height, 0)
   await expect(page.getByRole('contentinfo')).toHaveCount(0)
   const ayuda = page.getByRole('button', { name: '¿Te ayudo?' })
   await ayuda.click({ trial: true })

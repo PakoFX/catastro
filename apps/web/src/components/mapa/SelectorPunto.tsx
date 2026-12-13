@@ -4,6 +4,7 @@ import maplibregl from 'maplibre-gl'
 import { useEffect, useRef, useState } from 'react'
 
 import { plegarCreditos } from '@/components/mapa/creditos'
+import { Simbologia } from '@/components/mapa/Simbologia'
 import { CENTRO, ESTILO, LIMITES, pintarCartografia, verFondo } from '@/components/mapa/estilo'
 import { Button } from '@/components/ui/button'
 import type { Vertice } from '@/lib/ordenes'
@@ -97,6 +98,7 @@ export function SelectorPunto({
         <div {...accesibilidad} ref={setNodo} className="size-full" role="region" aria-label="Mapa para marcar tu terreno" />
         {sinMapa && <p role="status" className="absolute inset-0 grid place-items-center p-4 text-center text-sd">El mapa no está disponible.</p>}
       </div>
+      {!sinMapa && <Simbologia base="plano" vista="punto" />}
       <Button type="button" variant="outline" className="justify-self-start" disabled={!value} onClick={() => onChange(null)}>
         Quitar punto
       </Button>

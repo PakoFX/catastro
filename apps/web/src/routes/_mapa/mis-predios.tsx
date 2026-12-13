@@ -84,17 +84,16 @@ function MisPredios() {
   }
 
   return (
-    <div className="absolute inset-0">
+    <div className="absolute inset-0 grid grid-rows-[minmax(0,1fr)_auto]">
       <MapaPredios
         predios={geometrias.data?.data}
         seleccionado={seleccionado}
         onSeleccionar={seleccionar}
         margen={ancho ? MARGEN_ANCHO : MARGEN_ANGOSTO}
-        className="absolute inset-0 rounded-none border-0"
       />
       <AccionesMisPredios rol={sesion.rol} permisos={sesion.permisos} onSolicitado={iniciado} onVinculado={vinculado} />
       {/* Capa transparente: deja pasar el ratón al mapa salvo sobre el panel. En el teléfono deja ver el crédito de INEGI. */}
-      <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-end p-2 pb-8 lg:justify-start lg:p-4">
+      <div className="pointer-events-none absolute inset-0 row-start-1 row-end-2 z-10 flex flex-col justify-end p-2 pb-8 lg:justify-start lg:p-4">
         <section
           aria-labelledby="titulo-mis-predios"
           className={cn(

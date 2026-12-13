@@ -3,9 +3,10 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import maplibregl, { type LngLatBoundsLike, type StyleSpecification } from 'maplibre-gl'
 import { useEffect, useRef } from 'react'
 
+import { Simbologia } from '@/components/mapa/Simbologia'
 import { plegarCreditos } from '@/components/mapa/creditos'
 import { ESTILO, LIMITES, pintarCartografia, verFondo } from '@/components/mapa/estilo'
-import { colorDeToken } from '@/lib/tema'
+import { colorDeToken, useTemaOscuro } from '@/lib/tema'
 
 type Anillo = number[][]
 
@@ -28,6 +29,7 @@ function caja(anillos: Anillo[]): LngLatBoundsLike | undefined {
  * originó (punteado), el contorno de la región donde quedaría y la cartografía vigente alrededor. Solo lectura.
  */
 export function MapaPropuestaManzana({ poligono, lote, region }: { poligono: Anillo; lote?: Anillo | null; region?: number | null }) {
+  const oscuro = useTemaOscuro()
   const nodo = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const estilo: StyleSpecification = {
@@ -71,7 +73,7 @@ export function MapaPropuestaManzana({ poligono, lote, region }: { poligono: Ani
       m.setPaintProperty('lote', 'line-color', colorDeToken('--progress'))
     })
     return () => m.remove()
-  }, [poligono, lote, region])
+  }, [poligono, lote, region, oscuro])
 
   return (
     <div className="flex flex-col gap-2">
@@ -86,6 +88,7 @@ export function MapaPropuestaManzana({ poligono, lote, region }: { poligono: Ani
           />
         </div>
       </div>
+      <Simbologia base="plano" vista="propuesta" />
       <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sd text-muted-foreground">
         <li className="flex items-center gap-2">
           <span aria-hidden className="inline-block size-3 rounded-xs border-2 border-primary bg-primary/30" /> Manzana propuesta

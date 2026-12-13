@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Boton3D } from '@/components/mapa/Boton3D'
 import { plegarCreditos } from '@/components/mapa/creditos'
 import { CENTRO, ESTILO, fuente, fuentePredios, FUENTE_PREDIOS, LIMITES, pintarCartografia, verFondo, ZOOM, type Base } from '@/components/mapa/estilo'
+import { Simbologia } from '@/components/mapa/Simbologia'
 import { activarVolumen, capasVolumen, colorPorCategoria, pintarVolumen, predioEnPunto } from '@/components/mapa/vista3d'
 import { useGeometria } from '@/lib/api/endpoints/mapa/mapa'
 import { useConsultaMedios } from '@/lib/pantalla'
@@ -65,8 +66,8 @@ const ESTILO_MUNICIPAL: StyleSpecification = {
 // #718: cada casilla apaga todo lo suyo y sabe en qué zoom se ve; fuera de ese rango se atenúa y lo dice.
 const CAPAS = {
   regiones: { texto: 'Regiones / Zonas', capas: ['regiones', 'regiones-nombre'], desde: ZOOM.municipioHasta, hasta: ZOOM.regionesHasta },
-  colonias: { texto: 'Colonias', capas: ['colonias', 'colonias-nombre'], desde: ZOOM.regionesHasta, hasta: ZOOM.coloniasHasta },
-  manzanas: { texto: 'Manzanas', capas: ['manzanas', 'manzanas-numero'], desde: ZOOM.coloniasHasta, hasta: Infinity },
+  colonias: { texto: 'Colonias', capas: ['colonias', 'colonias-nombre'], desde: ZOOM.regionesHasta, hasta: Infinity },
+  manzanas: { texto: 'Manzanas', capas: ['manzanas', 'manzanas-numero'], desde: ZOOM.manzanasDesde, hasta: Infinity },
   calles: { texto: 'Nombres de calles', capas: ['calles'], desde: 15, hasta: Infinity },
   lotes: { texto: 'Lotes / Casas', capas: ['lotes-relleno', 'lotes-linea', 'lotes-numero', 'lote-seleccionado'], desde: ZOOM.lotesDesde, hasta: Infinity },
 } as const
@@ -85,7 +86,6 @@ export function MapaMunicipalDirector({
   onAcercar,
   encuadre,
   margen = SIN_MARGEN,
-  className,
 }: {
   predioSeleccionado?: string
   onSeleccionarPredio: (uuid: string) => void
@@ -93,7 +93,6 @@ export function MapaMunicipalDirector({
   /** #915: caja [oeste, sur, este, norte] que el mapa encuadra cuando cambia (los predios de un usuario). */
   encuadre?: readonly number[] | null
   margen?: PaddingOptions
-  className?: string
 }) {
   const nodo = useRef<HTMLDivElement>(null)
   const [mapa, setMapa] = useState<maplibregl.Map>()
@@ -209,87 +208,60 @@ export function MapaMunicipalDirector({
   const ancho = useConsultaMedios('(min-width: 64rem)')
 
   return (
-    <div className={cn('relative overflow-hidden rounded-md border border-border bg-card', className)}>
-      {/* #773: los créditos (abajo a la derecha) suben por encima del botón flotante de Ayuda, que tapaba la ⓘ. */}
-      <div ref={nodo} className="size-full [&_.maplibregl-ctrl-bottom-right]:mb-10" role="region" aria-label="Mapa Catastral Municipal" />
-      
-      {/* Junto a los botones de acercar (arriba a la derecha): a la izquierda flota el panel del visor. */}
-      <div className="absolute right-12 top-2.5 z-10 flex max-h-[calc(50%-1rem)] flex-col items-end gap-2 overflow-y-auto lg:max-h-none lg:overflow-visible">
-        <div className="flex gap-2">
-          <Boton3D mapa={mapa} />
-          <div role="group" aria-label="Fondo del mapa" className="flex overflow-hidden rounded-sm border border-border bg-background shadow-sm">
-            {(['plano', 'satelite'] as const).map((b) => (
-              <button
-                key={b}
-                type="button"
-                aria-pressed={base === b}
-                onClick={() => setBase(b)}
-                className="px-3 py-1.5 text-sd font-semibold text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground"
-              >
-                {b === 'plano' ? 'Plano' : 'Satelital'}
-              </button>
-            ))}
+    <>
+      <div className="relative min-h-0 overflow-hidden">
+        {/* #773: los créditos (abajo a la derecha) suben por encima del botón flotante de Ayuda, que tapaba la ⓘ. */}
+        <div ref={nodo} className="size-full [&_.maplibregl-ctrl-bottom-right]:mb-10" role="region" aria-label="Mapa Catastral Municipal" />
+
+        {/* Junto a los botones de acercar (arriba a la derecha): a la izquierda flota el panel del visor. */}
+        <div className="absolute right-12 top-2.5 z-10 flex max-h-[calc(50%-1rem)] flex-col items-end gap-2 overflow-y-auto lg:max-h-none lg:overflow-visible">
+          <div className="flex gap-2">
+            <Boton3D mapa={mapa} />
+            <div role="group" aria-label="Fondo del mapa" className="flex overflow-hidden rounded-sm border border-border bg-background shadow-sm">
+              {(['plano', 'satelite'] as const).map((b) => (
+                <button
+                  key={b}
+                  type="button"
+                  aria-pressed={base === b}
+                  onClick={() => setBase(b)}
+                  className="px-3 py-1.5 text-sd font-semibold text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+                >
+                  {b === 'plano' ? 'Plano' : 'Satelital'}
+                </button>
+              ))}
+            </div>
           </div>
+
+          <details open={ancho} className="rounded-sm border border-border bg-background px-3 py-2 text-sd shadow-sm">
+            <summary className="cursor-pointer font-semibold lg:hidden">Capas visuales</summary>
+            <fieldset>
+              <legend className="sr-only text-sd font-semibold text-muted-foreground lg:not-sr-only">Capas visuales</legend>
+              {(Object.keys(CAPAS) as Capa[]).map((c) => {
+                const { desde, hasta } = CAPAS[c]
+                const nota = zoom < desde ? 'se ve al acercar' : zoom >= hasta ? 'se ve al alejar' : undefined
+                return (
+                  <label key={c} className={cn('flex cursor-pointer items-center gap-2 py-0.5 text-xs font-medium', nota && 'text-muted-foreground')}>
+                    <input
+                      type="checkbox"
+                      checked={capas[c]}
+                      onChange={(e) => setCapas((a) => ({ ...a, [c]: e.target.checked }))}
+                      className="accent-primary rounded-xs"
+                    />
+                    {CAPAS[c].texto}
+                    {nota && <span className="font-normal">({nota})</span>}
+                  </label>
+                )
+              })}
+            </fieldset>
+          </details>
         </div>
 
-        <Leyenda />
-
-        <details open={ancho} className="rounded-sm border border-border bg-background px-3 py-2 text-sd shadow-sm">
-          <summary className="cursor-pointer font-semibold lg:hidden">Capas visuales</summary>
-          <fieldset>
-            <legend className="sr-only text-sd font-semibold text-muted-foreground lg:not-sr-only">Capas visuales</legend>
-            {(Object.keys(CAPAS) as Capa[]).map((c) => {
-              const { desde, hasta } = CAPAS[c]
-              const nota = zoom < desde ? 'se ve al acercar' : zoom >= hasta ? 'se ve al alejar' : undefined
-              return (
-                <label key={c} className={cn('flex cursor-pointer items-center gap-2 py-0.5 text-xs font-medium', nota && 'text-muted-foreground')}>
-                  <input
-                    type="checkbox"
-                    checked={capas[c]}
-                    onChange={(e) => setCapas((a) => ({ ...a, [c]: e.target.checked }))}
-                    className="accent-primary rounded-xs"
-                  />
-                  {CAPAS[c].texto}
-                  {nota && <span className="font-normal">({nota})</span>}
-                </label>
-              )
-            })}
-          </fieldset>
-        </details>
+        {/* #718 y #773: arriba de los créditos, que a su vez van arriba del botón de Ayuda; sin encimarse con ellos. */}
+        <div className="pointer-events-none absolute right-3 bottom-24 hidden max-w-md rounded-sm border border-border bg-background/90 px-3 py-1.5 text-xs text-muted-foreground shadow-sm backdrop-blur-xs lg:block">
+          Inclina el mapa para ver los volúmenes. Acércate a los lotes y haz clic para ver su información y dueño.
+        </div>
       </div>
-
-      {/* #718 y #773: arriba de los créditos, que a su vez van arriba del botón de Ayuda; sin encimarse con ellos. */}
-      <div className="pointer-events-none absolute right-3 bottom-24 hidden max-w-md rounded-sm border border-border bg-background/90 px-3 py-1.5 text-xs text-muted-foreground shadow-sm backdrop-blur-xs lg:block">
-        Inclina el mapa para ver los volúmenes. Acércate a los lotes y haz clic para ver su información y dueño.
-      </div>
-    </div>
-  )
-}
-
-// #718: los colores de los lotes por categoría (RF-MAP-07), con los tokens de theme.css que usa `colorPorCategoria`.
-const LEYENDA = [
-  ['Casa', 'bg-(--mapa-casa-0)'],
-  ['Edificio', 'bg-(--mapa-edificio-0)'],
-  ['Comercio', 'bg-(--mapa-comercio-0)'],
-  ['Industria', 'bg-(--mapa-industria-0)'],
-  ['Público', 'bg-(--mapa-publico-0)'],
-  ['Escuela', 'bg-(--mapa-escuela-0)'],
-  ['En obra', 'bg-(--mapa-obra-0)'],
-  ['Baldío', 'bg-(--mapa-baldio)'],
-] as const
-
-function Leyenda() {
-  return (
-    <details className="rounded-sm border border-border bg-background px-3 py-2 text-sd shadow-sm">
-      <summary className="cursor-pointer font-semibold">Leyenda</summary>
-      <ul className="mt-1 grid gap-1 text-xs">
-        {LEYENDA.map(([texto, color]) => (
-          <li key={texto} className="flex items-center gap-2">
-            <span aria-hidden className={cn('size-3 rounded-xs border border-border', color)} />
-            {texto}
-          </li>
-        ))}
-      </ul>
-    </details>
+      <Simbologia base={base} vista="visor" />
+    </>
   )
 }

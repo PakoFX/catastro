@@ -43,11 +43,11 @@ export const fuente = ['Open Sans Semibold']
 
 /**
  * RF-MAP-02: de lo grande a lo chico según el zoom, un nivel a la vez, para no saturar el mapa ni
- * pedir teselas de más: municipio hasta 12.5 → regiones (AGEB) hasta 14 → colonias hasta 15.5 →
+ * pedir teselas de más: municipio hasta 12.5 → regiones (AGEB) hasta 14 → nombres de colonias hasta 15.5 →
  * manzanas, con su número desde 16.5 → lotes desde 16.5 (las teselas de predios de la API, ERS
  * §10.1) con su número desde 18. Los predios propios (GeoJSON, pocos) se ven siempre.
  */
-export const ZOOM = { municipioHasta: 12.5, regionesHasta: 14, coloniasHasta: 15.5, numeroManzana: 15.5, lotesDesde: 16.5, numeroLote: 18 }
+export const ZOOM = { municipioHasta: 12.5, regionesHasta: 14, manzanasDesde: 15.5, numeroManzana: 15.5, lotesDesde: 16.5, numeroLote: 18 }
 
 export const ESTILO: StyleSpecification = {
   version: 8,
@@ -128,8 +128,7 @@ export const ESTILO: StyleSpecification = {
       source: 'colonias',
       'source-layer': 'colonias',
       minzoom: ZOOM.regionesHasta,
-      maxzoom: ZOOM.coloniasHasta,
-      paint: { 'line-width': 1.5, 'line-dasharray': [3, 2] },
+      paint: { 'line-width': ['step', ['zoom'], 3, ZOOM.manzanasDesde, 2], 'line-dasharray': [3, 2] },
     },
     {
       id: 'colonias-nombre',
@@ -138,11 +137,11 @@ export const ESTILO: StyleSpecification = {
       'source-layer': 'etiquetas',
       filter: ['==', ['get', 'tipo'], 'colonia'],
       minzoom: ZOOM.regionesHasta,
-      maxzoom: ZOOM.coloniasHasta,
+      maxzoom: ZOOM.manzanasDesde,
       layout: { 'text-field': ['get', 'nombre'], 'text-font': fuente, 'text-size': 13, 'text-transform': 'uppercase', 'text-letter-spacing': 0.05 },
       paint: { 'text-halo-width': 1.5 },
     },
-    { id: 'manzanas', type: 'line', source: 'manzanas', 'source-layer': 'manzanas', minzoom: ZOOM.coloniasHasta, paint: { 'line-width': 1.5, 'line-opacity': 0.8 } },
+    { id: 'manzanas', type: 'line', source: 'manzanas', 'source-layer': 'manzanas', minzoom: ZOOM.manzanasDesde, paint: { 'line-width': 1.5, 'line-opacity': 0.8 } },
     {
       id: 'manzanas-numero',
       type: 'symbol',
@@ -202,7 +201,10 @@ export function pintarCartografia(m: maplibregl.Map, base: Base) {
   const texto = colorDeToken(satelite ? '--snd-neutro-100' : '--foreground')
   const halo = colorDeToken(satelite ? '--snd-neutro-800' : '--background')
   const pintar = (id: string, prop: string, valor: unknown) => m.getLayer(id) && m.setPaintProperty(id, prop, valor)
-  for (const id of ['municipio', 'regiones', 'colonias', 'manzanas']) pintar(id, 'line-color', linea)
+  pintar('colonias', 'line-color', colorDeToken(satelite ? '--mapa-colonia-satelite' : '--mapa-colonia'))
+  for (const id of ['municipio', 'regiones', 'manzanas']) pintar(id, 'line-color', linea)
+  // Las manzanas y los lotes pueden compartir borde con la colonia. Mantén visible el trazo discontinuo.
+  if (m.getLayer('colonias')) m.moveLayer('colonias')
   for (const id of ['municipio-nombre', 'regiones-nombre', 'colonias-nombre', 'manzanas-numero', 'calles', 'predios-lote', 'lotes-numero']) {
     pintar(id, 'text-color', texto)
     pintar(id, 'text-halo-color', halo)

@@ -129,7 +129,7 @@ function VisorCatastral() {
   return (
     // Llena el <main> del personal (que es relative): el mapa ocupa todo y el panel flota encima,
     // a la izquierda en pantalla ancha y abajo en el teléfono, como Mis predios.
-    <div className="absolute inset-0">
+    <div className="absolute inset-0 grid grid-rows-[minmax(0,1fr)_auto]">
       <MapaMunicipalDirector
         predioSeleccionado={predio}
         onSeleccionarPredio={seleccionar}
@@ -137,10 +137,9 @@ function VisorCatastral() {
         encuadre={prediosDelUsuario.data?.data.caja}
         // Con el teléfono acostado el panel va a la izquierda (abajo tapaba casi todo el mapa y el predio quedaba fuera).
         margen={!abierto ? MARGEN_PLEGADO : ancho ? MARGEN_ANCHO : acostado ? MARGEN_ACOSTADO : MARGEN_ANGOSTO}
-        className="absolute inset-0 rounded-none border-0"
       />
       {/* Capa transparente: deja pasar el ratón al mapa salvo sobre el panel. */}
-      <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-end p-2 pb-8 max-lg:landscape:justify-start max-lg:landscape:pb-2 lg:justify-start lg:p-4">
+      <div className="pointer-events-none absolute inset-0 row-start-1 row-end-2 z-10 flex flex-col justify-end p-2 pb-8 max-lg:landscape:justify-start max-lg:landscape:pb-2 lg:justify-start lg:p-4">
         <section
           aria-labelledby="titulo-visor"
           className={cn(
