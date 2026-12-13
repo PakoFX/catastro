@@ -388,7 +388,7 @@ test('EVE-8 · RF-VIN-05 · el diálogo sugiere los predios a la CURP de la cuen
   await page.getByText('Agregar predios', { exact: true }).click()
   await page.getByRole('button', { name: 'Vincular predio' }).click()
   const dialogo = page.getByRole('dialog', { name: 'Vincular un predio' })
-  const identificador = dialogo.getByRole('textbox', { name: 'CURP o RFC del propietario' })
+  const identificador = dialogo.getByRole('textbox', { name: 'Tu CURP o RFC' })
   const folio = dialogo.getByRole('textbox', { name: 'Folio del último recibo predial' })
   const vincular = dialogo.getByRole('button', { name: 'Vincular', exact: true })
 
@@ -413,7 +413,7 @@ test('EVE-8 · sin sugerencias el diálogo lo dice en el mismo espacio', async (
   await page.getByText('Agregar predios', { exact: true }).click()
   await page.getByRole('button', { name: 'Vincular predio' }).click()
   const dialogo = page.getByRole('dialog', { name: 'Vincular un predio' })
-  await expect(dialogo.getByRole('textbox', { name: 'CURP o RFC del propietario' })).toBeVisible()
+  await expect(dialogo.getByRole('textbox', { name: 'Tu CURP o RFC' })).toBeVisible()
   await expect(dialogo.getByText('No encontramos predios a tu CURP o RFC', { exact: false })).toBeVisible()
   await expect(dialogo.getByRole('button', { name: /clave que termina/ })).toHaveCount(0)
 })
@@ -501,8 +501,10 @@ test('RF-CTA-16 · sin validar la identidad, «Mis predios» no ofrece vincular:
   await expect(page.getByRole('link', { name: 'Ir a Mi identidad' })).toHaveAttribute('href', '/identidad')
 })
 
-test('#638 · RF-VIN-01 · con los datos de otra persona se espera a que el dueño acepte', async ({ page }) => {
+test('#638 · RF-VIN-01 · la persona moral, con los datos de otra persona, espera a que el dueño acepte', async ({ page }) => {
   await simularApi(page)
+  // #959: solo la persona moral vincula predios de otra persona.
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: { ...ciudadano, rol: 'MOR' } }))
   await page.route('**/api/v1/predios/vincular/sugerencias', (r) => r.fulfill({ json: { identificador: null, predios: [] } }))
   await page.route('**/api/v1/predios/vincular', (r) => r.fulfill({ status: 202 }))
   await page.goto('/mis-predios')
@@ -517,17 +519,19 @@ test('#638 · RF-VIN-01 · con los datos de otra persona se espera a que el due�
   await expect(page.getByText('Predio vinculado')).toHaveCount(0)
 })
 
-test('#855 · RF-VIN-02 · con la identidad validada, vincular habla solo del predio de otra persona', async ({ page }) => {
+test('#855 · #959 · con la identidad validada, el ciudadano solo vincula predios a su nombre', async ({ page }) => {
   await simularApi(page)
   await page.route('**/api/v1/cuentas/identidad', (r) =>
     r.fulfill({ json: { probada: true, tipo_persona: 'fisica', estado: 'validada', documentos: [], datos: datosCuenta } }),
   )
   await page.goto('/mis-predios')
   await page.getByText('Agregar predios', { exact: true }).click()
-  await expect(page.getByText(/Tus predios del padrón ya aparecen solos/)).toBeVisible()
+  await expect(page.getByText(/Si falta uno a tu nombre, vincúlalo/)).toBeVisible()
+  await expect(page.getByText(/otra persona: le pediremos/)).toHaveCount(0)
   await page.getByRole('button', { name: 'Vincular predio', exact: true }).click()
   const dialogo = page.getByRole('dialog', { name: 'Vincular un predio' })
-  await expect(dialogo.getByText(/Para el predio de otra persona/)).toBeVisible()
+  await expect(dialogo.getByText('Solo puedes vincular predios a tu nombre', { exact: false })).toBeVisible()
+  await expect(dialogo.getByText(/Para el predio de otra persona/)).toHaveCount(0)
   await expect(dialogo.getByRole('link', { name: 'Mi identidad' })).toHaveCount(0)
 })
 
