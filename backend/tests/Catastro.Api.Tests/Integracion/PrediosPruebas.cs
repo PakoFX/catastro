@@ -92,6 +92,78 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     private static bool Contiene(byte[] bytes, Guid uuid) =>
         bytes.AsSpan().IndexOf(Encoding.ASCII.GetBytes(uuid.ToString())) >= 0;
 
+    /// <summary>
+    /// #915: el Administrador elige una cuenta y ve sus predios (suyos y vinculados, con la caja para el mapa) y, de
+    /// cada uno, lo que pidió: los trámites abiertos primero, la línea de tiempo (solicitud, se le pidió pagar, pagó
+    /// con medio) y el total pagado. Ni el Gestor ni el ciudadano lo ven; una cuenta del personal o un predio que no
+    /// existe son 404.
+    /// </summary>
+    [Fact]
+    public async Task Eve_915_ElAdministradorVeLosPrediosDeUnaCuentaYLoQuePidio()
+    {
+        var (ciu, usuario) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var persona = await Escenario.PersonaDe(usuario);
+        var (_, propio) = await PredioActivo(persona);
+        var (_, otro) = await Con(Rol.Ciudadano);
+        var (_, ajeno) = await PredioActivo(otro);
+        await Escenario.Sql(
+            """
+            INSERT INTO padron.predio_vinculado (persona_id, predio_id, propietario_id, medio)
+            SELECT @p, pp.predio_id, pp.persona_id, 'gestor' FROM cartografia.predio pr JOIN padron.propietario_predio pp USING (predio_id)
+             WHERE pr.uuid_publico = @ajeno AND upper_inf(pp.vigencia) LIMIT 1
+            """,
+            new { p = persona.Valor, ajeno });
+
+        // Dos cédulas del predio propio: la primera pagada con tarjeta y emitida; la segunda, abierta.
+        var primera = await Post(ciu, "/api/v1/tramites", new { tipo = "cedula", predio = propio });
+        Assert.Equal(HttpStatusCode.Created, primera.Estado);
+        var folio1 = primera.Json.GetProperty("folio").GetString()!;
+        await Escenario.Sql(
+            """
+            WITH o AS (INSERT INTO pagos.orden_pago (tramite_id, order_id, monto, fecha_limite, estado)
+                       SELECT tramite_id, @orden, 250.00, now() + interval '72 hours', 'pagada' FROM tramites.tramite WHERE folio = @folio
+                       RETURNING orden_pago_id)
+            INSERT INTO pagos.pago (orden_pago_id, openpay_id, metodo, estado, monto, completado_en)
+            SELECT orden_pago_id, @op, 'card', 'completed', 250.00, now() FROM o;
+            UPDATE tramites.tramite SET estado = 'emitido' WHERE folio = @folio;
+            """,
+            new { folio = folio1, orden = $"CAT-915-{Guid.CreateVersion7():N}", op = $"tr{Guid.CreateVersion7():N}" });
+        var segunda = await Post(ciu, "/api/v1/tramites", new { tipo = "cedula", predio = propio });
+        Assert.Equal(HttpStatusCode.Created, segunda.Estado);
+        var folio2 = segunda.Json.GetProperty("folio").GetString()!;
+
+        var (adm, _) = await Escenario.ClienteCon(api, Rol.Administrador);
+        var lista = await Get(adm, $"/api/v1/usuarios/{usuario.Valor}/predios");
+        Assert.Equal(HttpStatusCode.OK, lista.Estado);
+        var predios = lista.Json.GetProperty("predios").EnumerateArray().ToDictionary(x => x.GetProperty("uuid").GetGuid());
+        Assert.Equal(("titular", "100.00"), (predios[propio].GetProperty("relacion").GetString(), predios[propio].GetProperty("porcentaje").GetString()));
+        Assert.Equal(("vinculado", "gestor"), (predios[ajeno].GetProperty("relacion").GetString(), predios[ajeno].GetProperty("medio").GetString()));
+        Assert.Equal(4, lista.Json.GetProperty("caja").GetArrayLength());
+
+        var r = await Get(adm, $"/api/v1/usuarios/{usuario.Valor}/predios/{propio}/tramites");
+        Assert.Equal(HttpStatusCode.OK, r.Estado);
+        var tramites = r.Json.GetProperty("tramites").EnumerateArray().ToList();
+        Assert.Equal([folio2, folio1], tramites.Select(t => t.GetProperty("folio").GetString()));
+        Assert.True(tramites[0].GetProperty("abierto").GetBoolean());
+        Assert.False(tramites[1].GetProperty("abierto").GetBoolean());
+        var linea = tramites[1].GetProperty("linea").EnumerateArray().ToList();
+        Assert.Equal("solicitud", linea[0].GetProperty("tipo").GetString());
+        Assert.Contains(linea, p => p.GetProperty("tipo").GetString() == "orden" && p.GetProperty("monto").GetString() == "250.00");
+        Assert.Contains(linea, p => p.GetProperty("tipo").GetString() == "pago" && p.GetProperty("medio").GetString() == "tarjeta");
+        Assert.Equal(("250.00", "0.00"), (tramites[1].GetProperty("total_pagado").GetString(), tramites[0].GetProperty("total_pagado").GetString()));
+        Assert.Equal("250.00", r.Json.GetProperty("total_pagado").GetString());
+
+        // Del predio vinculado no pidió nada. Un predio inexistente o una cuenta del personal: 404.
+        Assert.Empty((await Get(adm, $"/api/v1/usuarios/{usuario.Valor}/predios/{ajeno}/tramites")).Json.GetProperty("tramites").EnumerateArray());
+        Assert.Equal(HttpStatusCode.NotFound, (await Get(adm, $"/api/v1/usuarios/{usuario.Valor}/predios/{Guid.CreateVersion7()}/tramites")).Estado);
+        var (ges, gestor) = await Escenario.ClienteCon(api, Rol.Gestor);
+        Assert.Equal(HttpStatusCode.NotFound, (await Get(adm, $"/api/v1/usuarios/{gestor.Valor}/predios")).Estado);
+
+        // Solo quien administra usuarios.
+        Assert.Equal(HttpStatusCode.Forbidden, (await Get(ges, $"/api/v1/usuarios/{usuario.Valor}/predios")).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Get(ciu, $"/api/v1/usuarios/{usuario.Valor}/predios/{propio}/tramites")).Estado);
+    }
+
     /// <summary>RF-VIN-03 / RF-MAP-03: el ciudadano solo ve lo suyo; lo ajeno es 404.</summary>
     [Fact]
     public async Task Rf_Vin_03_CiudadanoVeSoloSusPredios()
