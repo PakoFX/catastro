@@ -60,7 +60,8 @@ function MiIdentidad() {
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6">
       {/* RF-CTA-16: sin validar, Mis predios manda de vuelta aquí; el regreso va al inicio. */}
-      {i?.probada ? <EnlaceRegreso to="/mis-predios" search={{}}>Mis predios</EnlaceRegreso> : <EnlaceRegreso to="/">Inicio</EnlaceRegreso>}
+      {/* #958: sin entregar la INE, Inicio solo regresaría aquí: no hay enlace de regreso. */}
+      {i?.probada ? <EnlaceRegreso to="/mis-predios" search={{}}>Mis predios</EnlaceRegreso> : i && i.estado !== 'sin_enviar' ? <EnlaceRegreso to="/">Inicio</EnlaceRegreso> : null}
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="font-serif text-h1">Mi identidad</h1>
@@ -76,6 +77,13 @@ function MiIdentidad() {
         <>
           {/* #919: primero quién es y cómo se le contacta; después sus documentos. */}
           <DatosCuenta datos={i.datos} moral={i.tipo_persona === 'moral'} />
+          {i.estado === 'sin_enviar' && (
+            <p role="status" className="rounded-md border border-info-fg/30 bg-info-bg p-4 text-info-fg">
+              {i.tipo_persona === 'moral'
+                ? 'Antes de usar el portal, sube los cuatro documentos de tu empresa. Mientras tanto solo puedes usar Mi identidad, Verificar documento y la Ayuda.'
+                : 'Antes de usar el portal, sube tu INE. Mientras tanto solo puedes usar Mi identidad, Verificar documento y la Ayuda.'}
+            </p>
+          )}
           {i.motivo && !i.probada && (
             <p role="alert" className="rounded-md border border-warning-fg/30 bg-warning-bg p-4 text-warning-fg">
               {i.motivo}

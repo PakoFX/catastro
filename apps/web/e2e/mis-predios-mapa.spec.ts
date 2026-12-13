@@ -489,10 +489,10 @@ test('EVE-8 · el diálogo recuerda la última solicitud por nombre y su motivo 
   await expect(dialogo.getByText('El Gestor rechazó el predio que termina en 0008: La INE no corresponde al dueño')).toBeVisible()
 })
 
-test('RF-CTA-16 · sin validar la identidad, «Mis predios» no ofrece vincular: pide validarla primero', async ({ page }) => {
+test('RF-CTA-16 · con la identidad en revisión, «Mis predios» no ofrece vincular: pide validarla primero', async ({ page }) => {
   await simularApi(page)
   await page.route('**/api/v1/cuentas/identidad', (r) =>
-    r.fulfill({ json: { estado: 'sin_enviar', probada: false, tipo_persona: 'fisica', motivo: null, documentos: [], datos: datosCuenta } }),
+    r.fulfill({ json: { estado: 'por_revisar', probada: false, tipo_persona: 'fisica', motivo: null, documentos: [], datos: datosCuenta } }),
   )
   await page.goto('/mis-predios')
   await expect(page.getByRole('heading', { name: 'Antes valida tu identidad' })).toBeVisible({ timeout: 15_000 })
