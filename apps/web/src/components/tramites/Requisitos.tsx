@@ -31,8 +31,12 @@ export function Requisitos({
                 {!r.obligatorio && <span className="text-muted-foreground"> (opcional)</span>}
               </p>
               {r.condicion && <p className="text-sd text-muted-foreground">{r.condicion}</p>}
+              {/* #918: lo ya entregado no se vuelve a pedir; el Gestor lo revisa en este trámite. */}
               {d?.de_mi_identidad && (
-                <p className="text-sd text-muted-foreground">INE tomada de «Mi identidad». El Gestor comprobará su vigencia en este trámite.</p>
+                <p className="text-sd text-muted-foreground">Ya lo entregaste en «Mi identidad». El Gestor comprobará su vigencia en este trámite.</p>
+              )}
+              {d?.tomado_de && (
+                <p className="text-sd text-muted-foreground">Ya lo entregaste en el trámite {d.tomado_de}. El Gestor lo revisará en este trámite.</p>
               )}
               {d && (
                 <a href={getArchivoDocumentoUrl(folio, d.id)} target="_blank" rel="noreferrer" className="text-sd font-semibold text-primary underline">
