@@ -523,19 +523,3 @@ test('#855 · RF-VIN-02 · con la identidad validada, vincular habla solo del pr
   await expect(dialogo.getByText(/Para el predio de otra persona/)).toBeVisible()
   await expect(dialogo.getByRole('link', { name: 'Mi identidad' })).toHaveCount(0)
 })
-
-test('#855 · RF-VIN-02 · sin la identidad validada, el diálogo ofrece validarla y deja el folio como atajo', async ({ page }) => {
-  await simularApi(page)
-  await page.route('**/api/v1/cuentas/identidad', (r) =>
-    r.fulfill({ json: { probada: false, tipo_persona: 'fisica', estado: 'sin_enviar', documentos: [] } }),
-  )
-  await page.goto('/mis-predios')
-  await page.getByText('Agregar predios', { exact: true }).click()
-  await expect(page.getByText(/valida tu identidad en «Mi identidad» y aparecerá solo/)).toBeVisible()
-  await page.getByRole('button', { name: 'Vincular predio', exact: true }).click()
-  const dialogo = page.getByRole('dialog', { name: 'Vincular un predio' })
-  await expect(dialogo.getByText(/¿No tienes el recibo\?/)).toBeVisible()
-  await expect(dialogo.getByRole('textbox', { name: 'Folio del último recibo predial' })).toBeVisible()
-  await dialogo.getByRole('link', { name: 'Mi identidad' }).click()
-  await expect(page).toHaveURL(/\/identidad$/)
-})

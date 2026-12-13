@@ -5,8 +5,8 @@ import type { ReactNode } from 'react'
 
 import { Contenedor } from '@/components/marco/Contenedor'
 import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
 import { getMiIdentidadQueryOptions } from '@/lib/api/endpoints/cuentas/cuentas'
+import { MiIdentidad } from '@/lib/api/modelos/miIdentidad.zod'
 import { consultaSesion, esPersonal } from '@/lib/sesion'
 
 /** Qué hacer según el estado de la validación (RF-CTA-16). */
@@ -50,16 +50,9 @@ export function RequiereIdentidad({ children }: { children: ReactNode }) {
   const sesion = useQuery(consultaSesion()).data?.data
   const aplica = !!sesion && !esPersonal(sesion.rol)
   const consulta = useQuery({ ...getMiIdentidadQueryOptions(), enabled: aplica, retry: false })
-  // Si no se pudo consultar, la pantalla sigue: quien bloquea de verdad es la API (403), y la pantalla muestra su error.
-  if (!aplica || consulta.isError) return children
-  const i = consulta.data?.data
-  if (!i) {
-    return (
-      <Contenedor className="py-12">
-        <Skeleton className="mx-auto h-64 w-full max-w-xl" />
-      </Contenedor>
-    )
-  }
-  if (i.probada) return children
-  return <ValidaTuIdentidad estado={i.estado} tipoPersona={i.tipo_persona} />
+  // Solo se reemplaza la pantalla cuando la API confirma (validado con Zod) que la identidad no está validada. Mientras
+  // tanto, o si la consulta falla, la pantalla sigue: quien bloquea de verdad es la API (403).
+  const i = MiIdentidad.safeParse(consulta.data?.data)
+  if (!aplica || !i.success || i.data.probada) return children
+  return <ValidaTuIdentidad estado={i.data.estado} tipoPersona={i.data.tipo_persona} />
 }
