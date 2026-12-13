@@ -17,6 +17,7 @@ public static class ServicioPredios
     {
         ArgumentNullException.ThrowIfNull(almacen);
         await using var tx = await almacen.Iniciar(ctx, ct);
+        await tx.ExigirIdentidad(ctx.ExigirActor(), ct);
         var mios = await tx.MisPredios(ct);
         await tx.Confirmar(ct);
         return mios;
@@ -92,10 +93,7 @@ public static class ServicioPredios
         ArgumentNullException.ThrowIfNull(almacen);
         var actor = ctx.ExigirActor();
         await using var tx = await almacen.Iniciar(ctx, ct);
-        if (actor.Rol == Rol.Moral && !await tx.IdentidadProbada(actor.UsuarioId, ct))
-        {
-            throw new Prohibido("tu cuenta de persona moral aún no está validada");
-        }
+        await tx.ExigirIdentidad(actor, ct);
         var r = await tx.PrediosSugeridos(ct);
         await tx.Confirmar(ct);
         return r;
@@ -116,10 +114,7 @@ public static class ServicioPredios
         ArgumentNullException.ThrowIfNull(folioRecibo);
         var actor = ctx.ExigirActor();
         await using var tx = await almacen.Iniciar(ctx, ct);
-        if (actor.Rol == Rol.Moral && !await tx.IdentidadProbada(actor.UsuarioId, ct))
-        {
-            throw new Prohibido("tu cuenta de persona moral aún no está validada");
-        }
+        await tx.ExigirIdentidad(actor, ct);
         // EVE-10: el conteo toma un candado por cuenta; los intentos simultáneos se forman y no pasan del máximo.
         var desde = reloj.Ahora().AddMinutes(-ReglasPredio.VentanaVincularMin);
         ReglasPredio.PuedeIntentarVincular(await tx.IntentosFallidosVinculacion(actor.UsuarioId, desde, ct));
