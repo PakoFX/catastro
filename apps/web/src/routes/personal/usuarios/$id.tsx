@@ -28,6 +28,7 @@ import {
   useReiniciarEfirma,
   useReactivarUsuario,
   useReiniciarTotp,
+  useReenviarInvitacion,
 } from '@/lib/api/endpoints/administracion/administracion'
 import { formatoFecha } from '@/lib/formato'
 import { idDeRuta } from '@/lib/parametros'
@@ -64,6 +65,7 @@ function DetalleUsuario() {
   const reiniciarEfirma = useReiniciarEfirma()
   const generarLlave = useGenerarLlaveFirma()
   const cerrarSesiones = useCerrarSesionesUsuario()
+  const reenviar = useReenviarInvitacion()
   const [rol, setRol] = useState<string>()
   const opcionesRol = useOpcionesRol()
 
@@ -71,7 +73,11 @@ function DetalleUsuario() {
   if (detalle.isError) throw detalle.error
   const d = detalle.data.data
   const u = d.usuario
-  const estado = estadoUsuario(u.estado)
+  // #869: el personal invitado que no ha elegido su contraseña no sale «Activo».
+  const invitacion = u.estado === 'activo' && d.invitacion_vence ? { vence: d.invitacion_vence, vencida: new Date(d.invitacion_vence) <= new Date() } : null
+  const estado = invitacion
+    ? { etiqueta: invitacion.vencida ? 'Invitación vencida' : 'Invitación pendiente', tono: 'aviso' as const }
+    : estadoUsuario(u.estado)
   const refrescarDetalle = (mensaje: string) => async () => {
     await queryClient.invalidateQueries({ queryKey: getDetalleUsuarioQueryOptions(id).queryKey })
     await conAviso(mensaje)()
@@ -103,6 +109,12 @@ function DetalleUsuario() {
           <Dato t="e.firma">{u.tiene_efirma ? 'Registrada' : 'Sin registrar'}</Dato>
           {d.tiene_llave_firma != null && <Dato t="Llave de firma">{d.tiene_llave_firma ? 'Vigente' : 'Sin generar'}</Dato>}
           <Dato t="Correo verificado">{d.correo_verificado ? 'Sí' : 'No'}</Dato>
+          {d.celular && <Dato t="Celular">{formatoCelular(d.celular)} · {d.celular_verificado ? 'verificado' : 'sin verificar'}</Dato>}
+          {invitacion && (
+            <Dato t="Invitación">
+              {invitacion.vencida ? `Venció el ${formatoFecha(invitacion.vence)}` : `Pendiente: vence el ${formatoFecha(invitacion.vence)}`}
+            </Dato>
+          )}
           <Dato t="Último acceso">{formatoFecha(u.ultimo_acceso)}</Dato>
           <Dato t="Alta">{formatoFecha(u.creado_en)}</Dato>
           <Dato t="Sesiones activas">{d.sesiones_activas}</Dato>
@@ -166,6 +178,16 @@ function DetalleUsuario() {
             />
           </div>
           <div className="flex flex-wrap gap-3 border-t pt-4">
+            {invitacion && (
+              <DialogoMotivo
+                disparador={<Button variant="outline">Reenviar invitación</Button>}
+                titulo="Reenviar la invitación"
+                descripcion="Le llega un enlace nuevo, válido por 72 horas, para elegir su contraseña. El enlace anterior deja de servir. Queda en la bitácora."
+                confirmar="Reenviar"
+                variante="default"
+                accion={() => reenviar.mutateAsync({ id }).then(refrescarDetalle('Invitación reenviada'))}
+              />
+            )}
             {u.estado === 'bloqueado' ? (
               <DialogoMotivo
                 disparador={<Button variant="outline">Desbloquear</Button>}
@@ -256,6 +278,12 @@ function DetalleUsuario() {
       </Panel>
     </AnchoPagina>
   )
+}
+
+/** +529211234567 → 921 123 4567. */
+function formatoCelular(celular: string) {
+  const d = celular.replace(/^\+52/, '')
+  return d.length === 10 ? `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}` : celular
 }
 
 function Dato({ t, children }: { t: string; children: ReactNode }) {

@@ -42,6 +42,8 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
         public long SesionesActivas { get; init; }
         public DateTime? EliminadaEn { get; init; }
         public string[] Permisos { get; init; } = [];
+        public string? Celular { get; init; }
+        public DateTime? InvitacionVence { get; init; }
     }
 
     private sealed class FilaAdmObjetivo
@@ -122,14 +124,26 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
                      WHERE s.usuario_id = v.usuario_id AND s.revocada_en IS NULL AND s.expira > now()
                        AND s.ultimo_uso > now() - interval '30 minutes') AS sesiones_activas,
                    ARRAY(SELECT rp.permiso FROM seguridad.rol_permiso rp JOIN seguridad.rol r USING (rol_id)
-                          WHERE r.clave = v.rol ORDER BY rp.permiso) AS permisos
-              FROM seguridad.v_usuario_admin v WHERE v.usuario_id = @id
+                          WHERE r.clave = v.rol ORDER BY rp.permiso) AS permisos,
+                   u.celular,
+                   -- #869: personal invitado que nunca ha entrado ni usado su enlace: cuándo vence el último.
+                   CASE WHEN v.ultimo_acceso IS NULL AND v.estado = 'activo'
+                             AND (SELECT r.base FROM seguridad.rol r WHERE r.clave = v.rol) IN ('GES', 'DIR', 'ADM')
+                             AND EXISTS (SELECT 1 FROM seguridad.token_un_uso t
+                                          WHERE t.usuario_id = v.usuario_id AND t.proposito = 'recuperar_password')
+                             AND NOT EXISTS (SELECT 1 FROM seguridad.token_un_uso t
+                                              WHERE t.usuario_id = v.usuario_id AND t.proposito = 'recuperar_password' AND t.usado_en IS NOT NULL)
+                        THEN (SELECT max(t.expira) FROM seguridad.token_un_uso t
+                               WHERE t.usuario_id = v.usuario_id AND t.proposito = 'recuperar_password' AND t.anulado_en IS NULL)
+                   END AS invitacion_vence
+              FROM seguridad.v_usuario_admin v JOIN seguridad.usuario u USING (usuario_id) WHERE v.usuario_id = @id
             """,
             new { id = id.Valor },
             ct));
         return f is null ? null : new UsuarioDetalle(
             f.Resumen(), f.CorreoVerificado, f.CelularVerificado, f.IntentosFallidos,
-            f.BloqueadoHasta is { } b ? Utc(b) : null, f.SesionesActivas, f.Permisos, f.EliminadaEn is { } e ? Utc(e) : null);
+            f.BloqueadoHasta is { } b ? Utc(b) : null, f.SesionesActivas, f.Permisos, f.EliminadaEn is { } e ? Utc(e) : null,
+            f.Celular, f.InvitacionVence is { } iv ? Utc(iv) : null);
     }
 
     public Task<bool> EsDirector(UsuarioId id, CancellationToken ct = default) =>
