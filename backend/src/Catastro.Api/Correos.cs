@@ -195,6 +195,16 @@ public static class Correos
          "El motivo está en el historial del caso."],
         ("Ver el caso", enlace), "Recibes este aviso porque atiendes trámites en el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
 
+    /// <summary>#917: asunto del aviso de casos sin Gestor; con él se cuida que salga una vez al día.</summary>
+    public const string AsuntoSinGestores = "Hay trámites sin Gestor · Catastro de Coatzacoalcos";
+
+    /// <summary>#917 (RF-CAS-05): hay casos que el reparto no pudo asignar porque no hay ningún Gestor disponible.</summary>
+    public static EnviarCorreo SinGestores(Correo para, int casos, string enlace) => new Plantilla(
+        AsuntoSinGestores, "Hay trámites sin Gestor",
+        [casos == 1 ? "Un trámite espera revisión y no hay ningún Gestor disponible para recibirlo." : $"{casos} trámites esperan revisión y no hay ningún Gestor disponible para recibirlos.",
+         "Revisa que haya Gestores activos que ya hayan entrado al sistema con su segundo factor. El reparto lo vuelve a intentar cada hora."],
+        ("Ver la bandeja", enlace), "Recibes este aviso porque diriges o administras el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
+
     /// <summary>RF-CAS-03: fecha de la visita. El domicilio no viaja por correo.</summary>
     public static EnviarCorreo Visita(Correo para, string folio, string cuando, string enlace) => new Plantilla(
         $"Programamos una visita · {folio}", "Programamos una visita",

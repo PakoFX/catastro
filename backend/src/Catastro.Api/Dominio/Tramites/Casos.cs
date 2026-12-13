@@ -58,7 +58,8 @@ public sealed record SolicitudSoltar(string Motivo);
 
 /// <param name="Id">Usuario del Gestor.</param>
 /// <param name="Abiertos">Casos que lleva y no han terminado.</param>
-public sealed record GestorCaso(long Id, string Nombre, int Abiertos);
+/// <param name="RecibidosMes">#917: casos que recibió en el mes (repartos, tomas y reasignaciones; cada trámite una vez).</param>
+public sealed record GestorCaso(long Id, string Nombre, int Abiertos, int RecibidosMes);
 
 /// <param name="Gestor">Usuario del Gestor que recibe el caso.</param>
 /// <param name="Motivo">Por qué se reasigna; queda en el historial del caso.</param>
@@ -774,8 +775,11 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
 }
 
 /// <summary>Devuelve en Openpay el cobro de un trámite rechazado sin plano. Lo que no es tarjeta queda como discrepancia.</summary>
-/// <summary>Trabajo <c>repartir_casos</c> (RF-CAS-05): corre como sistema y agenda la siguiente corrida.</summary>
-public sealed class ManejadorRepartirCasos(PgSistema sistema) : Catastro.Api.Trabajos.IManejadorTrabajo
+/// <summary>
+/// Trabajo <c>repartir_casos</c> (RF-CAS-05): corre como sistema y agenda la siguiente corrida. #917: si quedan casos
+/// sin Gestor (no hay ninguno disponible), avisa por correo al Director y al Administrador, una vez al día.
+/// </summary>
+public sealed class ManejadorRepartirCasos(PgSistema sistema, Configuracion config) : Catastro.Api.Trabajos.IManejadorTrabajo
 {
     public string Tipo => "repartir_casos";
 
@@ -783,6 +787,11 @@ public sealed class ManejadorRepartirCasos(PgSistema sistema) : Catastro.Api.Tra
     {
         await using var tx = await sistema.Iniciar(Contexto.Sistema(), ct);
         await tx.RepartirCasos(ct);
+        var (libres, correos) = await tx.AvisoSinGestores(Correos.AsuntoSinGestores, ct);
+        foreach (var correo in correos)
+        {
+            await tx.Encolar(Correos.SinGestores(Correo.Desde(correo), libres, $"{config.UrlPublica}/personal/bandeja"), null, ct);
+        }
         await tx.Confirmar(ct);
     }
 }

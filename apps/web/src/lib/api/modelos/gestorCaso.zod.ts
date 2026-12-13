@@ -10,7 +10,8 @@ import * as zod from 'zod';
 export const GestorCaso = zod.object({
   "id": zod.int().describe('Usuario del Gestor.'),
   "nombre": zod.string(),
-  "abiertos": zod.int().describe('Casos que lleva y no han terminado.')
+  "abiertos": zod.int().describe('Casos que lleva y no han terminado.'),
+  "recibidos_mes": zod.int().optional().describe('Casos que recibió en el mes: repartos, tomas y reasignaciones; cada trámite una vez (#917).')
 })
 
 export type GestorCaso = zod.input<typeof GestorCaso>;

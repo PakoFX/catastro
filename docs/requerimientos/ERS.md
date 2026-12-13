@@ -548,7 +548,7 @@ Se agregaron dos estados al PDF: `por_pagar` (expediente listo, falta el pago) y
 **Envío a revisión (DIO-11; cambio del 9 dic 2026).**
 - Subir el último documento obligatorio no cambia el estado: el solicitante pulsa «Enviar a revisión». Hasta entonces el trámite sigue en `recibido` y puede subir opcionales (por ejemplo, la carta poder) o cancelar.
 - La constancia, además, tiene que estar aceptada con su código (RF-TRA-12).
-- El reparto de casos (RF-CAS-05) cuenta desde el envío. La fecha límite (RF-TRA-04) sigue contando desde la solicitud, como dice el acuse.
+- El reparto de casos (RF-CAS-05) ocurre al enviar. La fecha límite (RF-TRA-04) sigue contando desde la solicitud, como dice el acuse.
 - Avanzan sin ese paso la corrección de observaciones y los bienes exentos que abre el Gestor (RF-MOV-10).
 
 **Cancelación por el solicitante (DIO-12; cambio del 9 dic 2026).**
@@ -941,7 +941,7 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | RF-CAS-02 | El Gestor pide un documento con su motivo: entra como obligatorio al expediente, el trámite pasa a observaciones y se avisa por correo | G2, S6 | 13 |
 | RF-CAS-03 | Programar visita con fecha visible al solicitante y registrar su resultado. Se programa en días hábiles de 8:00 a 15:00; antes de su fecha se puede mover, pero no registrar el resultado. Si no procede, se avisa al solicitante y el trámite no cambia de estado, pero no va al Director hasta que otra visita proceda | G2, G4 | 13 |
 | RF-CAS-04 | Toda autorización puede devolver con motivo para corregir o rechazar en definitiva con motivo | S7, C2, C4, C5 | 13 |
-| RF-CAS-05 | Reparto: un caso en revisión o pagado que ningún Gestor toma en un día hábil se asigna solo al Gestor activo con menos casos abiertos; en empate, al que lleva más tiempo sin recibir uno. Nunca a quien pidió el trámite. Cada toma, suelta, reparto y reasignación queda en el historial del caso (ADR-0010) | G1 | 13 |
+| RF-CAS-05 | Reparto: un caso que llega a revisión o a pagado se asigna solo, en ese momento, al Gestor activo que menos casos ha recibido en el mes (repartos, tomas y reasignaciones; el mismo trámite cuenta una vez), para no castigar al que termina rápido; en empate, al que lleva más tiempo sin recibir uno. Nunca a quien pidió el trámite, ni de regreso a quien lo acaba de soltar o devolver si hay otro disponible. Si no hay ningún Gestor disponible, se avisa por correo al Director y al Administrador (una vez al día) y se reintenta cada hora (cambio del 12 dic 2026, #917). Cada toma, suelta, reparto y reasignación queda en el historial del caso (ADR-0010) | G1 | 13 |
 | RF-CAS-06 | El Director o el Administrador asigna un caso libre o reasigna uno abierto a otro Gestor activo, con motivo, viendo cuántos casos lleva cada uno; cada asignación queda en el historial del caso y en la bitácora. Si el Administrador bloquea, da de baja o cambia de rol a un Gestor, sus casos abiertos vuelven al reparto (la liberación no reinicia el día hábil de espera) (ADR-0010, ADR-0011) | G1, M2 | 13 |
 | RF-COB-01 | El Gestor propone cobros por concepto y el Director los aprueba, devuelve o rechaza; sin aprobar no se pueden pagar | D6 | 13 |
 | RF-MOV-08 | Alta: DIR autoriza los precios, se paga, GES visita y traza, y DIR autoriza el plano; ahí se activa con clave. Si es exento, sin cobro. Si mide más, se cobra la diferencia antes de autorizar | C4, G2, D5, D6 | 13 |
