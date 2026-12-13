@@ -421,7 +421,7 @@ public static class ServicioTramites
         // #766: lo aprobado sí se rechaza, con su motivo, mientras el trámite siga en revisión.
         if ((doc.Estado.Aprobado() && evento is not EventoDocumento.Rechazar) || doc.Estado == EstadoDocumento.Rechazado)
         {
-            throw new Conflicto(doc.Estado.Aprobado() ? "Ese documento ya está aprobado" : "Otro Gestor ya rechazó ese documento");
+            throw new Conflicto(doc.Estado.Aprobado() ? "Ese documento ya está aprobado" : "Ese documento está rechazado; si fue un error, usa «Deshacer rechazo» y vuelve a revisarlo");
         }
         if (doc.Estado.Aprobado() && await tx.CobrosConElDirector(t.Id, ct))
         {
