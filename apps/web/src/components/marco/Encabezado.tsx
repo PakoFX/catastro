@@ -13,6 +13,7 @@ import { consultaSesion, esPersonal } from '@/lib/sesion'
 
 import { Contenedor } from './Contenedor'
 import { BarraAccesibilidad } from './BarraAccesibilidad'
+import { Buscador } from './Buscador'
 import { CuentaEncabezado } from './CuentaEncabezado'
 import { NotificacionesCiudadanas } from './NotificacionesCiudadanas'
 
@@ -68,6 +69,7 @@ export function Encabezado() {
           </nav>
           {!(personal && !verificando) && (
             <div className="ml-auto flex min-w-0 flex-1 items-center justify-end lg:ml-0 lg:flex-none lg:shrink-0">
+              {!verificando && <Buscador />}
               {sesion && verificando ? (
                 <Button onClick={() => cerrar.mutate()} disabled={cerrar.isPending}>
                   Cancelar inicio de sesión
