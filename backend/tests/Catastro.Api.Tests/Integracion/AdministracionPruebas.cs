@@ -792,7 +792,7 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         var (_, c) = await Adm();
         var ven = await Sesion((await CrearUsuario(Rol.Gestor)).Id, true);
         // Fecha futura única por corrida (la tabla es compartida entre pruebas).
-        var lunes = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(400 + Random.Shared.Next(300)); // dentro de los dos años que se aceptan
+        var lunes = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(400 + Random.Shared.Next(240)); // dentro de los dos años; sin cruzarse con la de periodos (644 a 720)
         lunes = lunes.AddDays(1 - (int)lunes.DayOfWeek);
         var fecha = lunes.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var sabado = lunes.AddDays(5).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -861,7 +861,7 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         var ges = await Sesion((await CrearUsuario(Rol.Gestor)).Id, true);
         static string Iso(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         // Dos semanas de lunes a viernes, lejos de hoy y de las demás pruebas.
-        var lunes = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(450 + Random.Shared.Next(200));
+        var lunes = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(650 + Random.Shared.Next(60)); // sin cruzarse con Rf_Adm_01 (400 a 639)
         lunes = lunes.AddDays(1 - (int)lunes.DayOfWeek);
         var hasta = lunes.AddDays(11); // viernes de la semana siguiente: 10 días hábiles
         var siguiente = hasta.AddDays(3); // lunes después del periodo
