@@ -514,7 +514,7 @@ test('RF-CAS-06 · el Director reasigna el caso a otro Gestor con motivo', async
   await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: casoActual() }))
   await page.route('**/api/v1/casos/gestores**', (r) => {
     expect(new URL(r.request().url()).searchParams.get('folio')).toBe(FOLIO)
-    const gestores = [{ id: 7, nombre: 'Gema Gestora', abiertos: 1 }, { id: 8, nombre: 'Iván Gestor', abiertos: 4 }]
+    const gestores = [{ id: 7, nombre: 'Gema Gestora', abiertos: 1, recibidos_mes: 5 }, { id: 8, nombre: 'Iván Gestor', abiertos: 4 }]
     return r.fulfill({ json: gestores.filter((g) => g.nombre !== asignado) })
   })
   let cuerpo: unknown
@@ -528,7 +528,7 @@ test('RF-CAS-06 · el Director reasigna el caso a otro Gestor con motivo', async
   await expect(page.getByRole('button', { name: 'Reasignar' })).toBeDisabled()
   await page.getByLabel('Gestor que lo recibe').click()
   await expect(page.getByRole('option', { name: /Iván Gestor/ })).toHaveCount(0)
-  await page.getByRole('option', { name: /Gema Gestora · 1 caso abierto/ }).click()
+  await page.getByRole('option', { name: /Gema Gestora · 1 caso abierto · 5 recibidos este mes/ }).click()
   await page.getByRole('button', { name: 'Reasignar' }).click()
   await page.getByLabel('Motivo').fill(motivo)
   await page.getByRole('dialog').getByRole('button', { name: 'Reasignar' }).click()

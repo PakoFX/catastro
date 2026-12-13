@@ -20,7 +20,7 @@ test('#686 · el botón de Ayuda del personal abre /personal/ayuda sin salir del
     await expect(page.getByRole('heading', { name: titulo, exact: true })).toBeVisible()
   }
   await page.getByText('¿Cómo tomo un caso y qué pasa si nadie lo toma?').click()
-  await expect(page.getByText('Gestor activo con menos casos abiertos', { exact: false })).toBeVisible()
+  await expect(page.getByText('Gestor activo que menos casos', { exact: false })).toBeVisible()
   await page.getByText('¿Qué es «Cotejar escritura»?').click()
   await expect(page.getByText('solo se aprueba si nombra al titular', { exact: false })).toBeVisible()
 })
