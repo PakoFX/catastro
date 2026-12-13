@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 
 import { Boton3D } from './Boton3D'
 import { plegarCreditos } from './creditos'
-import { type Base, CENTRO, ESTILO, fuentePredios, FUENTE_PREDIOS, LIMITES, pintarCartografia, verFondo } from './estilo'
+import { type Base, CENTRO, ESTILO, fuentePredios, FUENTE_PREDIOS, LIMITES, limitarAlejamiento, pintarCartografia, verFondo } from './estilo'
 import { activarVolumen, capasVolumen, colorPorCategoria, pintarVolumen, predioEnPunto } from './vista3d'
 
 // Cada casilla prende o apaga sus capas; cuál se ve en cada zoom lo decide el estilo (ZOOM).
@@ -55,6 +55,7 @@ export function MapaPredios({
     const m = new maplibregl.Map({ container: nodo.current!, style: ESTILO, center: CENTRO, zoom: 14, ...LIMITES, attributionControl: { compact: true } })
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
     plegarCreditos(m)
+    limitarAlejamiento(m)
     // El edificio en 3D gana al lote plano que queda detrás de él (predioEnPunto).
     m.on('click', (e) => {
       const uuid = predioEnPunto(m, e.point, 'predios', 'uuid')

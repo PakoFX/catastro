@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { Boton3D } from '@/components/mapa/Boton3D'
 import { plegarCreditos } from '@/components/mapa/creditos'
-import { CENTRO, ESTILO, fuente, fuentePredios, FUENTE_PREDIOS, LIMITES, pintarCartografia, verFondo, ZOOM, type Base } from '@/components/mapa/estilo'
+import { CENTRO, ESTILO, fuente, fuentePredios, FUENTE_PREDIOS, LIMITES, limitarAlejamiento, pintarCartografia, verFondo, ZOOM, type Base } from '@/components/mapa/estilo'
 import { activarVolumen, capasVolumen, colorPorCategoria, pintarVolumen, predioEnPunto } from '@/components/mapa/vista3d'
 import { useGeometria } from '@/lib/api/endpoints/mapa/mapa'
 import { useConsultaMedios } from '@/lib/pantalla'
@@ -120,6 +120,7 @@ export function MapaMunicipalDirector({
     })
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
     plegarCreditos(m)
+    limitarAlejamiento(m)
 
     // El edificio en 3D gana al lote plano que queda detrás de él (predioEnPunto).
     m.on('click', (e) => {
