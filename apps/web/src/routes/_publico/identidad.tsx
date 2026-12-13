@@ -58,7 +58,7 @@ function MiIdentidad() {
   const estado = ESTADOS_IDENTIDAD[i?.estado ?? ''] ?? ESTADOS_IDENTIDAD.sin_enviar!
   const abierta = !!i && !i.probada && i.estado !== 'rechazada'
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 sm:px-6">
+    <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6">
       {/* RF-CTA-16: sin validar, Mis predios manda de vuelta aquí; el regreso va al inicio. */}
       {i?.probada ? <EnlaceRegreso to="/mis-predios" search={{}}>Mis predios</EnlaceRegreso> : <EnlaceRegreso to="/">Inicio</EnlaceRegreso>}
       <header className="flex flex-wrap items-start justify-between gap-4">
