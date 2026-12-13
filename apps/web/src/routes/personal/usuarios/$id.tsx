@@ -32,6 +32,7 @@ import {
 } from '@/lib/api/endpoints/administracion/administracion'
 import { formatoFecha } from '@/lib/formato'
 import { idDeRuta } from '@/lib/parametros'
+import { PERMISOS_MIS_PREDIOS, tieneAlgunPermiso } from '@/lib/roles'
 import { exigirPermiso } from '@/lib/sesion-guardia'
 import { estadoUsuario, useOpcionesRol } from '@/lib/usuarios'
 
@@ -99,6 +100,14 @@ function DetalleUsuario() {
               Ver su actividad
             </Link>
           </Button>
+          {/* #915: ciudadano o persona moral: sus predios y lo que pidió de cada uno. */}
+          {tieneAlgunPermiso(d, PERMISOS_MIS_PREDIOS) && (
+            <Button asChild variant="outline">
+              <Link to="/personal/visor-catastral" search={{ usuario: u.id }}>
+                Ver sus predios en el mapa
+              </Link>
+            </Button>
+          )}
         </div>
       </div>
 

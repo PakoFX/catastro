@@ -83,12 +83,15 @@ export function MapaMunicipalDirector({
   predioSeleccionado,
   onSeleccionarPredio,
   onAcercar,
+  encuadre,
   margen = SIN_MARGEN,
   className,
 }: {
   predioSeleccionado?: string
   onSeleccionarPredio: (uuid: string) => void
   onAcercar?: () => void
+  /** #915: caja [oeste, sur, este, norte] que el mapa encuadra cuando cambia (los predios de un usuario). */
+  encuadre?: readonly number[] | null
   margen?: PaddingOptions
   className?: string
 }) {
@@ -194,6 +197,14 @@ export function MapaMunicipalDirector({
     if (mapa.getZoom() >= ZOOM.lotesDesde && enPantalla) return
     mapa.fitBounds(caja as LngLatBoundsLike, { padding: 40, maxZoom: 19 })
   }, [mapa, caja])
+
+  // #915: al elegir un usuario, el mapa encuadra todos sus predios.
+  const claveEncuadre = encuadre?.join(',')
+  useEffect(() => {
+    if (!mapa || !encuadre || encuadre.length !== 4) return
+    mapa.fitBounds(encuadre as unknown as LngLatBoundsLike, { padding: 60, maxZoom: ZOOM.lotesDesde + 1 })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo cuando cambia la caja, no la referencia del arreglo
+  }, [mapa, claveEncuadre])
 
   const ancho = useConsultaMedios('(min-width: 64rem)')
 
