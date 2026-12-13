@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { CampanaNotificaciones } from '@/components/marco/CampanaNotificaciones'
 import { Button } from '@/components/ui/button'
 import { DialogClose } from '@/components/ui/dialog'
-import { getAvisosCasosQueryOptions, getSolicitudesSoltarCasosQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
+import { getAvisosCasosQueryOptions, getConsultasQueryOptions, getSolicitudesSoltarCasosQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
 import { formatoDia, formatoFecha } from '@/lib/formato'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
 
@@ -16,14 +16,17 @@ export function NotificacionesPersonal({ permisos }: { permisos: string[] }) {
   const decideSoltar = permisos.includes('caso:reasignar:todos')
   const avisos = useQuery(getAvisosCasosQueryOptions({ query: { enabled: puedeRevisar, refetchInterval: 30_000 } }))
   const solicitudes = useQuery(getSolicitudesSoltarCasosQueryOptions({ query: { enabled: decideSoltar, refetchInterval: 30_000 } }))
+  // #923: las consultas que le toca contestar al Gestor (las suyas y las libres), arriba de todo.
+  const dudas = useQuery(getConsultasQueryOptions({ abiertas: true }, { query: { enabled: puedeRevisar, refetchInterval: 30_000 } }))
+  const porContestar = (dudas.data?.data ?? []).filter((c) => c.mia && c.espera_gestor)
   const lista = avisos.data?.data ?? []
   const pedidos = solicitudes.data?.data ?? []
   const pendientes = lista.some((aviso) => aviso.documentos_corregidos)
   const nuevos = lista.some((aviso) => aviso.nuevo)
   const urgentes = lista.some((aviso) => aviso.urgente)
-  const consultas = [puedeRevisar && avisos, decideSoltar && solicitudes].filter((c) => !!c)
-  const total = lista.length + pedidos.length
-  const resumen = pedidos.length > 0 ? 'hay solicitudes para soltar casos'
+  const consultas = [puedeRevisar && avisos, puedeRevisar && dudas, decideSoltar && solicitudes].filter((c) => !!c)
+  const total = lista.length + pedidos.length + porContestar.length
+  const resumen = porContestar.length > 0 ? 'hay consultas por contestar' : pedidos.length > 0 ? 'hay solicitudes para soltar casos'
     : pendientes ? 'hay documentos corregidos por revisar' : urgentes ? 'hay casos urgentes' : nuevos ? 'hay trámites nuevos' : 'hay avisos de asignación'
 
   return (
@@ -40,6 +43,17 @@ export function NotificacionesPersonal({ permisos }: { permisos: string[] }) {
           <p>No tienes notificaciones.</p>
         ) : (
           <ul className="divide-y divide-border">
+            {porContestar.map((c) => (
+              <li key={`consulta-${c.id}`}>
+                <DialogClose asChild>
+                  <Link to="/personal/consultas/$id" params={{ id: c.id }} className={enlace}>
+                    <span className="font-semibold">{c.atrasada ? 'Consulta atrasada' : 'Consulta nueva'} · {c.folio ?? 'general'}</span>
+                    <span className="text-sd text-muted-foreground">{c.solicitante ?? 'Un ciudadano'} espera tu respuesta{c.gestor ? '' : '; está libre y la toma quien conteste'}.</span>
+                    <span className="text-sd text-muted-foreground">{formatoFecha(c.ultimo_en)}</span>
+                  </Link>
+                </DialogClose>
+              </li>
+            ))}
             {pedidos.map((s) => (
               <li key={`soltar-${s.folio}`}>
                 <DialogClose asChild>
