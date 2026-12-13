@@ -39,7 +39,7 @@ public sealed partial class PgTx : IRepoDevolucion
             """,
             new { id = tramite.Valor }, ct));
 
-    private sealed record FilaAvisoCaso(string Folio, string Tipo, bool Recibido, string? Por, string? Lleva, string? Motivo, DateTime CreadoEn, bool DocumentosCorregidos, bool Nuevo);
+    private sealed record FilaAvisoCaso(string Folio, string Tipo, bool Recibido, string? Por, string? Lleva, string? Motivo, DateTime CreadoEn, bool DocumentosCorregidos, bool Nuevo, bool SoltarRechazado);
 
     /// <summary>
     /// #683: los casos que le dieron o le quitaron al Gestor en los últimos 3 días y siguen así. #916: también los
@@ -53,14 +53,15 @@ public sealed partial class PgTx : IRepoDevolucion
                    m.motivo, m.creado_en, false AS documentos_corregidos,
                    (m.tipo = 'reparto' AND m.a = @yo AND NOT EXISTS (
                         SELECT 1 FROM tramites.caso_movimiento p
-                         WHERE p.tramite_id = m.tramite_id AND p.movimiento_id < m.movimiento_id AND p.a IS NOT NULL)) AS nuevo
+                         WHERE p.tramite_id = m.tramite_id AND p.movimiento_id < m.movimiento_id AND p.a IS NOT NULL)) AS nuevo,
+                   m.tipo = 'rechazar_soltar' AS soltar_rechazado
               FROM tramites.caso_movimiento m
               JOIN tramites.tramite t USING (tramite_id)
               LEFT JOIN seguridad.usuario up ON up.usuario_id = m.por
               LEFT JOIN padron.persona pp ON pp.persona_id = up.persona_id
               LEFT JOIN seguridad.usuario ul ON ul.usuario_id = t.asignado_a
               LEFT JOIN padron.persona pl ON pl.persona_id = ul.persona_id
-             WHERE m.tipo IN ('reparto', 'reasignar') AND (m.a = @yo OR m.de = @yo) AND m.creado_en > now() - interval '3 days'
+             WHERE m.tipo IN ('reparto', 'reasignar', 'rechazar_soltar') AND (m.a = @yo OR m.de = @yo) AND m.creado_en > now() - interval '3 days'
                AND t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado')
                AND (t.asignado_a IS NOT DISTINCT FROM @yo) = (m.a = @yo)
                AND NOT EXISTS (SELECT 1 FROM tramites.caso_movimiento n
@@ -68,7 +69,7 @@ public sealed partial class PgTx : IRepoDevolucion
              ORDER BY m.creado_en DESC LIMIT 10
             ), correcciones AS (
             SELECT t.folio, t.tipo::text AS tipo, true AS recibido, NULL::text AS por, NULL::text AS lleva,
-                   NULL::text AS motivo, ultimo.creado_en, true AS documentos_corregidos, false AS nuevo
+                   NULL::text AS motivo, ultimo.creado_en, true AS documentos_corregidos, false AS nuevo, false AS soltar_rechazado
               FROM tramites.tramite t
               JOIN LATERAL (
                    SELECT e.de_estado, e.a_estado, e.creado_en, e.usuario_id
@@ -91,7 +92,7 @@ public sealed partial class PgTx : IRepoDevolucion
              ORDER BY ultimo.creado_en DESC LIMIT 10
             ), libres AS (
             SELECT t.folio, t.tipo::text AS tipo, false AS recibido, NULL::text AS por, NULL::text AS lleva,
-                   NULL::text AS motivo, llego.en AS creado_en, false AS documentos_corregidos, true AS nuevo
+                   NULL::text AS motivo, llego.en AS creado_en, false AS documentos_corregidos, true AS nuevo, false AS soltar_rechazado
               FROM tramites.tramite t
               JOIN LATERAL (SELECT max(e.creado_en) AS en FROM tramites.tramite_evento e
                              WHERE e.tramite_id = t.tramite_id AND e.a_estado IN ('en_revision', 'pagado')) llego ON true
@@ -107,7 +108,7 @@ public sealed partial class PgTx : IRepoDevolucion
             ORDER BY documentos_corregidos DESC, nuevo DESC, creado_en DESC, folio
             """,
             new { yo = yo.Valor }, ct)))
-            .Select(f => new AvisoCaso(f.Folio, EnumBd.Parse<TipoTramite>(f.Tipo), f.Recibido, f.Por, f.Lleva, f.Motivo, Utc(f.CreadoEn), f.DocumentosCorregidos, f.Nuevo))];
+            .Select(f => new AvisoCaso(f.Folio, EnumBd.Parse<TipoTramite>(f.Tipo), f.Recibido, f.Por, f.Lleva, f.Motivo, Utc(f.CreadoEn), f.DocumentosCorregidos, f.Nuevo, f.SoltarRechazado))];
 
     /// <summary>#683: a quién se le manda correo por un movimiento del caso (solo el sistema).</summary>
     public async Task<IReadOnlyList<(string Correo, bool Recibe, string Folio)>> AvisosDeCaso(long movimiento, CancellationToken ct = default) =>
@@ -124,14 +125,24 @@ public sealed partial class PgTx : IRepoDevolucion
             ct));
 
     /// <summary>RF-CAS-01: el Gestor deja libre su caso, con motivo (0054).</summary>
-    public Task SoltarCaso(TramiteId tramite, UsuarioId de, string motivo, CancellationToken ct = default) =>
-        Conexion.ExecuteAsync(Cmd(
-            """
-            UPDATE tramites.tramite SET asignado_a = NULL, asignado_en = NULL WHERE tramite_id = @id;
-            INSERT INTO tramites.caso_movimiento (tramite_id, tipo, de, por, motivo) VALUES (@id, 'soltar', @de, @de, @motivo);
-            """,
-            new { id = tramite.Valor, de = de.Valor, motivo },
-            ct));
+    /// <summary>#926: el Gestor que lleva el caso pide soltarlo (<c>ok</c>, <c>pendiente</c>, <c>cerrado</c>, <c>libre</c>, <c>ajeno</c> o <c>prohibido</c>).</summary>
+    public async Task<string> PedirSoltar(TramiteId tramite, string motivo, CancellationToken ct = default) =>
+        await Conexion.ExecuteScalarAsync<string>(Cmd(
+            "SELECT tramites.pedir_soltar(@id, @motivo)", new { id = tramite.Valor, motivo }, ct)) ?? "prohibido";
+
+    /// <summary>#926: el Director decide la solicitud de soltar el caso; con <paramref name="gestor"/> nulo, elige el sistema.</summary>
+    public async Task<string> DecidirSoltar(TramiteId tramite, bool aprobar, UsuarioId? gestor, string? motivo, CancellationToken ct = default) =>
+        await Conexion.ExecuteScalarAsync<string>(Cmd(
+            "SELECT tramites.decidir_soltar(@id, @aprobar, @gestor, @motivo)",
+            new { id = tramite.Valor, aprobar, gestor = gestor?.Valor, motivo },
+            ct)) ?? "prohibido";
+
+    private sealed record FilaSolicitudSoltar(string Folio, string Tipo, long GestorId, string Gestor, int Abiertos, string Motivo, DateTime PedidoEn);
+
+    public async Task<IReadOnlyList<SolicitudSoltarCaso>> SolicitudesSoltar(CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaSolicitudSoltar>(Cmd(
+            "SELECT folio, tipo, gestor_id, gestor, abiertos, motivo, pedido_en FROM tramites.solicitudes_soltar()", null, ct)))
+            .Select(f => new SolicitudSoltarCaso(f.Folio, EnumBd.Parse<TipoTramite>(f.Tipo), f.GestorId, f.Gestor, f.Abiertos, f.Motivo, Utc(f.PedidoEn)))];
 
     /// <summary>RF-CAS-05 (#917): reparte los casos libres al Gestor que menos ha recibido en el mes (solo el sistema). Devuelve cuántos.</summary>
     public Task<int> RepartirCasos(CancellationToken ct = default) =>
@@ -207,7 +218,7 @@ public sealed partial class PgTx : IRepoDevolucion
 
     private sealed record FilaCaso(
         long TramiteId, string? AsignadoNombre, long? AsignadoA, string? MotivoCambio, decimal? Porcentaje, string? Transmite, string? ClaveSolicitada, string? CausaBaja,
-        bool DatosDePersonal, bool FaltaAceptar, string? Devolucion);
+        bool DatosDePersonal, bool FaltaAceptar, string? Devolucion, string? SoltarGestor, string? SoltarMotivo, DateTime? SoltarPedidoEn);
 
     private sealed record FilaMovimientoCaso(string Tipo, string? De, string? A, string? Por, string? Motivo, DateTime CreadoEn);
 
@@ -222,8 +233,12 @@ public sealed partial class PgTx : IRepoDevolucion
                    coalesce(seguridad.rol_actual() IN ('GES', 'DIR', 'ADM'), false) AS datos_de_personal,
                    t.tipo = 'no_adeudo' AND t.estado = 'recibido' AND NOT EXISTS (
                        SELECT 1 FROM tramites.aceptacion a WHERE a.tramite_id = t.tramite_id AND a.aceptada_en IS NOT NULL) AS falta_aceptar,
-                   tramites.devolucion_pendiente(t.tramite_id) AS devolucion
+                   tramites.devolucion_pendiente(t.tramite_id) AS devolucion,
+                   CASE WHEN sp.movimiento_id IS NOT NULL THEN {NombreDe("p")} END AS soltar_gestor,
+                   sp.motivo AS soltar_motivo, sp.creado_en AS soltar_pedido_en
               FROM tramites.tramite t
+              LEFT JOIN tramites.caso_movimiento sp
+                     ON seguridad.rol_actual() IN ('GES', 'DIR', 'ADM') AND sp.movimiento_id = tramites.soltar_pendiente(t.tramite_id)
               LEFT JOIN seguridad.usuario u ON u.usuario_id = t.asignado_a
               LEFT JOIN padron.persona p ON p.persona_id = u.persona_id
               LEFT JOIN padron.persona tr ON tr.persona_id = t.transmite_id
@@ -277,7 +292,10 @@ public sealed partial class PgTx : IRepoDevolucion
             tipos,
             movimientos,
             f.DatosDePersonal ? f.Devolucion : null,
-            retirables);
+            retirables,
+            f.DatosDePersonal && f.SoltarMotivo is not null && f.SoltarPedidoEn is { } pedido
+                ? new SoltarPedido(f.SoltarGestor ?? "", f.SoltarMotivo, Utc(pedido))
+                : null);
     }
 
     /// <summary><c>false</c> si el tipo no existe, lo consulta el sistema (DIO-13) o ya se había pedido.</summary>

@@ -40,7 +40,12 @@ export const CasoTramite = zod.object({
   "retirables": zod.array(zod.object({
   "clave": zod.string(),
   "nombre": zod.string()
-})).nullish().describe('#766: lo que pidió el Gestor y el solicitante aún no sube; se puede retirar si se pidió por error. Solo para el personal.')
+})).nullish().describe('#766: lo que pidió el Gestor y el solicitante aún no sube; se puede retirar si se pidió por error. Solo para el personal.'),
+  "soltar_pedido": zod.union([zod.null(),zod.object({
+  "gestor": zod.string(),
+  "motivo": zod.string(),
+  "pedido_en": zod.iso.datetime({"offset":true})
+}).describe('#926: la solicitud del Gestor para soltar el caso, mientras el Director decide.')]).optional().describe('#926: el Gestor que lo lleva pidió soltarlo y el Director aún no decide. Solo para el personal.')
 })
 
 export type CasoTramite = zod.input<typeof CasoTramite>;

@@ -35,7 +35,8 @@ import {
   DocumentoRevision,
   GestorCaso,
   PaginaTramites,
-  RequisitoServicio
+  RequisitoServicio,
+  SolicitudSoltarCaso
 } from '../../modelos';
 import type {
   AvisoCasoOutput,
@@ -46,6 +47,7 @@ import type {
   ConsultaIneOutput,
   ConsultasIneOutput,
   DatosCaptura,
+  DecisionSoltar,
   DetalleTramiteOutput,
   DocumentoEmitidoOutput,
   DocumentoRevisionOutput,
@@ -65,6 +67,7 @@ import type {
   SolicitudDocumento,
   SolicitudReasignacion,
   SolicitudSoltar,
+  SolicitudSoltarCasoOutput,
   SolicitudTramite,
   SolicitudVisita,
   SubidaDocumento
@@ -3445,7 +3448,7 @@ export const getSoltarCasoUrl = (folio: string,) => {
 }
 
 /**
- * @summary RF-CAS-01: el Gestor deja libre un trámite suyo, con motivo.
+ * @summary RF-CAS-01 (#926): el Gestor pide soltar un caso suyo, con motivo; lo sigue llevando hasta que el Director decide.
  */
 export const soltarCaso = async (folio: string,
     solicitudSoltar: SolicitudSoltar, options?: RequestInit): Promise<soltarCasoResponseSuccess> => {
@@ -3526,7 +3529,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type SoltarCasoMutationError = globalThis.Error & { info?: Problema; status?: number }
     export type SoltarCasoMutationVariables = {folio: string;data: SolicitudSoltar}
 
-    /** @summary RF-CAS-01: el Gestor deja libre un trámite suyo, con motivo. */
+    /** @summary RF-CAS-01 (#926): el Gestor pide soltar un caso suyo, con motivo; lo sigue llevando hasta que el Director decide. */
 export const useSoltarCaso = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof soltarCaso>>, TError,SoltarCasoMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
@@ -3537,7 +3540,282 @@ export const useSoltarCaso = <TError = globalThis.Error & { info?: Problema; sta
       > => {
       return useMutation(getSoltarCasoMutationOptions(options), queryClient);
     }
-    export type reasignarCasoResponse200 = {
+    export type decidirSoltarCasoResponse200 = {
+  data: CasoTramiteOutput
+  status: 200
+}
+
+export type decidirSoltarCasoResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type decidirSoltarCasoResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type decidirSoltarCasoResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type decidirSoltarCasoResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type decidirSoltarCasoResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type decidirSoltarCasoResponseSuccess = (decidirSoltarCasoResponse200) & {
+  headers: Headers;
+};
+export type decidirSoltarCasoResponseError = (decidirSoltarCasoResponse401 | decidirSoltarCasoResponse403 | decidirSoltarCasoResponse404 | decidirSoltarCasoResponse409 | decidirSoltarCasoResponse422) & {
+  headers: Headers;
+};
+
+export const getDecidirSoltarCasoUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/caso/soltar/decision`
+}
+
+/**
+ * @summary RF-CAS-06 (#926): el Director aprueba (y elige otro Gestor o deja que elija el sistema) o rechaza con motivo la solicitud de soltar el caso. Permiso `caso:reasignar:todos`.
+ */
+export const decidirSoltarCaso = async (folio: string,
+    decisionSoltar: DecisionSoltar, options?: RequestInit): Promise<decidirSoltarCasoResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getDecidirSoltarCasoUrl(folio),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(decisionSoltar)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: decidirSoltarCasoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : decidirSoltarCasoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? CasoTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as decidirSoltarCasoResponseSuccess
+}
+
+
+
+
+
+export const getDecidirSoltarCasoMutationKey = () => ['decidirSoltarCaso'] as const;
+
+export const getDecidirSoltarCasoMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decidirSoltarCaso>>, TError,DecidirSoltarCasoMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof decidirSoltarCaso>>, TError,DecidirSoltarCasoMutationVariables, TContext> => {
+
+const mutationKey = getDecidirSoltarCasoMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof decidirSoltarCaso>>, DecidirSoltarCasoMutationVariables> = (props) => {
+          const {folio,data} = props ?? {};
+
+          return  decidirSoltarCaso(folio,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DecidirSoltarCasoMutationResult = NonNullable<Awaited<ReturnType<typeof decidirSoltarCaso>>>
+    export type DecidirSoltarCasoMutationBody = DecisionSoltar
+    export type DecidirSoltarCasoMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type DecidirSoltarCasoMutationVariables = {folio: string;data: DecisionSoltar}
+
+    /** @summary RF-CAS-06 (#926): el Director aprueba (y elige otro Gestor o deja que elija el sistema) o rechaza con motivo la solicitud de soltar el caso. Permiso `caso:reasignar:todos`. */
+export const useDecidirSoltarCaso = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decidirSoltarCaso>>, TError,DecidirSoltarCasoMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof decidirSoltarCaso>>,
+        TError,
+        DecidirSoltarCasoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDecidirSoltarCasoMutationOptions(options), queryClient);
+    }
+    export type solicitudesSoltarCasosResponse200 = {
+  data: SolicitudSoltarCasoOutput[]
+  status: 200
+}
+
+export type solicitudesSoltarCasosResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type solicitudesSoltarCasosResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type solicitudesSoltarCasosResponseSuccess = (solicitudesSoltarCasosResponse200) & {
+  headers: Headers;
+};
+export type solicitudesSoltarCasosResponseError = (solicitudesSoltarCasosResponse401 | solicitudesSoltarCasosResponse403) & {
+  headers: Headers;
+};
+
+export const getSolicitudesSoltarCasosUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/casos/solicitudes-soltar`
+}
+
+/**
+ * @summary RF-CAS-06 (#926): solicitudes de los Gestores para soltar casos, de la más antigua a la más nueva. Permiso `caso:reasignar:todos`.
+ */
+export const solicitudesSoltarCasos = async ( options?: RequestInit): Promise<solicitudesSoltarCasosResponseSuccess> => {
+
+  const res = await fetch(getSolicitudesSoltarCasosUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: solicitudesSoltarCasosResponseError['data'], status?: number} = new globalThis.Error();
+    const data : solicitudesSoltarCasosResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(SolicitudSoltarCaso).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as solicitudesSoltarCasosResponseSuccess
+}
+
+
+
+
+
+export const getSolicitudesSoltarCasosQueryKey = () => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/casos/solicitudes-soltar`
+    ] as const;
+    }
+
+
+export const getSolicitudesSoltarCasosQueryOptions = <TData = Awaited<ReturnType<typeof solicitudesSoltarCasos>>, TError = globalThis.Error & { info?: Problema; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof solicitudesSoltarCasos>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getSolicitudesSoltarCasosQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof solicitudesSoltarCasos>>> = ({ signal }) => solicitudesSoltarCasos({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof solicitudesSoltarCasos>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type SolicitudesSoltarCasosQueryResult = NonNullable<Awaited<ReturnType<typeof solicitudesSoltarCasos>>>
+export type SolicitudesSoltarCasosQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary RF-CAS-06 (#926): solicitudes de los Gestores para soltar casos, de la más antigua a la más nueva. Permiso `caso:reasignar:todos`. */
+export function useSolicitudesSoltarCasos<TData = Awaited<ReturnType<typeof solicitudesSoltarCasos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof solicitudesSoltarCasos>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof solicitudesSoltarCasos>>,
+          TError,
+          Awaited<ReturnType<typeof solicitudesSoltarCasos>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary RF-CAS-06 (#926): solicitudes de los Gestores para soltar casos, de la más antigua a la más nueva. Permiso `caso:reasignar:todos`. */
+export function useSolicitudesSoltarCasos<TData = Awaited<ReturnType<typeof solicitudesSoltarCasos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof solicitudesSoltarCasos>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof solicitudesSoltarCasos>>,
+          TError,
+          Awaited<ReturnType<typeof solicitudesSoltarCasos>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary RF-CAS-06 (#926): solicitudes de los Gestores para soltar casos, de la más antigua a la más nueva. Permiso `caso:reasignar:todos`. */
+export function useSolicitudesSoltarCasos<TData = Awaited<ReturnType<typeof solicitudesSoltarCasos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof solicitudesSoltarCasos>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary RF-CAS-06 (#926): solicitudes de los Gestores para soltar casos, de la más antigua a la más nueva. Permiso `caso:reasignar:todos`. */
+export function useSolicitudesSoltarCasos<TData = Awaited<ReturnType<typeof solicitudesSoltarCasos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof solicitudesSoltarCasos>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getSolicitudesSoltarCasosQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type reasignarCasoResponse200 = {
   data: CasoTramiteOutput
   status: 200
 }

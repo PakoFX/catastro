@@ -44,11 +44,12 @@ public sealed class BandejaCasoPruebas(ApiDePrueba api) : IClassFixture<ApiDePru
     private static JsonElement Fila(JsonElement pagina, string folio) =>
         pagina.GetProperty("elementos").EnumerateArray().Single(t => t.GetProperty("folio").GetString() == folio);
 
+    /// <summary>#926: soltar ya no deja el caso libre; el Gestor lo pide y lo sigue llevando hasta que el Director decide.</summary>
     [Fact]
     public async Task SoltarPideMotivoYTomarYSoltarQuedanEnElHistorial()
     {
         var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
-        var (cGes, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (cGes, ges) = await Escenario.ClienteCon(api, Rol.Gestor);
         var (cOtro, _) = await Escenario.ClienteCon(api, Rol.Gestor);
         var (folio, _) = await Cedula(cCiu, ciu);
         string R(string s) => $"/api/v1/tramites/{folio}{s}";
@@ -59,13 +60,15 @@ public sealed class BandejaCasoPruebas(ApiDePrueba api) : IClassFixture<ApiDePru
 
         var (e, caso) = await Post(cGes, R("/caso/soltar"), new { motivo = "Me toca ventanilla" });
         Assert.Equal(HttpStatusCode.OK, e);
-        Assert.Equal(JsonValueKind.Null, caso.GetProperty("asignado").ValueKind);
+        Assert.True(caso.GetProperty("mio").GetBoolean()); // sigue siendo suyo
+        Assert.Equal("Me toca ventanilla", caso.GetProperty("soltar_pedido").GetProperty("motivo").GetString());
         var movimientos = caso.GetProperty("movimientos").EnumerateArray().ToList();
-        Assert.Equal(["tomar", "soltar"], movimientos.Select(m => m.GetProperty("tipo").GetString() ?? "(null)").ToArray());
+        Assert.Equal(["tomar", "pedir_soltar"], movimientos.Select(m => m.GetProperty("tipo").GetString() ?? "(null)").ToArray());
         Assert.Equal("Prueba Integración", movimientos[0].GetProperty("por").GetString());
         Assert.Equal("Me toca ventanilla", movimientos[1].GetProperty("motivo").GetString());
+        Assert.Equal(ges.Valor, await Escenario.Escalar<long>("SELECT asignado_a FROM tramites.tramite WHERE folio = @folio", new { folio }));
 
-        // Ya libre: soltarlo otra vez no se puede.
+        // Ya pedido: no se pide dos veces.
         Assert.Equal(HttpStatusCode.Conflict, (await Post(cGes, R("/caso/soltar"), new { motivo = "Lo suelto otra vez" })).Estado);
         // El ciudadano no ve el historial del caso.
         Assert.Equal(JsonValueKind.Null, (await Get(cCiu, R("/caso"))).GetProperty("movimientos").ValueKind);
