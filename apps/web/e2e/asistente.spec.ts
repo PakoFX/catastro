@@ -17,6 +17,7 @@ test('Las seis fichas se abren en tres toques y cada salida pública tiene desti
   for (const { inicio, fin } of caminos) {
     if (inicio) await zona.getByRole('button', { name: inicio }).click()
     await zona.getByRole('button', { name: fin.opcion, exact: true }).click()
+    if (fin.destino === 'otro') await expect(zona.locator('a[href^="tel:"]')).toBeVisible()
     const ruta = fin.destino === 'otro' ? '/ayuda' : fin.destino === 'verificar' ? '/verificar' : '/registro'
     await expect(zona.locator('a[href^="/"]').first()).toHaveAttribute('href', ruta)
     if (fin.tipo) {
@@ -49,8 +50,8 @@ for (const probada of [false, true]) {
     for (const { inicio, fin } of caminos) {
       if (inicio) await dialogo.getByRole('button', { name: inicio }).press('Enter')
       await dialogo.getByRole('button', { name: fin.opcion, exact: true }).press('Enter')
-      if (fin.destino === 'otro') await expect(dialogo.locator('a[href^="tel:"]')).toBeVisible()
-      const rutas = { verificar: '/verificar', otro: '/ayuda', pago: '/recibos', seguimiento: '/mis-tramites', ficha: fin.tipo === 'recibos' ? '/recibos' : '/mis-predios', predio: '/mis-predios' }
+      if (fin.destino === 'otro' && !probada) await expect(dialogo.locator('a[href^="tel:"]')).toBeVisible()
+      const rutas = { verificar: '/verificar', otro: probada ? '/mis-consultas' : '/ayuda', pago: '/recibos', seguimiento: '/mis-tramites', ficha: fin.tipo === 'recibos' ? '/recibos' : '/mis-predios', predio: '/mis-predios' }
       const ruta = probada || ['verificar', 'otro'].includes(fin.destino) ? rutas[fin.destino] : '/identidad'
       await expect(dialogo.locator('a[href^="/"]').first()).toHaveAttribute('href', new RegExp('^' + ruta + '(\\?|$)'))
       await dialogo.getByRole('button', { name: 'Regresar' }).press('Enter')
@@ -58,3 +59,21 @@ for (const probada of [false, true]) {
     }
   })
 }
+
+test('#922 · una empresa validada llega desde el asistente a la consulta general', async ({ page }) => {
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: {
+    rol: 'MOR', nombre: 'Empresa', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['tramite:solicitar:instrumento'],
+  } }))
+  await page.route('**/api/v1/cuentas/identidad', (r) => r.fulfill({ json: {
+    probada: true, tipo_persona: 'moral', estado: 'validada', motivo: null, documentos: [],
+  } }))
+  await page.route('**/api/v1/consultas**', (r) => r.fulfill({ json: [] }))
+  await page.goto('/')
+  const zona = page.getByRole('region', { name: 'Orientación' })
+  const enlace = zona.getByRole('link', { name: 'Hablar con un Gestor' })
+  await expect(enlace).toHaveCount(0)
+  await zona.getByRole('button', { name: /Mi caso es otro/ }).click()
+  await enlace.click()
+  await expect(page).toHaveURL('/mis-consultas')
+  await expect(page.getByText('Nueva consulta general', { exact: true })).toBeVisible()
+})
