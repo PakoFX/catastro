@@ -84,6 +84,9 @@ export function FichaTramite({
       {/* El texto cambia con el estado: en teléfono se reservan 3 renglones (el más largo). */}
       <p role="status" className="min-h-[calc(3lh+2rem)] rounded-md bg-card p-4 text-b1 inset-ring inset-ring-border sm:min-h-0">
         {estado.ayuda} Fecha límite de atención: <strong>{formatoDia(t.fecha_limite)}</strong>.
+        <span className="mt-1 block text-sd text-muted-foreground">
+          El plazo cuenta solo días hábiles: no cuenta sábados, domingos ni días inhábiles.
+        </span>
       </p>
 
       {barra}

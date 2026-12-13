@@ -3,6 +3,7 @@ import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { DialogoDiaInhabil } from '@/components/catalogos/DialogoDiaInhabil'
+import { DialogoPeriodoInhabil } from '@/components/catalogos/DialogoPeriodoInhabil'
 import { DialogoRequisito } from '@/components/catalogos/DialogoRequisito'
 import { DialogoTipoDocumento, type FilaTipoDocumento } from '@/components/catalogos/DialogoTipoDocumento'
 import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
@@ -35,7 +36,14 @@ export function NuevoRegistro({ catalogo, documentos, onHecho }: { catalogo: str
       <Plus aria-hidden /> {texto}
     </Button>
   )
-  if (catalogo === 'dia_inhabil') return <DialogoDiaInhabil onHecho={onHecho} />
+  if (catalogo === 'dia_inhabil') {
+    return (
+      <div className="flex flex-wrap justify-end gap-2">
+        <DialogoPeriodoInhabil onHecho={onHecho} />
+        <DialogoDiaInhabil onHecho={onHecho} />
+      </div>
+    )
+  }
   if (catalogo === 'tipo_documento') return <DialogoTipoDocumento disparador={nuevo('Nuevo tipo de documento')} onHecho={onHecho} />
   if (catalogo === 'requisito_tramite') return <DialogoRequisito documentos={documentos} disparador={nuevo('Nuevo requisito')} onHecho={onHecho} />
   return null
