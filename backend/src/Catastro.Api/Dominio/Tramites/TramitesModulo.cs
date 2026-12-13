@@ -139,14 +139,14 @@ public sealed class TramitesModulo : IModulo
     private static async Task<Ok<PaginaTramites>> MisTramites([AsParameters] ConsultaTramites c, Sesion s, Pg pg, CancellationToken ct)
     {
         ExigirAlguno(s, Solicitar);
-        var p = await ServicioTramites.Listar(pg, s.Ctx, c.Filtro(abiertosPorOmision: false), ct);
+        var p = await ServicioTramites.Listar(pg, s.Ctx, c.Filtro(bandeja: false), ct);
         return TypedResults.Ok(new PaginaTramites([.. p.Elementos.Select(ResumenTramiteDto.De)], p.Total));
     }
 
     private static async Task<Ok<PaginaTramites>> Bandeja([AsParameters] ConsultaTramites c, Sesion s, Pg pg, CancellationToken ct)
     {
         s.Exigir("tramite:ver:todos");
-        var p = await ServicioTramites.Listar(pg, s.Ctx, c.Filtro(abiertosPorOmision: true), ct);
+        var p = await ServicioTramites.Listar(pg, s.Ctx, c.Filtro(bandeja: true), ct);
         return TypedResults.Ok(new PaginaTramites([.. p.Elementos.Select(ResumenTramiteDto.De)], p.Total));
     }
 

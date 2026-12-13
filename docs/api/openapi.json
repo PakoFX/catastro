@@ -6800,6 +6800,15 @@
               "type": "string"
             },
             "required": false
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "#927: `prioridad` (por omisión: urgente, alta y normal; dentro de cada una, el que vence antes) o `recientes` (del más nuevo al más viejo).",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
           }
         ],
         "responses": {
@@ -18207,6 +18216,29 @@
           },
           "titular": {
             "type": "string"
+          },
+          "dias_transcurridos": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "#927: días hábiles desde que se solicitó; `null` si terminó."
+          },
+          "documento_esperando": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "#927: días hábiles que lleva esperando revisión el documento más viejo; `null` si no hay o no es del personal."
+          },
+          "prioridad": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "#927: `urgente`, `alta` o `normal`; solo para el personal y en casos abiertos."
           }
         }
       },
@@ -20968,6 +21000,10 @@
           "soltar_rechazado": {
             "type": "boolean",
             "description": "#926: el Director no aprobó que soltara el caso; sigue siendo suyo."
+          },
+          "urgente": {
+            "type": "boolean",
+            "description": "#927: un caso suyo con plazo legal, vencido o con 3 días hábiles o menos; `creado_en` es su fecha límite."
           }
         }
       },
