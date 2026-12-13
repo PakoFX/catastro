@@ -5,7 +5,7 @@ import { CampanaNotificaciones } from '@/components/marco/CampanaNotificaciones'
 import { Button } from '@/components/ui/button'
 import { DialogClose } from '@/components/ui/dialog'
 import { getAvisosCasosQueryOptions, getSolicitudesSoltarCasosQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
-import { formatoFecha } from '@/lib/formato'
+import { formatoDia, formatoFecha } from '@/lib/formato'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
 
 const enlace = 'flex flex-col gap-1 rounded-sm p-3 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring'
@@ -20,10 +20,11 @@ export function NotificacionesPersonal({ permisos }: { permisos: string[] }) {
   const pedidos = solicitudes.data?.data ?? []
   const pendientes = lista.some((aviso) => aviso.documentos_corregidos)
   const nuevos = lista.some((aviso) => aviso.nuevo)
+  const urgentes = lista.some((aviso) => aviso.urgente)
   const consultas = [puedeRevisar && avisos, decideSoltar && solicitudes].filter((c) => !!c)
   const total = lista.length + pedidos.length
   const resumen = pedidos.length > 0 ? 'hay solicitudes para soltar casos'
-    : pendientes ? 'hay documentos corregidos por revisar' : nuevos ? 'hay trámites nuevos' : 'hay avisos de asignación'
+    : pendientes ? 'hay documentos corregidos por revisar' : urgentes ? 'hay casos urgentes' : nuevos ? 'hay trámites nuevos' : 'hay avisos de asignación'
 
   return (
     <CampanaNotificaciones descripcion="Consulta los avisos de tu cuenta de Personal."
@@ -51,21 +52,23 @@ export function NotificacionesPersonal({ permisos }: { permisos: string[] }) {
               </li>
             ))}
             {lista.map((aviso) => (
-              <li key={`${aviso.folio}-${aviso.documentos_corregidos ?? false}-${aviso.nuevo ?? false}`}>
+              <li key={`${aviso.folio}-${aviso.documentos_corregidos ?? false}-${aviso.nuevo ?? false}-${aviso.urgente ?? false}`}>
                 <DialogClose asChild>
                   <Link to="/personal/bandeja/$folio" params={{ folio: aviso.folio }} className={enlace}>
                     <span className="font-semibold">
-                      {aviso.documentos_corregidos ? 'Documentos corregidos' : aviso.nuevo ? 'Trámite nuevo'
+                      {aviso.documentos_corregidos ? 'Documentos corregidos' : aviso.urgente ? 'Caso urgente' : aviso.nuevo ? 'Trámite nuevo'
                         : aviso.soltar_rechazado ? 'No se aprobó soltar el caso' : aviso.recibido ? 'Caso asignado' : 'Cambio de asignación'} · {aviso.folio}
                     </span>
                     <span className="text-sd text-muted-foreground">
                       {aviso.documentos_corregidos
                         ? 'El solicitante envió las correcciones. Abre el expediente para revisarlas.'
-                        : aviso.nuevo
+                        : aviso.urgente
+                          ? `${TIPOS_TRAMITE[aviso.tipo] ?? aviso.tipo} · vence el ${formatoDia(aviso.creado_en)}.`
+                          : aviso.nuevo
                           ? `${TIPOS_TRAMITE[aviso.tipo] ?? aviso.tipo} · ${aviso.recibido ? 'te tocó por reparto.' : 'está libre en la bandeja.'}`
                           : aviso.motivo}
                     </span>
-                    <span className="text-sd text-muted-foreground">{formatoFecha(aviso.creado_en)}</span>
+                    {!aviso.urgente && <span className="text-sd text-muted-foreground">{formatoFecha(aviso.creado_en)}</span>}
                   </Link>
                 </DialogClose>
               </li>

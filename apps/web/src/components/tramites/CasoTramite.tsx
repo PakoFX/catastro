@@ -26,7 +26,9 @@ import type { CasoTramiteOutput, DetalleTramiteOutput } from '@/lib/api/modelos'
 import { formatoClave, formatoDia, formatoFecha } from '@/lib/formato'
 import { motivoCaso } from '@/lib/motivo'
 import { MOTIVOS_RECHAZO_TRAMITE } from '@/lib/motivos-sugeridos'
-import { DIAS_AVISO_PLAZO, estadoTramite, textoPlazo } from '@/lib/tramites'
+import { DIAS_AVISO_PLAZO, estadoTramite, textoEspera, textoLleva, textoPlazo } from '@/lib/tramites'
+
+import { ChipPrioridad } from './ChipPrioridad'
 
 const MOTIVOS: Record<string, string> = { compra: 'Compra o donación', herencia: 'Herencia', sentencia: 'Sentencia' }
 export const CAUSAS_BAJA: Record<string, string> = {
@@ -143,9 +145,15 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
       {/* #685: estado y plazo también aquí, junto a las acciones. */}
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sd">
         <Chip tono={estado.tono} tamano="chico">{estado.etiqueta}</Chip>
+        <ChipPrioridad prioridad={t.prioridad} />
         <span className={dias !== null && dias <= DIAS_AVISO_PLAZO ? 'font-semibold text-destructive' : 'text-muted-foreground'}>
           {dias !== null ? `${textoPlazo(dias)} · ` : ''}vence el {formatoDia(t.fecha_limite)}
         </span>
+        {/* #927: desde cuándo se pidió y cuánto lleva esperando su documento, en días hábiles. */}
+        <span className="text-muted-foreground">
+          Solicitado el {formatoFecha(t.fecha_solicitud)}{t.dias_transcurridos != null && ` · ${textoLleva(t.dias_transcurridos)}`}
+        </span>
+        {t.documento_esperando != null && <span className="text-muted-foreground">{textoEspera(t.documento_esperando)}</span>}
       </p>
       <div className="flex flex-wrap items-center gap-3">
         <p className="wrap-anywhere text-b1">{propio && !c.asignado ? 'Lo abriste tú.' : gestor && c.mio ? 'Lo llevas tú.' : c.asignado ? `Gestor asignado: ${c.asignado}.` : gestor ? 'Está libre.' : 'El caso aún no tiene Gestor asignado.'}</p>

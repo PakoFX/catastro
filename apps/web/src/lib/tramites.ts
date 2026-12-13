@@ -37,6 +37,21 @@ export function textoPlazo(dias: number) {
   return dias === 1 ? 'Queda 1 día hábil' : `Quedan ${dias} días hábiles`
 }
 
+/** #927: la prioridad que calcula la API (urgente, alta o normal); la normal no lleva chip. */
+export const PRIORIDADES: Record<string, { etiqueta: string; tono: 'error' | 'aviso' }> = {
+  urgente: { etiqueta: 'Urgente', tono: 'error' },
+  alta: { etiqueta: 'Alta', tono: 'aviso' },
+}
+
+const habiles = (n: number) => `${n} ${n === 1 ? 'día hábil' : 'días hábiles'}`
+
+/** #927: cuánto lleva el caso desde que se solicitó, en días hábiles. */
+export const textoLleva = (dias: number) => (dias <= 0 ? 'llegó hoy' : `lleva ${habiles(dias)}`)
+
+/** #927: cuánto lleva esperando revisión el documento más viejo, en días hábiles. */
+export const textoEspera = (dias: number) =>
+  dias <= 0 ? 'Documento esperando revisión desde hoy' : `Documento esperando revisión desde hace ${habiles(dias)}`
+
 export const estadoTramite = (e: string) => ESTADOS_TRAMITE[e] ?? { etiqueta: e, tono: 'neutro' as const, ayuda: '' }
 
 /** DIO-11: lo obligatorio está entregado y nada rechazado ni vencido; es la misma regla con la que la API deja enviar a revisión. */

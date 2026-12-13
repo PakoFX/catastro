@@ -6,13 +6,14 @@ import type { ReactNode } from 'react'
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { Indicador } from '@/components/datos/Indicador'
 import { Panel } from '@/components/datos/Panel'
+import { ChipPrioridad } from '@/components/tramites/ChipPrioridad'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getPropuestasValorQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
 import { getIdentidadesQueryOptions } from '@/lib/api/endpoints/cuentas/cuentas'
 import { getAvisosCasosQueryOptions, getBandejaQueryOptions, getSolicitudesSoltarCasosQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
 import type { ResumenTramiteOutput } from '@/lib/api/modelos'
 import { formatoDia, formatoFecha } from '@/lib/formato'
-import { TIPOS_TRAMITE, textoPlazo } from '@/lib/tramites'
+import { TIPOS_TRAMITE, textoLleva, textoPlazo } from '@/lib/tramites'
 
 const TAMANO_BANDEJA = 100
 const CASOS_VISIBLES = 5
@@ -31,6 +32,8 @@ export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR' | 'ADM';
   const bandeja = useQuery(getBandejaQueryOptions({
     caso: gestor ? 'mios' : undefined,
     abiertos: true,
+    // #927: los casos del Gestor por prioridad; el Director y el Administrador ven los recientes.
+    orden: gestor ? 'prioridad' : 'recientes',
     pagina: 1,
     por_pagina: TAMANO_BANDEJA,
   }))
@@ -56,7 +59,9 @@ export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR' | 'ADM';
     )
   }
 
-  const porPlazo = [...casos].sort((a, b) => (a.dias_habiles ?? Infinity) - (b.dias_habiles ?? Infinity))
+  // #927: por prioridad y, dentro de cada una, el que vence antes (el mismo orden de la API).
+  const rango = (p?: string | null) => (p === 'urgente' ? 2 : p === 'alta' ? 1 : 0)
+  const porPlazo = [...casos].sort((a, b) => rango(b.prioridad) - rango(a.prioridad) || (a.dias_habiles ?? Infinity) - (b.dias_habiles ?? Infinity))
   const porVencer = casos.filter((t) => t.dias_habiles != null && (gestor ? t.dias_habiles <= DIAS_PARA_AVISAR : t.dias_habiles < 0))
     .sort((a, b) => (a.dias_habiles ?? 0) - (b.dias_habiles ?? 0))
   const totalCobros = cobros.data?.data.total ?? 0
@@ -174,7 +179,7 @@ function SolicitudesSoltar() {
 function AvisosDeCasos() {
   const avisos = useQuery(getAvisosCasosQueryOptions())
   // #916: los trámites nuevos que siguen libres no son asignaciones; salen en la campana.
-  const lista = (avisos.data?.data ?? []).filter((aviso) => !aviso.documentos_corregidos && !(aviso.nuevo && !aviso.recibido))
+  const lista = (avisos.data?.data ?? []).filter((aviso) => !aviso.documentos_corregidos && !aviso.urgente && !(aviso.nuevo && !aviso.recibido))
   return (
     <Panel titulo="Asignaciones recientes" className="min-w-0">
       {avisos.isError ? <p className="text-sd text-muted-foreground">No se pudieron consultar tus asignaciones.</p>
@@ -244,6 +249,13 @@ function Bloque({ titulo, casos, vacio, destino = 'caso', mostrarMotivo, mostrar
               {destino === 'orden' && t.orden?.oposicion_hasta && <p>Espera el plazo de oposición, hasta el {formatoDia(t.orden.oposicion_hasta)}</p>}
               {mostrarMotivo && <p className="wrap-anywhere">{t.devolucion}</p>}
               {mostrarPlazo && <p>Fecha límite: {formatoDia(t.fecha_limite)}{t.dias_habiles != null && ` · ${textoPlazo(t.dias_habiles)}`}</p>}
+              {/* #927: la prioridad que calcula la API y cuánto lleva. */}
+              {mostrarPlazo && (t.prioridad || t.dias_transcurridos != null) && (
+                <p className="flex flex-wrap items-center gap-2">
+                  <ChipPrioridad prioridad={t.prioridad} />
+                  {t.dias_transcurridos != null && <span className="text-muted-foreground">Solicitado: {textoLleva(t.dias_transcurridos)}</span>}
+                </p>
+              )}
             </li>
           ))}
         </ul>
