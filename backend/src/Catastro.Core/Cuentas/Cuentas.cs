@@ -248,6 +248,9 @@ public enum PropositoToken
 
     /// <summary>#592: enlace para pedir que se reactive una cuenta dada de baja.</summary>
     ReactivarCuenta,
+
+    /// <summary>#966: la INE que se sube en el registro, justo después de crear la cuenta.</summary>
+    SubirIdentidad,
 }
 
 public static class PropositoTokenExtensiones
@@ -258,6 +261,7 @@ public static class PropositoTokenExtensiones
     {
         PropositoToken.VerificarCorreo => TimeSpan.FromHours(ReglasCuentas.HorasVerificarCorreo),
         PropositoToken.ReactivarCuenta => TimeSpan.FromHours(ReglasReactivacion.HorasEnlace),
+        PropositoToken.SubirIdentidad => TimeSpan.FromMinutes(ReglasCuentas.MinutosSubirIdentidad),
         _ => TimeSpan.FromMinutes(ReglasCuentas.MinutosRecuperar),
     };
 }

@@ -1,7 +1,7 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { AlertTriangle, Building2, CircleCheck, CircleX, MailCheck, User } from 'lucide-react'
+import { AlertTriangle, Building2, CircleCheck, CircleX, FileCheck2, MailCheck, User } from 'lucide-react'
 import { useId, useState } from 'react'
 import { useForm, useWatch, type Control } from 'react-hook-form'
 import { z } from 'zod'
@@ -13,8 +13,9 @@ import { LayoutAcceso } from '@/components/acceso/LayoutAcceso'
 import { ReenviarEnlace } from '@/components/acceso/ReenviarEnlace'
 import { useRevalidarConfirmacion } from '@/components/acceso/useRevalidarConfirmacion'
 import { Button } from '@/components/ui/button'
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
-import { useRegistrar } from '@/lib/api/endpoints/cuentas/cuentas'
+import { DialogoIne } from '@/components/tramites/SubirIne'
+import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
+import { useRegistrar, useSubirIneRegistro } from '@/lib/api/endpoints/cuentas/cuentas'
 import { celular, contrasenaNueva, correo, curp, nombre, rfc } from '@/lib/esquemas/comunes'
 import { aplicarErrorApi } from '@/lib/formulario'
 import { saltarSiHaySesion } from '@/lib/sesion-guardia'
@@ -41,6 +42,8 @@ const baseCampos = {
   contrasena: contrasenaNueva,
   confirmar_contrasena: z.string().min(1, 'Confirma tu contraseña'),
   aviso: z.literal(true, 'Necesitamos que aceptes la declaratoria legal'),
+  // #966: la INE se pide al crear la cuenta; se sube enseguida con el token que devuelve el registro.
+  ine: z.instanceof(File, { error: 'Sube tu INE' }),
 }
 
 const esquemaFisica = z.object({
@@ -110,6 +113,43 @@ function ConfirmacionContrasena({ control }: { control: Control<Datos> }) {
   )
 }
 
+/** #966: la INE del registro. Se elige aquí y se sube al crear la cuenta. */
+function CampoIne({ control, moral }: { control: Control<Datos>; moral: boolean }) {
+  return (
+    <FormField
+      control={control}
+      name="ine"
+      render={({ field }) => (
+        <FormItem>
+          <FormLabel>{moral ? 'INE del representante legal' : 'Tu INE'}</FormLabel>
+          <FormDescription>
+            Los dos lados: dos fotos o un PDF, hasta 15 MB. El Gestor la revisa para validar {moral ? 'la cuenta' : 'tu identidad'}.
+          </FormDescription>
+          <div className="flex flex-wrap items-center gap-3">
+            {field.value instanceof File && (
+              <span className="flex min-w-0 items-center gap-1.5 text-sd">
+                <FileCheck2 className="size-4 shrink-0 text-success-fg" aria-hidden />
+                <span className="truncate">{field.value.name}</span>
+              </span>
+            )}
+            <DialogoIne
+              nombre={moral ? 'INE del representante legal' : 'INE'}
+              etiqueta={field.value instanceof File ? 'Cambiar INE' : 'Agregar INE'}
+              reemplazo={field.value instanceof File}
+              ocupado={false}
+              subir={async (archivo) => {
+                field.onChange(archivo)
+                return true
+              }}
+            />
+          </div>
+          <FormMessage />
+        </FormItem>
+      )}
+    />
+  )
+}
+
 /** #772: a qué correo se mandó el enlace; así «Revisa tu correo» sigue ahí si se recarga la página. */
 const CLAVE_ENVIADO = 'catastro:registro-enviado'
 const leerEnviado = () => {
@@ -122,6 +162,9 @@ const leerEnviado = () => {
 
 export function Registro() {
   const [enviadoAntes, setEnviadoAntes] = useState(leerEnviado)
+  // #966: si la INE no se pudo guardar, la cuenta ya existe y la sube en «Mi identidad» al iniciar sesión.
+  const [ineGuardada, setIneGuardada] = useState<boolean>()
+  const subirIne = useSubirIneRegistro()
   const registrar = useRegistrar({
     mutation: {
       onSuccess: (_, { data }) => {
@@ -155,9 +198,10 @@ export function Registro() {
   useRevalidarConfirmacion(form, 'contrasena', 'confirmar_contrasena')
   const tipoPersona = form.watch('tipo_persona')
 
-  async function enviar({ aviso: _, confirmar_contrasena: __, rfc, segundo_apellido, razon_social, ...datos }: z.output<typeof esquema>) {
+  async function enviar({ aviso: _, confirmar_contrasena: __, ine, rfc, segundo_apellido, razon_social, ...datos }: z.output<typeof esquema>) {
+    let token: string
     try {
-      await registrar.mutateAsync({
+      const r = await registrar.mutateAsync({
         data: {
           ...datos,
           tipo_persona: datos.tipo_persona,
@@ -166,8 +210,16 @@ export function Registro() {
           segundo_apellido: segundo_apellido || null,
         },
       })
+      token = r.data.token_identidad
     } catch (e) {
       aplicarErrorApi(form, e)
+      return
+    }
+    try {
+      await subirIne.mutateAsync({ data: { token, archivo: ine } })
+      setIneGuardada(true)
+    } catch {
+      setIneGuardada(false)
     }
   }
 
@@ -178,6 +230,8 @@ export function Registro() {
     const avisos = registrar.data?.data.curp_en_otra_cuenta
       ? ['Esa CURP también aparece en otra cuenta. Le avisamos por correo; si no eres tú, acude al Catastro.']
       : []
+    if (ineGuardada === false) avisos.push('No pudimos guardar tu INE. Al iniciar sesión, súbela en «Mi identidad».')
+    const moral = form.getValues('tipo_persona') === 'moral'
     return (
       <LayoutAcceso>
         <div role="status" className="flex flex-col items-center gap-4 py-6 text-center">
@@ -189,7 +243,14 @@ export function Registro() {
           <ol className="w-full list-decimal space-y-2 pl-5 text-left text-sd">
             <li>Abre el correo de Catastro. Si no lo encuentras en tu bandeja de entrada, revisa el correo no deseado.</li>
             <li>Abre el enlace del mensaje para confirmar tu correo. Si ya venció, solicita otro abajo.</li>
-            <li>Inicia sesión con ese correo y la contraseña que acabas de elegir. En «Mis predios» verás cómo agregar un predio o validar tu identidad.</li>
+            <li>Inicia sesión con ese correo y la contraseña que acabas de elegir.</li>
+            {ineGuardada && (
+              <li>
+                {moral
+                  ? 'Recibimos la INE del representante. En «Mi identidad» sube el acta constitutiva, el poder y la constancia de situación fiscal para que el Gestor valide la cuenta.'
+                  : 'Recibimos tu INE: el Gestor la revisa para validar tu identidad. Mientras tanto ya puedes entrar.'}
+              </li>
+            )}
           </ol>
           {avisos.length > 0 && (
             <ul className="flex w-full flex-col gap-2 text-left" aria-label="Avisos del registro">
@@ -397,6 +458,8 @@ export function Registro() {
               </Campo>
 
               <ConfirmacionContrasena control={c} />
+
+              <CampoIne control={c} moral={tipoPersona === 'moral'} />
 
               <FormField
                 control={c}

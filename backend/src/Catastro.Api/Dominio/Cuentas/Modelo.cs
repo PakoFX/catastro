@@ -147,10 +147,12 @@ public sealed record Registro(
 }
 
 /// <param name="CurpEnOtraCuenta">#606: otra cuenta declaró esa CURP sin probarla. No detiene el registro; la pantalla lo avisa.</param>
-public sealed record CuentaCreada(string Estado, string Mensaje, bool CurpEnOtraCuenta);
+/// <param name="TokenIdentidad">#966: de un solo uso y por 60 minutos; con él se sube la INE en <c>POST /cuentas/registro/ine</c>.</param>
+public sealed record CuentaCreada(string Estado, string Mensaje, bool CurpEnOtraCuenta, string TokenIdentidad);
 
 /// <summary>#606: lo que la pantalla de registro avisa aunque la cuenta sí se cree.</summary>
-public sealed record ResultadoRegistro(bool CurpEnOtraCuenta);
+/// <param name="TokenIdentidad">#966: para subir la INE enseguida, sin sesión.</param>
+public sealed record ResultadoRegistro(bool CurpEnOtraCuenta, string TokenIdentidad);
 
 /// <param name="Token">El que llegó en el enlace del correo.</param>
 public sealed record SolicitudVerificacion(string Token);

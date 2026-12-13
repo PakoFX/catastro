@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
 import { sinBrincos } from './sinBrincos'
+import { cuentaCreada, elegirIne, simularIne } from './registro-ine'
 
 test('El correo y el celular quedan alineados con la ayuda visible', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
@@ -101,7 +102,7 @@ test('RF-CTA-04 · después del registro el reenvío espera dos minutos y reinic
   await page.clock.install({ time: new Date('2026-12-10T12:00:00Z') })
   await page.clock.pauseAt(new Date('2026-12-10T12:00:10Z'))
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
-  await page.route('**/api/v1/cuentas', (r) => r.fulfill({ status: 201, json: { estado: 'pendiente', mensaje: 'Revisa tu correo', curp_en_otra_cuenta: false } }))
+  await page.route('**/api/v1/cuentas', (r) => r.fulfill({ status: 201, json: cuentaCreada() }))
   let reenvios = 0
   await page.route('**/api/v1/cuentas/reenviar-verificacion', (r) => {
     reenvios += 1
@@ -116,6 +117,8 @@ test('RF-CTA-04 · después del registro el reenvío espera dos minutos y reinic
   await page.getByLabel('Celular (10 dígitos)').fill('9211234567')
   await page.getByLabel('Contraseña (Mínimo 12 caracteres)', { exact: true }).fill('Catastro2026!')
   await page.getByLabel('Confirmar contraseña', { exact: true }).fill('Catastro2026!')
+  await elegirIne(page)
+  await simularIne(page)
   await page.getByRole('button', { name: 'Completar Registro Catastral' }).click()
 
   const correo = page.getByLabel('Correo de tu registro')

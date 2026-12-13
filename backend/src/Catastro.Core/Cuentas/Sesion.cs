@@ -11,6 +11,9 @@ public static class ReglasCuentas
     public const int HorasVerificarCorreo = 24;
     public const int MinutosRecuperar = 30;
 
+    /// <summary>#966: tiempo para subir la INE con el token que devuelve el registro.</summary>
+    public const int MinutosSubirIdentidad = 60;
+
     /// <summary>RF-CTA-07: un enlace de recuperación por cuenta en este lapso; las demás solicitudes no mandan nada.</summary>
     public const int SegundosEntreRecuperaciones = 60;
     public const int MaxEnviosCodigo = 3;

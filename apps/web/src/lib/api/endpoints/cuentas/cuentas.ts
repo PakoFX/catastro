@@ -65,7 +65,8 @@ import type {
   SolicitudRestablecer,
   SolicitudSesion,
   SolicitudVerificacion,
-  SubirDocumentoIdentidadBody
+  SubirDocumentoIdentidadBody,
+  SubirIneRegistroBody
 } from '../../modelos';
 
 import {
@@ -2349,7 +2350,122 @@ export function useMiIdentidad<TData = Awaited<ReturnType<typeof miIdentidad>>, 
 
 
 
-export type subirDocumentoIdentidadResponse200 = {
+export type subirIneRegistroResponse204 = {
+  data: void
+  status: 204
+}
+
+export type subirIneRegistroResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type subirIneRegistroResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type subirIneRegistroResponse429 = {
+  data: Problema
+  status: 429
+}
+
+export type subirIneRegistroResponseSuccess = (subirIneRegistroResponse204) & {
+  headers: Headers;
+};
+export type subirIneRegistroResponseError = (subirIneRegistroResponse409 | subirIneRegistroResponse422 | subirIneRegistroResponse429) & {
+  headers: Headers;
+};
+
+export const getSubirIneRegistroUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/cuentas/registro/ine`
+}
+
+/**
+ * @summary #966: la INE de la cuenta recién creada (multipart: token y archivo), sin sesión. El token lo devuelve el registro, sirve una vez y dura 60 minutos. PDF, JPG o PNG, como en «Mi identidad». La persona física pasa a revisión; la moral sigue con sus otros documentos en «Mi identidad».
+ */
+export const subirIneRegistro = async (subirIneRegistroBody: SubirIneRegistroBody, options?: RequestInit): Promise<subirIneRegistroResponseSuccess> => {
+    const formData = new FormData();
+formData.append(`token`, subirIneRegistroBody.token);
+formData.append(`archivo`, subirIneRegistroBody.archivo);
+
+  const res = await fetch(getSubirIneRegistroUrl(),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: subirIneRegistroResponseError['data'], status?: number} = new globalThis.Error();
+    const data : subirIneRegistroResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: subirIneRegistroResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as subirIneRegistroResponseSuccess
+}
+
+
+
+
+
+export const getSubirIneRegistroMutationKey = () => ['subirIneRegistro'] as const;
+
+export const getSubirIneRegistroMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof subirIneRegistro>>, TError,SubirIneRegistroMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof subirIneRegistro>>, TError,SubirIneRegistroMutationVariables, TContext> => {
+
+const mutationKey = getSubirIneRegistroMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof subirIneRegistro>>, SubirIneRegistroMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  subirIneRegistro(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SubirIneRegistroMutationResult = NonNullable<Awaited<ReturnType<typeof subirIneRegistro>>>
+    export type SubirIneRegistroMutationBody = SubirIneRegistroBody
+    export type SubirIneRegistroMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type SubirIneRegistroMutationVariables = {data: SubirIneRegistroBody}
+
+    /** @summary #966: la INE de la cuenta recién creada (multipart: token y archivo), sin sesión. El token lo devuelve el registro, sirve una vez y dura 60 minutos. PDF, JPG o PNG, como en «Mi identidad». La persona física pasa a revisión; la moral sigue con sus otros documentos en «Mi identidad». */
+export const useSubirIneRegistro = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof subirIneRegistro>>, TError,SubirIneRegistroMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof subirIneRegistro>>,
+        TError,
+        SubirIneRegistroMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSubirIneRegistroMutationOptions(options), queryClient);
+    }
+    export type subirDocumentoIdentidadResponse200 = {
   data: MiIdentidadOutput
   status: 200
 }
