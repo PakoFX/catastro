@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
+import { z } from 'zod'
 
 import { RequiereIdentidad } from '@/components/acceso/IdentidadPrimero'
 import { ChipConsulta } from '@/components/consultas/Conversacion'
@@ -14,6 +15,8 @@ import { exigirSesion } from '@/lib/sesion-guardia'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
 
 export const Route = createFileRoute('/_publico/mis-consultas/')({
+  // #956: se llega desde el asistente con el folio del trámite en revisión.
+  validateSearch: z.object({ folio: z.string().regex(/^CAT-\d{4}-\d{6}$/).optional().catch(undefined) }),
   beforeLoad: ({ context, location }) => exigirSesion(context.queryClient, location.href, PERMISOS_MIS_TRAMITES),
   head: () => ({ meta: [{ title: 'Hablar con un Gestor · Catastro Coatzacoalcos' }] }),
   component: () => (
@@ -23,27 +26,31 @@ export const Route = createFileRoute('/_publico/mis-consultas/')({
   ),
 })
 
-/** #923 (RF-CAS-07): las consultas del ciudadano y una general nueva. */
+/** #923 (RF-CAS-07), #956: las consultas del ciudadano y, con `folio`, la duda nueva sobre ese trámite. */
 function MisConsultas() {
+  const { folio } = Route.useSearch()
   const lista = useQuery(getConsultasQueryOptions())
   const consultas = lista.data?.data ?? []
-  const generalAbierta = consultas.find((c) => c.estado === 'abierta' && !c.folio)
+  const abierta = folio ? consultas.find((c) => c.estado === 'abierta' && c.folio === folio) : undefined
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 sm:px-6">
       <div className="flex flex-col gap-2">
         <h1 className="text-h2 font-semibold">Hablar con un Gestor</h1>
         <p className="text-muted-foreground">
-          Si tu duda es sobre un trámite que ya pediste, escríbela desde ese trámite en «Mis trámites»: la atiende el Gestor que lo lleva.
+          Le escribes al Gestor que lleva tu trámite en revisión. Te orienta; no cambia ni resuelve el trámite por aquí.
+          Para empezar una consulta, abre «¿Te ayudo?» y elige «Mi caso es otro».
         </p>
       </div>
-      <Panel titulo="Nueva consulta general" className="min-w-0 gap-3">
-        {generalAbierta ? (
-          <p>
-            Ya tienes una consulta general abierta.{' '}
-            <Link to="/mis-consultas/$id" params={{ id: generalAbierta.id }} className="font-semibold text-primary underline">Síguela aquí</Link>
-          </p>
-        ) : <NuevaConsulta />}
-      </Panel>
+      {folio && (
+        <Panel titulo={`Tu duda sobre ${folio}`} className="min-w-0 gap-3">
+          {lista.isPending ? <Skeleton className="h-24 w-full" /> : abierta ? (
+            <p>
+              Ya tienes una consulta abierta sobre este trámite.{' '}
+              <Link to="/mis-consultas/$id" params={{ id: abierta.id }} className="font-semibold text-primary underline">Síguela aquí</Link>
+            </p>
+          ) : <NuevaConsulta folio={folio} />}
+        </Panel>
+      )}
       <section aria-labelledby="mis-consultas" className="flex flex-col gap-3">
         <h2 id="mis-consultas" className="text-h3 font-semibold">Mis consultas</h2>
         {lista.isError ? <ErrorConsulta consulta={lista} /> : lista.isPending ? <Skeleton className="h-24 w-full" /> : consultas.length === 0 ? (

@@ -55,7 +55,7 @@ export const opciones = z.array(z.union([grupo, final])).parse([
   {
     opcion: 'Mi caso es otro / No sé qué necesito',
     destino: 'otro',
-    conGestor: 'Escribe tu duda sin incluir datos personales. Si ya tienes una consulta general abierta, puedes revisarla ahí.',
+    conGestor: 'Tienes un trámite en revisión: puedes escribirle al Gestor que lo lleva. No incluyas datos personales.',
     texto: 'Llama a Catastro para explicar tu caso. También puedes consultar las preguntas frecuentes.',
   },
 ])
