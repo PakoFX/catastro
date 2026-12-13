@@ -39,7 +39,7 @@ public sealed partial class PgTx : IRepoDevolucion
             """,
             new { id = tramite.Valor }, ct));
 
-    private sealed record FilaAvisoCaso(string Folio, string Tipo, bool Recibido, string? Por, string? Lleva, string? Motivo, DateTime CreadoEn, bool DocumentosCorregidos, bool Nuevo, bool SoltarRechazado);
+    private sealed record FilaAvisoCaso(string Folio, string Tipo, bool Recibido, string? Por, string? Lleva, string? Motivo, DateTime CreadoEn, bool DocumentosCorregidos, bool Nuevo, bool SoltarRechazado, bool Urgente);
 
     /// <summary>
     /// #683: los casos que le dieron o le quitaron al Gestor en los últimos 3 días y siguen así. #916: también los
@@ -54,7 +54,7 @@ public sealed partial class PgTx : IRepoDevolucion
                    (m.tipo = 'reparto' AND m.a = @yo AND NOT EXISTS (
                         SELECT 1 FROM tramites.caso_movimiento p
                          WHERE p.tramite_id = m.tramite_id AND p.movimiento_id < m.movimiento_id AND p.a IS NOT NULL)) AS nuevo,
-                   m.tipo = 'rechazar_soltar' AS soltar_rechazado
+                   m.tipo = 'rechazar_soltar' AS soltar_rechazado, false AS urgente
               FROM tramites.caso_movimiento m
               JOIN tramites.tramite t USING (tramite_id)
               LEFT JOIN seguridad.usuario up ON up.usuario_id = m.por
@@ -69,7 +69,7 @@ public sealed partial class PgTx : IRepoDevolucion
              ORDER BY m.creado_en DESC LIMIT 10
             ), correcciones AS (
             SELECT t.folio, t.tipo::text AS tipo, true AS recibido, NULL::text AS por, NULL::text AS lleva,
-                   NULL::text AS motivo, ultimo.creado_en, true AS documentos_corregidos, false AS nuevo, false AS soltar_rechazado
+                   NULL::text AS motivo, ultimo.creado_en, true AS documentos_corregidos, false AS nuevo, false AS soltar_rechazado, false AS urgente
               FROM tramites.tramite t
               JOIN LATERAL (
                    SELECT e.de_estado, e.a_estado, e.creado_en, e.usuario_id
@@ -92,23 +92,34 @@ public sealed partial class PgTx : IRepoDevolucion
              ORDER BY ultimo.creado_en DESC LIMIT 10
             ), libres AS (
             SELECT t.folio, t.tipo::text AS tipo, false AS recibido, NULL::text AS por, NULL::text AS lleva,
-                   NULL::text AS motivo, llego.en AS creado_en, false AS documentos_corregidos, true AS nuevo, false AS soltar_rechazado
+                   NULL::text AS motivo, llego.en AS creado_en, false AS documentos_corregidos, true AS nuevo, false AS soltar_rechazado, false AS urgente
               FROM tramites.tramite t
               JOIN LATERAL (SELECT max(e.creado_en) AS en FROM tramites.tramite_evento e
                              WHERE e.tramite_id = t.tramite_id AND e.a_estado IN ('en_revision', 'pagado')) llego ON true
              WHERE t.asignado_a IS NULL AND NOT t.de_oficio AND t.estado IN ('en_revision', 'pagado')
                AND t.solicitante_id IS DISTINCT FROM @yo AND llego.en > now() - interval '24 hours'
              ORDER BY llego.en DESC LIMIT 10
+            ), urgentes AS (
+            -- #927: sus casos con plazo legal vencidos o con 3 días hábiles o menos; la fecha es la límite.
+            SELECT t.folio, t.tipo::text AS tipo, true AS recibido, NULL::text AS por, NULL::text AS lleva,
+                   NULL::text AS motivo, t.fecha_limite::timestamp AS creado_en, false AS documentos_corregidos,
+                   false AS nuevo, false AS soltar_rechazado, true AS urgente
+              FROM tramites.tramite t
+             WHERE t.asignado_a = @yo AND t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado')
+               AND t.tipo::text = ANY(@con_plazo) AND tramites.dias_habiles_hasta(t.fecha_limite) <= @urgente
+             ORDER BY t.fecha_limite, t.folio LIMIT 10
             )
             SELECT * FROM correcciones
+            UNION ALL
+            SELECT * FROM urgentes
             UNION ALL
             SELECT * FROM libres
             UNION ALL
             SELECT * FROM asignaciones
-            ORDER BY documentos_corregidos DESC, nuevo DESC, creado_en DESC, folio
+            ORDER BY documentos_corregidos DESC, urgente DESC, nuevo DESC, creado_en DESC, folio
             """,
-            new { yo = yo.Valor }, ct)))
-            .Select(f => new AvisoCaso(f.Folio, EnumBd.Parse<TipoTramite>(f.Tipo), f.Recibido, f.Por, f.Lleva, f.Motivo, Utc(f.CreadoEn), f.DocumentosCorregidos, f.Nuevo, f.SoltarRechazado))];
+            new { yo = yo.Valor, con_plazo = Prioridades.ConPlazoLegal.Select(x => x.Texto()).ToArray(), urgente = Prioridades.UrgenteConDiasRestantes }, ct)))
+            .Select(f => new AvisoCaso(f.Folio, EnumBd.Parse<TipoTramite>(f.Tipo), f.Recibido, f.Por, f.Lleva, f.Motivo, Utc(f.CreadoEn), f.DocumentosCorregidos, f.Nuevo, f.SoltarRechazado, f.Urgente))];
 
     /// <summary>#683: a quién se le manda correo por un movimiento del caso (solo el sistema).</summary>
     public async Task<IReadOnlyList<(string Correo, bool Recibe, string Folio)>> AvisosDeCaso(long movimiento, CancellationToken ct = default) =>

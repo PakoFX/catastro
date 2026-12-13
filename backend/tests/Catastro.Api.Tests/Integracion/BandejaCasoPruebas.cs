@@ -74,6 +74,105 @@ public sealed class BandejaCasoPruebas(ApiDePrueba api) : IClassFixture<ApiDePru
         Assert.Equal(JsonValueKind.Null, (await Get(cCiu, R("/caso"))).GetProperty("movimientos").ValueKind);
     }
 
+    private static readonly byte[] Pdf = "%PDF-1.4\n% prueba\n"u8.ToArray();
+
+    /// <summary>La fecha que está a <paramref name="n"/> días hábiles de hoy (negativo: en el pasado), con el calendario de la base.</summary>
+    private static Task<DateOnly> DiaHabil(int n) =>
+        Escenario.Escalar<DateOnly>(
+            """
+            SELECT d::date FROM generate_series(catalogo.hoy() - 90, catalogo.hoy() + 90, interval '1 day') AS g(d)
+             WHERE extract(isodow FROM d) < 6 AND NOT EXISTS (SELECT 1 FROM catalogo.dia_inhabil i WHERE i.fecha = d::date)
+               AND tramites.dias_habiles_hasta(d::date) = @n
+             ORDER BY d LIMIT 1
+            """,
+            new { n });
+
+    /// <summary>
+    /// #927 (RF-CAS-01, RF-TRA-04): la bandeja va por prioridad (urgente, alta, normal) y, dentro de cada una, el que vence
+    /// antes; cada caso dice cuántos días hábiles lleva y cuántos lleva esperando su documento. Un día inhábil no cuenta.
+    /// </summary>
+    [Fact]
+    public async Task LaBandejaOrdenaPorPrioridadQueSubeConElTiempo()
+    {
+        var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (cGes, ges) = await Escenario.ClienteCon(api, Rol.Gestor);
+        async Task<string> Caso(int solicitado, int vence, int? documento = null)
+        {
+            var (_, predio) = await Escenario.Predio(await Escenario.PersonaDe(ciu));
+            var (e, t) = await Post(cCiu, "/api/v1/tramites", new { tipo = "cedula", predio });
+            Assert.Equal(HttpStatusCode.Created, e);
+            var folio = t.GetProperty("folio").GetString()!;
+            if (documento is { } espera)
+            {
+                using var form = new MultipartFormDataContent("XLIMITEX") { { new StringContent("INE"), "tipo" } };
+                var archivo = new ByteArrayContent(Pdf);
+                archivo.Headers.ContentType = new("application/pdf");
+                form.Add(archivo, "archivo", "ine.pdf");
+                var (es, ps) = await Leer(await cCiu.PostAsync(U($"/api/v1/tramites/{folio}/documentos"), form));
+                Assert.True(es == HttpStatusCode.OK, ps.ToString());
+                await Escenario.Sql(
+                    """
+                    UPDATE tramites.documento SET estado = 'en_revision_manual',
+                           subido_en = (@dia::date + time '12:00') AT TIME ZONE 'America/Mexico_City'
+                     WHERE tramite_id = (SELECT tramite_id FROM tramites.tramite WHERE folio = @folio)
+                    """,
+                    new { folio, dia = await DiaHabil(-espera) });
+            }
+            await Escenario.Sql(
+                """
+                UPDATE tramites.tramite SET estado = 'en_revision', asignado_a = @g, asignado_en = now(),
+                       fecha_solicitud = (@desde::date + time '12:00') AT TIME ZONE 'America/Mexico_City', fecha_limite = @hasta
+                 WHERE folio = @folio
+                """,
+                new { folio, g = ges.Valor, desde = await DiaHabil(-solicitado), hasta = await DiaHabil(vence) });
+            return folio;
+        }
+        var nuevo = await Caso(0, 15);
+        var conDocumento = await Caso(1, 14, documento: 3);
+        var aLaMitad = await Caso(9, 6);
+        var porVencer = await Caso(13, 2);
+        var vencido = await Caso(16, -1);
+
+        async Task<List<JsonElement>> Bandeja(string orden = "") =>
+            [.. (await Get(cGes, $"/api/v1/tramites?gestor={ges.Valor}&por_pagina=100{orden}")).GetProperty("elementos").EnumerateArray()];
+        var filas = await Bandeja();
+        Assert.Equal([vencido, porVencer, aLaMitad, conDocumento, nuevo], filas.Select(f => f.GetProperty("folio").GetString() ?? "").ToArray());
+        Assert.Equal(["urgente", "urgente", "alta", "alta", "normal"], filas.Select(f => f.GetProperty("prioridad").GetString() ?? "").ToArray());
+        Assert.Equal([16, 13, 9, 1, 0], filas.Select(f => f.GetProperty("dias_transcurridos").GetInt32()).ToArray());
+        Assert.Equal(3, filas[3].GetProperty("documento_esperando").GetInt32());
+        // El nuevo puede traer el INE de la identidad, recién llegado: 0 días esperando, sin subir de prioridad.
+        var esperaNuevo = filas[4].GetProperty("documento_esperando");
+        Assert.True(esperaNuevo.ValueKind == JsonValueKind.Null || esperaNuevo.GetInt32() == 0, filas[4].ToString());
+        // «Recientes»: del más nuevo al más viejo, como antes; un orden desconocido no se acepta.
+        Assert.Equal([nuevo, conDocumento, aLaMitad, porVencer, vencido],
+            (await Bandeja("&orden=recientes")).Select(f => f.GetProperty("folio").GetString() ?? "").ToArray());
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Leer(await cGes.GetAsync(U("/api/v1/tramites?orden=antiguos")))).Estado);
+        // El detalle dice lo mismo; el ciudadano no ve la prioridad.
+        var detalle = await Get(cGes, $"/api/v1/tramites/{aLaMitad}");
+        Assert.Equal(("alta", 9), (detalle.GetProperty("prioridad").GetString(), detalle.GetProperty("dias_transcurridos").GetInt32()));
+        Assert.Equal(JsonValueKind.Null, (await Get(cCiu, $"/api/v1/tramites/{aLaMitad}")).GetProperty("prioridad").ValueKind);
+        // Los urgentes le llegan al Gestor en sus avisos.
+        var avisos = (await Get(cGes, "/api/v1/casos/avisos")).EnumerateArray().Where(a => a.GetProperty("urgente").GetBoolean()).Select(a => a.GetProperty("folio").GetString()).ToList();
+        Assert.Contains(vencido, avisos);
+        Assert.Contains(porVencer, avisos);
+        Assert.DoesNotContain(aLaMitad, avisos);
+
+        // Un día inhábil entre la solicitud y hoy no cuenta.
+        var inhabil = await DiaHabil(-5);
+        var motivo = $"Prueba #927 {Guid.CreateVersion7():N}";
+        await Escenario.Sql("INSERT INTO catalogo.dia_inhabil (fecha, motivo) VALUES (@inhabil, @motivo)", new { inhabil, motivo });
+        try
+        {
+            var antes = filas.Single(f => f.GetProperty("folio").GetString() == aLaMitad).GetProperty("dias_transcurridos").GetInt32();
+            var despues = (await Bandeja()).Single(f => f.GetProperty("folio").GetString() == aLaMitad).GetProperty("dias_transcurridos").GetInt32();
+            Assert.Equal(antes - 1, despues);
+        }
+        finally
+        {
+            await Escenario.Sql("DELETE FROM catalogo.dia_inhabil WHERE fecha = @inhabil AND motivo = @motivo", new { inhabil, motivo });
+        }
+    }
+
     /// <summary>MIG-4 (#239): el personal (y desde MIG-13 el Administrador) filtra la bandeja por el Gestor que lleva el caso y por la CURP o RFC de la persona.</summary>
     [Fact]
     public async Task LaBandejaFiltraPorGestorYPorPersona()

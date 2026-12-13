@@ -27,7 +27,10 @@ export const PaginaTramites = zod.object({
   "folio": zod.string(),
   "predio_uuid": zod.uuid().nullish(),
   "tipo": zod.string(),
-  "titular": zod.string()
+  "titular": zod.string(),
+  "dias_transcurridos": zod.int().nullish().describe('#927: días hábiles desde que se solicitó; `null` si terminó.'),
+  "documento_esperando": zod.int().nullish().describe('#927: días hábiles que lleva esperando revisión el documento más viejo; `null` si no hay o no es del personal.'),
+  "prioridad": zod.string().nullish().describe('#927: `urgente`, `alta` o `normal`; solo para el personal y en casos abiertos.')
 })),
   "total": zod.int()
 })

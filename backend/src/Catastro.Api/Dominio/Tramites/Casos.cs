@@ -61,7 +61,8 @@ public sealed record DecisionSoltar(bool Aprobar, long? Gestor, string? Motivo);
 /// <param name="Lleva">Quién lo lleva ahora; <c>null</c> si está libre.</param>
 /// <param name="Nuevo">#916: un trámite que acaba de llegar: libre en la bandeja (24 h) o que el reparto le dio por primera vez.</param>
 /// <param name="SoltarRechazado">#926: el Director no aprobó que soltara el caso; sigue siendo suyo.</param>
-public sealed record AvisoCaso(string Folio, TipoTramite Tipo, bool Recibido, string? Por, string? Lleva, string? Motivo, DateTimeOffset CreadoEn, bool DocumentosCorregidos, bool Nuevo = false, bool SoltarRechazado = false);
+/// <param name="Urgente">#927: un caso suyo con plazo legal, vencido o con 3 días hábiles o menos; <c>CreadoEn</c> es su fecha límite.</param>
+public sealed record AvisoCaso(string Folio, TipoTramite Tipo, bool Recibido, string? Por, string? Lleva, string? Motivo, DateTimeOffset CreadoEn, bool DocumentosCorregidos, bool Nuevo = false, bool SoltarRechazado = false, bool Urgente = false);
 
 /// <summary>Un paso del historial del caso (RF-CAS-01, RF-CAS-05, RF-CAS-06).</summary>
 /// <param name="Tipo"><c>tomar</c>, <c>soltar</c> (antes de #926), <c>pedir_soltar</c>, <c>rechazar_soltar</c>, <c>reparto</c>, <c>reasignar</c>, <c>liberar</c>, <c>devolver</c> (el Director devuelve el caso, con motivo) o <c>reenviar</c> (vuelve a esperar al Director).</param>
