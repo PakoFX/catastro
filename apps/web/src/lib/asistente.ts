@@ -2,13 +2,19 @@ import { z } from 'zod'
 
 import { FICHAS_SERVICIOS, tipoServicio, type TipoServicio } from './fichas-servicios'
 
+/** #955: lo que «Mis predios» abre solo cuando llega con `?accion=`. */
+export const accionPredio = z.enum(['vincular', 'alta', 'compra'])
+export type AccionPredio = z.infer<typeof accionPredio>
+
 const final = z.object({
   opcion: z.string().min(1),
   texto: z.string().min(1),
   conGestor: z.string().min(1).optional(),
   destino: z.enum(['ficha', 'predio', 'pago', 'seguimiento', 'verificar', 'otro']),
   tipo: tipoServicio.optional(),
-}).refine((f) => (f.destino === 'ficha') === !!f.tipo)
+  // #955: en «Mis predios», qué se abre solo al llegar.
+  accion: accionPredio.optional(),
+}).refine((f) => (f.destino === 'ficha') === !!f.tipo).refine((f) => !f.accion || f.destino === 'predio')
 
 const grupo = z.object({
   opcion: z.string(),
@@ -31,14 +37,24 @@ export const opciones = z.array(z.union([grupo, final])).parse([
       ficha('recibos', 'Los pagos que hice'),
     ],
   },
-  { opcion: 'Quiero pagar mi predial', destino: 'pago', texto: 'Elige tu predio en Mis recibos. Revisa cuánto debes antes de pagar.' },
-  { opcion: 'Vendí o compré un predio', destino: 'predio', texto: 'En Mis predios, elige «Cambio de propietario». Ten a la mano los datos de la compraventa.' },
+  { opcion: 'Quiero pagar mi predial', destino: 'pago', texto: 'Te llevamos al pago de tu predial. Revisa cuánto debes antes de pagar.' },
+  {
+    opcion: 'Vendí o compré un predio',
+    destino: 'predio',
+    accion: 'compra',
+    texto: 'Te abrimos el cambio de propietario. Ten a la mano la clave catastral y los datos de la compraventa.',
+  },
   {
     opcion: 'Mi predio no aparece',
     pregunta: '¿Ya tiene clave catastral?',
     opciones: [
-      { opcion: 'Sí, quiero vincularlo', destino: 'predio', texto: 'Busca la CURP o el RFC del propietario y el folio del último recibo predial. En Mis predios, elige «Vincular predio».' },
-      { opcion: 'No, quiero registrarlo', destino: 'predio', texto: 'Solicita el alta en Mis predios. Tendrás que señalar el terreno en el mapa.' },
+      {
+        opcion: 'Sí, quiero vincularlo',
+        destino: 'predio',
+        accion: 'vincular',
+        texto: 'Te abrimos «Vincular predio». Ten a la mano tu CURP o RFC y el folio del último recibo predial de ese predio.',
+      },
+      { opcion: 'No, quiero registrarlo', destino: 'predio', accion: 'alta', texto: 'Te abrimos el alta de predio. Tendrás que señalar el terreno en el mapa.' },
     ],
   },
   {
@@ -50,7 +66,7 @@ export const opciones = z.array(z.union([grupo, final])).parse([
       ficha('baja', 'Dar de baja un predio'),
     ],
   },
-  { opcion: '¿Cómo va mi trámite?', destino: 'seguimiento', texto: 'Busca el número de tu trámite en Mis trámites. Abre el expediente para ver si falta algo.' },
+  { opcion: '¿Cómo va mi trámite?', destino: 'seguimiento', texto: 'Te llevamos a tu trámite. Ahí ves en qué va y si falta algo.' },
   { opcion: 'Quiero revisar un documento con código QR', destino: 'verificar', texto: 'Ten a la mano el documento o su enlace. Puedes comprobarlo sin crear una cuenta.' },
   {
     opcion: 'Mi caso es otro / No sé qué necesito',

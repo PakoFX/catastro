@@ -548,3 +548,17 @@ test('RF-MAP-01 · #912 al alejar hasta el tope, la ciudad sigue llenando el map
   await alejar.click()
   await expect(alejar).toBeDisabled()
 })
+
+// #955: el asistente llega con la acción elegida y «Mis predios» la abre sola, sin buscarla en el menú.
+for (const [accion, titulo] of [['vincular', 'Vincular un predio'], ['alta', 'Dar de alta un predio'], ['compra', 'Cambio de propietario']] as const) {
+  test(`#955 · ?accion=${accion} abre «${titulo}» al llegar y no se repite al recargar`, async ({ page }) => {
+    await simularApi(page)
+    await page.route('**/api/v1/predios/vincular/sugerencias', (r) => r.fulfill({ json: { identificador: null, predios: [] } }))
+    await page.goto(`/mis-predios?accion=${accion}`)
+    await expect(page.getByRole('dialog', { name: titulo })).toBeVisible({ timeout: 15_000 })
+    await expect(page).not.toHaveURL(/accion=/)
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Mis predios', level: 1 })).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  })
+}

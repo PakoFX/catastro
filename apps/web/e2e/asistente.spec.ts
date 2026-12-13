@@ -5,6 +5,14 @@ import { opciones } from '../src/lib/asistente'
 import { tipoServicio } from '../src/lib/fichas-servicios'
 import { datosCuenta, datosMoral } from './datos-cuenta'
 
+/** #955: el asistente ya no está en la portada; se abre con «¿Te ayudo?». */
+async function abrirAsistente(page: import('@playwright/test').Page) {
+  await page.getByRole('button', { name: '¿Te ayudo?' }).click()
+  const dialogo = page.getByRole('dialog')
+  await expect(dialogo).toBeVisible()
+  return dialogo
+}
+
 const caminos = opciones.flatMap((grupo) => 'opciones' in grupo
   ? grupo.opciones.map((fin) => ({ inicio: grupo.opcion, fin }))
   : [{ inicio: '', fin: grupo }])
@@ -12,7 +20,11 @@ const caminos = opciones.flatMap((grupo) => 'opciones' in grupo
 test('Las seis fichas se abren en tres toques y cada salida pública tiene destino', async ({ page }) => {
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
   await page.goto('/')
-  const zona = page.getByRole('region', { name: 'Orientación' })
+  // #955: la portada no muestra las preguntas del asistente.
+  await expect(page.getByRole('heading', { name: 'Trámites en línea' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Orientación' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: '¿Qué necesitas hacer?' })).toHaveCount(0)
+  let zona = await abrirAsistente(page)
   test.setTimeout(90_000)
   const fichas = []
   for (const { inicio, fin } of caminos) {
@@ -21,12 +33,17 @@ test('Las seis fichas se abren en tres toques y cada salida pública tiene desti
     if (fin.destino === 'otro') await expect(zona.locator('a[href^="tel:"]')).toBeVisible()
     const ruta = fin.destino === 'otro' ? '/ayuda' : fin.destino === 'verificar' ? '/verificar' : '/registro'
     await expect(zona.locator('a[href^="/"]').first()).toHaveAttribute('href', ruta)
+    // #955: sin cuenta, «Ya tengo cuenta» entra y regresa a la acción elegida.
+    if (!['otro', 'verificar'].includes(fin.destino)) {
+      await expect(zona.getByRole('link', { name: 'Ya tengo cuenta' })).toHaveAttribute('href', /^\/ingreso\?volver=/)
+    }
     if (fin.tipo) {
       fichas.push(fin.tipo)
       await zona.getByRole('link', { name: 'Ver requisitos' }).click()
       await expect(page).toHaveURL((url) => url.pathname === '/servicios/' + fin.tipo)
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
       await page.goto('/')
+      zona = await abrirAsistente(page)
     } else {
       await zona.getByRole('button', { name: 'Empezar de nuevo' }).click()
     }
@@ -54,9 +71,17 @@ for (const probada of [false, true]) {
       await dialogo.getByRole('button', { name: fin.opcion, exact: true }).press('Enter')
       // #956: sin un trámite en revisión no se ofrece hablar con un Gestor, aunque la identidad esté validada.
       if (fin.destino === 'otro') await expect(dialogo.locator('a[href^="tel:"]')).toBeVisible()
-      const rutas = { verificar: '/verificar', otro: '/ayuda', pago: '/recibos', seguimiento: '/mis-tramites', ficha: fin.tipo === 'recibos' ? '/recibos' : '/mis-predios', predio: '/mis-predios' }
+      // #955: cada respuesta abre la acción exacta, no la pestaña general.
+      const rutas = {
+        verificar: '/verificar',
+        otro: '/ayuda',
+        pago: '/recibos',
+        seguimiento: '/mis-tramites\\?pagina=1',
+        ficha: fin.tipo === 'recibos' ? '/recibos' : `/mis-predios\\?tipo=${fin.tipo}`,
+        predio: `/mis-predios\\?accion=${fin.accion}`,
+      }
       const ruta = probada || ['verificar', 'otro'].includes(fin.destino) ? rutas[fin.destino] : '/identidad'
-      await expect(dialogo.locator('a[href^="/"]').first()).toHaveAttribute('href', new RegExp('^' + ruta + '(\\?|$)'))
+      await expect(dialogo.locator('a[href^="/"]').first()).toHaveAttribute('href', new RegExp('^' + ruta + '$'))
       await dialogo.getByRole('button', { name: 'Regresar' }).press('Enter')
       if (inicio) await dialogo.getByRole('button', { name: 'Empezar de nuevo' }).press('Enter')
     }
@@ -77,7 +102,7 @@ async function comoEmpresa(page: import('@playwright/test').Page, tramites: obje
   await page.route('**/api/v1/tramites/mios?**', (r) => r.fulfill({ json: { elementos: tramites, total: tramites.length } }))
   await page.route('**/api/v1/consultas**', (r) => r.fulfill({ json: [] }))
   await page.goto('/')
-  const zona = page.getByRole('region', { name: 'Orientación' })
+  const zona = await abrirAsistente(page)
   await zona.getByRole('button', { name: /Mi caso es otro/ }).click()
   return zona
 }
@@ -102,4 +127,18 @@ test('#956 · con varios trámites en revisión, pregunta sobre cuál', async ({
   await expect(zona.getByText('¿Sobre cuál trámite es tu duda?')).toBeVisible()
   await zona.getByRole('link', { name: /CAT-2026-000103/ }).click()
   await expect(page).toHaveURL('/mis-consultas?folio=CAT-2026-000103')
+})
+
+test('#955 · «¿Cómo va mi trámite?» abre el expediente cuando solo hay uno abierto', async ({ page }) => {
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: {
+    rol: 'CIU', nombre: 'Ana', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['predio:ver:propios', 'tramite:solicitar:propios'],
+  } }))
+  await page.route('**/api/v1/cuentas/identidad', (r) => r.fulfill({ json: {
+    probada: true, tipo_persona: 'fisica', estado: 'validada', motivo: null, documentos: [], datos: datosCuenta,
+  } }))
+  await page.route('**/api/v1/tramites/mios?**', (r) => r.fulfill({ json: { elementos: [tramiteDe('CAT-2026-000101', 'en_revision')], total: 1 } }))
+  await page.goto('/')
+  const dialogo = await abrirAsistente(page)
+  await dialogo.getByRole('button', { name: '¿Cómo va mi trámite?' }).click()
+  await expect(dialogo.getByRole('link', { name: 'Ver mi trámite CAT-2026-000101' })).toHaveAttribute('href', '/mis-tramites/CAT-2026-000101')
 })

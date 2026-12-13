@@ -95,8 +95,15 @@ export function componerDomicilio(calle: string, numero: string, sinNumero: bool
  * llena la colonia y ofrece las calles cercanas, así la calle no se escribe dos veces. Quien no sabe ubicarlo lo dice
  * y escribe la colonia y la calle.
  */
-export function DialogoAlta({ onSolicitado }: { onSolicitado: (t: DetalleTramiteOutput) => void }) {
-  const [abierto, setAbierto] = useState(false)
+export function DialogoAlta({
+  abiertoAlInicio = false,
+  onSolicitado,
+}: {
+  /** #955: llega abierto desde el asistente. */
+  abiertoAlInicio?: boolean
+  onSolicitado: (t: DetalleTramiteOutput) => void
+}) {
+  const [abierto, setAbierto] = useState(abiertoAlInicio)
   const alta = useSolicitarAlta()
   const colonias = useColonias({ query: { enabled: abierto } })
   const form = useForm<Formulario>({

@@ -21,6 +21,7 @@ import { getMiIdentidadQueryKey } from '@/lib/api/endpoints/cuentas/cuentas'
 import { getMisGeometriasQueryKey, getMisGeometriasQueryOptions } from '@/lib/api/endpoints/mapa/mapa'
 import { getFichaQueryOptions, getMisPrediosQueryKey, getMisPrediosQueryOptions } from '@/lib/api/endpoints/predios/predios'
 import type { DetalleTramiteOutput, MiPredioOutput } from '@/lib/api/modelos'
+import { accionPredio } from '@/lib/asistente'
 import { tipoServicio } from '@/lib/fichas-servicios'
 import { useConsultaMedios } from '@/lib/pantalla'
 import { PERMISOS_MIS_PREDIOS, puedeAbrirServicio } from '@/lib/roles'
@@ -38,6 +39,8 @@ export const Route = createFileRoute('/_mapa/mis-predios')({
     predio: z.uuid().optional().catch(undefined),
     tipo: tipoServicio.optional().catch(undefined),
     vista: vistaPredio.optional().catch(undefined),
+    // #955: el asistente llega con la acción que la persona eligió y se abre sola.
+    accion: accionPredio.optional().catch(undefined),
   }),
   beforeLoad: ({ context, location }) => exigirSesion(context.queryClient, location.href, PERMISOS_MIS_PREDIOS),
   head: () => ({ meta: [{ title: 'Mis predios · Catastro Coatzacoalcos' }] }),
@@ -50,7 +53,7 @@ export const Route = createFileRoute('/_mapa/mis-predios')({
 })
 
 function MisPredios() {
-  const { predio, tipo: servicio, vista } = Route.useSearch()
+  const { predio, tipo: servicio, vista, accion } = Route.useSearch()
   const navegar = Route.useNavigate()
   const queryClient = useQueryClient()
   const { sesion } = Route.useRouteContext()
@@ -64,8 +67,8 @@ function MisPredios() {
   const puedeAgregar = sesion.permisos.includes('tramite:solicitar:propios') || sesion.permisos.includes('predio:vincular:propios')
   // La API de seguimientos exige ver predios propios y reserva la solicitud a personas morales.
   const puedeSeguir = vePrediosPropios && sesion.rol === 'MOR'
-  // Al llegar desde una ficha pública se espera que la persona elija el predio.
-  const seleccionado = predio ?? (tipo ? undefined : predios?.[0]?.uuid)
+  // Al llegar desde una ficha pública se espera que la persona elija el predio; si solo tiene uno, ya va elegido (#955).
+  const seleccionado = predio ?? (tipo ? (predios?.length === 1 ? predios[0]?.uuid : undefined) : predios?.[0]?.uuid)
   const vistaActual = vista === 'seguimiento' && !puedeSeguir ? 'ficha' : vista ?? 'ficha'
   const ficha = useQuery({ ...getFichaQueryOptions(seleccionado ?? ''), enabled: !!seleccionado && !tipo })
   const seleccionar = (uuid: string) => navegar({ search: (s) => ({ ...s, predio: uuid }), replace: true })
@@ -91,7 +94,14 @@ function MisPredios() {
         onSeleccionar={seleccionar}
         margen={ancho ? MARGEN_ANCHO : MARGEN_ANGOSTO}
       />
-      <AccionesMisPredios rol={sesion.rol} permisos={sesion.permisos} onSolicitado={iniciado} onVinculado={vinculado} />
+      <AccionesMisPredios
+        rol={sesion.rol}
+        permisos={sesion.permisos}
+        abrir={accion}
+        onAbierta={() => navegar({ search: (s) => ({ ...s, accion: undefined }), replace: true })}
+        onSolicitado={iniciado}
+        onVinculado={vinculado}
+      />
       {/* Capa transparente: deja pasar el ratón al mapa salvo sobre el panel. En el teléfono deja ver el crédito de INEGI. */}
       <div className="pointer-events-none absolute inset-0 row-start-1 row-end-2 z-10 flex flex-col justify-end p-2 pb-8 lg:justify-start lg:p-4">
         <section
