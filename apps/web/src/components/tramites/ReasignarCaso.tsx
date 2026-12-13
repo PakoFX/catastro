@@ -34,6 +34,8 @@ export function ReasignarCaso({ folio, asignado, onCambio }: { folio: string; as
               {lista.map((g) => (
                 <SelectItem key={g.id} value={String(g.id)}>
                   {g.nombre} · {g.abiertos} {g.abiertos === 1 ? 'caso abierto' : 'casos abiertos'}
+                  {/* #917: el reparto va por los recibidos en el mes, no por los abiertos. */}
+                  {g.recibidos_mes != null && ` · ${g.recibidos_mes} ${g.recibidos_mes === 1 ? 'recibido' : 'recibidos'} este mes`}
                 </SelectItem>
               ))}
             </SelectContent>
