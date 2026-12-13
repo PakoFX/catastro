@@ -9,6 +9,142 @@
     "version": "1.1.1"
   },
   "paths": {
+    "/api/v1/usuarios/{id}/predios": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "#915: los predios de una cuenta (suyos, de la empresa que representa o vinculados) y la caja que los encuadra. Permiso `usuario:administrar:todos`.",
+        "operationId": "predios_de_usuario",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del usuario",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrediosDeCuenta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso o sin segundo factor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La cuenta no existe o no es de un ciudadano o persona moral, o el predio no existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usuarios/{id}/predios/{uuid}/tramites": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "#915: todo lo que la cuenta pidió sobre el predio: trámites (abiertos primero) con su línea de tiempo, pagos, documentos y total pagado. Permiso `usuario:administrar:todos`.",
+        "operationId": "tramites_de_usuario_en_predio",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del usuario",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "uuid",
+            "in": "path",
+            "description": "UUID público del predio",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActividadDeCuenta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso o sin segundo factor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La cuenta no existe o no es de un ciudadano o persona moral, o el predio no existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/accesos": {
       "get": {
         "tags": [
@@ -14245,6 +14381,293 @@
   },
   "components": {
     "schemas": {
+      "PrediosDeCuenta": {
+        "type": "object",
+        "description": "#915: los predios de la cuenta y la caja que los encuadra en el mapa.",
+        "required": [
+          "predios",
+          "caja"
+        ],
+        "properties": {
+          "predios": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PredioDeCuenta"
+            }
+          },
+          "caja": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "[lng mínima, lat mínima, lng máxima, lat máxima]; `null` si no tiene predios con geometría."
+          }
+        }
+      },
+      "PredioDeCuenta": {
+        "type": "object",
+        "description": "#915: un predio de la cuenta elegida.",
+        "required": [
+          "uuid",
+          "clave",
+          "colonia",
+          "calle",
+          "numero",
+          "relacion",
+          "porcentaje",
+          "medio",
+          "vinculado_en"
+        ],
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clave": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "colonia": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "calle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "numero": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "relacion": {
+            "type": "string",
+            "description": "`titular`, `copropietario` o `vinculado`.",
+            "example": "titular"
+          },
+          "porcentaje": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Porción de la propiedad, en por ciento; `null` si solo lo tiene vinculado.",
+            "example": "100.00"
+          },
+          "medio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cómo lo vinculó (`curp`, `gestor`…); `null` si es dueño sin vínculo."
+          },
+          "vinculado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ActividadDeCuenta": {
+        "type": "object",
+        "description": "#915: todo lo que la cuenta pidió sobre el predio: los abiertos primero y el total pagado.",
+        "required": [
+          "tramites",
+          "total_pagado"
+        ],
+        "properties": {
+          "tramites": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TramiteDeCuenta"
+            }
+          },
+          "total_pagado": {
+            "type": "string",
+            "example": "969.98"
+          }
+        }
+      },
+      "TramiteDeCuenta": {
+        "type": "object",
+        "description": "#915: un trámite de la cuenta sobre el predio, con su línea de tiempo y lo que pagó.",
+        "required": [
+          "folio",
+          "tipo",
+          "estado",
+          "abierto",
+          "fecha_solicitud",
+          "fecha_limite",
+          "dias_habiles",
+          "gestor",
+          "linea",
+          "documentos",
+          "total_pagado"
+        ],
+        "properties": {
+          "folio": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string"
+          },
+          "abierto": {
+            "type": "boolean"
+          },
+          "fecha_solicitud": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fecha_limite": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "dias_habiles": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Días hábiles que le quedan si sigue abierto."
+          },
+          "gestor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quién lo lleva."
+          },
+          "linea": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PasoTramite"
+            }
+          },
+          "documentos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentoEntregado"
+            }
+          },
+          "total_pagado": {
+            "type": "string",
+            "example": "969.98"
+          }
+        }
+      },
+      "PasoTramite": {
+        "type": "object",
+        "description": "#915: un momento de la línea de tiempo del trámite.",
+        "required": [
+          "cuando",
+          "tipo",
+          "estado",
+          "detalle",
+          "monto",
+          "medio",
+          "folio",
+          "codigo"
+        ],
+        "properties": {
+          "cuando": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tipo": {
+            "type": "string",
+            "description": "`solicitud`, `estado`, `orden` (se le pidió pagar), `pago`, `devolucion` o `documento` (se le entregó)."
+          },
+          "estado": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "En `estado`, al que pasó el trámite; en `orden` y `documento`, el suyo."
+          },
+          "detalle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El motivo del cambio de estado, los conceptos de la orden o el tipo de documento emitido."
+          },
+          "monto": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "969.98"
+          },
+          "medio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "En `pago`: `tarjeta`, `SPEI` o `tienda`."
+          },
+          "folio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El del recibo (pago) o el del documento emitido."
+          },
+          "codigo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Código del verificador del recibo o del documento."
+          }
+        }
+      },
+      "DocumentoEntregado": {
+        "type": "object",
+        "description": "#915: un documento que entregó en el trámite.",
+        "required": [
+          "nombre",
+          "estado",
+          "motivo",
+          "subido_en"
+        ],
+        "properties": {
+          "nombre": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string"
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subido_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "AccesoSospechoso": {
         "type": "object",
         "description": "Una cuenta o una IP con muchos intentos fallidos en la última hora. Viene `usuario` o `ip`, no los dos.",

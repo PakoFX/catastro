@@ -25,6 +25,7 @@ import type {
 } from '@tanstack/react-query';
 
 import {
+  ActividadDeCuenta,
   CatalogoValores,
   CorreosCuenta,
   ListaAccesos,
@@ -43,6 +44,7 @@ import {
   ListaUsuarios,
   PeriodoInhabilRegistrado,
   PersonalCreado,
+  PrediosDeCuenta,
   PropuestaValor,
   ResumenPanel,
   TablaCatalogo,
@@ -51,6 +53,7 @@ import {
   Verificacion
 } from '../../modelos';
 import type {
+  ActividadDeCuentaOutput,
   AltaPersonal,
   AnulacionValor,
   CambioRol,
@@ -88,6 +91,7 @@ import type {
   ListarUsuariosParams,
   PeriodoInhabilRegistradoOutput,
   PersonalCreadoOutput,
+  PrediosDeCuentaOutput,
   Problema,
   PropuestaValorOutput,
   PropuestasValorParams,
@@ -128,6 +132,298 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export type prediosDeUsuarioResponse200 = {
+  data: PrediosDeCuentaOutput
+  status: 200
+}
+
+export type prediosDeUsuarioResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type prediosDeUsuarioResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type prediosDeUsuarioResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type prediosDeUsuarioResponseSuccess = (prediosDeUsuarioResponse200) & {
+  headers: Headers;
+};
+export type prediosDeUsuarioResponseError = (prediosDeUsuarioResponse401 | prediosDeUsuarioResponse403 | prediosDeUsuarioResponse404) & {
+  headers: Headers;
+};
+
+export const getPrediosDeUsuarioUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/usuarios/${id}/predios`
+}
+
+/**
+ * @summary #915: los predios de una cuenta (suyos, de la empresa que representa o vinculados) y la caja que los encuadra. Permiso `usuario:administrar:todos`.
+ */
+export const prediosDeUsuario = async (id: number, options?: RequestInit): Promise<prediosDeUsuarioResponseSuccess> => {
+
+  const res = await fetch(getPrediosDeUsuarioUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: prediosDeUsuarioResponseError['data'], status?: number} = new globalThis.Error();
+    const data : prediosDeUsuarioResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? PrediosDeCuenta.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as prediosDeUsuarioResponseSuccess
+}
+
+
+
+
+
+export const getPrediosDeUsuarioQueryKey = (id: number,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/usuarios/${id}/predios`
+    ] as const;
+    }
+
+
+export const getPrediosDeUsuarioQueryOptions = <TData = Awaited<ReturnType<typeof prediosDeUsuario>>, TError = globalThis.Error & { info?: Problema; status?: number }>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof prediosDeUsuario>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPrediosDeUsuarioQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof prediosDeUsuario>>> = ({ signal }) => prediosDeUsuario(id, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof prediosDeUsuario>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PrediosDeUsuarioQueryResult = NonNullable<Awaited<ReturnType<typeof prediosDeUsuario>>>
+export type PrediosDeUsuarioQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary #915: los predios de una cuenta (suyos, de la empresa que representa o vinculados) y la caja que los encuadra. Permiso `usuario:administrar:todos`. */
+export function usePrediosDeUsuario<TData = Awaited<ReturnType<typeof prediosDeUsuario>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof prediosDeUsuario>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof prediosDeUsuario>>,
+          TError,
+          Awaited<ReturnType<typeof prediosDeUsuario>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #915: los predios de una cuenta (suyos, de la empresa que representa o vinculados) y la caja que los encuadra. Permiso `usuario:administrar:todos`. */
+export function usePrediosDeUsuario<TData = Awaited<ReturnType<typeof prediosDeUsuario>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof prediosDeUsuario>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof prediosDeUsuario>>,
+          TError,
+          Awaited<ReturnType<typeof prediosDeUsuario>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #915: los predios de una cuenta (suyos, de la empresa que representa o vinculados) y la caja que los encuadra. Permiso `usuario:administrar:todos`. */
+export function usePrediosDeUsuario<TData = Awaited<ReturnType<typeof prediosDeUsuario>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof prediosDeUsuario>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #915: los predios de una cuenta (suyos, de la empresa que representa o vinculados) y la caja que los encuadra. Permiso `usuario:administrar:todos`. */
+export function usePrediosDeUsuario<TData = Awaited<ReturnType<typeof prediosDeUsuario>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof prediosDeUsuario>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPrediosDeUsuarioQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type tramitesDeUsuarioEnPredioResponse200 = {
+  data: ActividadDeCuentaOutput
+  status: 200
+}
+
+export type tramitesDeUsuarioEnPredioResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type tramitesDeUsuarioEnPredioResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type tramitesDeUsuarioEnPredioResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type tramitesDeUsuarioEnPredioResponseSuccess = (tramitesDeUsuarioEnPredioResponse200) & {
+  headers: Headers;
+};
+export type tramitesDeUsuarioEnPredioResponseError = (tramitesDeUsuarioEnPredioResponse401 | tramitesDeUsuarioEnPredioResponse403 | tramitesDeUsuarioEnPredioResponse404) & {
+  headers: Headers;
+};
+
+export const getTramitesDeUsuarioEnPredioUrl = (id: number,
+    uuid: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/usuarios/${id}/predios/${uuid}/tramites`
+}
+
+/**
+ * @summary #915: todo lo que la cuenta pidió sobre el predio: trámites (abiertos primero) con su línea de tiempo, pagos, documentos y total pagado. Permiso `usuario:administrar:todos`.
+ */
+export const tramitesDeUsuarioEnPredio = async (id: number,
+    uuid: string, options?: RequestInit): Promise<tramitesDeUsuarioEnPredioResponseSuccess> => {
+
+  const res = await fetch(getTramitesDeUsuarioEnPredioUrl(id,uuid),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: tramitesDeUsuarioEnPredioResponseError['data'], status?: number} = new globalThis.Error();
+    const data : tramitesDeUsuarioEnPredioResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? ActividadDeCuenta.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as tramitesDeUsuarioEnPredioResponseSuccess
+}
+
+
+
+
+
+export const getTramitesDeUsuarioEnPredioQueryKey = (id: number,
+    uuid: string,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/usuarios/${id}/predios/${uuid}/tramites`
+    ] as const;
+    }
+
+
+export const getTramitesDeUsuarioEnPredioQueryOptions = <TData = Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(id: number,
+    uuid: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getTramitesDeUsuarioEnPredioQueryKey(id,uuid);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>> = ({ signal }) => tramitesDeUsuarioEnPredio(id,uuid, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined && uuid !== null && uuid !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type TramitesDeUsuarioEnPredioQueryResult = NonNullable<Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>>
+export type TramitesDeUsuarioEnPredioQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary #915: todo lo que la cuenta pidió sobre el predio: trámites (abiertos primero) con su línea de tiempo, pagos, documentos y total pagado. Permiso `usuario:administrar:todos`. */
+export function useTramitesDeUsuarioEnPredio<TData = Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number,
+    uuid: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>,
+          TError,
+          Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #915: todo lo que la cuenta pidió sobre el predio: trámites (abiertos primero) con su línea de tiempo, pagos, documentos y total pagado. Permiso `usuario:administrar:todos`. */
+export function useTramitesDeUsuarioEnPredio<TData = Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number,
+    uuid: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>,
+          TError,
+          Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #915: todo lo que la cuenta pidió sobre el predio: trámites (abiertos primero) con su línea de tiempo, pagos, documentos y total pagado. Permiso `usuario:administrar:todos`. */
+export function useTramitesDeUsuarioEnPredio<TData = Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number,
+    uuid: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #915: todo lo que la cuenta pidió sobre el predio: trámites (abiertos primero) con su línea de tiempo, pagos, documentos y total pagado. Permiso `usuario:administrar:todos`. */
+export function useTramitesDeUsuarioEnPredio<TData = Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number,
+    uuid: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getTramitesDeUsuarioEnPredioQueryOptions(id,uuid,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
 
 export type listarAccesosResponse200 = {
   data: ListaAccesosOutput
