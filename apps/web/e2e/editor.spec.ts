@@ -424,7 +424,8 @@ test('RF-MOV-05 · la baja llega sin trazo y el Director la autoriza', async ({ 
   await page.route('**/api/v1/ordenes-trabajo/42', (r) => r.fulfill({ json: actual }))
   await page.route('**/api/v1/ordenes-trabajo/42/autorizar', (r) => r.fulfill({ json: (actual = baja('cerrada')) }))
   await page.goto('/personal/ordenes/42')
-  await expect(page.getByText('Predio a dar de baja')).toBeVisible()
+  // En el CI el mapa (WebGL por software) ocupa la página en «telefono» más de 15 s antes de pintar el panel.
+  await expect(page.getByText('Predio a dar de baja')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByRole('button', { name: 'Regresar al editor' })).toHaveCount(0)
   await expect(page.getByLabel('Latitud del vértice 1')).toHaveCount(0)
   await page.getByRole('button', { name: 'Autorizar' }).click()
