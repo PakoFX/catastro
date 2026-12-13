@@ -20311,6 +20311,10 @@
           "creado_en": {
             "type": "string",
             "format": "date-time"
+          },
+          "nuevo": {
+            "type": "boolean",
+            "description": "Trámite que acaba de llegar: libre en la bandeja (24 h) o que el reparto le dio por primera vez (#916)."
           }
         }
       },

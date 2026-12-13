@@ -15,7 +15,8 @@ export const AvisoCaso = zod.object({
   "por": zod.string().nullish().describe('Quién lo decidió; `null` si fue el reparto.'),
   "lleva": zod.string().nullish().describe('Quién lo lleva ahora; `null` si está libre.'),
   "motivo": zod.string().nullish(),
-  "creado_en": zod.iso.datetime({"offset":true})
+  "creado_en": zod.iso.datetime({"offset":true}),
+  "nuevo": zod.boolean().optional().describe('Trámite que acaba de llegar: libre en la bandeja (24 h) o que el reparto le dio por primera vez (#916).')
 })
 
 export type AvisoCaso = zod.input<typeof AvisoCaso>;

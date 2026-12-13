@@ -226,6 +226,53 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
     }
 
     /// <summary>
+    /// #916 (RF-CAS-01): el Gestor se entera de un trámite nuevo sin abrir la bandeja: libre (24 h), cualquier Gestor
+    /// lo ve; cuando el reparto se lo da, sale como nuevo solo a quien lo recibió.
+    /// </summary>
+    [Fact]
+    public async Task ElGestorVeLosTramitesNuevosEnSusAvisos()
+    {
+        var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (folio, id) = await Cedula(cCiu, ciu);
+        var (cGes, ges) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (cOtro, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        async Task<JsonElement?> Aviso(HttpClient quien)
+        {
+            var (e, avisos) = await Leer(await quien.GetAsync(U("/api/v1/casos/avisos")));
+            Assert.Equal(HttpStatusCode.OK, e);
+            return avisos.EnumerateArray().Where(x => x.GetProperty("folio").GetString() == folio).Cast<JsonElement?>().FirstOrDefault();
+        }
+        Assert.Null(await Aviso(cGes)); // recibido, todavía sin enviar
+
+        await Escenario.Sql(
+            """
+            UPDATE tramites.tramite SET estado = 'en_revision', asignado_a = NULL WHERE tramite_id = @id;
+            INSERT INTO tramites.tramite_evento (tramite_id, de_estado, a_estado, motivo) VALUES (@id, 'recibido', 'en_revision', 'Prueba #916');
+            """,
+            new { id });
+        foreach (var quien in new[] { cGes, cOtro })
+        {
+            var libre = await Aviso(quien);
+            Assert.NotNull(libre);
+            Assert.True(libre.Value.GetProperty("nuevo").GetBoolean());
+            Assert.False(libre.Value.GetProperty("recibido").GetBoolean());
+            Assert.Equal(JsonValueKind.Null, libre.Value.GetProperty("lleva").ValueKind);
+        }
+
+        // El reparto se lo da a uno: para él es nuevo y suyo; para el otro desaparece.
+        await Escenario.Sql(
+            """
+            UPDATE tramites.tramite SET asignado_a = @g, asignado_en = now() WHERE tramite_id = @id;
+            INSERT INTO tramites.caso_movimiento (tramite_id, tipo, a, motivo) VALUES (@id, 'reparto', @g, 'Prueba #916');
+            """,
+            new { id, g = ges.Valor });
+        var suyo = await Aviso(cGes);
+        Assert.NotNull(suyo);
+        Assert.True(suyo.Value.GetProperty("nuevo").GetBoolean() && suyo.Value.GetProperty("recibido").GetBoolean());
+        Assert.Null(await Aviso(cOtro));
+    }
+
+    /// <summary>
     /// #629: un requisito nuevo no alcanza a los trámites que ya estaban, y un día inhábil nuevo recorre su fecha límite.
     /// Está aquí porque cambia catálogos que todos comparten y esta clase corre sola.
     /// </summary>
@@ -340,7 +387,8 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
                 new { u = quien.Valor }));
         }
         var (_, avisos) = await Leer(await cGes.GetAsync(U("/api/v1/casos/avisos")));
-        var aviso = Assert.Single(avisos.EnumerateArray());
+        // #916: también salen los trámites nuevos libres de la base de pruebas; aquí interesa el de este caso.
+        var aviso = Assert.Single(avisos.EnumerateArray(), x => x.GetProperty("folio").GetString() == folio);
         Assert.Equal((folio, false, "Se va de vacaciones"), (aviso.GetProperty("folio").GetString(), aviso.GetProperty("recibido").GetBoolean(), aviso.GetProperty("motivo").GetString()));
         Assert.Equal(HttpStatusCode.Forbidden, (await cCiu.GetAsync(U("/api/v1/casos/avisos"))).StatusCode);
 
