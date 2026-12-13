@@ -15675,7 +15675,15 @@
           },
           "de_mi_identidad": {
             "type": "boolean",
-            "description": "El expediente reutiliza la INE que el titular adjuntó en Mi identidad."
+            "description": "#918: el expediente reutiliza un documento que el titular adjuntó en Mi identidad (INE; acta constitutiva y poder de la persona moral)."
+          },
+          "tomado_de": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "#918: folio del trámite anterior del mismo predio de donde se tomó el documento ya aprobado (escritura, croquis); `null` si se subió en este trámite.",
+            "example": "CAT-2026-000123"
           },
           "anterior": {
             "oneOf": [

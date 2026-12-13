@@ -62,7 +62,8 @@ public sealed record DocumentoExpediente(
     string? MotivoRechazo,
     DateTimeOffset SubidoEn,
     bool DeMiIdentidad = false,
-    RechazoAnterior? Anterior = null);
+    RechazoAnterior? Anterior = null,
+    string? TomadoDe = null);
 
 /// <summary>#858: el documento que este vino a corregir: el último rechazado del mismo requisito, con su motivo.</summary>
 public sealed record RechazoAnterior(string? Motivo, DateTimeOffset SubidoEn);

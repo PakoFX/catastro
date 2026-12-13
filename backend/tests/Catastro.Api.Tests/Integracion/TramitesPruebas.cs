@@ -121,6 +121,89 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         Assert.Equal(ine.GetProperty("id").GetInt64(), Documento(detalle, "INE").GetProperty("id").GetInt64());
     }
 
+    /// <summary>
+    /// #918 (RF-DOC-08): lo ya entregado no se vuelve a pedir. La escritura aprobada en un trámite anterior del mismo
+    /// solicitante y predio entra sola al nuevo (dice de qué folio salió y el Gestor la revisa otra vez); una rechazada,
+    /// no. A la persona moral validada, el acta constitutiva y el poder de «Mi identidad» le llegan al expediente.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Doc_08_918_LoYaEntregadoNoSeVuelveAPedir()
+    {
+        var (http, usuario) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var persona = await Escenario.PersonaDe(usuario);
+        var (_, predio) = await Escenario.Predio(persona);
+        async Task<string> Escritura(string folio, string estado)
+        {
+            var llave = $"tramites/pruebas/{Guid.CreateVersion7():N}.pdf";
+            await Escenario.Sql(
+                """
+                INSERT INTO tramites.documento (tramite_id, tipo_documento_id, storage_key, sha256, mime, bytes, estado, motivo_rechazo, revisado_por)
+                SELECT t.tramite_id, td.tipo_documento_id, @llave, @sha, 'application/pdf', @bytes, @estado::catalogo.estado_documento,
+                       CASE WHEN @estado = 'rechazado' THEN 'No se lee' END, CASE WHEN @estado = 'aprobado_manual' THEN t.solicitante_id END
+                  FROM tramites.tramite t, catalogo.tipo_documento td WHERE t.folio = @folio AND td.clave = 'ESCRITURA';
+                UPDATE tramites.tramite SET estado = 'emitido' WHERE folio = @folio;
+                """,
+                new { folio, llave, estado, sha = System.Security.Cryptography.SHA256.HashData(Pdf), bytes = Pdf.Length });
+            return llave;
+        }
+
+        // Primera cédula: sube la escritura y se aprueba.
+        var (_, primera) = await Post(http, "/api/v1/tramites", new { tipo = "cedula", predio });
+        var folio1 = Texto(primera, "folio")!;
+        var llave = await Escritura(folio1, "aprobado_manual");
+        Assert.Equal(JsonValueKind.Null, Documento(primera, "ESCRITURA").ValueKind);
+
+        // Segunda cédula del mismo predio: la escritura ya viene, con su origen, y el Gestor la revisa de nuevo.
+        var (creada, segunda) = await Post(http, "/api/v1/tramites", new { tipo = "cedula", predio });
+        Assert.Equal(HttpStatusCode.Created, creada);
+        var escritura = Documento(segunda, "ESCRITURA");
+        Assert.Equal((folio1, "pendiente", false), (Texto(escritura, "tomado_de"), Texto(escritura, "estado"), escritura.GetProperty("de_mi_identidad").GetBoolean()));
+        Assert.Equal(llave, await Escenario.Escalar<string>("SELECT storage_key FROM tramites.documento WHERE documento_id = @id", new { id = escritura.GetProperty("id").GetInt64() }));
+
+        // Si se rechazó, no se reutiliza: hay que subirla.
+        var (_, otro) = await Escenario.Predio(persona);
+        var (_, a) = await Post(http, "/api/v1/tramites", new { tipo = "cedula", predio = otro });
+        await Escritura(Texto(a, "folio")!, "rechazado");
+        var (_, b) = await Post(http, "/api/v1/tramites", new { tipo = "cedula", predio = otro });
+        Assert.Equal(JsonValueKind.Null, Documento(b, "ESCRITURA").ValueKind);
+
+        // Persona moral validada: el acta y el poder de «Mi identidad» ya están en el expediente.
+        var (mor, representante) = await Escenario.ClienteCon(api, Rol.Moral);
+        var empresa = new PersonaId(await Escenario.Escalar<long>(
+            """
+            INSERT INTO padron.persona (tipo_persona, razon_social, rfc, representante_id)
+            SELECT 'moral', 'EMPRESA 918 SA', @rfc, persona_id FROM seguridad.usuario WHERE usuario_id = @u
+            RETURNING persona_id
+            """,
+            new { rfc = Escenario.RfcMoralUnico(), u = representante.Valor }));
+        var (_, predioEmpresa) = await Escenario.Predio(empresa);
+        // El representante ve el predio de la empresa (vinculado).
+        await Escenario.Sql(
+            """
+            INSERT INTO padron.predio_vinculado (persona_id, predio_id, propietario_id, medio)
+            SELECT u.persona_id, p.predio_id, @empresa, 'curp' FROM seguridad.usuario u, cartografia.predio p
+             WHERE u.usuario_id = @u AND p.uuid_publico = @predio
+            """,
+            new { u = representante.Valor, empresa = empresa.Valor, predio = predioEmpresa });
+        foreach (var clave in new[] { "ACTA_CONSTITUTIVA", "PODER" })
+        {
+            await Escenario.Sql(
+                """
+                INSERT INTO seguridad.documento_identidad (usuario_id, clave, storage_key, sha256, mime, bytes)
+                VALUES (@u, @clave, @llave, @sha, 'application/pdf', @bytes)
+                """,
+                new { u = representante.Valor, clave, llave = $"identidad/pruebas/{Guid.CreateVersion7():N}.pdf", sha = System.Security.Cryptography.SHA256.HashData(Pdf), bytes = Pdf.Length });
+        }
+        await Escenario.Sql(
+            "INSERT INTO seguridad.validacion_identidad (usuario_id, estado) VALUES (@u, 'validada') ON CONFLICT (usuario_id) DO UPDATE SET estado = 'validada'",
+            new { u = representante.Valor });
+        var (creadaMoral, cedulaMoral) = await Post(mor, "/api/v1/tramites", new { tipo = "cedula", predio = predioEmpresa });
+        Assert.True(creadaMoral == HttpStatusCode.Created, cedulaMoral.ToString());
+        Assert.True(Documento(cedulaMoral, "ACTA_CONSTITUTIVA").GetProperty("de_mi_identidad").GetBoolean());
+        Assert.True(Documento(cedulaMoral, "PODER").GetProperty("de_mi_identidad").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, Documento(cedulaMoral, "ESCRITURA").ValueKind);
+    }
+
     [Fact]
     public async Task Rf_Tra_01_SolicitarCedulaYSeguirla()
     {
