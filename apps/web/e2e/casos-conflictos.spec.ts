@@ -117,6 +117,25 @@ test('La campanita del Gestor abre el expediente corregido', async ({ page }) =>
   await expect(lista).toHaveCount(0)
 })
 
+test('#916 · la campanita del Gestor avisa de los trámites nuevos, libres o que le tocaron por reparto', async ({ page }) => {
+  await preparar(page, gestor)
+  await page.route('**/api/v1/panel/resumen', (r) => r.fulfill({ json: {} }))
+  await page.route('**/api/v1/tramites?**', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+  await page.route('**/api/v1/casos/avisos', (r) => r.fulfill({ json: [
+    { folio: 'CAT-2026-000916', tipo: 'no_adeudo', recibido: false, por: null, lleva: null, motivo: null, nuevo: true, creado_en: '2026-12-12T15:00:00Z' },
+    { folio: FOLIO, tipo: 'cedula', recibido: true, por: null, lleva: 'Yo', motivo: 'Reparto automático', nuevo: true, creado_en: '2026-12-12T14:00:00Z' },
+  ] }))
+  await page.goto('/personal')
+  // El libre no es una asignación: no sale en «Asignaciones recientes».
+  await expect(page.getByText('Ya no lo llevas: está libre')).toHaveCount(0)
+  await page.getByRole('button', { name: /Notificaciones, hay trámites nuevos/ }).click()
+  const lista = page.getByRole('dialog', { name: 'Notificaciones' })
+  await expect(lista.getByText('Constancia de no adeudo · está libre en la bandeja.')).toBeVisible()
+  await expect(lista.getByText('Cédula catastral · te tocó por reparto.')).toBeVisible()
+  await lista.getByRole('link', { name: /Trámite nuevo · CAT-2026-000916/ }).click()
+  await expect(page).toHaveURL('/personal/bandeja/CAT-2026-000916')
+})
+
 test('Dirección tiene campanita aunque su rol no revise documentos', async ({ page }) => {
   await preparar(page, director)
   await page.route('**/api/v1/panel/resumen', (r) => r.fulfill({ json: {} }))
