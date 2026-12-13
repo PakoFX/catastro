@@ -482,6 +482,67 @@
         }
       }
     },
+    "/api/v1/catalogos/dia_inhabil/periodo": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Registra un periodo inhábil (desde, hasta y motivo): cada día de lunes a viernes que aún no lo sea. Hasta 31 días, a partir de mañana (#929).\nPermiso `catalogo:administrar:todos`.",
+        "operationId": "registrar_periodo_inhabil",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CuerpoPeriodoInhabil"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Días que quedaron como inhábiles",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeriodoInhabilRegistrado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fechas inválidas, rango de más de 31 días, motivo vacío o sin días hábiles nuevos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/catalogos/dia_inhabil/{fecha}": {
       "delete": {
         "tags": [
@@ -14978,6 +15039,29 @@
           }
         }
       },
+      "CuerpoPeriodoInhabil": {
+        "type": "object",
+        "description": "Periodo inhábil: cada día de lunes a viernes del rango que aún no sea inhábil. Hasta 31 días, a partir de mañana.",
+        "required": [
+          "desde",
+          "hasta",
+          "motivo"
+        ],
+        "properties": {
+          "desde": {
+            "type": "string",
+            "format": "date"
+          },
+          "hasta": {
+            "type": "string",
+            "format": "date"
+          },
+          "motivo": {
+            "type": "string",
+            "example": "Vacaciones del personal"
+          }
+        }
+      },
       "CuerpoNuevoRol": {
         "type": "object",
         "description": "Rol nuevo (RF-ADM-01). Parte de un rol del personal y lleva sus propios permisos.",
@@ -17241,6 +17325,36 @@
           "permiso": {
             "type": "string",
             "example": "predio:ver:todos"
+          }
+        }
+      },
+      "PeriodoInhabilRegistrado": {
+        "type": "object",
+        "description": "Los días que quedaron como inhábiles al registrar un periodo (los que ya lo eran no aparecen).",
+        "required": [
+          "desde",
+          "hasta",
+          "motivo",
+          "dias"
+        ],
+        "properties": {
+          "desde": {
+            "type": "string",
+            "format": "date"
+          },
+          "hasta": {
+            "type": "string",
+            "format": "date"
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "dias": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            }
           }
         }
       },

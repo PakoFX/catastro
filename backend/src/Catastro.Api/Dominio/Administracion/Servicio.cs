@@ -690,6 +690,33 @@ public static class ServicioAdministracion
         await tx.Confirmar(ct);
     }
 
+    /// <summary>
+    /// #929: agrega cada día de lunes a viernes del periodo que no estaba, en una sola transacción y con un evento
+    /// de bitácora con el rango y los días agregados. El trigger de plazos recorre las fechas límite como con un día suelto.
+    /// </summary>
+    public static async Task<IReadOnlyList<DateOnly>> RegistrarPeriodoInhabil<TTx>(IAlmacen<TTx> a, IReloj reloj, Contexto ctx, PeriodoInhabil p, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCatalogos, IRepoAdministracion
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(reloj);
+        ArgumentNullException.ThrowIfNull(p);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var nuevos = await tx.AgregarDiasInhabiles(p.Dias, ct);
+        if (nuevos.Count == 0)
+        {
+            throw new Validacion("desde", "Todos los días hábiles de ese periodo ya son inhábiles");
+        }
+        var fmt = (DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        await tx.RegistrarEventoBitacora(
+            "AGREGAR_PERIODO",
+            "catalogo.dia_inhabil",
+            $"{fmt(p.Desde)}..{fmt(p.Hasta)}",
+            Json(new { desde = fmt(p.Desde), hasta = fmt(p.Hasta), motivo = p.Motivo, dias = nuevos.Select(fmt).ToArray() }),
+            ct);
+        await tx.Confirmar(ct);
+        return nuevos;
+    }
+
     private static async Task<(bool, ErrorDominio)> QuitarDia<TTx>(TTx tx, IReloj reloj, DateOnly fecha, CancellationToken ct) where TTx : IRepoCatalogos
     {
         ReglasCatalogos.PuedeQuitarDia(fecha, reloj.Hoy());

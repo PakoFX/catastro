@@ -18,6 +18,20 @@ public sealed partial class PgTx : IRepoCatalogos
             ct)) == 1;
     }
 
+    public async Task<IReadOnlyList<DateOnly>> AgregarDiasInhabiles(IReadOnlyList<DiaInhabil> dias, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(dias);
+        return [.. await Conexion.QueryAsync<DateOnly>(Cmd(
+            """
+            INSERT INTO catalogo.dia_inhabil (fecha, motivo)
+            SELECT fecha, motivo FROM unnest(@fechas::date[], @motivos::text[]) AS v(fecha, motivo)
+            ON CONFLICT DO NOTHING
+            RETURNING fecha
+            """,
+            new { fechas = dias.Select(d => d.Fecha).ToArray(), motivos = dias.Select(d => d.Motivo).ToArray() },
+            ct))];
+    }
+
     public async Task<bool> QuitarDiaInhabil(DateOnly fecha, CancellationToken ct = default) =>
         await Conexion.ExecuteAsync(Cmd("DELETE FROM catalogo.dia_inhabil WHERE fecha = @fecha", new { fecha }, ct)) == 1;
 

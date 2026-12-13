@@ -42,6 +42,58 @@ public sealed record DiaInhabil
             : new DiaInhabil(fecha, ReglasCatalogos.Texto("motivo", motivo, 120));
 }
 
+/// <summary>
+/// Un periodo inhábil (vacaciones del personal, Semana Santa): de <c>desde</c> a <c>hasta</c>, a futuro y de hasta
+/// <see cref="MaxDias"/> días. Cada día de lunes a viernes es un <see cref="DiaInhabil"/> con las mismas reglas que uno suelto (#929).
+/// </summary>
+public sealed record PeriodoInhabil
+{
+    public DateOnly Desde { get; }
+    public DateOnly Hasta { get; }
+    public string Motivo { get; }
+
+    /// <summary>Los días de lunes a viernes del rango; los sábados y domingos ya son inhábiles.</summary>
+    public IReadOnlyList<DiaInhabil> Dias { get; }
+
+    /// <summary>Largo máximo del rango, contando ambos extremos.</summary>
+    public const int MaxDias = 31;
+
+    private PeriodoInhabil(DateOnly desde, DateOnly hasta, string motivo, IReadOnlyList<DiaInhabil> dias) =>
+        (Desde, Hasta, Motivo, Dias) = (desde, hasta, motivo, dias);
+
+    public static PeriodoInhabil Nuevo(DateOnly desde, DateOnly hasta, string motivo, DateOnly hoy)
+    {
+        if (hasta < desde)
+        {
+            throw new Validacion("hasta", "La fecha final no puede ser anterior a la inicial");
+        }
+        if (hasta.DayNumber - desde.DayNumber + 1 > MaxDias)
+        {
+            throw new Validacion("hasta", $"Un periodo dura como máximo {MaxDias} días");
+        }
+        var texto = ReglasCatalogos.Texto("motivo", motivo, 120);
+        if (desde <= hoy)
+        {
+            throw new Validacion("desde", "Solo se agregan días a partir de mañana");
+        }
+        if (hasta > hoy.AddYears(DiaInhabil.AniosAdelante))
+        {
+            throw new Validacion("hasta", $"Solo se agregan días de los próximos {DiaInhabil.AniosAdelante} años");
+        }
+        var dias = new List<DiaInhabil>();
+        for (var d = desde; d <= hasta; d = d.AddDays(1))
+        {
+            if (d.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday))
+            {
+                dias.Add(DiaInhabil.Nuevo(d, texto, hoy));
+            }
+        }
+        return dias.Count == 0
+            ? throw new Validacion("desde", "El periodo solo tiene sábados y domingos, que ya son inhábiles")
+            : new PeriodoInhabil(desde, hasta, texto, dias);
+    }
+}
+
 /// <param name="Clave"><c>INE</c>, <c>ESCRITURA</c>… No cambia: los requisitos la usan.</param>
 /// <param name="VigenciaDias">Antigüedad máxima aceptada, en días.</param>
 public sealed record TipoDocumento(string Clave, string Nombre, AplicaA AplicaA, bool RequiereAmbosLados, Validador? Validador, int? VigenciaDias)
@@ -102,6 +154,9 @@ public interface IRepoCatalogos
 {
     /// <summary><c>false</c> si la fecha ya estaba.</summary>
     Task<bool> AgregarDiaInhabil(DiaInhabil d, CancellationToken ct = default);
+
+    /// <summary>Agrega los días que no estaban y devuelve solo esos, en orden.</summary>
+    Task<IReadOnlyList<DateOnly>> AgregarDiasInhabiles(IReadOnlyList<DiaInhabil> dias, CancellationToken ct = default);
 
     /// <summary><c>false</c> si no existía.</summary>
     Task<bool> QuitarDiaInhabil(DateOnly fecha, CancellationToken ct = default);

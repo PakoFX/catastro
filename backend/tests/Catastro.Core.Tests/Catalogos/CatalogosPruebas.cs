@@ -26,6 +26,32 @@ public class CatalogosPruebas
     }
 
     [Fact]
+    public void PeriodoInhabilGuardaSoloDiasEntreSemana()
+    {
+        var hoy = D("2026-12-12");
+        var p = PeriodoInhabil.Nuevo(D("2026-12-21"), D("2027-01-03"), " Vacaciones  del personal ", hoy);
+        Assert.Equal("Vacaciones del personal", p.Motivo);
+        Assert.Equal(10, p.Dias.Count);
+        Assert.All(p.Dias, d => Assert.NotEqual(DayOfWeek.Saturday, d.Fecha.DayOfWeek));
+        Assert.All(p.Dias, d => Assert.NotEqual(DayOfWeek.Sunday, d.Fecha.DayOfWeek));
+        Assert.Equal((D("2026-12-21"), D("2027-01-01")), (p.Dias[0].Fecha, p.Dias[^1].Fecha));
+        Assert.Single(PeriodoInhabil.Nuevo(D("2026-12-14"), D("2026-12-14"), "Un solo día", hoy).Dias);
+    }
+
+    [Fact]
+    public void PeriodoInhabilRechazaRangosInvalidos()
+    {
+        var hoy = D("2026-12-12");
+        Assert.Throws<Validacion>(() => PeriodoInhabil.Nuevo(D("2026-12-22"), D("2026-12-21"), "Al revés", hoy));
+        Assert.Throws<Validacion>(() => PeriodoInhabil.Nuevo(hoy, D("2026-12-20"), "Desde hoy", hoy));
+        Assert.Throws<Validacion>(() => PeriodoInhabil.Nuevo(D("2026-12-14"), D("2026-12-16"), " ", hoy));
+        Assert.Throws<Validacion>(() => PeriodoInhabil.Nuevo(D("2026-12-19"), D("2026-12-20"), "Fin de semana", hoy));
+        Assert.Throws<Validacion>(() => PeriodoInhabil.Nuevo(D("2028-12-11"), D("2028-12-13"), "Pasa de dos años", hoy));
+        Assert.Throws<Validacion>(() => PeriodoInhabil.Nuevo(D("2026-12-14"), D("2027-01-14"), "Treinta y dos días", hoy));
+        Assert.Equal(23, PeriodoInhabil.Nuevo(D("2026-12-14"), D("2027-01-13"), "Treinta y un días", hoy).Dias.Count);
+    }
+
+    [Fact]
     public void TipoDocumentoYRequisito()
     {
         var t = TipoDocumento.Nuevo(" comprobante_domicilio ", "Comprobante de domicilio", AplicaA.Ambas, false, null, 90);

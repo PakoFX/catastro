@@ -723,6 +723,12 @@ public sealed record CuerpoPermisosRol(IReadOnlyList<string> Permisos);
 /// <summary>Día inhábil nuevo (solo a partir de mañana).</summary>
 public sealed record CuerpoDiaInhabil(DateOnly Fecha, string Motivo);
 
+/// <summary>Periodo inhábil (vacaciones del personal, Semana Santa): cada día de lunes a viernes del rango que aún no sea inhábil. Hasta 31 días, a partir de mañana (#929).</summary>
+public sealed record CuerpoPeriodoInhabil(DateOnly Desde, DateOnly Hasta, string Motivo);
+
+/// <summary>Los días que quedaron como inhábiles al registrar un periodo (los que ya lo eran no aparecen).</summary>
+public sealed record PeriodoInhabilRegistrado(DateOnly Desde, DateOnly Hasta, string Motivo, IReadOnlyList<DateOnly> Dias);
+
 /// <summary>Tipo de documento. La clave (<c>INE</c>, <c>ESCRITURA</c>…) va en la ruta al editar y no cambia.</summary>
 /// <param name="Clave">Solo al crear.</param>
 /// <param name="AplicaA"><c>ambas</c>, <c>fisica</c> o <c>moral</c>.</param>

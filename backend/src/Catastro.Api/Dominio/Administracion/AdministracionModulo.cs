@@ -153,6 +153,9 @@ public sealed class AdministracionModulo : IModulo
         g.MapPost("/catalogos/dia_inhabil", AgregarDia).WithName("agregar_dia")
             .WithSummary("Agrega un día inhábil (a partir de mañana) para los plazos de 15 días hábiles.")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(409).ProducesProblem(422);
+        g.MapPost("/catalogos/dia_inhabil/periodo", RegistrarPeriodoInhabil).WithName("registrar_periodo_inhabil")
+            .WithSummary("Registra un periodo inhábil (desde, hasta y motivo): cada día de lunes a viernes que aún no lo sea. Hasta 31 días, a partir de mañana (#929).")
+            .Produces<PeriodoInhabilRegistrado>(201).ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
         g.MapDelete("/catalogos/dia_inhabil/{fecha}", QuitarDia).WithName("quitar_dia")
             .WithSummary("Quita un día inhábil futuro (los de hoy o antes ya contaron en plazos).")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
@@ -511,6 +514,14 @@ public sealed class AdministracionModulo : IModulo
 
     private static Task<NoContent> AgregarDia(CuerpoDiaInhabil c, Sesion s, Pg pg, IReloj reloj, CancellationToken ct) =>
         Editar(s, pg, reloj, () => new EdicionCatalogo.AgregarDia(DiaInhabil.Nuevo(c.Fecha, c.Motivo, reloj.Hoy())), ct);
+
+    private static async Task<Created<PeriodoInhabilRegistrado>> RegistrarPeriodoInhabil(CuerpoPeriodoInhabil c, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
+    {
+        s.Exigir(Catalogos);
+        var p = PeriodoInhabil.Nuevo(c.Desde, c.Hasta, c.Motivo, reloj.Hoy());
+        var dias = await ServicioAdministracion.RegistrarPeriodoInhabil(pg, reloj, s.Ctx, p, ct);
+        return TypedResults.Created((string?)null, new PeriodoInhabilRegistrado(p.Desde, p.Hasta, p.Motivo, dias));
+    }
 
     // En Rust un `Path<NaiveDate>` inválido era 400 de Axum (texto plano); aquí 422 en `fecha`.
     private static Task<NoContent> QuitarDia(string fecha, Sesion s, Pg pg, IReloj reloj, CancellationToken ct) =>
