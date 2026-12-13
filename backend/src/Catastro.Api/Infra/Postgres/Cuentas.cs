@@ -281,10 +281,6 @@ public sealed partial class PgTx : IRepoCuentas
         };
     }
 
-    /// <summary>#837: elimina la cuenta de quien hace la petición (<c>seguridad.eliminar_cuenta</c>); devuelve por qué no se pudo.</summary>
-    public Task<string?> EliminarCuenta(UsuarioId id, CancellationToken ct = default) =>
-        Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT seguridad.eliminar_cuenta(@id)", new { id = id.Valor }, ct));
-
     public async Task<Usuario?> UsuarioPorId(UsuarioId id, CancellationToken ct = default) =>
         AUsuario(await Conexion.QuerySingleOrDefaultAsync<FilaUsuario>(Cmd(
             SelectUsuario + " WHERE u.usuario_id = @id", new { id = id.Valor }, ct)));
