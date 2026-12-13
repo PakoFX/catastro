@@ -32,9 +32,11 @@ import {
   IdentidadDetalle,
   IdentidadResumen,
   MiIdentidad,
+  MiSolicitudBaja,
   NuevoTotp,
   RetoEfirmaRespuesta,
-  SesionActual
+  SesionActual,
+  SolicitudBajaDto
 } from '../../modelos';
 import type {
   CodigoTotp,
@@ -49,10 +51,13 @@ import type {
   IdentidadResumenOutput,
   IdentidadesParams,
   MiIdentidadOutput,
+  MiSolicitudBajaOutput,
   NuevoTotpOutput,
   Problema,
   RetoEfirmaRespuestaOutput,
   SesionActualOutput,
+  SolicitudBajaDtoOutput,
+  SolicitudDeBaja,
   SolicitudEliminarCuenta,
   SolicitudReactivacionCuenta,
   SolicitudRecuperacion,
@@ -216,7 +221,271 @@ export const useRegistrar = <TError = globalThis.Error & { info?: Problema; stat
       > => {
       return useMutation(getRegistrarMutationOptions(options), queryClient);
     }
-    export type eliminarCuentaResponse204 = {
+    export type solicitarBajaResponse201 = {
+  data: SolicitudBajaDtoOutput
+  status: 201
+}
+
+export type solicitarBajaResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type solicitarBajaResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type solicitarBajaResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type solicitarBajaResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type solicitarBajaResponseSuccess = (solicitarBajaResponse201) & {
+  headers: Headers;
+};
+export type solicitarBajaResponseError = (solicitarBajaResponse401 | solicitarBajaResponse403 | solicitarBajaResponse409 | solicitarBajaResponse422) & {
+  headers: Headers;
+};
+
+export const getSolicitarBajaUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/cuentas/actual/solicitud-baja`
+}
+
+/**
+ * @summary #914 (RF-CTA-14): el ciudadano o la persona moral pide dar de baja su cuenta, con su motivo y su contraseña (y su segundo factor reciente, si tiene TOTP). La cuenta sigue activa hasta que el Administrador la atiende. Sin trámites abiertos ni otra solicitud pendiente.
+ */
+export const solicitarBaja = async (solicitudDeBaja: SolicitudDeBaja, options?: RequestInit): Promise<solicitarBajaResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getSolicitarBajaUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudDeBaja)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: solicitarBajaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : solicitarBajaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? SolicitudBajaDto.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as solicitarBajaResponseSuccess
+}
+
+
+
+
+
+export const getSolicitarBajaMutationKey = () => ['solicitarBaja'] as const;
+
+export const getSolicitarBajaMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof solicitarBaja>>, TError,SolicitarBajaMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof solicitarBaja>>, TError,SolicitarBajaMutationVariables, TContext> => {
+
+const mutationKey = getSolicitarBajaMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof solicitarBaja>>, SolicitarBajaMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  solicitarBaja(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SolicitarBajaMutationResult = NonNullable<Awaited<ReturnType<typeof solicitarBaja>>>
+    export type SolicitarBajaMutationBody = SolicitudDeBaja
+    export type SolicitarBajaMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type SolicitarBajaMutationVariables = {data: SolicitudDeBaja}
+
+    /** @summary #914 (RF-CTA-14): el ciudadano o la persona moral pide dar de baja su cuenta, con su motivo y su contraseña (y su segundo factor reciente, si tiene TOTP). La cuenta sigue activa hasta que el Administrador la atiende. Sin trámites abiertos ni otra solicitud pendiente. */
+export const useSolicitarBaja = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof solicitarBaja>>, TError,SolicitarBajaMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof solicitarBaja>>,
+        TError,
+        SolicitarBajaMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSolicitarBajaMutationOptions(options), queryClient);
+    }
+    export type miSolicitudBajaResponse200 = {
+  data: MiSolicitudBajaOutput
+  status: 200
+}
+
+export type miSolicitudBajaResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type miSolicitudBajaResponseSuccess = (miSolicitudBajaResponse200) & {
+  headers: Headers;
+};
+export type miSolicitudBajaResponseError = (miSolicitudBajaResponse401) & {
+  headers: Headers;
+};
+
+export const getMiSolicitudBajaUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/cuentas/actual/solicitud-baja`
+}
+
+/**
+ * @summary #914: la última solicitud de baja de quien está en sesión (pendiente, aprobada o rechazada con su motivo), o null si nunca pidió una.
+ */
+export const miSolicitudBaja = async ( options?: RequestInit): Promise<miSolicitudBajaResponseSuccess> => {
+
+  const res = await fetch(getMiSolicitudBajaUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: miSolicitudBajaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : miSolicitudBajaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? MiSolicitudBaja.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as miSolicitudBajaResponseSuccess
+}
+
+
+
+
+
+export const getMiSolicitudBajaQueryKey = () => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/cuentas/actual/solicitud-baja`
+    ] as const;
+    }
+
+
+export const getMiSolicitudBajaQueryOptions = <TData = Awaited<ReturnType<typeof miSolicitudBaja>>, TError = globalThis.Error & { info?: Problema; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof miSolicitudBaja>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getMiSolicitudBajaQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof miSolicitudBaja>>> = ({ signal }) => miSolicitudBaja({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof miSolicitudBaja>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type MiSolicitudBajaQueryResult = NonNullable<Awaited<ReturnType<typeof miSolicitudBaja>>>
+export type MiSolicitudBajaQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary #914: la última solicitud de baja de quien está en sesión (pendiente, aprobada o rechazada con su motivo), o null si nunca pidió una. */
+export function useMiSolicitudBaja<TData = Awaited<ReturnType<typeof miSolicitudBaja>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof miSolicitudBaja>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof miSolicitudBaja>>,
+          TError,
+          Awaited<ReturnType<typeof miSolicitudBaja>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #914: la última solicitud de baja de quien está en sesión (pendiente, aprobada o rechazada con su motivo), o null si nunca pidió una. */
+export function useMiSolicitudBaja<TData = Awaited<ReturnType<typeof miSolicitudBaja>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof miSolicitudBaja>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof miSolicitudBaja>>,
+          TError,
+          Awaited<ReturnType<typeof miSolicitudBaja>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #914: la última solicitud de baja de quien está en sesión (pendiente, aprobada o rechazada con su motivo), o null si nunca pidió una. */
+export function useMiSolicitudBaja<TData = Awaited<ReturnType<typeof miSolicitudBaja>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof miSolicitudBaja>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #914: la última solicitud de baja de quien está en sesión (pendiente, aprobada o rechazada con su motivo), o null si nunca pidió una. */
+export function useMiSolicitudBaja<TData = Awaited<ReturnType<typeof miSolicitudBaja>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof miSolicitudBaja>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getMiSolicitudBajaQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type eliminarCuentaResponse204 = {
   data: void
   status: 204
 }

@@ -364,6 +364,57 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
             new { u = usuario.Valor, aprobada, motivo },
             ct));
 
+    private sealed class FilaBaja
+    {
+        public long SolicitudId { get; init; }
+        public long UsuarioId { get; init; }
+        public string Nombre { get; init; } = "";
+        public string Correo { get; init; } = "";
+        public string Rol { get; init; } = "";
+        public string Motivo { get; init; } = "";
+        public DateTime PedidaEn { get; init; }
+
+        public SolicitudBaja Dominio() => new(SolicitudId, new UsuarioId(UsuarioId), Nombre, Correo, Rol, Motivo, Utc(PedidaEn));
+    }
+
+    private const string SelectBaja =
+        """
+        SELECT s.solicitud_id, s.usuario_id, v.nombre, v.correo, v.rol, s.motivo, s.pedida_en
+          FROM seguridad.solicitud_baja s
+          JOIN seguridad.v_usuario_admin v USING (usuario_id)
+        """;
+
+    public async Task<IReadOnlyList<SolicitudBaja>> BajasPendientes(CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaBaja>(Cmd(
+            SelectBaja + " WHERE s.estado = 'pendiente' ORDER BY s.pedida_en, s.solicitud_id", null, ct)))
+            .Select(f => f.Dominio())];
+
+    public async Task<SolicitudBaja?> BajaPendiente(long id, CancellationToken ct = default)
+    {
+        // Primero se bloquea la solicitud (la vista no admite FOR UPDATE) y luego se lee con sus datos.
+        var hay = await Conexion.ExecuteScalarAsync<long?>(Cmd(
+            "SELECT solicitud_id FROM seguridad.solicitud_baja WHERE solicitud_id = @id AND estado = 'pendiente' FOR UPDATE",
+            new { id },
+            ct));
+        if (hay is null)
+        {
+            return null;
+        }
+        var f = await Conexion.QuerySingleAsync<FilaBaja>(Cmd(SelectBaja + " WHERE s.solicitud_id = @id", new { id }, ct));
+        return f.Dominio();
+    }
+
+    public Task CerrarSolicitudBaja(UsuarioId usuario, bool aprobada, string motivo, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE seguridad.solicitud_baja
+               SET estado = CASE WHEN @aprobada THEN 'aprobada' ELSE 'rechazada' END,
+                   decidida_por = seguridad.usuario_actual(), decidida_en = now(), motivo_decision = @motivo
+             WHERE usuario_id = @u AND estado = 'pendiente'
+            """,
+            new { u = usuario.Valor, aprobada, motivo },
+            ct));
+
     public Task<string> CorreoDeUsuario(UsuarioId id, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<string>(Cmd(
             "SELECT correo::text FROM seguridad.usuario WHERE usuario_id = @id", new { id = id.Valor }, ct))!;

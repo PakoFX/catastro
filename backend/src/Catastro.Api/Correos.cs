@@ -118,6 +118,9 @@ public static class Correos
     private const string AsuntoInvitacion = "Tu cuenta del Catastro de Coatzacoalcos";
     private const string AsuntoCuentaEliminada = "Eliminamos tu cuenta · Catastro de Coatzacoalcos";
     private const string AsuntoCodigoRecuperacion = "Entraste con un código de recuperación · Catastro de Coatzacoalcos";
+    private const string AsuntoBajaSolicitada = "Recibimos tu solicitud de baja · Catastro de Coatzacoalcos";
+    private const string AsuntoBajaAceptada = "Dimos de baja tu cuenta · Catastro de Coatzacoalcos";
+    private const string AsuntoBajaRechazada = "Sobre tu solicitud de baja · Catastro de Coatzacoalcos";
 
     /// <summary>
     /// #598: de qué se trata un correo de la cuenta, por su asunto, para que el Administrador vea de un vistazo los de
@@ -127,7 +130,7 @@ public static class Correos
     {
         AsuntoVerificacion or AsuntoBienvenida => "verificacion",
         AsuntoYaTienesCuenta or AsuntoIntentoConTuCurp => "intento_registro",
-        AsuntoRecuperacion or AsuntoCodigo or AsuntoCuentaBloqueada or AsuntoCuentaEliminada or AsuntoCodigoRecuperacion => "acceso",
+        AsuntoRecuperacion or AsuntoCodigo or AsuntoCuentaBloqueada or AsuntoCuentaEliminada or AsuntoCodigoRecuperacion or AsuntoBajaSolicitada or AsuntoBajaAceptada or AsuntoBajaRechazada => "acceso",
         AsuntoEnlaceReactivacion or AsuntoReactivacionEnRevision or AsuntoReactivada or AsuntoReactivacionRechazada => "reactivacion",
         AsuntoInvitacion => "invitacion",
         _ => "tramite",
@@ -287,6 +290,39 @@ public static class Correos
         ],
         ("Crear una cuenta nueva", enlaceRegistro),
         "Si no fuiste tú, acude al Catastro con tu identificación oficial.").Mensaje(para);
+
+    /// <summary>#914: la solicitud de baja ya está con la administración; la cuenta sigue activa.</summary>
+    public static EnviarCorreo BajaSolicitada(Correo para) => new Plantilla(
+        AsuntoBajaSolicitada,
+        "Tu solicitud de baja está en revisión",
+        [
+            "La administración del Catastro Municipal tiene tu solicitud para dar de baja tu cuenta.",
+            "Mientras la revisa, tu cuenta sigue activa. Te avisaremos por correo en cuanto la decida.",
+        ],
+        null,
+        "Si no la pediste tú, cambia tu contraseña y acude al Catastro con tu identificación oficial.").Mensaje(para);
+
+    /// <summary>#914: el Administrador aceptó la baja o rechazó la solicitud, con su motivo.</summary>
+    public static EnviarCorreo BajaDecidida(Correo para, bool aprobada, string motivo) => aprobada
+        ? new Plantilla(
+            AsuntoBajaAceptada,
+            "Dimos de baja tu cuenta",
+            [
+                "La administración del Catastro Municipal aceptó tu solicitud: tu cuenta quedó dada de baja y se cerraron todas sus sesiones.",
+                $"Motivo: {motivo}",
+                "Tus predios, recibos y trámites terminados siguen en el padrón del municipio. Si cambias de opinión, en el inicio de sesión elige «Olvidé mi contraseña» con tu correo y te mandaremos el enlace para pedir que la reactiven.",
+            ],
+            null,
+            "Si no fuiste tú, acude al Catastro con tu identificación oficial.").Mensaje(para)
+        : new Plantilla(
+            AsuntoBajaRechazada,
+            "No dimos de baja tu cuenta",
+            [
+                "La administración del Catastro Municipal revisó tu solicitud y decidió no dar de baja tu cuenta, que sigue activa.",
+                $"Motivo: {motivo}",
+            ],
+            null,
+            "Si crees que es un error, acude a las oficinas del Catastro Municipal.").Mensaje(para);
 
     public static EnviarCorreo CuentaBloqueada(Correo para, DateTimeOffset hasta, string enlace) => new Plantilla(
         AsuntoCuentaBloqueada,
