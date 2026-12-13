@@ -32,6 +32,9 @@ public abstract record EventoDocumento
 
     public sealed record Rechazar(string Motivo) : EventoDocumento;
 
+    /// <summary>#859: el Gestor se equivocó al rechazar; el documento vuelve a revisión manual.</summary>
+    public sealed record DeshacerRechazo : EventoDocumento;
+
     public sealed record Vencer : EventoDocumento;
 }
 
@@ -58,7 +61,11 @@ public sealed record DocumentoExpediente(
     int Bytes,
     string? MotivoRechazo,
     DateTimeOffset SubidoEn,
-    bool DeMiIdentidad = false);
+    bool DeMiIdentidad = false,
+    RechazoAnterior? Anterior = null);
+
+/// <summary>#858: el documento que este vino a corregir: el último rechazado del mismo requisito, con su motivo.</summary>
+public sealed record RechazoAnterior(string? Motivo, DateTimeOffset SubidoEn);
 
 /// <summary>Una aprobación o rechazo manual del expediente, para el historial de revisión.</summary>
 public sealed record DocumentoRevision(
@@ -118,7 +125,8 @@ public static class Documentos
     public static CambioDocumento Aplicar(EstadoDocumento estado, EventoDocumento evento, Actor? actor)
     {
         ArgumentNullException.ThrowIfNull(evento);
-        var manual = evento is EventoDocumento.AprobarManual or EventoDocumento.Rechazar or EventoDocumento.AprobarAlAutorizar;
+        var manual = evento is EventoDocumento.AprobarManual or EventoDocumento.Rechazar or EventoDocumento.AprobarAlAutorizar
+            or EventoDocumento.DeshacerRechazo;
         var permitido = (manual, actor) switch
         {
             (false, null) => true,
@@ -156,6 +164,10 @@ public static class Documentos
                     > MotivoCaso.Maximo => throw new Validacion("motivo", $"Máximo {MotivoCaso.Maximo} caracteres"),
                     _ => new CambioDocumento(EstadoDocumento.Rechazado, actor?.UsuarioId, motivo),
                 };
+            // #859: el servicio exige el trámite en revisión y que no haya otro archivo para ese requisito.
+            case (EstadoDocumento.Rechazado, EventoDocumento.DeshacerRechazo):
+                a = EstadoDocumento.EnRevisionManual;
+                break;
             case (EstadoDocumento.AprobadoAutomatico or EstadoDocumento.AprobadoManual, EventoDocumento.Vencer):
                 a = EstadoDocumento.Vencido;
                 break;
@@ -167,6 +179,7 @@ public static class Documentos
                     EventoDocumento.EnviarARevision => "enviar a revisión",
                     EventoDocumento.AprobarManual or EventoDocumento.AprobarAlAutorizar => "aprobar",
                     EventoDocumento.Rechazar => "rechazar",
+                    EventoDocumento.DeshacerRechazo => "deshacer el rechazo",
                     _ => "vencer",
                 });
         }
@@ -301,6 +314,9 @@ public interface IRepoDocumentos
     Task<Documento?> DocumentoParaActualizar(TramiteId tramite, DocumentoId id, CancellationToken ct = default);
 
     Task GuardarEstadoDocumento(DocumentoId id, CambioDocumento cambio, CancellationToken ct = default);
+
+    /// <summary>#859: el solicitante ya subió otro archivo para el mismo requisito después de este.</summary>
+    Task<bool> HayDocumentoPosterior(TramiteId tramite, Documento documento, CancellationToken ct = default);
 
     /// <summary>DIO-5: el documento (bloqueado) con su trámite y su nombre; <c>null</c> si no existe.</summary>
     Task<DocumentoParaVencer?> DocumentoParaVencer(DocumentoId id, CancellationToken ct = default);

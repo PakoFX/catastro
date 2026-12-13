@@ -44,7 +44,8 @@ public sealed record CasoTramite(
 /// <param name="Recibido"><c>true</c>: se lo asignaron; <c>false</c>: pasó a otro Gestor.</param>
 /// <param name="Por">Quién lo decidió; <c>null</c> si fue el reparto.</param>
 /// <param name="Lleva">Quién lo lleva ahora; <c>null</c> si está libre.</param>
-public sealed record AvisoCaso(string Folio, TipoTramite Tipo, bool Recibido, string? Por, string? Lleva, string? Motivo, DateTimeOffset CreadoEn, bool DocumentosCorregidos);
+/// <param name="Nuevo">#916: un trámite que acaba de llegar: libre en la bandeja (24 h) o que el reparto le dio por primera vez.</param>
+public sealed record AvisoCaso(string Folio, TipoTramite Tipo, bool Recibido, string? Por, string? Lleva, string? Motivo, DateTimeOffset CreadoEn, bool DocumentosCorregidos, bool Nuevo = false);
 
 /// <summary>Un paso del historial del caso (RF-CAS-01, RF-CAS-05, RF-CAS-06).</summary>
 /// <param name="Tipo"><c>tomar</c>, <c>soltar</c>, <c>reparto</c>, <c>reasignar</c>, <c>liberar</c>, <c>devolver</c> (el Director devuelve el caso, con motivo) o <c>reenviar</c> (vuelve a esperar al Director).</param>
@@ -58,7 +59,8 @@ public sealed record SolicitudSoltar(string Motivo);
 
 /// <param name="Id">Usuario del Gestor.</param>
 /// <param name="Abiertos">Casos que lleva y no han terminado.</param>
-public sealed record GestorCaso(long Id, string Nombre, int Abiertos);
+/// <param name="RecibidosMes">#917: casos que recibió en el mes (repartos, tomas y reasignaciones; cada trámite una vez).</param>
+public sealed record GestorCaso(long Id, string Nombre, int Abiertos, int RecibidosMes);
 
 /// <param name="Gestor">Usuario del Gestor que recibe el caso.</param>
 /// <param name="Motivo">Por qué se reasigna; queda en el historial del caso.</param>
@@ -774,8 +776,11 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
 }
 
 /// <summary>Devuelve en Openpay el cobro de un trámite rechazado sin plano. Lo que no es tarjeta queda como discrepancia.</summary>
-/// <summary>Trabajo <c>repartir_casos</c> (RF-CAS-05): corre como sistema y agenda la siguiente corrida.</summary>
-public sealed class ManejadorRepartirCasos(PgSistema sistema) : Catastro.Api.Trabajos.IManejadorTrabajo
+/// <summary>
+/// Trabajo <c>repartir_casos</c> (RF-CAS-05): corre como sistema y agenda la siguiente corrida. #917: si quedan casos
+/// sin Gestor (no hay ninguno disponible), avisa por correo al Director y al Administrador, una vez al día.
+/// </summary>
+public sealed class ManejadorRepartirCasos(PgSistema sistema, Configuracion config) : Catastro.Api.Trabajos.IManejadorTrabajo
 {
     public string Tipo => "repartir_casos";
 
@@ -783,6 +788,11 @@ public sealed class ManejadorRepartirCasos(PgSistema sistema) : Catastro.Api.Tra
     {
         await using var tx = await sistema.Iniciar(Contexto.Sistema(), ct);
         await tx.RepartirCasos(ct);
+        var (libres, correos) = await tx.AvisoSinGestores(Correos.AsuntoSinGestores, ct);
+        foreach (var correo in correos)
+        {
+            await tx.Encolar(Correos.SinGestores(Correo.Desde(correo), libres, $"{config.UrlPublica}/personal/bandeja"), null, ct);
+        }
         await tx.Confirmar(ct);
     }
 }

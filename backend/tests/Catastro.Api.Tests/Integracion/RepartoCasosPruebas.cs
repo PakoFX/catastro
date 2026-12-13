@@ -7,6 +7,7 @@ using Catastro.Api.Infra.Postgres;
 using Catastro.Api.Trabajos;
 using Catastro.Core;
 using Catastro.Core.Puertos;
+using Catastro.Core.Valores;
 using Dapper;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -130,17 +131,28 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Leer(await cDir.GetAsync(U("/api/v1/tramites?caso=otros")))).Estado);
     }
 
+    /// <summary>
+    /// #917 (RF-CAS-05): el caso se reparte en cuanto llega (sin esperar un día hábil) al Gestor que menos casos ha
+    /// recibido en el mes, no al que menos tiene abiertos; a quien lo soltó no se le regresa si hay otro.
+    /// </summary>
     [Fact]
-    public async Task LoQueNadieTomaEnUnDiaHabilVaAlGestorConMenosCasos()
+    public async Task ElRepartoEsInmediatoYParejoSinCastigarAlRapido()
     {
-        var g1 = await Escenario.Usuario(Rol.Gestor);
-        var g2 = await Escenario.Usuario(Rol.Gestor);
-        await Activos(g1, g2);
+        var rapido = await Escenario.Usuario(Rol.Gestor);
+        var lento = await Escenario.Usuario(Rol.Gestor);
+        await Activos(rapido, lento);
         var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
-        var (viejo1, id1) = await Cedula(cCiu, ciu);
-        var (viejo2, id2) = await Cedula(cCiu, ciu);
-        var (_, delGestor2) = await Cedula(cCiu, ciu);
-        var (_, reciente) = await Cedula(cCiu, ciu);
+        var nuevos = new List<long>();
+        for (var i = 0; i < 4; i++)
+        {
+            nuevos.Add((await Cedula(cCiu, ciu)).Id);
+        }
+        var previos = new List<long>();
+        for (var i = 0; i < 4; i++)
+        {
+            previos.Add((await Cedula(cCiu, ciu)).Id);
+        }
+        var soltado = (await Cedula(cCiu, ciu)).Id;
 
         // Todo en una transacción que se deshace: los demás Gestores de la base de pruebas quedan fuera.
         await using var c = new NpgsqlConnection(Dueno);
@@ -149,34 +161,115 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         await c.ExecuteAsync(
             """
             UPDATE seguridad.usuario u SET estado = 'baja' FROM seguridad.rol r
-             WHERE r.rol_id = u.rol_id AND r.base = 'GES' AND u.estado = 'verificada' AND u.usuario_id NOT IN (@g1, @g2);
-            UPDATE tramites.tramite SET estado = 'en_revision', asignado_a = CASE WHEN tramite_id = @delGestor2 THEN @g2 END, asignado_en = now()
-             WHERE tramite_id IN (@id1, @id2, @delGestor2, @reciente);
-            UPDATE tramites.tramite_evento SET creado_en = now() - interval '8 days' WHERE tramite_id IN (@id1, @id2);
+             WHERE r.rol_id = u.rol_id AND r.base = 'GES' AND u.estado = 'verificada' AND u.usuario_id NOT IN (@rapido, @lento);
+            UPDATE auditoria.cola_trabajo SET terminado_en = now() WHERE tipo = 'repartir_casos' AND terminado_en IS NULL;
+            -- Los demás casos libres de la base de pruebas no entran en este reparto.
+            UPDATE tramites.tramite SET estado = 'emitido' WHERE asignado_a IS NULL AND estado IN ('en_revision', 'pagado');
+            -- Este mes el rápido ya recibió 3 casos y los terminó (0 abiertos); el lento recibió 1 y lo sigue llevando.
+            UPDATE tramites.tramite SET estado = 'emitido', asignado_a = @rapido WHERE tramite_id = ANY(@previos[1:3]);
+            UPDATE tramites.tramite SET estado = 'en_revision', asignado_a = @lento WHERE tramite_id = @previos[4];
+            INSERT INTO tramites.caso_movimiento (tramite_id, tipo, a, por, creado_en)
+            SELECT t, 'tomar', CASE WHEN t = @previos[4] THEN @lento ELSE @rapido END, CASE WHEN t = @previos[4] THEN @lento ELSE @rapido END,
+                   now() - interval '1 minute' FROM unnest(@previos) t;
+            -- El lento soltó este caso: no se le regresa.
+            INSERT INTO tramites.caso_movimiento (tramite_id, tipo, de, por, motivo) VALUES (@soltado, 'soltar', @lento, @lento, 'No me da tiempo');
             SELECT set_config('app.rol', '', true);
             """,
-            new { g1 = g1.Valor, g2 = g2.Valor, id1, id2, delGestor2, reciente },
+            new { rapido = rapido.Valor, lento = lento.Valor, previos = previos.ToArray(), soltado },
             tx);
-        Assert.True(await c.ExecuteScalarAsync<int>("SELECT tramites.repartir_casos()", transaction: tx) >= 2);
 
-        var asignados = (await c.QueryAsync<(string Folio, long? A)>(
-            "SELECT folio, asignado_a FROM tramites.tramite WHERE tramite_id IN (@id1, @id2, @reciente) ORDER BY tramite_id",
-            new { id1, id2, reciente }, tx)).ToList();
-        // El primero va a g1 (0 casos contra 1). Luego empatan a uno: gana g2, que nunca había recibido por reparto.
-        Assert.Equal((viejo1, (long?)g1.Valor), asignados[0]);
-        Assert.Equal((viejo2, (long?)g2.Valor), asignados[1]);
-        Assert.Null(asignados[2].A); // lleva menos de un día hábil esperando
-        Assert.Equal(2, await c.ExecuteScalarAsync<int>(
-            "SELECT count(*) FROM tramites.caso_movimiento WHERE tramite_id IN (@id1, @id2) AND tipo = 'reparto' AND por IS NULL",
-            new { id1, id2 }, tx));
-        Assert.True(await c.ExecuteScalarAsync<bool>(
-            "SELECT EXISTS (SELECT 1 FROM auditoria.cola_trabajo WHERE tipo = 'repartir_casos' AND terminado_en IS NULL AND ejecutar_en > now())",
-            transaction: tx), "cada corrida agenda la siguiente");
+        // Llegar a «en revisión» pide una corrida inmediata (una sola en espera).
+        await c.ExecuteAsync("UPDATE tramites.tramite SET estado = 'en_revision' WHERE tramite_id = ANY(@ids)", new { ids = nuevos.Append(soltado).ToArray() }, tx);
+        Assert.Equal(1, await c.ExecuteScalarAsync<int>(
+            "SELECT count(*)::int FROM auditoria.cola_trabajo WHERE tipo = 'repartir_casos' AND terminado_en IS NULL AND ejecutar_en <= now() + interval '1 minute'",
+            transaction: tx));
+
+        Assert.Equal(5, await c.ExecuteScalarAsync<int>("SELECT tramites.repartir_casos()", transaction: tx));
+        var a = (await c.QueryAsync<(long Id, long? A)>(
+            "SELECT tramite_id, asignado_a FROM tramites.tramite WHERE tramite_id = ANY(@ids)", new { ids = nuevos.Append(soltado).ToArray() }, tx))
+            .ToDictionary(x => x.Id, x => x.A);
+        // El lento lo soltó: va al rápido aunque le toque al lento por conteo.
+        Assert.Equal(rapido.Valor, a[soltado]);
+        // De los otros cuatro, el lento recibe 3: antes, el rápido (0 abiertos) se los llevaba por terminar pronto.
+        var recibidos = await c.QueryAsync<(long G, int N)>(
+            "SELECT g, tramites.casos_recibidos_mes(g) FROM unnest(@gs) g", new { gs = new[] { rapido.Valor, lento.Valor } }, tx);
+        Assert.Equal(new[] { 5, 4 }, recibidos.OrderBy(x => x.G == rapido.Valor ? 0 : 1).Select(x => x.N));
+        Assert.Equal(3, a.Count(x => x.Key != soltado && x.Value == lento.Valor));
 
         // Solo el sistema reparte.
         await c.ExecuteAsync("SELECT set_config('app.rol', 'GES', true)", transaction: tx);
         await Assert.ThrowsAsync<PostgresException>(() => c.ExecuteScalarAsync<int>("SELECT tramites.repartir_casos()", transaction: tx));
         await tx.RollbackAsync();
+    }
+
+    /// <summary>#917: con casos sin Gestor se avisa al Director y al Administrador, y no otra vez en 24 h.</summary>
+    [Fact]
+    public async Task SinGestorDisponibleSeAvisaUnaVezAlDia()
+    {
+        var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (_, id) = await Cedula(cCiu, ciu);
+        await Escenario.Sql("UPDATE tramites.tramite SET estado = 'en_revision', asignado_a = NULL WHERE tramite_id = @id", new { id });
+        var asunto = $"Prueba sin Gestores {Guid.CreateVersion7():N}";
+        var sistema = new PgSistema(api.Fuente);
+        await using (var tx = await sistema.Iniciar(Contexto.Sistema()))
+        {
+            var (libres, correos) = await tx.AvisoSinGestores(asunto);
+            Assert.True(libres >= 1);
+            Assert.NotEmpty(correos);
+            await tx.Encolar(Correos.SinGestores(Correo.Desde(correos[0]), libres, "http://localhost/personal/bandeja") with { Asunto = asunto }, null);
+            await tx.Confirmar();
+        }
+        await using (var tx = await sistema.Iniciar(Contexto.Sistema()))
+        {
+            Assert.Empty((await tx.AvisoSinGestores(asunto)).Correos);
+        }
+    }
+
+    /// <summary>
+    /// #916 (RF-CAS-01): el Gestor se entera de un trámite nuevo sin abrir la bandeja: libre (24 h), cualquier Gestor
+    /// lo ve; cuando el reparto se lo da, sale como nuevo solo a quien lo recibió.
+    /// </summary>
+    [Fact]
+    public async Task ElGestorVeLosTramitesNuevosEnSusAvisos()
+    {
+        var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (folio, id) = await Cedula(cCiu, ciu);
+        var (cGes, ges) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (cOtro, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        async Task<JsonElement?> Aviso(HttpClient quien)
+        {
+            var (e, avisos) = await Leer(await quien.GetAsync(U("/api/v1/casos/avisos")));
+            Assert.Equal(HttpStatusCode.OK, e);
+            return avisos.EnumerateArray().Where(x => x.GetProperty("folio").GetString() == folio).Cast<JsonElement?>().FirstOrDefault();
+        }
+        Assert.Null(await Aviso(cGes)); // recibido, todavía sin enviar
+
+        await Escenario.Sql(
+            """
+            UPDATE tramites.tramite SET estado = 'en_revision', asignado_a = NULL WHERE tramite_id = @id;
+            INSERT INTO tramites.tramite_evento (tramite_id, de_estado, a_estado, motivo) VALUES (@id, 'recibido', 'en_revision', 'Prueba #916');
+            """,
+            new { id });
+        foreach (var quien in new[] { cGes, cOtro })
+        {
+            var libre = await Aviso(quien);
+            Assert.NotNull(libre);
+            Assert.True(libre.Value.GetProperty("nuevo").GetBoolean());
+            Assert.False(libre.Value.GetProperty("recibido").GetBoolean());
+            Assert.Equal(JsonValueKind.Null, libre.Value.GetProperty("lleva").ValueKind);
+        }
+
+        // El reparto se lo da a uno: para él es nuevo y suyo; para el otro desaparece.
+        await Escenario.Sql(
+            """
+            UPDATE tramites.tramite SET asignado_a = @g, asignado_en = now() WHERE tramite_id = @id;
+            INSERT INTO tramites.caso_movimiento (tramite_id, tipo, a, motivo) VALUES (@id, 'reparto', @g, 'Prueba #916');
+            """,
+            new { id, g = ges.Valor });
+        var suyo = await Aviso(cGes);
+        Assert.NotNull(suyo);
+        Assert.True(suyo.Value.GetProperty("nuevo").GetBoolean() && suyo.Value.GetProperty("recibido").GetBoolean());
+        Assert.Null(await Aviso(cOtro));
     }
 
     /// <summary>
@@ -294,7 +387,8 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
                 new { u = quien.Valor }));
         }
         var (_, avisos) = await Leer(await cGes.GetAsync(U("/api/v1/casos/avisos")));
-        var aviso = Assert.Single(avisos.EnumerateArray());
+        // #916: también salen los trámites nuevos libres de la base de pruebas; aquí interesa el de este caso.
+        var aviso = Assert.Single(avisos.EnumerateArray(), x => x.GetProperty("folio").GetString() == folio);
         Assert.Equal((folio, false, "Se va de vacaciones"), (aviso.GetProperty("folio").GetString(), aviso.GetProperty("recibido").GetBoolean(), aviso.GetProperty("motivo").GetString()));
         Assert.Equal(HttpStatusCode.Forbidden, (await cCiu.GetAsync(U("/api/v1/casos/avisos"))).StatusCode);
 

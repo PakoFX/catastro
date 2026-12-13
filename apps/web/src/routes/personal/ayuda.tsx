@@ -24,9 +24,9 @@ const SECCIONES: { titulo: string; preguntas: { pregunta: string; respuesta: Rea
         pregunta: '¿Cómo tomo un caso y qué pasa si nadie lo toma?',
         respuesta: (
           <p>
-            En la bandeja, abre un trámite libre y pulsa <strong>Tomar</strong>: desde ese momento lo llevas tú. Lo que nadie
-            toma en un día hábil se reparte solo al Gestor activo con menos casos abiertos (en empate, al que lleva más
-            tiempo sin recibir uno).
+            Cada trámite que llega a revisión o a pagado se reparte solo, en ese momento, al Gestor activo que menos casos
+            ha recibido en el mes (en empate, al que lleva más tiempo sin recibir uno), así que no castiga a quien termina
+            rápido. Si ves uno libre en la bandeja, pulsa <strong>Tomar</strong> y desde ese momento lo llevas tú.
           </p>
         ),
       },

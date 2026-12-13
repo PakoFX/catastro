@@ -42,6 +42,9 @@ public sealed class AdministracionModulo : IModulo
         g.MapPut("/usuarios/{id:long}/rol", CambiarRolRuta).WithName("cambiar_rol")
             .WithSummary("Cambia el rol de una cuenta y cierra sus sesiones. Nadie cambia su propio rol.")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapPost("/usuarios/{id:long}/invitacion", ReenviarInvitacion).WithName("reenviar_invitacion")
+            .WithSummary("Reenvía la invitación de alguien del personal que no ha elegido su contraseña; anula el enlace anterior (#869). Permiso `usuario:administrar:todos` con segundo factor reciente.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapPost("/usuarios/{id:long}/bloquear", Bloquear).WithName("bloquear")
             .WithSummary("Bloquea una cuenta (no puede iniciar sesión) y cierra sus sesiones. El motivo va a la bitácora.")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
@@ -62,6 +65,12 @@ public sealed class AdministracionModulo : IModulo
             .ProducesProblem(401).ProducesProblem(403);
         g.MapPost("/usuarios/reactivaciones/{id:long}/decision", DecidirReactivacion).WithName("decidir_reactivacion")
             .WithSummary("#592: aprueba (reactiva la cuenta) o rechaza la solicitud, con motivo y segundo factor reciente; le avisa por correo.")
+            .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapGet("/usuarios/solicitudes-baja", SolicitudesBaja).WithName("listar_solicitudes_baja")
+            .WithSummary("#914: solicitudes de baja de ciudadanos y personas morales, por decidir, de la más antigua a la más nueva.")
+            .ProducesProblem(401).ProducesProblem(403);
+        g.MapPost("/usuarios/solicitudes-baja/{id:long}/decision", DecidirSolicitudBaja).WithName("decidir_solicitud_baja")
+            .WithSummary("#914: acepta (da de baja la cuenta, que se puede reactivar) o rechaza la solicitud, con motivo y segundo factor reciente; le avisa por correo.")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapPost("/usuarios/{id:long}/desbloquear", Desbloquear).WithName("desbloquear")
             .WithSummary("Quita el bloqueo administrativo y el temporal por intentos fallidos.")
@@ -186,6 +195,13 @@ public sealed class AdministracionModulo : IModulo
         return TypedResults.Ok(UsuarioDetalleDto.De(detalle, llave));
     }
 
+    private static async Task<NoContent> ReenviarInvitacion(long id, Sesion s, Pg pg, PuertosCuentas puertos, CancellationToken ct)
+    {
+        s.ExigirReciente(Usuarios);
+        await ServicioCuentas.ReenviarInvitacion(pg, puertos, s.Ctx, new UsuarioId(id), ct);
+        return TypedResults.NoContent();
+    }
+
     private static async Task<Created<PersonalCreado>> AltaPersonalRuta(AltaPersonal a, Sesion s, Pg pg, PuertosCuentas puertos, CancellationToken ct)
     {
         s.ExigirReciente(Usuarios);
@@ -254,6 +270,21 @@ public sealed class AdministracionModulo : IModulo
         s.ExigirReciente(Usuarios);
         var motivo = Motivo.Nuevo(d.Motivo);
         await ServicioAdministracion.DecidirReactivacion(pg, config.UrlPublica, s.Ctx, id, d.Aprobar, motivo, ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<Ok<Lista<SolicitudBajaFila>>> SolicitudesBaja(Sesion s, Pg pg, CancellationToken ct)
+    {
+        s.Exigir(Usuarios);
+        var r = await ServicioAdministracion.SolicitudesBaja(pg, s.Ctx, ct);
+        return TypedResults.Ok(new Lista<SolicitudBajaFila>([.. r.Select(SolicitudBajaFila.De)], r.Count));
+    }
+
+    private static async Task<NoContent> DecidirSolicitudBaja(long id, DecisionBaja d, Sesion s, Pg pg, CancellationToken ct)
+    {
+        s.ExigirReciente(Usuarios);
+        var motivo = Motivo.Nuevo(d.Motivo);
+        await ServicioAdministracion.DecidirSolicitudBaja(pg, s.Ctx, id, d.Aprobar, motivo, ct);
         return TypedResults.NoContent();
     }
 

@@ -140,7 +140,7 @@ test('DIO-11 · RF-DOC-01 · con lo obligatorio completo sube la carta poder y l
     await subirInePdf(page, pdf)
     await expect(enviar).toBeEnabled()
   })
-  await expect(aviso).toContainText('Ya puedes enviarlo a revisión cuando quieras.')
+  await expect(aviso).toContainText('Ya está completo, pero falta enviarlo: pulsa «Enviar a revisión».')
   await expect(cancelar).toBeVisible()
   const acuse = page.getByRole('button', { name: /Preparando acuse/ })
   const bordeCancelar = (await cancelar.boundingBox())!
@@ -304,7 +304,7 @@ test('#635 · RF-DOC-01 · antes de enviarlo, lo subido se cambia o se quita; ya
   await page.goto(`/mis-tramites/${FOLIO}`)
 
   // Subido pero sin enviar: no dice «En revisión» y se puede cambiar o quitar.
-  await expect(page.getByText('Sin enviar').first()).toBeVisible()
+  await expect(page.getByText('Listo · falta enviar').first()).toBeVisible()
   await expect(page.getByText('En revisión')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Cambiar archivo Identificación oficial' })).toBeVisible()
   await page.getByRole('button', { name: 'Quitar Carta poder' }).click()

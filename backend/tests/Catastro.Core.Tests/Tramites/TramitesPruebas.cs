@@ -227,6 +227,16 @@ public class DocumentosPruebas
         Assert.Throws<TransicionInvalida>(() => Documentos.Aplicar(EstadoDocumento.Rechazado, new EventoDocumento.Vencer(), null));
     }
 
+    /// <summary>#859: solo el Gestor deshace un rechazo, y solo de un documento rechazado.</summary>
+    [Fact]
+    public void ElRechazoSeDeshaceARevisionManual()
+    {
+        var c = Documentos.Aplicar(EstadoDocumento.Rechazado, new EventoDocumento.DeshacerRechazo(), Ven);
+        Assert.Equal((EstadoDocumento.EnRevisionManual, (UsuarioId?)new UsuarioId(2), (string?)null), (c.Estado, c.RevisadoPor, c.MotivoRechazo));
+        Assert.Throws<Prohibido>(() => Documentos.Aplicar(EstadoDocumento.Rechazado, new EventoDocumento.DeshacerRechazo(), null));
+        Assert.Throws<TransicionInvalida>(() => Documentos.Aplicar(EstadoDocumento.AprobadoManual, new EventoDocumento.DeshacerRechazo(), Ven));
+    }
+
     /// <summary>#766: lo aprobado por error se rechaza con su motivo; aprobarlo otra vez no.</summary>
     [Theory]
     [InlineData(EstadoDocumento.AprobadoManual)]

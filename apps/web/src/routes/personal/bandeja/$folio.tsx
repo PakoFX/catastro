@@ -13,6 +13,7 @@ import { FichaTramite } from '@/components/tramites/FichaTramite'
 import { Responsables } from '@/components/tramites/Responsables'
 import { FirmaDirector } from '@/components/tramites/FirmaDirector'
 import { SubirDocumento } from '@/components/tramites/SubirDocumento'
+import { DeshacerRechazo } from '@/components/tramites/DeshacerRechazo'
 import { RevisarDocumento } from '@/components/tramites/RevisarDocumento'
 import { HistorialConCaso } from '@/components/tramites/HistorialCaso'
 import { ReasignarCaso } from '@/components/tramites/ReasignarCaso'
@@ -114,12 +115,16 @@ function TramiteBandeja() {
             const enRevision = puedeRevisar && t.estado === 'en_revision' && r.documento?.estado === 'en_revision_manual'
             // #766: lo aprobado por error se rechaza con su motivo mientras el trámite siga en revisión.
             const aprobado = puedeRevisar && t.estado === 'en_revision' && ['aprobado_manual', 'aprobado_automatico'].includes(r.documento?.estado ?? '')
+            // #859: lo rechazado por error vuelve a revisión, si el solicitante no ha subido otro archivo (r.documento es el último).
+            const rechazado = puedeRevisar && t.estado === 'en_revision' && r.documento?.estado === 'rechazado'
             return (
               <>
                 {exento && r.clave === 'DOCUMENTO_EXENTO' && t.estado === 'recibido' ? (
                   <SubirDocumento folio={folio} clave={r.clave} nombre={r.nombre} onSubido={actualizar} />
                 ) : (enRevision || aprobado) && r.documento ? (
                   <RevisarDocumento folio={folio} id={r.documento.id} nombre={r.nombre} clave={r.clave} aprobado={aprobado} tramite={t} onRevisado={actualizar} onConflicto={recargar} />
+                ) : rechazado && r.documento ? (
+                  <DeshacerRechazo folio={folio} id={r.documento.id} nombre={r.nombre} onDeshecho={actualizar} onConflicto={recargar} />
                 ) : null}
                 {puedeVerTodo && r.clave === 'INE' && r.documento && <ConsultaIne folio={folio} documento={r.documento} consulta={enRevision} />}
               </>

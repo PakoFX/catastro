@@ -39,15 +39,21 @@ public sealed partial class PgTx : IRepoDevolucion
             """,
             new { id = tramite.Valor }, ct));
 
-    private sealed record FilaAvisoCaso(string Folio, string Tipo, bool Recibido, string? Por, string? Lleva, string? Motivo, DateTime CreadoEn, bool DocumentosCorregidos);
+    private sealed record FilaAvisoCaso(string Folio, string Tipo, bool Recibido, string? Por, string? Lleva, string? Motivo, DateTime CreadoEn, bool DocumentosCorregidos, bool Nuevo);
 
-    /// <summary>#683: los casos que le dieron o le quitaron al Gestor en los últimos 3 días y siguen así.</summary>
+    /// <summary>
+    /// #683: los casos que le dieron o le quitaron al Gestor en los últimos 3 días y siguen así. #916: también los
+    /// trámites nuevos, los que llegaron libres en las últimas 24 h y los que el reparto le dio al llegar.
+    /// </summary>
     public async Task<IReadOnlyList<AvisoCaso>> AvisosDeMisCasos(UsuarioId yo, CancellationToken ct = default) =>
         [.. (await Conexion.QueryAsync<FilaAvisoCaso>(Cmd(
             $"""
             WITH asignaciones AS (
             SELECT t.folio, t.tipo::text AS tipo, m.a = @yo AS recibido, nullif({NombreDe("pp")}, '') AS por, nullif({NombreDe("pl")}, '') AS lleva,
-                   m.motivo, m.creado_en, false AS documentos_corregidos
+                   m.motivo, m.creado_en, false AS documentos_corregidos,
+                   (m.tipo = 'reparto' AND m.a = @yo AND NOT EXISTS (
+                        SELECT 1 FROM tramites.caso_movimiento p
+                         WHERE p.tramite_id = m.tramite_id AND p.movimiento_id < m.movimiento_id AND p.a IS NOT NULL)) AS nuevo
               FROM tramites.caso_movimiento m
               JOIN tramites.tramite t USING (tramite_id)
               LEFT JOIN seguridad.usuario up ON up.usuario_id = m.por
@@ -62,7 +68,7 @@ public sealed partial class PgTx : IRepoDevolucion
              ORDER BY m.creado_en DESC LIMIT 10
             ), correcciones AS (
             SELECT t.folio, t.tipo::text AS tipo, true AS recibido, NULL::text AS por, NULL::text AS lleva,
-                   NULL::text AS motivo, ultimo.creado_en, true AS documentos_corregidos
+                   NULL::text AS motivo, ultimo.creado_en, true AS documentos_corregidos, false AS nuevo
               FROM tramites.tramite t
               JOIN LATERAL (
                    SELECT e.de_estado, e.a_estado, e.creado_en, e.usuario_id
@@ -83,14 +89,25 @@ public sealed partial class PgTx : IRepoDevolucion
                                          AND nuevo.documento_id > d.documento_id)
                )
              ORDER BY ultimo.creado_en DESC LIMIT 10
+            ), libres AS (
+            SELECT t.folio, t.tipo::text AS tipo, false AS recibido, NULL::text AS por, NULL::text AS lleva,
+                   NULL::text AS motivo, llego.en AS creado_en, false AS documentos_corregidos, true AS nuevo
+              FROM tramites.tramite t
+              JOIN LATERAL (SELECT max(e.creado_en) AS en FROM tramites.tramite_evento e
+                             WHERE e.tramite_id = t.tramite_id AND e.a_estado IN ('en_revision', 'pagado')) llego ON true
+             WHERE t.asignado_a IS NULL AND NOT t.de_oficio AND t.estado IN ('en_revision', 'pagado')
+               AND t.solicitante_id IS DISTINCT FROM @yo AND llego.en > now() - interval '24 hours'
+             ORDER BY llego.en DESC LIMIT 10
             )
             SELECT * FROM correcciones
             UNION ALL
+            SELECT * FROM libres
+            UNION ALL
             SELECT * FROM asignaciones
-            ORDER BY documentos_corregidos DESC, creado_en DESC, folio
+            ORDER BY documentos_corregidos DESC, nuevo DESC, creado_en DESC, folio
             """,
             new { yo = yo.Valor }, ct)))
-            .Select(f => new AvisoCaso(f.Folio, EnumBd.Parse<TipoTramite>(f.Tipo), f.Recibido, f.Por, f.Lleva, f.Motivo, Utc(f.CreadoEn), f.DocumentosCorregidos))];
+            .Select(f => new AvisoCaso(f.Folio, EnumBd.Parse<TipoTramite>(f.Tipo), f.Recibido, f.Por, f.Lleva, f.Motivo, Utc(f.CreadoEn), f.DocumentosCorregidos, f.Nuevo))];
 
     /// <summary>#683: a quién se le manda correo por un movimiento del caso (solo el sistema).</summary>
     public async Task<IReadOnlyList<(string Correo, bool Recibe, string Folio)>> AvisosDeCaso(long movimiento, CancellationToken ct = default) =>
@@ -116,9 +133,37 @@ public sealed partial class PgTx : IRepoDevolucion
             new { id = tramite.Valor, de = de.Valor, motivo },
             ct));
 
-    /// <summary>RF-CAS-05: reparte lo que nadie tomó en un día hábil (solo el sistema). Devuelve cuántos.</summary>
+    /// <summary>RF-CAS-05 (#917): reparte los casos libres al Gestor que menos ha recibido en el mes (solo el sistema). Devuelve cuántos.</summary>
     public Task<int> RepartirCasos(CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<int>(Cmd("SELECT tramites.repartir_casos()", null, ct));
+
+    /// <summary>
+    /// #917: cuántos casos se quedaron sin Gestor tras repartir y a quién avisar (Director y Administrador activos).
+    /// Sin correos si no hay casos libres o si el aviso ya salió en las últimas 24 h.
+    /// </summary>
+    public async Task<(int Libres, IReadOnlyList<string> Correos)> AvisoSinGestores(string asunto, CancellationToken ct = default)
+    {
+        var libres = await Conexion.ExecuteScalarAsync<int>(Cmd(
+            "SELECT count(*)::int FROM tramites.tramite WHERE asignado_a IS NULL AND NOT de_oficio AND estado IN ('en_revision', 'pagado')",
+            null,
+            ct));
+        if (libres == 0)
+        {
+            return (0, []);
+        }
+        var correos = await Conexion.QueryAsync<string>(Cmd(
+            """
+            SELECT u.correo::text FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id)
+             WHERE r.base IN ('DIR', 'ADM') AND u.estado = 'verificada' AND u.eliminada_en IS NULL
+               AND NOT EXISTS (SELECT 1 FROM auditoria.cola_trabajo q
+                                WHERE q.tipo = 'enviar_correo' AND q.payload->>'asunto' = @asunto
+                                  AND q.ejecutar_en > now() - interval '24 hours')
+             ORDER BY u.usuario_id
+            """,
+            new { asunto },
+            ct));
+        return (libres, [.. correos]);
+    }
 
     /// <summary>
     /// MIG-14 (#452): el trámite visible por RLS, sin candado. El Administrador solo lee trámites (no tiene la política de UPDATE);
@@ -153,7 +198,7 @@ public sealed partial class PgTx : IRepoDevolucion
     public async Task<IReadOnlyList<GestorCaso>> GestoresActivos(string? folio = null, CancellationToken ct = default) =>
         [.. await Conexion.QueryAsync<GestorCaso>(Cmd(
             """
-            SELECT g.usuario_id AS id, g.nombre, g.abiertos FROM tramites.gestores_activos() g
+            SELECT g.usuario_id AS id, g.nombre, g.abiertos, g.recibidos_mes FROM tramites.gestores_activos() g
              WHERE NOT EXISTS (SELECT 1 FROM tramites.tramite t
                                 WHERE t.folio = @folio AND g.usuario_id IN (t.asignado_a, t.solicitante_id))
             """,

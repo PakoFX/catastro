@@ -90,7 +90,7 @@ function MiTramite() {
           envioExpediente={puedeSubir && t.estado === 'recibido' && (
             <EnviarARevision folio={folio} completo={completo} porAceptar={porAceptar} onEnviado={actualizar} />
           )}
-          ayuda={puedeSubir && t.estado === 'recibido' && completo && !porAceptar ? 'Ya puedes enviarlo a revisión cuando quieras.' : t.estado === 'pagado' && ['alta', 'fusion', 'subdivision'].includes(t.tipo) ? 'Pago confirmado; sigue el trazo del predio y la autorización de Dirección.' : undefined}
+          ayuda={puedeSubir && t.estado === 'recibido' && completo && !porAceptar ? 'Ya está completo, pero falta enviarlo: pulsa «Enviar a revisión».' : t.estado === 'pagado' && ['alta', 'fusion', 'subdivision'].includes(t.tipo) ? 'Pago confirmado; sigue el trazo del predio y la autorización de Dirección.' : undefined}
           accionesDocumento={(r) => {
             const estado = r.documento?.estado
             // #635: antes de enviarlo, lo que espera en «pendiente» se cambia o se quita.

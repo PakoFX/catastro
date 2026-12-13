@@ -29,7 +29,8 @@ public sealed partial class PgTx : IRepoTramites
         long? OrdenId,
         string? OrdenEstado,
         DateOnly? OposicionHasta,
-        bool? Mio);
+        bool? Mio,
+        int? Corregidos);
 
     private static ResumenTramite AResumen(FilaResumen f) => new(
         f.Folio,
@@ -45,7 +46,8 @@ public sealed partial class PgTx : IRepoTramites
         f.DiasHabiles,
         f.Devolucion,
         f.OrdenId is { } o ? new OrdenDelTramite(o, f.OrdenEstado!, f.OposicionHasta) : null,
-        f.Mio);
+        f.Mio,
+        f.Corregidos);
 
     /// <remarks>#689: el predio de un alta aún no tiene calle oficial; su dirección es el domicilio que declaró quien la pidió.</remarks>
     private const string ColumnasResumen =
@@ -56,7 +58,25 @@ public sealed partial class PgTx : IRepoTramites
         pf.uuid_publico AS predio_uuid, pf.clave_catastral::text AS clave,
         coalesce(nullif(concat_ws(' ', pf.calle_frente, pf.numero_postal), ''),
                  (SELECT d.domicilio_declarado FROM cartografia.predio d WHERE d.predio_id = pf.predio_id)) AS direccion,
-        """ + AsignadoYPlazo + ", " + Devolucion + ", " + OrdenYMio;
+        """ + AsignadoYPlazo + ", " + Devolucion + ", " + OrdenYMio + ", " + Corregidos;
+
+    /// <summary>
+    /// #858: cuántos requisitos tienen como último archivo uno que corrige a otro rechazado y que nadie ha revisado. Así el
+    /// Gestor sabe que el solicitante ya respondió. Para GES, DIR y ADM.
+    /// </summary>
+    private const string Corregidos =
+        """
+        CASE WHEN seguridad.rol_actual() IN ('GES', 'DIR', 'ADM') THEN (
+            SELECT count(*)::int
+              FROM (SELECT DISTINCT ON (d.tipo_documento_id) d.documento_id, d.tipo_documento_id, d.estado
+                      FROM tramites.documento d WHERE d.tramite_id = t.tramite_id
+                     ORDER BY d.tipo_documento_id, d.documento_id DESC) v
+             WHERE v.estado IN ('pendiente', 'validando', 'en_revision_manual')
+               AND EXISTS (SELECT 1 FROM tramites.documento a
+                            WHERE a.tramite_id = t.tramite_id AND a.tipo_documento_id = v.tipo_documento_id
+                              AND a.documento_id < v.documento_id AND a.estado = 'rechazado')
+        ) END AS corregidos
+        """;
 
     /// <summary>
     /// #636 (RF-VIN-04): el titular del trámite. En la cédula y la constancia de un predio en copropiedad lleva
@@ -404,7 +424,8 @@ public sealed partial class PgTx : IRepoTramites
         DateTime Ahora,
         string? Predial,
         bool SinCuenta,
-        bool DeOficio);
+        bool DeOficio,
+        int? Corregidos);
 
     private sealed record FilaEvento(string? De, string A, string? Motivo, DateTime CreadoEn, string? ActorRol, string? ActorNombre, bool EsSolicitante);
 
@@ -433,7 +454,7 @@ public sealed partial class PgTx : IRepoTramites
                                    ELSE 'al_corriente' END
                          FROM tramites.tramite_predio tp LEFT JOIN cartografia.predio pv ON pv.predio_id = tp.predio_id
                         WHERE tp.tramite_id = t.tramite_id) END AS predial,
-                   t.solicitante_id IS NULL AS sin_cuenta, t.de_oficio
+                   t.solicitante_id IS NULL AS sin_cuenta, t.de_oficio, {Corregidos}
             {JoinsResumen}
             WHERE t.folio = @folio
             """,
@@ -463,7 +484,7 @@ public sealed partial class PgTx : IRepoTramites
             "SELECT gestor, director FROM tramites.responsables_tramite(@id)", new { id = f.TramiteId }, ct));
         var (requisitos, documentos) = await Expediente(folio, ct);
         var resumen = AResumen(new FilaResumen(
-            f.Folio, f.Tipo, f.Estado, f.FechaSolicitud, f.FechaLimite, f.Titular, f.PredioUuid, f.Clave, f.Direccion, f.Asignado, f.DiasHabiles, f.Devolucion, f.OrdenId, f.OrdenEstado, f.OposicionHasta, f.Mio));
+            f.Folio, f.Tipo, f.Estado, f.FechaSolicitud, f.FechaLimite, f.Titular, f.PredioUuid, f.Clave, f.Direccion, f.Asignado, f.DiasHabiles, f.Devolucion, f.OrdenId, f.OrdenEstado, f.OposicionHasta, f.Mio, f.Corregidos));
         // DIO-12: la hora es la de la base, la misma que fecha los eventos.
         var cancelacion = !f.EsMio ? null
             : f.DeOficio ? Cancelacion.EvaluarExento(resumen.Estado)

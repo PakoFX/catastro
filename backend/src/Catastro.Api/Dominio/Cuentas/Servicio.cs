@@ -147,6 +147,30 @@ public static class ServicioCuentas
     }
 
     /// <summary>
+    /// #869 (RF-ADM-01): el administrador reenvía la invitación de alguien del personal que todavía no elige su contraseña.
+    /// El enlace anterior queda anulado y el nuevo vale 72 h. Queda en la bitácora.
+    /// </summary>
+    public static async Task ReenviarInvitacion<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, UsuarioId id, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas, IRepoAdministracion, IColaTrabajo
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(p);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var d = await tx.DetalleUsuarioAdmin(id, ct) ?? throw new NoEncontrado("usuario");
+        if (d.InvitacionVence is null)
+        {
+            throw new Conflicto("Esta cuenta no tiene una invitación pendiente: ya eligió su contraseña o no fue invitada");
+        }
+        var token = p.Azar.Token();
+        var vence = p.Reloj.Ahora().AddHours(72);
+        await tx.CrearToken(id, PropositoToken.RecuperarPassword, Hash.Sha256(token), vence, ct);
+        await tx.Encolar(Correos.Invitacion(Correo.Nuevo(d.Resumen.Correo), d.Resumen.RolNombre, $"{p.UrlPublica}/restablecer?token={token}"), null, ct);
+        await tx.RegistrarEventoBitacora("REENVIAR_INVITACION", "seguridad.usuario", id.Valor.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string> { ["vence"] = vence.ToString("O", System.Globalization.CultureInfo.InvariantCulture) }), ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>
     /// RF-CTA-04: el enlace del correo activa la cuenta. Un solo uso, 24 h. La primera vez llega la bienvenida.
     /// #681: el mismo enlace, ya usado y con el correo confirmado, responde <c>true</c> (ya estaba verificado) sin
     /// cambiar nada; un token que no existe o venció sin usarse sigue siendo error.
@@ -351,6 +375,73 @@ public static class ServicioCuentas
         await tx.RegistrarEventoBitacora("ELIMINAR_CUENTA", "seguridad.usuario", usuario.Id.Valor.ToString(CultureInfo.InvariantCulture), "{}", ct);
         await tx.Encolar(Correos.CuentaEliminada(usuario.Correo, $"{p.UrlPublica}/registro"), null, ct);
         await tx.Confirmar(ct);
+    }
+
+    /// <summary>
+    /// #914 (RF-CTA-14): el ciudadano o la persona moral pide dar de baja su cuenta, con un motivo y su contraseña. La
+    /// cuenta SIGUE ACTIVA hasta que el Administrador la atiende. Una contraseña incorrecta cuenta como un intento
+    /// fallido (RF-CTA-06). No se pide con trámites abiertos ni teniendo otra solicitud pendiente.
+    /// </summary>
+    /// <param name="elevada">La sesión confirmó su segundo factor hace poco; se exige si la cuenta tiene TOTP.</param>
+    public static async Task<SolicitudBajaCuenta> SolicitarBaja<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, string? motivo, Contrasena? contrasena, bool elevada, OrigenAcceso origen, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas, IRepoSesiones, IColaTrabajo, IRepoAdministracion
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(p);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirActor();
+        if (actor.Rol.EsPersonal())
+        {
+            throw new Prohibido("las cuentas del personal las da de baja el Administrador");
+        }
+        var texto = ReglasSolicitudBaja.Motivo(motivo);
+        Usuario usuario;
+        await using (var lectura = await almacen.Iniciar(ctx, ct))
+        {
+            usuario = await lectura.UsuarioPorId(actor.UsuarioId, ct) ?? throw new NoAutenticado();
+        }
+        if (usuario.TieneTotp && !elevada)
+        {
+            throw new SegundoFactorVencido();
+        }
+        // #779: Argon2 sin transacción abierta.
+        var correcta = contrasena is not null && await p.Hash.Verificar(contrasena, usuario.PasswordHash);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        if (!correcta)
+        {
+            await Fallo(tx, p, usuario, MotivoFalloAcceso.Contrasena, origen, p.Reloj.Ahora(), ct);
+            throw new Validacion("contrasena", "La contraseña no es correcta");
+        }
+        if (usuario.Estado == EstadoUsuario.Baja)
+        {
+            throw new Conflicto("La cuenta ya está dada de baja");
+        }
+        if ((await tx.UltimaSolicitudBaja(usuario.Id, ct))?.Estado == "pendiente")
+        {
+            throw new Conflicto("Ya tienes una solicitud de baja en revisión; te avisaremos por correo");
+        }
+        if (await tx.FoliosAbiertos(usuario.Id, ct) is { } folios)
+        {
+            throw new Conflicto(ReglasSolicitudBaja.TramitesAbiertos(folios));
+        }
+        var solicitud = await tx.PedirBaja(usuario.Id, texto, ct)
+            ?? throw new Conflicto("Ya tienes una solicitud de baja en revisión; te avisaremos por correo");
+        await tx.RegistrarEventoBitacora("SOLICITAR_BAJA", "seguridad.usuario", usuario.Id.Valor.ToString(CultureInfo.InvariantCulture),
+            System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string> { ["motivo"] = texto, ["solicitud"] = solicitud.Id.ToString(CultureInfo.InvariantCulture) }), ct);
+        await tx.Encolar(Correos.BajaSolicitada(usuario.Correo), null, ct);
+        await tx.Confirmar(ct);
+        return solicitud;
+    }
+
+    /// <summary>#914: la última solicitud de baja de quien pregunta, o <c>null</c> si nunca pidió una.</summary>
+    public static async Task<SolicitudBajaCuenta?> MiSolicitudBaja<TTx>(IAlmacen<TTx> almacen, Contexto ctx, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirActor();
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        return await tx.UltimaSolicitudBaja(actor.UsuarioId, ct);
     }
 
     public static async Task CerrarSesion<TTx>(IAlmacen<TTx> almacen, Contexto ctx, Guid sesion, CancellationToken ct = default)

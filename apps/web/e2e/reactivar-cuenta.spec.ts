@@ -113,6 +113,7 @@ test('#592 · el Administrador ve las solicitudes en Usuarios y las decide', asy
   await sesionAdm(page)
   await page.route('**/api/v1/roles', (r) => r.fulfill({ json: { elementos: [] } }))
   await page.route('**/api/v1/usuarios?**', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+  await page.route('**/api/v1/usuarios/solicitudes-baja', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
   let pendientes = [
     { id: 3, usuario: 7, nombre: 'Ana Pérez', correo: 'ana@correo.mx', rol: 'CIU', motivo: 'Me dieron de baja por error', pedida_en: '2026-12-10T15:00:00Z' },
   ]

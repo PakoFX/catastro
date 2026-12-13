@@ -418,6 +418,93 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
     }
 
     /// <summary>
+    /// #859: un rechazo hecho por error se deshace mientras el trámite siga en revisión; el documento vuelve a revisión,
+    /// se aprueba y el trámite sigue su camino. Con el trámite en observaciones ya no se deshace (409).
+    /// </summary>
+    [Fact]
+    public async Task Doc_859_ElRechazoPorErrorSeDeshaceMientrasSigaEnRevision()
+    {
+        var (ca, folio, t) = await CedulaEnRevision();
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var ine = Documento(t, "INE").GetProperty("id").GetInt64();
+        var escritura = Documento(t, "ESCRITURA").GetProperty("id").GetInt64();
+        string Revision(long id) => $"/api/v1/tramites/{folio}/documentos/{id}/revision";
+        string Deshacer(long id) => $"/api/v1/tramites/{folio}/documentos/{id}/deshacer-rechazo";
+
+        // Sin rechazo no hay nada que deshacer; el solicitante no deshace nada.
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(ges, Deshacer(ine))).Item1);
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, Revision(ine), new { aprobar = false, motivo = "La copia no se lee" })).Item1);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(ca, Deshacer(ine))).Item1);
+
+        var (ed, d) = await Post(ges, Deshacer(ine));
+        Assert.True(ed == HttpStatusCode.OK, d.ToString());
+        Assert.Equal(("en_revision_manual", "en_revision"), (Texto(Documento(d, "INE"), "estado"), Texto(d, "estado")));
+        var (_, revisiones) = await Get(ges, $"/api/v1/tramites/{folio}/documentos/revisiones");
+        Assert.Contains(revisiones.EnumerateArray(), r => Texto(r, "resultado") == "en_revision_manual" && r.GetProperty("motivo").ValueKind == JsonValueKind.Null);
+
+        // Se aprueba y el trámite sigue el camino normal.
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, Revision(ine), new { aprobar = true })).Item1);
+        var (ea, a) = await Post(ges, Revision(escritura), new { aprobar = true, titular_documento = Texto(t, "titular") });
+        Assert.True(ea == HttpStatusCode.OK, a.ToString());
+        Assert.NotEqual("observaciones", Texto(a, "estado"));
+    }
+
+    /// <summary>
+    /// #858: cuando el solicitante vuelve a subir un documento rechazado, el Gestor lo sabe: el caso cuenta los
+    /// corregidos sin revisar y el documento nuevo trae el motivo del rechazado. El solicitante no ve la cuenta.
+    /// </summary>
+    [Fact]
+    public async Task Doc_858_ElGestorSabeQueDocumentosSeCorrigieron()
+    {
+        var (ca, folio, t) = await CedulaEnRevision();
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        string R(string s) => $"/api/v1/tramites/{folio}{s}";
+        Assert.Equal(JsonValueKind.Null, Documento(t, "INE").GetProperty("anterior").ValueKind);
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, R($"/documentos/{Documento(t, "INE").GetProperty("id").GetInt64()}/revision"),
+            new { aprobar = false, motivo = "La copia no se lee" })).Item1);
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, R($"/documentos/{Documento(t, "ESCRITURA").GetProperty("id").GetInt64()}/revision"),
+            new { aprobar = true, titular_documento = Texto(t, "titular") })).Item1);
+        var (_, d) = await Get(ges, R(""));
+        Assert.Equal(0, d.GetProperty("corregidos").GetInt32());
+
+        Assert.Equal(HttpStatusCode.OK, (await Subir(ca, folio, "INE", Pdf)).Item1);
+        (_, d) = await Get(ges, R(""));
+        Assert.Equal(1, d.GetProperty("corregidos").GetInt32());
+        var ine = Documento(d, "INE");
+        Assert.NotEqual("rechazado", Texto(ine, "estado"));
+        Assert.Equal("La copia no se lee", Texto(ine.GetProperty("anterior"), "motivo"));
+        var (_, delCiudadano) = await Get(ca, R(""));
+        Assert.Equal(JsonValueKind.Null, delCiudadano.GetProperty("corregidos").ValueKind);
+        // La bandeja trae la misma marca.
+        var curp = await Escenario.Escalar<string>(
+            "SELECT pe.curp FROM tramites.tramite t JOIN padron.persona pe ON pe.persona_id = t.titular_id WHERE t.folio = @folio", new { folio });
+        var (eb, bandeja) = await Get(ges, $"/api/v1/tramites?persona={curp}");
+        Assert.True(eb == HttpStatusCode.OK, bandeja.ToString());
+        var fila = bandeja.GetProperty("elementos").EnumerateArray().Single(x => Texto(x, "folio") == folio);
+        Assert.Equal(1, fila.GetProperty("corregidos").GetInt32());
+
+        // Revisado, ya no cuenta como pendiente; el motivo anterior se sigue viendo.
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, R($"/documentos/{ine.GetProperty("id").GetInt64()}/revision"), new { aprobar = true })).Item1);
+        (_, d) = await Get(ges, R(""));
+        Assert.Equal(0, d.GetProperty("corregidos").GetInt32());
+        Assert.Equal("La copia no se lee", Texto(Documento(d, "INE").GetProperty("anterior"), "motivo"));
+    }
+
+    /// <summary>#859: en observaciones el solicitante ya fue avisado; el rechazo ya no se deshace.</summary>
+    [Fact]
+    public async Task Doc_859_EnObservacionesElRechazoNoSeDeshace()
+    {
+        var (_, folio, t) = await CedulaEnRevision();
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var ine = Documento(t, "INE").GetProperty("id").GetInt64();
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, $"/api/v1/tramites/{folio}/documentos/{ine}/revision", new { aprobar = false, motivo = "La copia no se lee" })).Item1);
+        var (_, o) = await Post(ges, $"/api/v1/tramites/{folio}/documentos/{Documento(t, "ESCRITURA").GetProperty("id").GetInt64()}/revision",
+            new { aprobar = true, titular_documento = Texto(t, "titular") });
+        Assert.Equal("observaciones", Texto(o, "estado"));
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(ges, $"/api/v1/tramites/{folio}/documentos/{ine}/deshacer-rechazo")).Item1);
+    }
+
+    /// <summary>
     /// #766: el documento pedido por error se retira mientras el solicitante no suba nada; sin otra cosa que corregir,
     /// el trámite vuelve a revisión.
     /// </summary>

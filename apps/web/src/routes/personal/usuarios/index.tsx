@@ -14,6 +14,7 @@ import { Paginacion } from '@/components/datos/Paginacion'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { DialogoAltaPersonal } from '@/components/usuarios/DialogoAltaPersonal'
+import { SolicitudesBaja } from '@/components/usuarios/SolicitudesBaja'
 import { SolicitudesReactivacion } from '@/components/usuarios/SolicitudesReactivacion'
 import { interpretarError } from '@/lib/api/cliente'
 import { getListarUsuariosQueryKey, getListarUsuariosQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
@@ -61,6 +62,7 @@ function Usuarios() {
         />
       </EncabezadoPagina>
 
+      <SolicitudesBaja />
       <SolicitudesReactivacion />
 
       <BarraFiltros>

@@ -57,7 +57,9 @@ public sealed record UsuarioDetalle(
     DateTimeOffset? BloqueadoHasta,
     long SesionesActivas,
     IReadOnlyList<string> Permisos,
-    DateTimeOffset? EliminadaEn = null);
+    DateTimeOffset? EliminadaEn = null,
+    string? Celular = null,
+    DateTimeOffset? InvitacionVence = null);
 
 /// <summary>MIG-5 (#237): nombre de una persona física, ya sin espacios sobrantes.</summary>
 public sealed record NombreEditado(string Nombre, string PrimerApellido, string? SegundoApellido);
@@ -66,6 +68,9 @@ public sealed record NombreEditado(string Nombre, string PrimerApellido, string?
 /// <param name="Rol">Clave de su rol actual.</param>
 /// <summary>#592: una persona pidió que se reactive su cuenta dada de baja; la decide el Administrador.</summary>
 public sealed record SolicitudReactivacion(long Id, UsuarioId Usuario, string Nombre, string Correo, string Rol, string Motivo, DateTimeOffset PedidaEn);
+
+/// <summary>#914: una persona pidió dar de baja su cuenta; la decide el Administrador.</summary>
+public sealed record SolicitudBaja(long Id, UsuarioId Usuario, string Nombre, string Correo, string Rol, string Motivo, DateTimeOffset PedidaEn);
 
 /// <summary>#598: un correo que el sistema le mandó a la cuenta. Solo el asunto: nunca el cuerpo, que lleva enlaces y códigos.</summary>
 /// <param name="Estado">Estado del envío en la cola: pendiente, en_curso, terminado, fallido o descartado.</param>
@@ -303,15 +308,42 @@ public sealed record NuevaTarifa
         {
             throw new Validacion("concepto", "El concepto es obligatorio (hasta 120 caracteres)");
         }
-        // #625: la columna es numeric(12,2); un monto mayor daba 500.
+        ValidarMonto(monto);
+        // La historia no se reescribe: una tarifa nueva rige de hoy en adelante.
+        ValidarInicio(desde, hoy);
+        return new NuevaTarifa(tipo, c, monto, unidad, desde);
+    }
+
+    /// <summary>Hasta cuántos años adelante se programa un precio: más allá es un error de captura (9999-12-31).</summary>
+    public const int AniosAdelante = 2;
+
+    /// <summary>
+    /// Un precio en $0 volvería gratis el trámite sin pasar por las exenciones; si el concepto ya no se cobra, se
+    /// retira. #625: la columna es numeric(12,2); un monto mayor daba 500.
+    /// </summary>
+    public static void ValidarMonto(Dinero monto)
+    {
+        if (monto.ComoDecimal <= 0m)
+        {
+            throw new Validacion("monto", "El monto tiene que ser mayor que $0. Si el concepto ya no se cobra, retíralo");
+        }
         if (monto.ComoDecimal > MontoMaximo)
         {
             throw new Validacion("monto", "El monto no puede pasar de $9,999,999,999.99");
         }
-        // La historia no se reescribe: una tarifa nueva rige de hoy en adelante.
-        return desde < hoy
-            ? throw new Validacion("vigente_desde", "La vigencia no puede empezar antes de hoy")
-            : new NuevaTarifa(tipo, c, monto, unidad, desde);
+    }
+
+    /// <summary>El primer día va de hoy a <see cref="AniosAdelante"/> años adelante.</summary>
+    public static void ValidarInicio(DateOnly desde, DateOnly hoy)
+    {
+        if (desde < hoy)
+        {
+            throw new Validacion("vigente_desde", "La vigencia no puede empezar antes de hoy");
+        }
+        if (desde > hoy.AddYears(AniosAdelante))
+        {
+            throw new Validacion("vigente_desde", $"Solo se programan precios de los próximos {AniosAdelante} años");
+        }
     }
 
     /// <summary>Lo más que cabe en <c>catalogo.tarifa.monto</c> (<c>numeric(12,2)</c>).</summary>
@@ -711,6 +743,15 @@ public interface IRepoAdministracion
 
     /// <summary>#592: solicitudes de reactivación sin decidir, de la más antigua a la más nueva.</summary>
     Task<IReadOnlyList<SolicitudReactivacion>> ReactivacionesPendientes(CancellationToken ct = default);
+
+    /// <summary>#914: solicitudes de baja sin decidir, de la más antigua a la más nueva.</summary>
+    Task<IReadOnlyList<SolicitudBaja>> BajasPendientes(CancellationToken ct = default);
+
+    /// <summary>#914: la solicitud de baja pendiente, bloqueada (<c>FOR UPDATE</c>) para que dos administradores no la decidan a la vez.</summary>
+    Task<SolicitudBaja?> BajaPendiente(long id, CancellationToken ct = default);
+
+    /// <summary>#914: cierra la solicitud de baja pendiente de la cuenta (si la hay) con la decisión de quien está en sesión.</summary>
+    Task CerrarSolicitudBaja(UsuarioId usuario, bool aprobada, string motivo, CancellationToken ct = default);
 
     /// <summary>#598: los últimos correos que se le mandaron a la cuenta, del más nuevo al más viejo.</summary>
     Task<IReadOnlyList<CorreoEnviado>> CorreosDeUsuario(UsuarioId id, int limite, CancellationToken ct = default);

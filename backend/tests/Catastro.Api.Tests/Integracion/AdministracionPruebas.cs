@@ -689,6 +689,50 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
             "SELECT count(*) FROM auditoria.cola_trabajo WHERE tipo = 'enviar_correo' AND payload->>'para' = @correo", new { correo }));
     }
 
+    /// <summary>
+    /// #869 (RF-ADM-01): el personal invitado sale con su invitación pendiente y su celular; el ADM la reenvía (el enlace
+    /// anterior queda anulado). Usado el enlace, ya no hay invitación que reenviar.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Adm_01_InvitacionPendienteYReenvio()
+    {
+        var (_, c) = await Adm();
+        var ges = await Sesion((await CrearUsuario(Rol.Gestor)).Id, true);
+        var correo = $"{Guid.CreateVersion7():N}@coatzacoalcos.gob.mx";
+        var (e, j) = await Pedir("POST", "/api/v1/usuarios", c,
+            new { nombre = "Ana", primer_apellido = "Ruiz", curp = Escenario.CurpUnica().Valor, correo, celular = "921 123 4567", rol = "GES" });
+        Assert.Equal(HttpStatusCode.Created, e);
+        var id = j.GetProperty("id").GetInt64();
+
+        var (_, detalle) = await Get($"/api/v1/usuarios/{id}", c);
+        Assert.Equal("+529211234567", detalle.GetProperty("celular").GetString());
+        var vence = detalle.GetProperty("invitacion_vence").GetDateTimeOffset();
+        Assert.InRange((vence - DateTimeOffset.UtcNow).TotalHours, 71, 73);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", $"/api/v1/usuarios/{id}/invitacion", ges)).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", $"/api/v1/usuarios/{id}/invitacion", c)).Estado);
+        await using var d = Dueno();
+        Assert.Equal((2L, 1L), await d.QuerySingleAsync<(long, long)>(
+            """
+            SELECT count(*), count(*) FILTER (WHERE anulado_en IS NULL AND usado_en IS NULL)
+              FROM seguridad.token_un_uso WHERE usuario_id = @id AND proposito = 'recuperar_password'
+            """,
+            new { id }));
+        Assert.Equal(2, await d.ExecuteScalarAsync<long>(
+            "SELECT count(*) FROM auditoria.cola_trabajo WHERE tipo = 'enviar_correo' AND payload->>'para' = @correo", new { correo }));
+
+        // Ya eligió su contraseña: no hay invitación pendiente.
+        await d.ExecuteAsync("UPDATE seguridad.token_un_uso SET usado_en = now() WHERE usuario_id = @id AND anulado_en IS NULL", new { id });
+        (_, detalle) = await Get($"/api/v1/usuarios/{id}", c);
+        Assert.Equal(JsonValueKind.Null, detalle.GetProperty("invitacion_vence").ValueKind);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", $"/api/v1/usuarios/{id}/invitacion", c)).Estado);
+
+        // Una cuenta demo (sin invitación) tampoco tiene nada que reenviar.
+        var sinInvitacion = (await CrearUsuario(Rol.Gestor)).Id;
+        (_, detalle) = await Get($"/api/v1/usuarios/{sinInvitacion}", c);
+        Assert.Equal(JsonValueKind.Null, detalle.GetProperty("invitacion_vence").ValueKind);
+    }
+
     /// <summary>#632: la paginación fuera de rango y un filtro que no es número se señalan en su campo.</summary>
     [Fact]
     public async Task Rf_Adm_01_LosFiltrosInvalidosDicenSuCampo()
@@ -715,6 +759,7 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         foreach (var (metodo, ruta, cuerpo) in new (string, string, object?)[]
         {
             ("POST", $"/api/v1/usuarios/{id}/bloquear", new { motivo = "Prueba de bloqueo" }), ("POST", $"/api/v1/usuarios/{id}/desbloquear", null),
+            ("POST", $"/api/v1/usuarios/{id}/invitacion", null),
             ("DELETE", $"/api/v1/usuarios/{id}/totp", null), ("DELETE", $"/api/v1/usuarios/{id}/efirma", null), ("DELETE", "/api/v1/roles/GES_X", null),
         })
         {
@@ -747,7 +792,7 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         var (_, c) = await Adm();
         var ven = await Sesion((await CrearUsuario(Rol.Gestor)).Id, true);
         // Fecha futura única por corrida (la tabla es compartida entre pruebas).
-        var lunes = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(400 + Random.Shared.Next(3000));
+        var lunes = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(400 + Random.Shared.Next(300)); // dentro de los dos años que se aceptan
         lunes = lunes.AddDays(1 - (int)lunes.DayOfWeek);
         var fecha = lunes.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var sabado = lunes.AddDays(5).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

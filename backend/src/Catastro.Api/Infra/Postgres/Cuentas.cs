@@ -540,6 +540,41 @@ public sealed partial class PgTx : IRepoCuentas
             new { tokenHash, p = proposito.Texto() },
             ct));
 
+    private sealed class FilaSolicitudBaja
+    {
+        public long SolicitudId { get; init; }
+        public string Motivo { get; init; } = "";
+        public string Estado { get; init; } = "";
+        public DateTime PedidaEn { get; init; }
+        public DateTime? DecididaEn { get; init; }
+        public string? MotivoDecision { get; init; }
+
+        public SolicitudBajaCuenta Dominio() => new(SolicitudId, Motivo, Estado, Utc(PedidaEn), DecididaEn is { } d ? Utc(d) : null, MotivoDecision);
+    }
+
+    public async Task<SolicitudBajaCuenta?> PedirBaja(UsuarioId id, string motivo, CancellationToken ct = default) =>
+        // El índice único parcial deja una sola pendiente por cuenta, aunque lleguen dos a la vez.
+        (await Conexion.QuerySingleOrDefaultAsync<FilaSolicitudBaja>(Cmd(
+            """
+            INSERT INTO seguridad.solicitud_baja (usuario_id, motivo) VALUES (@u, @motivo)
+            ON CONFLICT (usuario_id) WHERE estado = 'pendiente' DO NOTHING
+            RETURNING solicitud_id, motivo, estado, pedida_en, decidida_en, motivo_decision
+            """,
+            new { u = id.Valor, motivo },
+            ct)))?.Dominio();
+
+    public async Task<SolicitudBajaCuenta?> UltimaSolicitudBaja(UsuarioId id, CancellationToken ct = default) =>
+        (await Conexion.QuerySingleOrDefaultAsync<FilaSolicitudBaja>(Cmd(
+            """
+            SELECT solicitud_id, motivo, estado, pedida_en, decidida_en, motivo_decision
+              FROM seguridad.solicitud_baja WHERE usuario_id = @u ORDER BY solicitud_id DESC LIMIT 1
+            """,
+            new { u = id.Valor },
+            ct)))?.Dominio();
+
+    public Task<string?> FoliosAbiertos(UsuarioId id, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT seguridad.folios_abiertos(@u)", new { u = id.Valor }, ct));
+
     public Task<bool> TieneReactivacionPendiente(UsuarioId id, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<bool>(Cmd(
             "SELECT EXISTS (SELECT 1 FROM seguridad.solicitud_reactivacion WHERE usuario_id = @u AND estado = 'pendiente')",

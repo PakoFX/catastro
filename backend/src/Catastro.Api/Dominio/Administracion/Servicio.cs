@@ -137,6 +137,7 @@ public static class ServicioAdministracion
         await NoDejarSinAdministrador(tx, id, "darlo de baja", ct);
         await tx.DarDeBajaUsuario(id, ct);
         await tx.RevocarSesionesDeUsuario(id, ct);
+        await tx.CerrarSolicitudBaja(id, true, motivo.Texto, ct); // #914: si la persona había pedido su baja, queda atendida
         await tx.RegistrarEventoBitacora("BAJA", Usuario, Id(id), Json(new Dictionary<string, string> { ["motivo"] = motivo.Texto }), ct);
         await tx.Confirmar(ct);
     }
@@ -226,6 +227,47 @@ public static class ServicioAdministracion
         await tx.RegistrarEventoBitacora(aprobar ? "REACTIVAR" : "RECHAZAR_REACTIVACION", Usuario, Id(s.Usuario),
             Json(new Dictionary<string, string> { ["motivo"] = motivo.Texto, ["solicitud"] = s.Id.ToString(CultureInfo.InvariantCulture) }), ct);
         await tx.Encolar(Correos.ReactivacionDecidida(Correo.Nuevo(s.Correo), aprobar, motivo.Texto, $"{urlPublica.TrimEnd('/')}/ingreso", bloqueada), null, ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>#914: solicitudes de baja por decidir.</summary>
+    public static async Task<IReadOnlyList<SolicitudBaja>> SolicitudesBaja<TTx>(IAlmacen<TTx> a, Contexto ctx, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        return await tx.BajasPendientes(ct);
+    }
+
+    /// <summary>
+    /// #914: el Administrador acepta o rechaza, con motivo, la solicitud de baja de un ciudadano o persona moral. Al
+    /// aceptarla, la cuenta queda dada de baja (se puede reactivar) y se cierran sus sesiones; en los dos casos se le
+    /// avisa por correo. Si para entonces tiene trámites abiertos, la baja no procede.
+    /// </summary>
+    public static async Task DecidirSolicitudBaja<TTx>(IAlmacen<TTx> a, Contexto ctx, long solicitud, bool aprobar, Motivo motivo, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion, IRepoCuentas, IRepoSesiones, IColaTrabajo
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(motivo);
+        var actor = ctx.ExigirActor();
+        await using var tx = await a.Iniciar(ctx, ct);
+        var s = await tx.BajaPendiente(solicitud, ct) ?? throw new NoEncontrado("solicitud");
+        if (aprobar)
+        {
+            var o = await tx.ObjetivoAdmin(s.Usuario, ct) ?? throw new NoEncontrado("usuario");
+            ReglasAdministracion.ValidarBaja(actor, o);
+            if (await tx.FoliosAbiertos(s.Usuario, ct) is { } folios)
+            {
+                throw new Conflicto($"Tiene trámites abiertos ({folios}); no se puede dar de baja hasta que terminen o se cancelen");
+            }
+            await tx.DarDeBajaUsuario(s.Usuario, ct);
+            await tx.RevocarSesionesDeUsuario(s.Usuario, ct);
+        }
+        await tx.CerrarSolicitudBaja(s.Usuario, aprobar, motivo.Texto, ct);
+        await tx.RegistrarEventoBitacora(aprobar ? "BAJA" : "RECHAZAR_BAJA", Usuario, Id(s.Usuario),
+            Json(new Dictionary<string, string> { ["motivo"] = motivo.Texto, ["solicitud"] = s.Id.ToString(CultureInfo.InvariantCulture) }), ct);
+        await tx.Encolar(Correos.BajaDecidida(Correo.Nuevo(s.Correo), aprobar, motivo.Texto), null, ct);
         await tx.Confirmar(ct);
     }
 

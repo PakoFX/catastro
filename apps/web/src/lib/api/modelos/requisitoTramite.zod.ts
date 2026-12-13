@@ -13,6 +13,10 @@ export const RequisitoTramite = zod.object({
   "documento": zod.union([zod.null(),zod.object({
   "bytes": zod.int(),
   "de_mi_identidad": zod.boolean().optional().describe('El expediente reutiliza la INE que el titular adjuntó en Mi identidad.'),
+  "anterior": zod.union([zod.null(),zod.object({
+  "motivo": zod.string().nullish(),
+  "subido_en": zod.iso.datetime({"offset":true})
+}).describe('#858: el documento rechazado que este vino a corregir, con su motivo; `null` si no corrige nada.')]).optional(),
   "estado": zod.string().describe('`en_revision_manual`, `aprobado_manual`, `rechazado`…'),
   "id": zod.int(),
   "mime": zod.string(),
