@@ -9,7 +9,7 @@ namespace Catastro.Api.Infra.Postgres;
 public sealed partial class PgTx : IRepoDocumentos
 {
     private sealed record FilaDocumento(long DocumentoId, string Clave, string Estado, string Mime, int Bytes, string? MotivoRechazo, DateTime SubidoEn, bool DeMiIdentidad,
-        bool HayAnterior, string? MotivoAnterior, DateTime? AnteriorSubidoEn);
+        bool HayAnterior, string? MotivoAnterior, DateTime? AnteriorSubidoEn, string? TomadoDe);
 
     public async Task<(IReadOnlyList<Requisito> Requisitos, IReadOnlyList<DocumentoExpediente> Vigentes)> Expediente(string folio, CancellationToken ct = default)
     {
@@ -49,7 +49,10 @@ public sealed partial class PgTx : IRepoDocumentos
                    doc.documento_id, td.clave, doc.estado::text AS estado, doc.mime, doc.bytes,
                    doc.motivo_rechazo, doc.subido_en, doc.de_mi_identidad,
                    -- #858: el rechazado que este archivo vino a corregir.
-                   ant.documento_id IS NOT NULL AS hay_anterior, ant.motivo_rechazo AS motivo_anterior, ant.subido_en AS anterior_subido_en
+                   ant.documento_id IS NOT NULL AS hay_anterior, ant.motivo_rechazo AS motivo_anterior, ant.subido_en AS anterior_subido_en,
+                   -- #918: de qué trámite anterior se tomó (RLS: solo si quien consulta ve ese trámite).
+                   (SELECT ot.folio FROM tramites.documento o JOIN tramites.tramite ot ON ot.tramite_id = o.tramite_id
+                     WHERE o.documento_id = doc.tomado_de) AS tomado_de
               FROM tramites.documento doc
               JOIN catalogo.tipo_documento td USING (tipo_documento_id)
               JOIN tramites.tramite t ON t.tramite_id = doc.tramite_id
@@ -65,7 +68,7 @@ public sealed partial class PgTx : IRepoDocumentos
             ct)))
             .Select(d => new DocumentoExpediente(
                 new DocumentoId(d.DocumentoId), d.Clave, EnumBd.Parse<EstadoDocumento>(d.Estado), d.Mime, d.Bytes, d.MotivoRechazo, Utc(d.SubidoEn), d.DeMiIdentidad,
-                d.HayAnterior ? new RechazoAnterior(d.MotivoAnterior, Utc(d.AnteriorSubidoEn!.Value)) : null))
+                d.HayAnterior ? new RechazoAnterior(d.MotivoAnterior, Utc(d.AnteriorSubidoEn!.Value)) : null, d.TomadoDe))
             .ToList();
         return (requisitos, vigentes);
     }

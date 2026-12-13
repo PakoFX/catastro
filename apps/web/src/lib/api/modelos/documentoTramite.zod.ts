@@ -9,7 +9,8 @@ import * as zod from 'zod';
 
 export const DocumentoTramite = zod.object({
   "bytes": zod.int(),
-  "de_mi_identidad": zod.boolean().optional().describe('El expediente reutiliza la INE que el titular adjuntó en Mi identidad.'),
+  "de_mi_identidad": zod.boolean().optional().describe('#918: el expediente reutiliza un documento que el titular adjuntó en Mi identidad (INE; acta constitutiva y poder de la persona moral).'),
+  "tomado_de": zod.string().nullish().describe('#918: folio del trámite anterior del mismo predio de donde se tomó el documento ya aprobado (escritura, croquis); `null` si se subió en este trámite.'),
   "anterior": zod.union([zod.null(),zod.object({
   "motivo": zod.string().nullish(),
   "subido_en": zod.iso.datetime({"offset":true})
