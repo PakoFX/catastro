@@ -7,7 +7,7 @@ namespace Catastro.Api.Tests.Integracion;
 
 /// <summary>
 /// #923 (RF-CAS-07, 0310): «Hablar con un Gestor». La consulta de un trámite la atiende su Gestor y se va con el caso;
-/// la general se reparte. Por turnos, con tope, solo con la identidad probada, y cada quien ve solo lo suyo.
+/// sin Gestor en el caso, se reparte. #956: solo con el trámite en revisión, ya sin consultas generales. Por turnos, con tope, solo con la identidad probada, y cada quien ve solo lo suyo.
 /// </summary>
 [Trait("Category", "Integracion")]
 public sealed class ConsultasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
@@ -154,18 +154,30 @@ public sealed class ConsultasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueb
     }
 
     [Fact]
-    public async Task LaConsultaGeneralSeRepartePideIdentidadYElDirectorSoloLee()
+    public async Task SoloConElTramiteEnRevisionSinGestorSeRepartePideIdentidadYElDirectorSoloLee()
     {
         var (sinIdentidad, _) = await Ciudadano(identidad: false);
         Assert.Equal(HttpStatusCode.Forbidden, (await Post(sinIdentidad, "/api/v1/consultas", new { texto = "¿Cómo pido una cédula?" })).Estado);
 
         await Gestor(); // al menos un Gestor disponible
-        var (cCiu, _) = await Ciudadano();
-        var (e, c) = await Post(cCiu, "/api/v1/consultas", new { texto = "¿Cómo pido una cédula?" });
+        var (cCiu, uCiu) = await Ciudadano();
+        // #956: ya no hay consultas generales, ni sobre un trámite que todavía no envía sus documentos.
+        var (eGeneral, general) = await Post(cCiu, "/api/v1/consultas", new { texto = "¿Cómo pido una cédula?" });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, eGeneral);
+        Assert.True(general.GetProperty("campos").TryGetProperty("folio", out _), general.ToString());
+        var (_, predio) = await Escenario.Predio(await Escenario.PersonaDe(uCiu));
+        var (eT, t) = await Post(cCiu, "/api/v1/tramites", new { tipo = "cedula", predio });
+        Assert.Equal(HttpStatusCode.Created, eT);
+        var folio = t.GetProperty("folio").GetString()!;
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(cCiu, "/api/v1/consultas", new { folio, texto = "¿Qué me falta?" })).Estado);
+
+        // En revisión y sin Gestor en el caso: se reparte.
+        await Escenario.Sql("UPDATE tramites.tramite SET estado = 'en_revision' WHERE folio = @folio", new { folio });
+        var (e, c) = await Post(cCiu, "/api/v1/consultas", new { folio, texto = "¿Qué me falta?" });
         Assert.True(e == HttpStatusCode.Created, c.ToString());
         var id = c.GetProperty("id").GetInt64();
-        Assert.Equal(JsonValueKind.Null, c.GetProperty("folio").ValueKind);
-        Assert.Equal(HttpStatusCode.Conflict, (await Post(cCiu, "/api/v1/consultas", new { texto = "Otra duda general" })).Estado);
+        Assert.Equal(folio, c.GetProperty("folio").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(cCiu, "/api/v1/consultas", new { folio, texto = "Otra duda" })).Estado);
 
         // Se repartió a un Gestor activo en el momento; ese Gestor la contesta.
         var asignado = await Escenario.Escalar<long?>("SELECT asignado_a FROM tramites.consulta WHERE consulta_id = @id", new { id });

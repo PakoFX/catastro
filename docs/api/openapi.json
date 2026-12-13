@@ -67,7 +67,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "RF-CAS-07 (#923): el ciudadano con la identidad probada abre una consulta, de un trámite suyo o general.",
+        "summary": "RF-CAS-07 (#923): el ciudadano con la identidad probada abre una consulta sobre un trámite suyo que ya está en revisión (#956: ya no hay consultas generales).",
         "operationId": "abrir_consulta",
         "requestBody": {
           "content": {
@@ -14866,7 +14866,7 @@
       },
       "NuevaConsulta": {
         "type": "object",
-        "description": "#923: con `folio`, sobre ese trámite (la atiende su Gestor); sin él, general (se reparte).",
+        "description": "#923, #956: `folio` del trámite, que debe estar en revisión; lo atiende su Gestor o, si aún no tiene, se reparte. Sin `folio` responde 422: ya no hay consultas generales.",
         "required": [
           "texto"
         ],
