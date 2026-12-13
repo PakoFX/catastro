@@ -24,13 +24,13 @@ export const Route = createFileRoute('/_publico/identidad')({
 
 /** Qué sigue según el estado: ya enviada, la página no vuelve a pedir que valide (#687). */
 function queSigue(i: { tipo_persona: string; estado: string; probada: boolean } | undefined) {
-  if (i?.probada) return i.tipo_persona === 'moral' ? 'Tu empresa está validada: ya puedes ver tus predios e iniciar trámites.' : 'Tu identidad está validada: ya ves los predios que están a tu nombre.'
+  if (i?.probada) return i.tipo_persona === 'moral' ? 'Tu empresa está validada: ya puedes ver sus predios e iniciar trámites.' : 'Tu identidad está validada: ya puedes ver tus predios y recibos e iniciar trámites.'
   if (i?.estado === 'por_revisar') return 'Recibimos tus documentos. Los revisa un Gestor y te avisamos por correo cuando termine.'
   if (i?.estado === 'rechazada') return 'No pudimos validar tu identidad con estos documentos. Acude al Catastro con tu identificación oficial: ahí revisan tu caso y pueden validarte o pedirte otros documentos.'
   if (i?.estado === 'observada') return 'Lee el motivo de la observación debajo y reemplaza el documento señalado. Cuando todos los documentos estén completos, un Gestor volverá a revisarlos.'
   return i?.tipo_persona === 'moral'
     ? 'Sube el acta constitutiva, la identificación y el poder del representante legal y la constancia del RFC. Cuando un Gestor valide a tu empresa, podrás ver sus predios e iniciar trámites.'
-    : 'En la lista de documentos, abre la opción para subir tu INE y toma una foto del frente y otra del reverso. Asegúrate de que los códigos QR se lean. Un Gestor la revisará y te avisaremos por correo. Si tienes el último recibo predial, también puedes vincular el predio desde «Mis predios».'
+    : 'Antes de ver tus predios e iniciar trámites, valida tu identidad: en la lista de documentos, abre la opción para subir tu INE y toma una foto del frente y otra del reverso. Asegúrate de que los códigos QR se lean. Un Gestor la revisará y te avisaremos por correo.'
 }
 
 /** RF-CTA-13, RF-MOR-01/02: documentos de identidad de la cuenta y en qué van. */
@@ -58,7 +58,8 @@ function MiIdentidad() {
   const abierta = !!i && !i.probada && i.estado !== 'rechazada'
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 sm:px-6">
-      <EnlaceRegreso to="/mis-predios" search={{}}>Mis predios</EnlaceRegreso>
+      {/* RF-CTA-16: sin validar, Mis predios manda de vuelta aquí; el regreso va al inicio. */}
+      {i?.probada ? <EnlaceRegreso to="/mis-predios" search={{}}>Mis predios</EnlaceRegreso> : <EnlaceRegreso to="/">Inicio</EnlaceRegreso>}
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="font-serif text-h1">Mi identidad</h1>

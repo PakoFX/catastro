@@ -5,9 +5,9 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
+import { RequiereIdentidad } from '@/components/acceso/IdentidadPrimero'
 import { MapaPredios } from '@/components/mapa/MapaPredios'
 import { AccionesMisPredios } from '@/components/predios/AccionesMisPredios'
-import { AvisoIdentidad } from '@/components/predios/AvisoIdentidad'
 import { AvisoOposiciones } from '@/components/predios/AvisoOposiciones'
 import { AvisoTramiteElegido } from '@/components/predios/AvisoTramiteElegido'
 import { PermisosDeMisPredios, SeguirPredio } from '@/components/predios/PrediosAjenos'
@@ -41,7 +41,12 @@ export const Route = createFileRoute('/_mapa/mis-predios')({
   }),
   beforeLoad: ({ context, location }) => exigirSesion(context.queryClient, location.href, PERMISOS_MIS_PREDIOS),
   head: () => ({ meta: [{ title: 'Mis predios · Catastro Coatzacoalcos' }] }),
-  component: MisPredios,
+  // RF-CTA-16: sin validar la identidad, la cuenta ciudadana ve «Antes valida tu identidad».
+  component: () => (
+    <RequiereIdentidad>
+      <MisPredios />
+    </RequiereIdentidad>
+  ),
 })
 
 function MisPredios() {
@@ -116,7 +121,6 @@ function MisPredios() {
 
           <div id="contenido-mis-predios" className={panelVisible ? 'mt-4 flex flex-col gap-4' : 'hidden'}>
           {tipo && <AvisoTramiteElegido tipo={tipo} />}
-          <AvisoIdentidad />
           {vePrediosPropios && <>
             <AvisoOposiciones />
             <PermisosDeMisPredios />
