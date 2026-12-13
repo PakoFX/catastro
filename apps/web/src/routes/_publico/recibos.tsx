@@ -16,6 +16,7 @@ import { getMisPrediosQueryOptions } from '@/lib/api/endpoints/predios/predios'
 import { formatoClave, formatoDireccion } from '@/lib/formato'
 import { PERMISOS_MIS_PREDIOS } from '@/lib/roles'
 import { exigirSesion } from '@/lib/sesion-guardia'
+import { PasosCuenta, useIdentidadCuenta } from '@/components/acceso/PasosCuenta'
 import { Contenedor } from '@/components/marco/Contenedor'
 
 export const Route = createFileRoute('/_publico/recibos')({
@@ -36,6 +37,18 @@ function Recibos() {
   const predios = lista.data?.data
   const uuid = predio ?? predios?.[0]?.uuid
   const actual = predios?.find((p) => p.uuid === uuid)
+  const { pendiente } = useIdentidadCuenta()
+
+  // #913: sin la identidad confirmada no hay predios ni pagos: los pasos dicen qué sigue.
+  if (pendiente) {
+    return (
+      <Contenedor className="flex flex-col gap-4 py-8">
+        <BannerMunicipal foto={faro} />
+        <h1 className="font-serif text-h1">Recibos del predial</h1>
+        <PasosCuenta />
+      </Contenedor>
+    )
+  }
 
   if (lista.isSuccess && predios?.length === 0) {
     return (

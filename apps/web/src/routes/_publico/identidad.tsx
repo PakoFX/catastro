@@ -24,13 +24,13 @@ export const Route = createFileRoute('/_publico/identidad')({
 
 /** Qué sigue según el estado: ya enviada, la página no vuelve a pedir que valide (#687). */
 function queSigue(i: { tipo_persona: string; estado: string; probada: boolean } | undefined) {
-  if (i?.probada) return i.tipo_persona === 'moral' ? 'Tu empresa está validada: ya puedes ver tus predios e iniciar trámites.' : 'Tu identidad está validada: ya ves los predios que están a tu nombre.'
+  if (i?.probada) return i.tipo_persona === 'moral' ? 'Tu empresa está validada: ya puedes ver tus predios e iniciar trámites.' : 'Tu identidad está validada: ya ves los predios que están a tu nombre y puedes hacer trámites.'
   if (i?.estado === 'por_revisar') return 'Recibimos tus documentos. Los revisa un Gestor y te avisamos por correo cuando termine.'
   if (i?.estado === 'rechazada') return 'No pudimos validar tu identidad con estos documentos. Acude al Catastro con tu identificación oficial: ahí revisan tu caso y pueden validarte o pedirte otros documentos.'
   if (i?.estado === 'observada') return 'Lee el motivo de la observación debajo y reemplaza el documento señalado. Cuando todos los documentos estén completos, un Gestor volverá a revisarlos.'
   return i?.tipo_persona === 'moral'
     ? 'Sube el acta constitutiva, la identificación y el poder del representante legal y la constancia del RFC. Cuando un Gestor valide a tu empresa, podrás ver sus predios e iniciar trámites.'
-    : 'En la lista de documentos, abre la opción para subir tu INE y toma una foto del frente y otra del reverso. Asegúrate de que los códigos QR se lean. Un Gestor la revisará y te avisaremos por correo. Si tienes el último recibo predial, también puedes vincular el predio desde «Mis predios».'
+    : 'En la lista de documentos, abre la opción para subir tu INE y toma una foto del frente y otra del reverso. Asegúrate de que los códigos QR se lean. Un Gestor la revisará y te avisaremos por correo. Cuando la valide, verás tus predios y podrás hacer trámites.'
 }
 
 /** RF-CTA-13, RF-MOR-01/02: documentos de identidad de la cuenta y en qué van. */

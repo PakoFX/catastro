@@ -1,5 +1,4 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
@@ -31,10 +30,10 @@ const esquema = z.object({
  * son de otra persona, se le pide permiso al dueño.
  * RF-VIN-05: debajo sugiere los predios que están a la CURP o RFC de la cuenta; elegir uno llena el dato. Si el predio
  * solo coincide por nombre, con el mismo folio se pide que lo revise un Gestor.
- * #855: el folio es un atajo, no un requisito. Con la identidad probada los predios propios aparecen solos y el diálogo
- * habla del predio de otra persona; sin probarla, primero ofrece validar la identidad.
+ * #855, #913: solo se vincula con la identidad confirmada; los predios propios aparecen solos y el diálogo habla del
+ * predio de otra persona.
  */
-export function DialogoVincular({ probada, onVinculado }: { probada?: boolean; onVinculado: (predio: MiPredioOutput) => void }) {
+export function DialogoVincular({ onVinculado }: { onVinculado: (predio: MiPredioOutput) => void }) {
   const [abierto, setAbierto] = useState(false)
   const vincular = useVincular()
   const sugerencias = useSugerenciasVinculacion({ query: { enabled: abierto } })
@@ -64,20 +63,9 @@ export function DialogoVincular({ probada, onVinculado }: { probada?: boolean; o
         <DialogHeader>
           <DialogTitle>Vincular un predio</DialogTitle>
           <DialogDescription>
-            {probada
-              ? 'Para el predio de otra persona: escribe su CURP o RFC y copia el folio de su último recibo predial. Lo verás cuando acepte desde su cuenta.'
-              : 'Escribe la CURP o RFC del propietario y copia el folio del último recibo predial. Luego elige «Vincular».'}
+            Para el predio de otra persona: escribe su CURP o RFC y copia el folio de su último recibo predial. Lo verás cuando acepte desde su cuenta.
           </DialogDescription>
         </DialogHeader>
-        {probada === false && (
-          <p className="rounded-md border border-border bg-muted p-3 text-sd">
-            ¿No tienes el recibo? Valida tu identidad en{' '}
-            <Link to="/identidad" className="font-semibold underline" onClick={() => setAbierto(false)}>
-              Mi identidad
-            </Link>{' '}
-            y tus predios aparecerán solos, sin folio.
-          </p>
-        )}
         <Form {...form}>
           <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
             <ErrorFormulario mensaje={form.formState.errors.root?.message} />

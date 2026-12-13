@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
-// #687 · RF-CTA-13: la validación de identidad es un estado de la cuenta, no un trámite. Su aviso sale en «Mis
-// trámites» y en el inicio, «Mi identidad» está en el menú y tiene «Regresar». API simulada (page.route), sin base.
+// #687, #913 · RF-CTA-13: la validación de identidad es un estado de la cuenta, no un trámite. Mientras falta, el inicio
+// y «Mis trámites» muestran los pasos en orden; «Mi identidad» está en el menú y tiene «Regresar». API simulada.
 
 const ciudadano = {
   rol: 'CIU',
@@ -34,14 +34,14 @@ const tramite = (n: number) => ({
   titular: 'DEMO CIU',
 })
 
-async function simular(page: Page, sesion: object = ciudadano) {
+async function simular(page: Page, sesion: object = ciudadano, identidad: object = enRevision) {
   const pedidas: string[] = []
   await page.route('**/api/v1/**', (r) => r.fulfill({ status: 404, contentType: 'application/problem+json', json: { status: 404, title: 'No existe' } }))
   await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: sesion }))
   await page.route('**/api/v1/cuentas/identidad', (r) => {
     pedidas.push(r.request().url())
-    return r.fulfill({ json: enRevision })
+    return r.fulfill({ json: identidad })
   })
   await page.route('**/api/v1/tramites/mios?**', (r) => {
     const pagina = Number(new URL(r.request().url()).searchParams.get('pagina'))
@@ -50,12 +50,13 @@ async function simular(page: Page, sesion: object = ciudadano) {
   return pedidas
 }
 
-test('#687 · «Mis trámites» avisa que la identidad está en revisión y lleva a «Mi identidad», que tiene «Regresar»', async ({ page }) => {
+test('#913 · «Mis trámites» muestra los pasos con la identidad en revisión y lleva a «Mi identidad», que tiene «Regresar»', async ({ page }) => {
   await simular(page)
   await page.goto('/mis-tramites')
-  const aviso = page.getByRole('status').filter({ hasText: 'documentos de identidad' })
-  await expect(aviso).toContainText('los revisa un Gestor y te avisamos por correo')
-  await aviso.getByRole('link', { name: 'Mi identidad' }).click()
+  const pasos = page.getByRole('region', { name: 'Para empezar, sigue estos pasos' })
+  await expect(pasos.locator('[aria-current="step"]')).toContainText('Un Gestor los revisa y te avisamos por correo')
+  await expect(page.getByRole('table', { name: 'Mis trámites' })).toHaveCount(0)
+  await pasos.getByRole('link', { name: 'Ver Mi identidad' }).click()
   await expect(page.getByRole('heading', { name: 'Mi identidad' })).toBeVisible()
   // Ya enviada, la página no vuelve a pedir que valide.
   await expect(page.getByText('Los revisa un Gestor y te avisamos por correo cuando termine.')).toBeVisible()
@@ -73,10 +74,12 @@ test('#687 · «Mi identidad» está en el menú y, abierta directo, regresa a �
   await expect(page.getByRole('link', { name: 'Mis predios' }).first()).toHaveAttribute('href', '/mis-predios')
 })
 
-test('#687 · el inicio muestra el aviso de identidad a la cuenta que aún no la valida', async ({ page }) => {
-  await simular(page)
+test('#913 · el inicio muestra los pasos a la cuenta que aún no confirma su identidad', async ({ page }) => {
+  await simular(page, ciudadano, { ...enRevision, estado: 'observada' })
   await page.goto('/')
-  await expect(page.getByRole('status').filter({ hasText: 'documentos de identidad' })).toBeVisible()
+  const pasos = page.getByRole('region', { name: 'Para empezar, sigue estos pasos' })
+  await expect(pasos.locator('[aria-current="step"]')).toContainText('corregir un documento')
+  await expect(pasos.getByRole('link', { name: 'Corregir mis documentos' })).toHaveAttribute('href', '/identidad')
 })
 
 test('#687 · el personal no ve «Mi identidad» ni pide el estado de identidad', async ({ page }) => {
@@ -88,7 +91,7 @@ test('#687 · el personal no ve «Mi identidad» ni pide el estado de identidad'
 })
 
 test('#687 · una página fuera de rango en «Mis trámites» lleva a la última válida', async ({ page }) => {
-  await simular(page)
+  await simular(page, ciudadano, { ...enRevision, probada: true, estado: 'validada' })
   await page.goto('/mis-tramites?pagina=99999')
   await expect(page).toHaveURL(/pagina=1$/)
   await expect(page.getByText('CAT-2026-000121')).toBeVisible()

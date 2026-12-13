@@ -7,7 +7,7 @@ import { z } from 'zod'
 
 import { MapaPredios } from '@/components/mapa/MapaPredios'
 import { AccionesMisPredios } from '@/components/predios/AccionesMisPredios'
-import { AvisoIdentidad } from '@/components/predios/AvisoIdentidad'
+import { PasosCuenta, useIdentidadCuenta } from '@/components/acceso/PasosCuenta'
 import { AvisoOposiciones } from '@/components/predios/AvisoOposiciones'
 import { AvisoTramiteElegido } from '@/components/predios/AvisoTramiteElegido'
 import { PermisosDeMisPredios, SeguirPredio } from '@/components/predios/PrediosAjenos'
@@ -56,6 +56,7 @@ function MisPredios() {
   const geometrias = useQuery(getMisGeometriasQueryOptions())
   const predios = lista.data?.data
   const vePrediosPropios = sesion.permisos.includes('predio:ver:propios')
+  const { pendiente } = useIdentidadCuenta()
   const puedeAgregar = sesion.permisos.includes('tramite:solicitar:propios') || sesion.permisos.includes('predio:vincular:propios')
   // La API de seguimientos exige ver predios propios y reserva la solicitud a personas morales.
   const puedeSeguir = vePrediosPropios && sesion.rol === 'MOR'
@@ -87,7 +88,8 @@ function MisPredios() {
         margen={ancho ? MARGEN_ANCHO : MARGEN_ANGOSTO}
         className="absolute inset-0 rounded-none border-0"
       />
-      <AccionesMisPredios rol={sesion.rol} permisos={sesion.permisos} onSolicitado={iniciado} onVinculado={vinculado} />
+      {/* #913: sin la identidad confirmada no se agrega ningún predio. */}
+      {!pendiente && <AccionesMisPredios rol={sesion.rol} permisos={sesion.permisos} onSolicitado={iniciado} onVinculado={vinculado} />}
       {/* Capa transparente: deja pasar el ratón al mapa salvo sobre el panel. En el teléfono deja ver el crédito de INEGI. */}
       <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-end p-2 pb-8 lg:justify-start lg:p-4">
         <section
@@ -116,7 +118,8 @@ function MisPredios() {
 
           <div id="contenido-mis-predios" className={panelVisible ? 'mt-4 flex flex-col gap-4' : 'hidden'}>
           {tipo && <AvisoTramiteElegido tipo={tipo} />}
-          <AvisoIdentidad />
+          {/* #913: sin la identidad confirmada, los pasos en lugar de los predios. */}
+          {pendiente ? <PasosCuenta /> : <>
           {vePrediosPropios && <>
             <AvisoOposiciones />
             <PermisosDeMisPredios />
@@ -165,6 +168,7 @@ function MisPredios() {
               {puedeSeguir && <TabsContent value="seguimiento"><SeguirPredio /></TabsContent>}
             </Tabs>
           )}
+          </>}
           </div>
         </section>
       </div>

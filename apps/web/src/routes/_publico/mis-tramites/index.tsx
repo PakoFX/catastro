@@ -9,7 +9,7 @@ import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
 import { MarcoTabla } from '@/components/datos/MarcoTabla'
 import { Paginacion } from '@/components/datos/Paginacion'
 import { BannerMunicipal } from '@/components/marco/BannerMunicipal'
-import { AvisoIdentidad } from '@/components/predios/AvisoIdentidad'
+import { PasosCuenta, useIdentidadCuenta } from '@/components/acceso/PasosCuenta'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { interpretarError } from '@/lib/api/cliente'
 import { getMisTramitesQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
@@ -32,6 +32,7 @@ export const Route = createFileRoute('/_publico/mis-tramites/')({
 function MisTramites() {
   const { pagina } = Route.useSearch()
   const navegar = Route.useNavigate()
+  const { pendiente } = useIdentidadCuenta()
   const lista = useQuery(getMisTramitesQueryOptions({ pagina, por_pagina: POR_PAGINA }, { query: { placeholderData: (p) => p } }))
   const datos = lista.data?.data
   // #687: una página fuera de rango (?pagina=99999) lleva a la última que tiene trámites.
@@ -54,7 +55,8 @@ function MisTramites() {
           .
         </p>
       </header>
-      <AvisoIdentidad />
+      {/* #913: sin la identidad confirmada no hay trámites: los pasos dicen qué sigue. */}
+      {pendiente ? <PasosCuenta /> : <>
       <MarcoTabla>
         <Table movil="filas" aria-label="Mis trámites">
           <TableHeader>
@@ -108,6 +110,7 @@ function MisTramites() {
           onCambiar={(p) => navegar({ search: { pagina: p } })}
         />
       </MarcoTabla>
+      </>}
     </Contenedor>
   )
 }

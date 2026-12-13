@@ -69,6 +69,10 @@ async function simularApi(page: Page) {
   await page.route(`**/api/v1/predios/${A}/recibos?**`, (r) => r.fulfill({ json: { elementos: recibos, total: recibos.length } }))
   await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
   await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  // #913: «Mis predios» y «Recibos» solo se ven con la identidad confirmada.
+  await page.route('**/api/v1/cuentas/identidad', (r) =>
+    r.fulfill({ json: { probada: true, tipo_persona: 'fisica', estado: 'validada', motivo: null, documentos: [] } }),
+  )
 }
 
 /** Pone el tema antes de que cargue la app, como lo deja la barra de accesibilidad. */
@@ -144,7 +148,7 @@ test('KAT-5: Mis predios se recupera de un error de lista', async ({ page }, inf
     ? peticion.fulfill({ json: [mio(A, ficha.clave, 'Hidalgo', false)] })
     : peticion.fulfill({ status: 500 }))
   await page.goto('/mis-predios')
-  await expect(page.getByRole('alert').filter({ hasText: 'No se pudo cargar la lista de predios.' })).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: 'No se pudo cargar la lista de predios.' })).toBeVisible({ timeout: 15_000 }) // dos reintentos antes del error
   recuperada = true
   await page.getByRole('button', { name: 'Reintentar', exact: true }).click()
   await expect(page.getByRole('combobox', { name: 'Predio' })).toBeVisible()
