@@ -181,9 +181,6 @@ public sealed record SolicitudBajaDto(long Id, string Motivo, string Estado, Dat
 /// <param name="Solicitud">La última solicitud de baja de la cuenta, o <c>null</c> si nunca pidió una.</param>
 public sealed record MiSolicitudBaja(SolicitudBajaDto? Solicitud);
 
-/// <summary>#837: la contraseña confirma que quien elimina la cuenta es su dueño.</summary>
-public sealed record SolicitudEliminarCuenta(string? Contrasena);
-
 /// <param name="Rol">Clave del rol base (<c>CIU</c>, <c>DIR</c>…).</param>
 /// <param name="Elevada">Segundo factor reciente (acciones sensibles del ciudadano).</param>
 /// <param name="SegundoFactor">TOTP confirmado en esta sesión; sin él el personal no puede operar.</param>

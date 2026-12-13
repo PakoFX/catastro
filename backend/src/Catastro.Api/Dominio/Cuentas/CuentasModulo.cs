@@ -45,9 +45,6 @@ public sealed class CuentasModulo : IModulo
         g.MapDelete("/sesiones/actual", CerrarSesion).WithName("cerrar_sesion")
             .WithSummary("Cierra la sesión y borra la cookie.")
             .ProducesProblem(401);
-        g.MapPost("/cuentas/actual/eliminacion", EliminarCuenta).WithName("eliminar_cuenta")
-            .WithSummary("#837: el ciudadano o la persona moral elimina su cuenta con su contraseña (y su segundo factor reciente, si tiene TOTP). Sin trámites abiertos; suelta el correo y la identidad para registrarse otra vez, cierra las sesiones y borra la cookie.")
-            .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(409).ProducesProblem(422);
         g.MapPost("/cuentas/actual/solicitud-baja", SolicitarBaja).WithName("solicitar_baja")
             .WithSummary("#914 (RF-CTA-14): el ciudadano o la persona moral pide dar de baja su cuenta, con su motivo y su contraseña (y su segundo factor reciente, si tiene TOTP). La cuenta sigue activa hasta que el Administrador la atiende. Sin trámites abiertos ni otra solicitud pendiente.")
             .Produces<SolicitudBajaDto>(201).ProducesProblem(401).ProducesProblem(403).ProducesProblem(409).ProducesProblem(422);
@@ -156,22 +153,6 @@ public sealed class CuentasModulo : IModulo
     {
         var (permisos, tieneEfirma, nombre, llave, codigos) = await ServicioCuentas.SesionActual(pg, llavero, s.Ctx, s.Actor.UsuarioId, ct);
         return TypedResults.Ok(new SesionActual(s.Actor.Rol.Clave(), s.Elevada, s.SegundoFactor, tieneEfirma, [.. permisos.Select(x => x.ToString())], nombre, llave, codigos));
-    }
-
-    private static async Task<NoContent> EliminarCuenta(SolicitudEliminarCuenta c, Sesion s, Pg pg, PuertosCuentas p, HttpContext http, CancellationToken ct)
-    {
-        Contrasena? contrasena;
-        try
-        {
-            contrasena = Contrasena.Nueva(c.Contrasena ?? "");
-        }
-        catch (ErrorValor)
-        {
-            contrasena = null; // una contraseña sin forma también es incorrecta y cuenta como intento
-        }
-        await ServicioCuentas.EliminarCuenta(pg, p, s.Ctx, contrasena, s.Elevada, Origen(http), ct);
-        Cookie(http, "", 0);
-        return TypedResults.NoContent();
     }
 
     private static async Task<Created<SolicitudBajaDto>> SolicitarBaja(SolicitudDeBaja c, Sesion s, Pg pg, PuertosCuentas p, HttpContext http, CancellationToken ct)
