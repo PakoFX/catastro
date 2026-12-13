@@ -359,6 +359,7 @@ export * from './soltarPedido.zod';
 export * from './subidaDocumento.zod';
 export * from './subirDocumentoBody.zod';
 export * from './subirDocumentoIdentidadBody.zod';
+export * from './subirIneRegistroBody.zod';
 export * from './sugerenciaCobro.zod';
 export * from './sugerenciasVinculacion.zod';
 export * from './tablaCatalogo.zod';

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { cuentaCreada, elegirIne, simularIne } from './registro-ine'
 
 // #772: los códigos y enlaces dicen la verdad sobre la espera, y la espera sobrevive a recargar. API simulada.
 test.beforeEach(async ({ page }) => {
@@ -58,7 +59,7 @@ test('#772 · «Recuperar» deja pedir otro enlace pasado el minuto', async ({ p
 
 test('#772 · después del registro, recargar conserva «Revisa tu correo» y la espera del reenvío', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-11T12:00:00Z') })
-  await page.route('**/api/v1/cuentas', (r) => r.fulfill({ status: 201, json: { estado: 'pendiente', mensaje: 'Revisa tu correo', curp_en_otra_cuenta: false } }))
+  await page.route('**/api/v1/cuentas', (r) => r.fulfill({ status: 201, json: cuentaCreada() }))
   await page.goto('/registro')
   await page.getByLabel('Nombre(s)', { exact: true }).fill('Ana')
   await page.getByLabel('Primer Apellido').fill('Pérez')
@@ -67,6 +68,8 @@ test('#772 · después del registro, recargar conserva «Revisa tu correo» y la
   await page.getByLabel('Celular (10 dígitos)').fill('9211234567')
   await page.getByLabel('Contraseña (Mínimo 12 caracteres)', { exact: true }).fill('Catastro2026!')
   await page.getByLabel('Confirmar contraseña', { exact: true }).fill('Catastro2026!')
+  await elegirIne(page)
+  await simularIne(page)
   await page.getByRole('button', { name: 'Completar Registro Catastral' }).click()
   await expect(page.getByRole('heading', { name: 'Revisa tu correo' })).toBeVisible()
 
