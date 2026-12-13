@@ -80,8 +80,7 @@ test('RF-MAP-04 · el mapa llena la pantalla bajo el encabezado, sin pie de pág
   expect(Math.round(m.width)).toBe(ventana.width)
   expect(Math.round(m.y + m.height)).toBe(ventana.height)
   await expect(page.getByRole('contentinfo')).toHaveCount(0)
-  const ayuda = page.getByRole('link', { name: 'Ayuda', exact: true })
-  await expect(ayuda).toHaveAttribute('href', '/ayuda')
+  const ayuda = page.getByRole('button', { name: '¿Te ayudo?' })
   await ayuda.click({ trial: true })
   await page.getByRole('button', { name: 'Plano', exact: true }).click({ trial: true })
 

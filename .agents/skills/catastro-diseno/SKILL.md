@@ -7,6 +7,8 @@ description: Aplicar la guía visual del Catastro de Coatzacoalcos al diseñar o
 
 Lee `docs/diseno/guia-visual.md` y `.agents/skills/catastro-frontend/SKILL.md` antes de modificar la interfaz. La guía contiene paleta, espaciado, movimiento, accesibilidad y el flujo de trámites.
 
+Para el portal externo y sus correos aplica [la guía de redacción ciudadana](../../../docs/redaccion-ciudadana.md). Revisa el orden de los pasos, los errores y la ayuda con el texto ampliado antes de abrir el PR.
+
 ## Procedimiento
 
 1. Identifica el marco, la ruta y los componentes que comparten el patrón. Conserva el comportamiento de sus llamadas al API y los permisos por rol.

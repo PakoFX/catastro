@@ -423,7 +423,7 @@ export function Registro() {
                 )}
               />
 
-              <p className="text-sd text-muted-foreground">Revisa tus datos antes de completar el registro.</p>
+              <p className="text-sd text-muted-foreground">Comprueba tu nombre y tu correo antes de crear la cuenta.</p>
               <Button type="submit" className="mt-2 w-full h-12 text-cta font-semibold" disabled={form.formState.isSubmitting}>
                 {form.formState.isSubmitting ? 'Completando registro…' : 'Completar Registro Catastral'}
               </Button>

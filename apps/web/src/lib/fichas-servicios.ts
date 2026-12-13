@@ -25,7 +25,7 @@ export const FICHAS_SERVICIOS = {
   },
   recibos: {
     titulo: 'Recibos del predial',
-    descripcion: 'Consulta tus recibos del predial por año y descarga el historial de tu vivienda o lote en CSV.',
+    descripcion: 'Elige un año para consultar tus recibos. Puedes descargar el historial en una tabla.',
     boton: 'Recibos del predial',
     requisitos: ['Inicia sesión y elige una vivienda o lote vinculado a tu cuenta.'],
     resultado: 'Historial del predial por año desde que adquiriste el predio, disponible para descargar en CSV.',

@@ -360,7 +360,7 @@ function PaginaAyuda() {
         </h1>
 
         <p className="max-w-3xl text-b1 text-muted-foreground">
-          Encuentra orientación clara sobre los requisitos para expedición de cédulas catastrales, avalúos, pago de derechos con Openpay, validación de firmas digitales y horarios de atención municipal.
+          Escribe una palabra, como «cédula», o elige un tema. Abre una pregunta para leer la respuesta.
         </p>
 
         {/* Buscador en Vivo */}

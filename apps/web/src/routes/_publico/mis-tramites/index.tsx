@@ -52,7 +52,7 @@ function MisTramites() {
       <header>
         <h1 className="font-serif text-h1">Mis trámites</h1>
         <p className="text-b1 text-muted-foreground">
-          Para iniciar uno nuevo, elige el predio en{' '}
+          Elige el folio para ver tu expediente. Para iniciar otro trámite, abre{' '}
           <Link to="/mis-predios" search={{}} className="font-semibold text-primary underline">
             Mis predios
           </Link>

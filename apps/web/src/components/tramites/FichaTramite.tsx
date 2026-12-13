@@ -114,7 +114,7 @@ export function FichaTramite({
             <Panel titulo="Predial">
               <p>{audiencia === 'personal'
                 ? 'Este pago no requiere documentos. Al confirmarse, se abonan los bimestres y se genera el recibo.'
-                : 'Este pago no lleva documentos. Al confirmarse, los bimestres quedan abonados y sale tu recibo.'}</p>
+                : 'No necesitas subir documentos. Cuando se confirme el pago, verás los bimestres pagados y tu recibo.'}</p>
             </Panel>
           ) : (
             expediente

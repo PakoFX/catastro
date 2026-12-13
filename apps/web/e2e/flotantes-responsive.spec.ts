@@ -109,7 +109,7 @@ test('#649 · desde 640 px Ayuda conserva su texto fuera del backoffice', async 
   await page.setViewportSize({ width: 768, height: 900 })
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
   await page.goto('/')
-  await expect(page.getByRole('link', { name: 'Ayuda', exact: true })).toContainText('Ayuda')
+  await expect(page.getByRole('button', { name: '¿Te ayudo?' })).toContainText('¿Te ayudo?')
 })
 
 test('#686 · en el backoffice Ayuda es un círculo de 48 px también a 1280 px', async ({ page }) => {

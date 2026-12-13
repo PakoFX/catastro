@@ -1,10 +1,10 @@
 import { Download, House, Upload, UserRound, type LucideIcon } from 'lucide-react'
 
 const PASOS: { icono: LucideIcon; titulo: string; texto: string }[] = [
-  { icono: UserRound, titulo: 'Crea tu cuenta', texto: 'Con tu CURP, correo y celular. Confirma tu correo para continuar.' },
-  { icono: House, titulo: 'Vincula tu predio', texto: 'Usa tu clave catastral y los datos del predio.' },
+  { icono: UserRound, titulo: 'Crea tu cuenta', texto: 'Confirma tu correo. Después abre «Mi identidad» y sube los documentos que te pidan.' },
+  { icono: House, titulo: 'Vincula tu predio', texto: 'Cuando validen tu identidad, abre «Mis predios». Ten a mano el último recibo del predial.' },
   { icono: Upload, titulo: 'Sube tus documentos', texto: 'Consulta los requisitos y sigue la revisión en Mis trámites.' },
-  { icono: Download, titulo: 'Paga y descarga', texto: 'Tarjeta, SPEI o efectivo. Tu documento llega con código QR.' },
+  { icono: Download, titulo: 'Paga y descarga', texto: 'Elige tarjeta, transferencia o efectivo. Cuando tu documento esté listo, descárgalo en Mis trámites.' },
 ]
 
 export function PasosTramite() {

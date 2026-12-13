@@ -65,7 +65,7 @@ function Recuperar() {
         <>
           <div className="flex flex-col gap-1">
             <h1 className="font-serif text-h2 font-normal">Recupera tu contraseña</h1>
-            <p className="text-muted-foreground">Escribe tu correo, CURP o RFC y te mandamos un enlace al correo de tu cuenta.</p>
+            <p className="text-muted-foreground">Escribe tu correo, CURP o RFC. Te enviaremos un enlace para cambiar tu contraseña.</p>
           </div>
           <Form {...form}>
             <form

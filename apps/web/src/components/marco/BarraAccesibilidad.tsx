@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { AArrowDown, AArrowUp, ALargeSmall, Moon, PersonStanding, Sun, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type ComponentProps } from 'react'
 
+import { cn } from '@/lib/utils'
 import { aplicarPreferencias, leerPreferencias, type Preferencias } from '@/lib/preferencias'
 import { Contenedor } from '@/components/marco/Contenedor'
 
@@ -32,5 +33,11 @@ export function BarraAccesibilidad() {
 }
 
 function Icono({ icono: Svg, etiqueta, ...props }: { icono: LucideIcon; etiqueta: string } & ComponentProps<'button'>) {
-  return <button type="button" className={boton} aria-label={etiqueta} title={etiqueta} {...props}><Svg className="size-5" aria-hidden /></button>
+  const agrandar = etiqueta === 'Agrandar texto'
+  return (
+    <button type="button" className={cn(boton, agrandar && 'w-auto min-w-8 gap-1 sm:px-2')} aria-label={etiqueta} title={etiqueta} {...props}>
+      <Svg className="size-5" aria-hidden />
+      {agrandar && <span className="hidden text-base font-semibold sm:inline">{etiqueta}</span>}
+    </button>
+  )
 }
