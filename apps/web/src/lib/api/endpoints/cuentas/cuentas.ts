@@ -2386,7 +2386,7 @@ export const getSubirIneRegistroUrl = () => {
 }
 
 /**
- * @summary #966: la INE de la cuenta recién creada (multipart: token y archivo), sin sesión. El token lo devuelve el registro, sirve una vez y dura 60 minutos. Solo PDF. La persona física pasa a revisión; la moral sigue con sus otros documentos en «Mi identidad».
+ * @summary #966: la INE de la cuenta recién creada (multipart: token y archivo), sin sesión. El token lo devuelve el registro, sirve una vez y dura 60 minutos. PDF, JPG o PNG, como en «Mi identidad». La persona física pasa a revisión; la moral sigue con sus otros documentos en «Mi identidad».
  */
 export const subirIneRegistro = async (subirIneRegistroBody: SubirIneRegistroBody, options?: RequestInit): Promise<subirIneRegistroResponseSuccess> => {
     const formData = new FormData();
@@ -2454,7 +2454,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type SubirIneRegistroMutationError = globalThis.Error & { info?: Problema; status?: number }
     export type SubirIneRegistroMutationVariables = {data: SubirIneRegistroBody}
 
-    /** @summary #966: la INE de la cuenta recién creada (multipart: token y archivo), sin sesión. El token lo devuelve el registro, sirve una vez y dura 60 minutos. Solo PDF. La persona física pasa a revisión; la moral sigue con sus otros documentos en «Mi identidad». */
+    /** @summary #966: la INE de la cuenta recién creada (multipart: token y archivo), sin sesión. El token lo devuelve el registro, sirve una vez y dura 60 minutos. PDF, JPG o PNG, como en «Mi identidad». La persona física pasa a revisión; la moral sigue con sus otros documentos en «Mi identidad». */
 export const useSubirIneRegistro = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof subirIneRegistro>>, TError,SubirIneRegistroMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
