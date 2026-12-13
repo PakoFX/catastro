@@ -116,3 +116,87 @@ test('PAK-14 · segundo factor respeta `volver` con parámetros de consulta', as
   )
   expect(verificado).toBe(true)
 })
+
+const CODIGOS = ['7K3M-QX9P', 'A2B3-C4D5', 'E6F7-G8H9', 'J2K3-L4M5', 'N6P7-Q8R9', 'S2T3-U4V5', 'W6X7-Y8Z9', '2345-6789', 'ABCD-EFGH', 'JKLM-NPQR']
+
+test('#889 · RF-CTA-15 · al activar la app autenticadora se muestran los códigos de recuperación una sola vez', async ({ page }) => {
+  let activa = false
+  await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({
+    json: { rol: 'GES', elevada: activa, segundo_factor: activa, tiene_efirma: false, permisos: [], codigos_recuperacion: activa ? 10 : null },
+  }))
+  await page.route('**/api/v1/sesiones/actual/totp', (ruta) => {
+    if (ruta.request().method() === 'POST') return ruta.fulfill({ json: { secreto: 'JBSWY3DPEHPK3PXP', uri: 'otpauth://totp/Catastro:ges', qr_png: 'iVBORw0KGgo=' } })
+    activa = true
+    return ruta.fulfill({ json: { codigos: CODIGOS } })
+  })
+  await page.goto('/segundo-factor?volver=%2Fpersonal')
+
+  await page.getByRole('button', { name: 'Configurar app autenticadora' }).click()
+  await page.getByLabel('Código', { exact: true }).fill('123456')
+  await page.getByRole('button', { name: 'Activar y entrar' }).click()
+
+  await expect(page.getByRole('heading', { name: 'Códigos de recuperación', exact: true })).toBeVisible()
+  const lista = page.getByRole('list', { name: 'Códigos de recuperación' })
+  await expect(lista.getByRole('listitem')).toHaveCount(10)
+  await expect(lista).toContainText('7K3M-QX9P')
+  const descarga = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Descargar .txt' }).click()
+  expect((await descarga).suggestedFilename()).toBe('codigos-recuperacion-catastro.txt')
+
+  const continuar = page.getByRole('button', { name: 'Continuar' })
+  await expect(continuar).toBeDisabled()
+  await page.getByLabel('Ya los guardé en un lugar seguro').check()
+  await continuar.click()
+  await expect(page).toHaveURL((url) => url.pathname === '/personal')
+})
+
+test('#889 · RF-CTA-15 · sin la app se entra con un código de recuperación y se ofrece configurarla o generar otros', async ({ page }) => {
+  let verificado = false
+  let enviado: unknown
+  await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({
+    json: { rol: 'ADM', elevada: verificado, segundo_factor: verificado, tiene_efirma: false, permisos: [], codigos_recuperacion: verificado ? 1 : 2 },
+  }))
+  await page.route('**/api/v1/sesiones/actual/segundo-factor', (ruta) => {
+    enviado = ruta.request().postDataJSON()
+    verificado = true
+    return ruta.fulfill({ status: 204 })
+  })
+  await page.route('**/api/v1/sesiones/actual/codigos-recuperacion', (ruta) => ruta.fulfill({ json: { codigos: CODIGOS } }))
+  await page.goto('/segundo-factor?volver=%2Fpersonal')
+
+  await page.getByRole('button', { name: 'Usar un código de recuperación' }).click()
+  const campo = page.getByLabel('Código de recuperación')
+  await campo.fill('123')
+  await page.getByRole('button', { name: 'Verificar', exact: true }).click()
+  await expect(page.getByText('Escribe uno de tus códigos de recuperación, como 7K3M-QX9P')).toBeVisible()
+  await campo.fill('7k3m-qx9p')
+  await page.getByRole('button', { name: 'Verificar', exact: true }).click()
+
+  await expect(page.getByText('Entraste con un código de recuperación')).toBeVisible()
+  await expect(page.getByText(/Te queda 1 código\./)).toBeVisible()
+  expect(enviado).toEqual({ codigo: '7k3m-qx9p' })
+  await expect(page.getByRole('button', { name: 'Volver a configurar mi app autenticadora' })).toBeVisible()
+  await page.getByRole('button', { name: 'Generar códigos nuevos' }).click()
+  await expect(page.getByRole('list', { name: 'Códigos de recuperación' }).getByRole('listitem')).toHaveCount(10)
+  await page.getByLabel('Ya los guardé en un lugar seguro').check()
+  await page.getByRole('button', { name: 'Continuar' }).click()
+  await expect(page).toHaveURL((url) => url.pathname === '/personal')
+})
+
+test('#889 · RF-CTA-15 · al personal sin códigos se le pide generarlos, sin obligarlo', async ({ page }) => {
+  let verificado = false
+  await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({
+    json: { rol: 'DIR', elevada: verificado, segundo_factor: verificado, tiene_efirma: false, permisos: [], codigos_recuperacion: 0 },
+  }))
+  await page.route('**/api/v1/sesiones/actual/segundo-factor', (ruta) => {
+    verificado = true
+    return ruta.fulfill({ status: 204 })
+  })
+  await page.goto('/segundo-factor?volver=%2Fpersonal')
+  await page.getByLabel('Código', { exact: true }).fill('123456')
+  await page.getByRole('button', { name: 'Verificar', exact: true }).click()
+  await expect(page.getByText('Aún no tienes códigos de recuperación')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Volver a configurar mi app autenticadora' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Ahora no' }).click()
+  await expect(page).toHaveURL((url) => url.pathname === '/personal')
+})

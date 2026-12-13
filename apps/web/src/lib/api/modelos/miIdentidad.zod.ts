@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.1.1
+ * OpenAPI spec version: 1.2.0
  */
 import * as zod from 'zod';
 
@@ -16,7 +16,17 @@ export const MiIdentidad = zod.object({
   "clave": zod.string().describe('`INE`, `ACTA_CONSTITUTIVA`, `PODER` o `CONSTANCIA_RFC`.'),
   "nombre": zod.string(),
   "subido_en": zod.iso.datetime({"offset":true}).nullish()
-}))
+})),
+  "datos": zod.object({
+  "nombre": zod.string().describe('Nombre de la persona o razón social de la persona moral.'),
+  "curp": zod.string().nullish().describe('La de la persona o, en la persona moral, la del representante; la declarada si aún no se prueba.'),
+  "rfc": zod.string().nullish().describe('El RFC; la persona física puede no tenerlo.'),
+  "representante": zod.string().nullish().describe('Solo en la persona moral: nombre del representante legal.'),
+  "correo": zod.string(),
+  "correo_verificado": zod.boolean(),
+  "celular": zod.string(),
+  "celular_verificado": zod.boolean()
+}).describe('#919: los datos de la cuenta que se muestran en «Mi identidad».')
 })
 
 export type MiIdentidad = zod.input<typeof MiIdentidad>;

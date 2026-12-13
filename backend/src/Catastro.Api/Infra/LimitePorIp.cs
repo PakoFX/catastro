@@ -7,13 +7,14 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace Catastro.Api.Infra;
 
 /// <summary>
-/// #767: cuántas veces por IP se puede registrar una cuenta o iniciar sesión. Los topes son holgados porque una escuela o
+/// #767: cuántas veces por IP se puede registrar una cuenta, iniciar sesión o (#644) consultar el verificador. Los topes son holgados porque una escuela o
 /// una oficina completa sale a internet con la misma IP. Al pasarse, 429 con <c>problem+json</c>.
 /// </summary>
 public static class LimitePorIp
 {
     public const string Registro = "registro";
     public const string Ingreso = "ingreso";
+    public const string Verificador = "verificador";
 
     /// <summary>Cuentas nuevas por IP cada <see cref="MinutosRegistro"/> minutos.</summary>
     public const int MaxRegistros = 30;
@@ -21,6 +22,9 @@ public static class LimitePorIp
 
     /// <summary>Inicios de sesión por IP cada minuto.</summary>
     public const int MaxIngresos = 60;
+
+    /// <summary>#644: consultas al verificador público por IP cada minuto (cada una escribe en la bitácora de verificaciones).</summary>
+    public const int MaxVerificaciones = 60;
 
     // De dónde puede llegar Caddy (el proxy): la propia máquina o la red de Docker.
     private static readonly string[] RedesDelProxy = ["127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"];
@@ -43,6 +47,7 @@ public static class LimitePorIp
         {
             o.AddPolicy(Registro, http => Por(http, MaxRegistros, TimeSpan.FromMinutes(MinutosRegistro)));
             o.AddPolicy(Ingreso, http => Por(http, MaxIngresos, TimeSpan.FromMinutes(1)));
+            o.AddPolicy(Verificador, http => Por(http, MaxVerificaciones, TimeSpan.FromMinutes(1)));
             o.OnRejected = async (c, _) => await Problemas.Escribir(
                 c.HttpContext, Problemas.De(new DemasiadosIntentos("Hay demasiados intentos desde tu conexión; espera unos minutos e inténtalo de nuevo")));
         });

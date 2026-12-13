@@ -6,11 +6,11 @@ import { useEffect, useRef, useState } from 'react'
 import { BotonAyuda } from '@/components/marco/BotonAyuda'
 import type { ColeccionPrediosOutput } from '@/lib/api/modelos'
 import { colorDeToken, useTemaOscuro } from '@/lib/tema'
-import { cn } from '@/lib/utils'
 
 import { Boton3D } from './Boton3D'
 import { plegarCreditos } from './creditos'
-import { type Base, CENTRO, ESTILO, fuentePredios, FUENTE_PREDIOS, LIMITES, pintarCartografia, verFondo } from './estilo'
+import { type Base, CENTRO, ESTILO, fuentePredios, FUENTE_PREDIOS, LIMITES, limitarAlejamiento, pintarCartografia, verFondo } from './estilo'
+import { Simbologia } from '@/components/mapa/Simbologia'
 import { activarVolumen, capasVolumen, colorPorCategoria, pintarVolumen, predioEnPunto } from './vista3d'
 
 // Cada casilla prende o apaga sus capas; cuál se ve en cada zoom lo decide el estilo (ZOOM).
@@ -35,13 +35,11 @@ export function MapaPredios({
   seleccionado,
   onSeleccionar,
   margen = SIN_MARGEN,
-  className,
 }: {
   predios?: ColeccionPrediosOutput
   seleccionado?: string
   onSeleccionar: (uuid: string) => void
   margen?: PaddingOptions
-  className?: string
 }) {
   const nodo = useRef<HTMLDivElement>(null)
   const [mapa, setMapa] = useState<maplibregl.Map>()
@@ -55,6 +53,7 @@ export function MapaPredios({
     const m = new maplibregl.Map({ container: nodo.current!, style: ESTILO, center: CENTRO, zoom: 14, ...LIMITES, attributionControl: { compact: true } })
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
     plegarCreditos(m)
+    limitarAlejamiento(m)
     // El edificio en 3D gana al lote plano que queda detrás de él (predioEnPunto).
     m.on('click', (e) => {
       const uuid = predioEnPunto(m, e.point, 'predios', 'uuid')
@@ -111,40 +110,43 @@ export function MapaPredios({
   }, [mapa, predios, seleccionado])
 
   return (
-    <div className={cn('relative overflow-hidden rounded-md border border-border', className)}>
-      <div ref={nodo} className="size-full" role="region" aria-label="Mapa de tus predios. La lista a un lado tiene la misma información." />
-      {/* Junto a los botones de acercar (arriba a la derecha): a la izquierda flotan los paneles de la pantalla. */}
-      <div className="absolute right-12 top-2.5 flex flex-col items-end gap-2">
-        <div className="flex gap-2">
-          <Boton3D mapa={mapa} />
-          <div role="group" aria-label="Fondo del mapa" className="flex overflow-hidden rounded-sm border border-border bg-background shadow-sm">
-          {(['plano', 'satelite'] as const).map((b) => (
-            <button
-              key={b}
-              type="button"
-              aria-pressed={base === b}
-              onClick={() => setBase(b)}
-              className="px-3 py-1.5 text-sd font-semibold text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground"
-            >
-              {b === 'plano' ? 'Plano' : 'Satelital'}
-            </button>
-          ))}
-          </div>
-        </div>
-        <details className="rounded-sm border border-border bg-background text-sd shadow-sm">
-          <summary className="cursor-pointer px-3 py-1.5 font-semibold">Capas</summary>
-          <fieldset className="px-3 pb-2">
-            <legend className="sr-only">Capas</legend>
-            {(Object.keys(CAPAS) as Capa[]).map((c) => (
-              <label key={c} className="flex items-center gap-2 py-0.5">
-                <input type="checkbox" checked={capas[c]} onChange={(e) => setCapas((a) => ({ ...a, [c]: e.target.checked }))} className="accent-primary" />
-                {CAPAS[c].texto}
-              </label>
+    <>
+      <div className="relative min-h-0 overflow-hidden">
+        <div ref={nodo} className="size-full" role="region" aria-label="Mapa de tus predios. La lista a un lado tiene la misma información." />
+        {/* Junto a los botones de acercar (arriba a la derecha): a la izquierda flotan los paneles de la pantalla. */}
+        <div className="absolute right-12 top-2.5 flex flex-col items-end gap-2">
+          <div className="flex gap-2">
+            <Boton3D mapa={mapa} />
+            <div role="group" aria-label="Fondo del mapa" className="flex overflow-hidden rounded-sm border border-border bg-background shadow-sm">
+            {(['plano', 'satelite'] as const).map((b) => (
+              <button
+                key={b}
+                type="button"
+                aria-pressed={base === b}
+                onClick={() => setBase(b)}
+                className="px-3 py-1.5 text-sd font-semibold text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+              >
+                {b === 'plano' ? 'Plano' : 'Satelital'}
+              </button>
             ))}
-          </fieldset>
-        </details>
-        <BotonAyuda />
+            </div>
+          </div>
+          <details className="rounded-sm border border-border bg-background text-sd shadow-sm">
+            <summary className="cursor-pointer px-3 py-1.5 font-semibold">Capas</summary>
+            <fieldset className="px-3 pb-2">
+              <legend className="sr-only">Capas</legend>
+              {(Object.keys(CAPAS) as Capa[]).map((c) => (
+                <label key={c} className="flex items-center gap-2 py-0.5">
+                  <input type="checkbox" checked={capas[c]} onChange={(e) => setCapas((a) => ({ ...a, [c]: e.target.checked }))} className="accent-primary" />
+                  {CAPAS[c].texto}
+                </label>
+              ))}
+            </fieldset>
+          </details>
+          <BotonAyuda />
+        </div>
       </div>
-    </div>
+      <Simbologia base={base} vista="propios" />
+    </>
   )
 }

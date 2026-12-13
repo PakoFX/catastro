@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.1.1
+ * OpenAPI spec version: 1.2.0
  */
 import * as zod from 'zod';
 
@@ -14,6 +14,7 @@ export const PaginaTramites = zod.object({
   "direccion": zod.string().nullish(),
   "devolucion": zod.string().nullish().describe('RF-CAS-04 (#236) y MIG-9 (#308): motivo de la última devolución del Director (cobros, trazo, cédula, constancia o movimiento) mientras el caso no vuelva a él; solo para el personal.'),
   "mio": zod.boolean().nullish().describe('MIG-11 (#310): el caso lo lleva quien consulta; `null` para quien no es del personal.'),
+  "corregidos": zod.int().nullish().describe('#858: documentos rechazados que el solicitante ya volvió a subir y nadie ha revisado; solo para el personal.'),
   "orden": zod.union([zod.null(),zod.object({
   "id": zod.int(),
   "estado": zod.string().describe('`abierta`, `en_trazo`, `por_autorizar`, `devuelta`, `cerrada` o `cancelada`.'),
@@ -26,7 +27,10 @@ export const PaginaTramites = zod.object({
   "folio": zod.string(),
   "predio_uuid": zod.uuid().nullish(),
   "tipo": zod.string(),
-  "titular": zod.string()
+  "titular": zod.string(),
+  "dias_transcurridos": zod.int().nullish().describe('#927: días hábiles desde que se solicitó; `null` si terminó.'),
+  "documento_esperando": zod.int().nullish().describe('#927: días hábiles que lleva esperando revisión el documento más viejo; `null` si no hay o no es del personal.'),
+  "prioridad": zod.string().nullish().describe('#927: `urgente`, `alta` o `normal`; solo para el personal y en casos abiertos.')
 })),
   "total": zod.int()
 })

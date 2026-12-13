@@ -78,7 +78,7 @@ export function ResumenOrden({ folio, pago: p, children }: { folio: string; pago
       {children}
       <p role="note" className="flex gap-2 rounded-md bg-warning-bg p-3 text-sd text-warning-fg">
         <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-        Ambiente de pruebas: cargos simulados en el sandbox de Openpay.
+        Este pago es una prueba. No se hará ningún cargo real.
       </p>
     </aside>
   )

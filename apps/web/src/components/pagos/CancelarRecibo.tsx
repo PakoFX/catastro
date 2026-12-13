@@ -108,13 +108,28 @@ export function CancelarRecibo({ decide, pendientes }: { decide: boolean; pendie
           </Button>
         </form>
       </Form>
-      <p className="line-clamp-1 min-h-6 text-sd text-muted-foreground">
+      <div className="flex min-h-6 flex-wrap items-center gap-1.5 text-sd text-muted-foreground">
         {pendientes.length > 0 && (
           <>
-            En espera del Director: <span className="font-mono">{pendientes.join(', ')}</span>
+            <span>En espera del Director:</span>
+            {pendientes.map((f) => (
+              <Button
+                key={f}
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-auto px-2 py-0.5 font-mono text-sd"
+                onClick={() => {
+                  form.setValue('folio', f, { shouldValidate: true })
+                  setFolio(f)
+                }}
+              >
+                {f}
+              </Button>
+            ))}
           </>
         )}
-      </p>
+      </div>
       <dl className="grid gap-4 sm:grid-cols-4">
         {/* Misma fuente con y sin dato: el renglón no cambia de alto. */}
         <Dato t="Trámite">

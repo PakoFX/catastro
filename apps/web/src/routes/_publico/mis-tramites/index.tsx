@@ -3,13 +3,13 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { z } from 'zod'
 
+import { RequiereIdentidad } from '@/components/acceso/IdentidadPrimero'
 import faro from '@/assets/banner-tramites-faro.webp'
 import { Chip } from '@/components/datos/Chip'
 import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
 import { MarcoTabla } from '@/components/datos/MarcoTabla'
 import { Paginacion } from '@/components/datos/Paginacion'
 import { BannerMunicipal } from '@/components/marco/BannerMunicipal'
-import { AvisoIdentidad } from '@/components/predios/AvisoIdentidad'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { interpretarError } from '@/lib/api/cliente'
 import { getMisTramitesQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
@@ -26,7 +26,12 @@ export const Route = createFileRoute('/_publico/mis-tramites/')({
   beforeLoad: ({ context, location }) =>
     exigirSesion(context.queryClient, location.href, PERMISOS_MIS_TRAMITES),
   head: () => ({ meta: [{ title: 'Mis trámites · Catastro Coatzacoalcos' }] }),
-  component: MisTramites,
+  // RF-CTA-16: sin validar la identidad, la cuenta ciudadana ve «Antes valida tu identidad».
+  component: () => (
+    <RequiereIdentidad>
+      <MisTramites />
+    </RequiereIdentidad>
+  ),
 })
 
 function MisTramites() {
@@ -47,14 +52,13 @@ function MisTramites() {
       <header>
         <h1 className="font-serif text-h1">Mis trámites</h1>
         <p className="text-b1 text-muted-foreground">
-          Para iniciar uno nuevo, elige el predio en{' '}
+          Elige el folio para ver tu expediente. Para iniciar otro trámite, abre{' '}
           <Link to="/mis-predios" search={{}} className="font-semibold text-primary underline">
             Mis predios
           </Link>
           .
         </p>
       </header>
-      <AvisoIdentidad />
       <MarcoTabla>
         <Table movil="filas" aria-label="Mis trámites">
           <TableHeader>

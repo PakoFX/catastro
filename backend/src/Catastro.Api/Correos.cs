@@ -1,4 +1,5 @@
 using System.Text;
+using Catastro.Core;
 using Catastro.Core.Puertos;
 using Catastro.Core.Tramites;
 using Catastro.Core.Valores;
@@ -115,7 +116,10 @@ public static class Correos
     private const string AsuntoReactivada = "Tu cuenta está activa otra vez · Catastro de Coatzacoalcos";
     private const string AsuntoReactivacionRechazada = "Sobre tu solicitud · Catastro de Coatzacoalcos";
     private const string AsuntoInvitacion = "Tu cuenta del Catastro de Coatzacoalcos";
-    private const string AsuntoCuentaEliminada = "Eliminamos tu cuenta · Catastro de Coatzacoalcos";
+    private const string AsuntoCodigoRecuperacion = "Entraste con un código de recuperación · Catastro de Coatzacoalcos";
+    private const string AsuntoBajaSolicitada = "Recibimos tu solicitud de baja · Catastro de Coatzacoalcos";
+    private const string AsuntoBajaAceptada = "Dimos de baja tu cuenta · Catastro de Coatzacoalcos";
+    private const string AsuntoBajaRechazada = "Sobre tu solicitud de baja · Catastro de Coatzacoalcos";
 
     /// <summary>
     /// #598: de qué se trata un correo de la cuenta, por su asunto, para que el Administrador vea de un vistazo los de
@@ -125,7 +129,7 @@ public static class Correos
     {
         AsuntoVerificacion or AsuntoBienvenida => "verificacion",
         AsuntoYaTienesCuenta or AsuntoIntentoConTuCurp => "intento_registro",
-        AsuntoRecuperacion or AsuntoCodigo or AsuntoCuentaBloqueada or AsuntoCuentaEliminada => "acceso",
+        AsuntoRecuperacion or AsuntoCodigo or AsuntoCuentaBloqueada or AsuntoCodigoRecuperacion or AsuntoBajaSolicitada or AsuntoBajaAceptada or AsuntoBajaRechazada => "acceso",
         AsuntoEnlaceReactivacion or AsuntoReactivacionEnRevision or AsuntoReactivada or AsuntoReactivacionRechazada => "reactivacion",
         AsuntoInvitacion => "invitacion",
         _ => "tramite",
@@ -192,6 +196,30 @@ public static class Correos
         [recibe ? $"Ahora llevas el trámite {folio}." : $"Ya no llevas el trámite {folio}: lo tiene otro Gestor.",
          "El motivo está en el historial del caso."],
         ("Ver el caso", enlace), "Recibes este aviso porque atiendes trámites en el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
+
+    /// <summary>#917: asunto del aviso de casos sin Gestor; con él se cuida que salga una vez al día.</summary>
+    public const string AsuntoSinGestores = "Hay trámites sin Gestor · Catastro de Coatzacoalcos";
+
+    /// <summary>#917 (RF-CAS-05): hay casos que el reparto no pudo asignar porque no hay ningún Gestor disponible.</summary>
+    public static EnviarCorreo SinGestores(Correo para, int casos, string enlace) => new Plantilla(
+        AsuntoSinGestores, "Hay trámites sin Gestor",
+        [casos == 1 ? "Un trámite espera revisión y no hay ningún Gestor disponible para recibirlo." : $"{casos} trámites esperan revisión y no hay ningún Gestor disponible para recibirlos.",
+         "Revisa que haya Gestores activos que ya hayan entrado al sistema con su segundo factor. El reparto lo vuelve a intentar cada hora."],
+        ("Ver la bandeja", enlace), "Recibes este aviso porque diriges o administras el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
+
+    /// <summary>#923 (RF-CAS-07): al Gestor, cuando le llega una consulta o un mensaje nuevo. El texto se lee dentro del sistema.</summary>
+    public static EnviarCorreo ConsultaParaGestor(Correo para, bool nueva, string? folio, string enlace) => new Plantilla(
+        $"{(nueva ? "Consulta nueva" : "Mensaje nuevo en una consulta")}{(folio is null ? "" : $" · {folio}")}", nueva ? "Tienes una consulta nueva" : "Te escribieron en una consulta",
+        [folio is null ? "Un ciudadano tiene una duda general y te tocó atenderla." : $"El solicitante del trámite {folio} tiene una duda.",
+         $"Contéstale lo antes posible: el plazo de respuesta es de {Core.Tramites.ReglasConsulta.DiasRespuesta} días hábiles."],
+        ("Ver la consulta", enlace), "Recibes este aviso porque atiendes trámites en el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
+
+    /// <summary>#923 (RF-CAS-07): al ciudadano, cuando el Gestor le contesta. Sin el contenido: solo el enlace.</summary>
+    public static EnviarCorreo ConsultaRespondida(Correo para, string? folio, string enlace) => new Plantilla(
+        $"Te respondió un Gestor{(folio is null ? "" : $" · {folio}")} · Catastro de Coatzacoalcos", "Te respondió un Gestor",
+        [folio is null ? "Un Gestor del Catastro contestó tu consulta." : $"Un Gestor del Catastro contestó tu consulta sobre el trámite {folio}.",
+         "Entra al portal para leer su respuesta."],
+        ("Ver la respuesta", enlace), "Recibes este aviso porque escribiste una consulta en el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
 
     /// <summary>RF-CAS-03: fecha de la visita. El domicilio no viaja por correo.</summary>
     public static EnviarCorreo Visita(Correo para, string folio, string cuando, string enlace) => new Plantilla(
@@ -265,16 +293,38 @@ public static class Correos
     /// #768: la cuenta se bloqueó por intentos fallidos. Solo lo recibe el dueño: el ingreso responde igual a todos y no
     /// dice cuánto falta (RF-CTA-10).
     /// </summary>
-    /// <summary>#837: la persona eliminó su cuenta. Sale al correo que tenía antes de eliminarla.</summary>
-    public static EnviarCorreo CuentaEliminada(Correo para, string enlaceRegistro) => new Plantilla(
-        AsuntoCuentaEliminada,
-        "Eliminamos tu cuenta",
+    /// <summary>#914: la solicitud de baja ya está con la administración; la cuenta sigue activa.</summary>
+    public static EnviarCorreo BajaSolicitada(Correo para) => new Plantilla(
+        AsuntoBajaSolicitada,
+        "Tu solicitud de baja está en revisión",
         [
-            "Tu cuenta del Catastro Municipal de Coatzacoalcos quedó eliminada y se cerraron todas sus sesiones.",
-            "Tus predios, recibos y trámites terminados siguen en el padrón del municipio. Si un día creas otra cuenta y validas tu identidad, los vuelves a ver.",
+            "La administración del Catastro Municipal tiene tu solicitud para dar de baja tu cuenta.",
+            "Mientras la revisa, tu cuenta sigue activa. Te avisaremos por correo en cuanto la decida.",
         ],
-        ("Crear una cuenta nueva", enlaceRegistro),
-        "Si no fuiste tú, acude al Catastro con tu identificación oficial.").Mensaje(para);
+        null,
+        "Si no la pediste tú, cambia tu contraseña y acude al Catastro con tu identificación oficial.").Mensaje(para);
+
+    /// <summary>#914: el Administrador aceptó la baja o rechazó la solicitud, con su motivo.</summary>
+    public static EnviarCorreo BajaDecidida(Correo para, bool aprobada, string motivo) => aprobada
+        ? new Plantilla(
+            AsuntoBajaAceptada,
+            "Dimos de baja tu cuenta",
+            [
+                "La administración del Catastro Municipal aceptó tu solicitud: tu cuenta quedó dada de baja y se cerraron todas sus sesiones.",
+                $"Motivo: {motivo}",
+                "Tus predios, recibos y trámites terminados siguen en el padrón del municipio. Si cambias de opinión, en el inicio de sesión elige «Olvidé mi contraseña» con tu correo y te mandaremos el enlace para pedir que la reactiven.",
+            ],
+            null,
+            "Si no fuiste tú, acude al Catastro con tu identificación oficial.").Mensaje(para)
+        : new Plantilla(
+            AsuntoBajaRechazada,
+            "No dimos de baja tu cuenta",
+            [
+                "La administración del Catastro Municipal revisó tu solicitud y decidió no dar de baja tu cuenta, que sigue activa.",
+                $"Motivo: {motivo}",
+            ],
+            null,
+            "Si crees que es un error, acude a las oficinas del Catastro Municipal.").Mensaje(para);
 
     public static EnviarCorreo CuentaBloqueada(Correo para, DateTimeOffset hasta, string enlace) => new Plantilla(
         AsuntoCuentaBloqueada,
@@ -287,6 +337,23 @@ public static class Correos
         ],
         ("Elegir contraseña nueva", enlace),
         "Si fuiste tú y ya la recordaste, solo espera a que pase el bloqueo.").Mensaje(para);
+
+    /// <summary>RF-CTA-15 (#889): se usó un código de recuperación del segundo factor; dice cuántos quedan.</summary>
+    public static EnviarCorreo CodigoRecuperacionUsado(Correo para, int restantes, string enlace) => new Plantilla(
+        AsuntoCodigoRecuperacion,
+        "Entraste con un código de recuperación",
+        [
+            "Se inició sesión en tu cuenta del Catastro Municipal con uno de tus códigos de recuperación, en lugar del código de tu app autenticadora.",
+            restantes switch
+            {
+                0 => "Ya no te quedan códigos sin usar: genera otros desde tu cuenta.",
+                1 => "Te queda 1 código sin usar.",
+                _ => $"Te quedan {restantes} códigos sin usar.",
+            },
+            "Si perdiste tu app autenticadora, vuelve a configurarla al entrar.",
+        ],
+        ("Entrar al Catastro", enlace),
+        "Si no fuiste tú, cambia tu contraseña y avisa al Administrador.").Mensaje(para);
 
     /// <summary>#592: enlace para pedir que se reactive una cuenta dada de baja.</summary>
     public static EnviarCorreo EnlaceReactivacion(Correo para, string enlace) => new Plantilla(
@@ -413,10 +480,18 @@ public static class Correos
             : null;
     }
 
-    /// <summary>
-    /// Aviso al solicitante: se canceló el recibo oficial de su trámite (RF-PAG-07). Como los demás avisos, solo
-    /// folios y tipo: el motivo y el detalle no viajan por correo.
-    /// </summary>
+    /// <summary>Avisa al solicitante que se registró la devolución de un cargo.</summary>
+    public static EnviarCorreo DevolucionRealizada(Correo para, PagoId pago, string folio, Dinero monto, string enlace) => new Plantilla(
+        $"Devolución hecha · {folio}",
+        "Devolución hecha",
+        [$"Se registró la devolución de ${monto} MXN para el trámite {folio}."],
+        ("Ver mi trámite", enlace),
+        "Recibes este aviso porque iniciaste el trámite en el Catastro Municipal de Coatzacoalcos.").Mensaje(para) with
+    {
+        ClaveEnvio = $"devolucion:{enlace}:{pago}"
+    };
+
+    /// <summary>Avisa que se canceló el recibo oficial. El motivo queda en el expediente.</summary>
     public static EnviarCorreo AvisoReciboCancelado(Correo para, string folioRecibo, string folioTramite, TipoTramite tipo, string enlace) => new Plantilla(
         $"Se canceló tu recibo oficial · {folioRecibo}",
         "Se canceló tu recibo oficial",
@@ -478,7 +553,8 @@ public sealed partial class Resend(HttpClient http, string llave, string remiten
     public static string LlaveIdempotencia(EnviarCorreo m)
     {
         ArgumentNullException.ThrowIfNull(m);
-        var bytes = System.Text.Encoding.UTF8.GetBytes(string.Join('\0', m.Para.Valor, m.Asunto, m.Html, m.Texto));
+        var contenido = m.ClaveEnvio ?? string.Join('\0', m.Para.Valor, m.Asunto, m.Html, m.Texto);
+        var bytes = System.Text.Encoding.UTF8.GetBytes(contenido);
         return "correo-" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
     }
 

@@ -182,8 +182,8 @@ const reporte = {
   siguiente: '2026-12-11T09:00:00Z',
   cancelaciones: ['REC-2026-0000451'],
   discrepancias: [
-    { pago_id: 1, folio: 'CAT-2026-000123', openpay_id: 'trzjaozcik8msyqshka4', metodo: 'card', monto: '1000.00', monto_orden: '969.98', completado_en: '2026-12-08T17:00:00Z', motivo: 'El cobro no coincide con la orden', propuesta: 'Devolver $30.02 en el panel de Openpay' },
-    { pago_id: 2, folio: 'CAT-2026-000124', openpay_id: 'tr4b3c2d1e0f9g8h7i6j', metodo: 'bank_account', monto: '969.98', monto_orden: '969.98', completado_en: null, motivo: 'Pagado después de vencer la orden', propuesta: null },
+    { pago_id: 1, folio: 'CAT-2026-000123', openpay_id: 'trzjaozcik8msyqshka4', metodo: 'card', monto: '1000.00', monto_orden: '969.98', completado_en: '2026-12-08T17:00:00Z', motivo: 'El cobro no coincide con la orden', propuesta: 'Devolver $30.02 en el panel de Openpay', requiere_confirmar_devolucion: false },
+    { pago_id: 2, folio: 'CAT-2026-000124', openpay_id: 'tr4b3c2d1e0f9g8h7i6j', metodo: 'bank_account', monto: '969.98', monto_orden: '969.98', completado_en: null, motivo: 'Pagado después de vencer la orden', propuesta: null, requiere_confirmar_devolucion: false },
   ],
 }
 const recibo = {

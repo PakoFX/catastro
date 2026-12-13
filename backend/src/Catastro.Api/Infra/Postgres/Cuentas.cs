@@ -281,10 +281,6 @@ public sealed partial class PgTx : IRepoCuentas
         };
     }
 
-    /// <summary>#837: elimina la cuenta de quien hace la petición (<c>seguridad.eliminar_cuenta</c>); devuelve por qué no se pudo.</summary>
-    public Task<string?> EliminarCuenta(UsuarioId id, CancellationToken ct = default) =>
-        Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT seguridad.eliminar_cuenta(@id)", new { id = id.Valor }, ct));
-
     public async Task<Usuario?> UsuarioPorId(UsuarioId id, CancellationToken ct = default) =>
         AUsuario(await Conexion.QuerySingleOrDefaultAsync<FilaUsuario>(Cmd(
             SelectUsuario + " WHERE u.usuario_id = @id", new { id = id.Valor }, ct)));
@@ -308,6 +304,39 @@ public sealed partial class PgTx : IRepoCuentas
     public Task<byte[]?> TotpDe(UsuarioId id, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<byte[]?>(Cmd(
             "SELECT totp_secreto_cifrado FROM seguridad.usuario WHERE usuario_id = @id", new { id = id.Valor }, ct));
+
+    public async Task GuardarCodigosRecuperacion(UsuarioId id, IReadOnlyList<byte[]> huellas, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(huellas);
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            DELETE FROM seguridad.codigo_recuperacion WHERE usuario_id = @id;
+            INSERT INTO seguridad.codigo_recuperacion (usuario_id, codigo_hash) SELECT @id, unnest(@huellas);
+            """, new { id = id.Valor, huellas = huellas.ToArray() }, ct));
+    }
+
+    public async Task<bool> UsarCodigoRecuperacion(UsuarioId id, byte[] huella, DateTimeOffset ahora, CancellationToken ct = default) =>
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE seguridad.codigo_recuperacion SET usado_en = @ahora
+             WHERE usuario_id = @id AND codigo_hash = @huella AND usado_en IS NULL
+            """, new { id = id.Valor, huella, ahora }, ct)) == 1;
+
+    public Task<int?> CodigosRecuperacionRestantes(UsuarioId id, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<int?>(Cmd(
+            """
+            SELECT CASE WHEN u.totp_secreto_cifrado IS NULL THEN NULL
+                        ELSE (SELECT count(*)::int FROM seguridad.codigo_recuperacion c
+                               WHERE c.usuario_id = u.usuario_id AND c.usado_en IS NULL) END
+              FROM seguridad.usuario u WHERE u.usuario_id = @id
+            """, new { id = id.Valor }, ct));
+
+    public Task QuitarTotp(UsuarioId id, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            DELETE FROM seguridad.codigo_recuperacion WHERE usuario_id = @id;
+            UPDATE seguridad.usuario SET totp_secreto_cifrado = NULL, totp_ultimo_paso = NULL WHERE usuario_id = @id;
+            """, new { id = id.Valor }, ct));
 
     public async Task<Guid> CrearRetoEfirma(UsuarioId usuarioId, Guid sesionId, byte[] reto, DateTimeOffset expira, CancellationToken ct = default) =>
         await Conexion.ExecuteScalarAsync<Guid>(Cmd(
@@ -506,6 +535,41 @@ public sealed partial class PgTx : IRepoCuentas
             """,
             new { tokenHash, p = proposito.Texto() },
             ct));
+
+    private sealed class FilaSolicitudBaja
+    {
+        public long SolicitudId { get; init; }
+        public string Motivo { get; init; } = "";
+        public string Estado { get; init; } = "";
+        public DateTime PedidaEn { get; init; }
+        public DateTime? DecididaEn { get; init; }
+        public string? MotivoDecision { get; init; }
+
+        public SolicitudBajaCuenta Dominio() => new(SolicitudId, Motivo, Estado, Utc(PedidaEn), DecididaEn is { } d ? Utc(d) : null, MotivoDecision);
+    }
+
+    public async Task<SolicitudBajaCuenta?> PedirBaja(UsuarioId id, string motivo, CancellationToken ct = default) =>
+        // El índice único parcial deja una sola pendiente por cuenta, aunque lleguen dos a la vez.
+        (await Conexion.QuerySingleOrDefaultAsync<FilaSolicitudBaja>(Cmd(
+            """
+            INSERT INTO seguridad.solicitud_baja (usuario_id, motivo) VALUES (@u, @motivo)
+            ON CONFLICT (usuario_id) WHERE estado = 'pendiente' DO NOTHING
+            RETURNING solicitud_id, motivo, estado, pedida_en, decidida_en, motivo_decision
+            """,
+            new { u = id.Valor, motivo },
+            ct)))?.Dominio();
+
+    public async Task<SolicitudBajaCuenta?> UltimaSolicitudBaja(UsuarioId id, CancellationToken ct = default) =>
+        (await Conexion.QuerySingleOrDefaultAsync<FilaSolicitudBaja>(Cmd(
+            """
+            SELECT solicitud_id, motivo, estado, pedida_en, decidida_en, motivo_decision
+              FROM seguridad.solicitud_baja WHERE usuario_id = @u ORDER BY solicitud_id DESC LIMIT 1
+            """,
+            new { u = id.Valor },
+            ct)))?.Dominio();
+
+    public Task<string?> FoliosAbiertos(UsuarioId id, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT seguridad.folios_abiertos(@u)", new { u = id.Valor }, ct));
 
     public Task<bool> TieneReactivacionPendiente(UsuarioId id, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<bool>(Cmd(

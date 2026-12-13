@@ -386,6 +386,7 @@ public sealed record Requisito(string Clave, string Nombre, bool Obligatorio, st
 /// <param name="Devolucion">RF-CAS-04 (#236) y MIG-9 (#308): motivo de la última devolución del Director (cobros, trazo, cédula, constancia o movimiento) mientras el caso no vuelva a él; solo para el personal.</param>
 /// <param name="Orden">MIG-11 (#310): la orden de trabajo más reciente del trámite; solo para el personal.</param>
 /// <param name="Mio">MIG-11 (#310): el caso lo lleva quien consulta; <c>null</c> para quien no es del personal.</param>
+/// <param name="Corregidos">#858: documentos rechazados que el solicitante ya volvió a subir y nadie ha revisado; solo para el personal.</param>
 public sealed record ResumenTramite(
     string Folio,
     TipoTramite Tipo,
@@ -400,7 +401,11 @@ public sealed record ResumenTramite(
     int? DiasHabiles = null,
     string? Devolucion = null,
     OrdenDelTramite? Orden = null,
-    bool? Mio = null);
+    bool? Mio = null,
+    int? Corregidos = null,
+    int? DiasTranscurridos = null,
+    int? DocumentoEsperando = null,
+    PrioridadCaso? Prioridad = null);
 
 /// <summary>MIG-11 (#310): la orden de trabajo de un movimiento, para saber su paso real (por trazar, plano por autorizar…).</summary>
 /// <param name="Estado"><c>abierta</c>, <c>en_trazo</c>, <c>por_autorizar</c>, <c>devuelta</c>, <c>cerrada</c> o <c>cancelada</c>.</param>
@@ -456,7 +461,8 @@ public enum SituacionPredial
 /// <param name="Caso">RF-CAS-01: <c>libres</c> o <c>mios</c>; MIG-9 (#308): <c>devueltos</c>, los que el Director devolvió y siguen sin reenviarse; <c>null</c> = todos.</param>
 /// <param name="Gestor">MIG-4 (#239): solo los casos que lleva ese usuario.</param>
 /// <param name="Persona">MIG-4 (#239): CURP o RFC (ya validados) del titular o de quien lo pidió.</param>
-public sealed record FiltroTramites(EstadoTramite? Estado, TipoTramite? Tipo, bool Abiertos, Paginacion Paginacion, string? Caso = null, long? Gestor = null, string? Persona = null);
+/// <param name="PorPrioridad">#927: la bandeja ordena por prioridad y luego por fecha límite; si no, del más nuevo al más viejo.</param>
+public sealed record FiltroTramites(EstadoTramite? Estado, TipoTramite? Tipo, bool Abiertos, Paginacion Paginacion, string? Caso = null, long? Gestor = null, string? Persona = null, bool PorPrioridad = false);
 
 /// <summary>Persistencia de trámites. La implementa la transacción.</summary>
 public interface IRepoTramites

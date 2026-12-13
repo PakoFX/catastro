@@ -260,7 +260,7 @@ public sealed record CargoListado(string OrderId, MetodoPago Metodo, DateTimeOff
 public sealed record EventoWebhook(WebhookId Id, string Tipo, string OpenpayId, DateTimeOffset RecibidoEn, DateTimeOffset? ProcesadoEn, string? Error);
 
 /// <summary>Cargo que requiere revisión (RF-PAG-07). El motivo lo calcula <c>pagos.v_discrepancia</c>.</summary>
-public sealed record Discrepancia(PagoId PagoId, string OpenpayId, string Folio, string Metodo, Dinero Monto, Dinero MontoOrden, DateTimeOffset? CompletadoEn, string Motivo, string? Propuesta, UsuarioId? PropuestaPor);
+public sealed record Discrepancia(PagoId PagoId, string OpenpayId, string Folio, string Metodo, Dinero Monto, Dinero MontoOrden, DateTimeOffset? CompletadoEn, string Motivo, string? Propuesta, UsuarioId? PropuestaPor, bool RequiereConfirmarDevolucion);
 
 /// <summary>Recibo oficial tal como está guardado, para consultarlo o cancelarlo. Sin datos personales.</summary>
 public sealed record ReciboOficialGuardado(

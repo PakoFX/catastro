@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { toast } from 'sonner'
 import { z } from 'zod'
 
 import { Campo } from '@/components/acceso/Campo'
@@ -37,6 +38,7 @@ export function DialogoDiaInhabil({ onHecho }: { onHecho: () => void }) {
     }
     setAbierto(false)
     form.reset()
+    toast.success(`Día inhábil agregado: ${data.motivo}`)
     onHecho()
   }
 

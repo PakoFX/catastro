@@ -5,9 +5,9 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
+import { RequiereIdentidad } from '@/components/acceso/IdentidadPrimero'
 import { MapaPredios } from '@/components/mapa/MapaPredios'
 import { AccionesMisPredios } from '@/components/predios/AccionesMisPredios'
-import { AvisoIdentidad } from '@/components/predios/AvisoIdentidad'
 import { AvisoOposiciones } from '@/components/predios/AvisoOposiciones'
 import { AvisoTramiteElegido } from '@/components/predios/AvisoTramiteElegido'
 import { PermisosDeMisPredios, SeguirPredio } from '@/components/predios/PrediosAjenos'
@@ -41,7 +41,12 @@ export const Route = createFileRoute('/_mapa/mis-predios')({
   }),
   beforeLoad: ({ context, location }) => exigirSesion(context.queryClient, location.href, PERMISOS_MIS_PREDIOS),
   head: () => ({ meta: [{ title: 'Mis predios · Catastro Coatzacoalcos' }] }),
-  component: MisPredios,
+  // RF-CTA-16: sin validar la identidad, la cuenta ciudadana ve «Antes valida tu identidad».
+  component: () => (
+    <RequiereIdentidad>
+      <MisPredios />
+    </RequiereIdentidad>
+  ),
 })
 
 function MisPredios() {
@@ -56,6 +61,7 @@ function MisPredios() {
   const geometrias = useQuery(getMisGeometriasQueryOptions())
   const predios = lista.data?.data
   const vePrediosPropios = sesion.permisos.includes('predio:ver:propios')
+  const puedeAgregar = sesion.permisos.includes('tramite:solicitar:propios') || sesion.permisos.includes('predio:vincular:propios')
   // La API de seguimientos exige ver predios propios y reserva la solicitud a personas morales.
   const puedeSeguir = vePrediosPropios && sesion.rol === 'MOR'
   // Al llegar desde una ficha pública se espera que la persona elija el predio.
@@ -78,17 +84,16 @@ function MisPredios() {
   }
 
   return (
-    <div className="absolute inset-0">
+    <div className="absolute inset-0 grid grid-rows-[minmax(0,1fr)_auto]">
       <MapaPredios
         predios={geometrias.data?.data}
         seleccionado={seleccionado}
         onSeleccionar={seleccionar}
         margen={ancho ? MARGEN_ANCHO : MARGEN_ANGOSTO}
-        className="absolute inset-0 rounded-none border-0"
       />
       <AccionesMisPredios rol={sesion.rol} permisos={sesion.permisos} onSolicitado={iniciado} onVinculado={vinculado} />
       {/* Capa transparente: deja pasar el ratón al mapa salvo sobre el panel. En el teléfono deja ver el crédito de INEGI. */}
-      <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-end p-2 pb-8 lg:justify-start lg:p-4">
+      <div className="pointer-events-none absolute inset-0 row-start-1 row-end-2 z-10 flex flex-col justify-end p-2 pb-8 lg:justify-start lg:p-4">
         <section
           aria-labelledby="titulo-mis-predios"
           className={cn(
@@ -101,7 +106,7 @@ function MisPredios() {
               <h1 id="titulo-mis-predios" className="font-serif text-h2">
                 Mis predios
               </h1>
-              <p className="text-sd text-muted-foreground">Consulta la ficha de cada predio y ubícalo en el mapa.</p>
+              <p className="text-sd text-muted-foreground">Elige un predio en la lista o en el mapa para consultar su ficha, iniciar un trámite o revisar su historial.</p>
             </div>
             <Button type="button" size="sm" variant="ghost"
               className={panelVisible ? undefined : 'bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground'}
@@ -115,7 +120,6 @@ function MisPredios() {
 
           <div id="contenido-mis-predios" className={panelVisible ? 'mt-4 flex flex-col gap-4' : 'hidden'}>
           {tipo && <AvisoTramiteElegido tipo={tipo} />}
-          <AvisoIdentidad />
           {vePrediosPropios && <>
             <AvisoOposiciones />
             <PermisosDeMisPredios />
@@ -129,7 +133,7 @@ function MisPredios() {
               <ErrorPredios mensaje="No se pudo cargar la lista de predios." consulta={lista} />
             ) : (
               <ListaMisPredios predios={predios} seleccionado={seleccionado}
-                puedeVincular={sesion.permisos.includes('predio:vincular:propios')} onSeleccionar={seleccionar} />
+                puedeAgregar={puedeAgregar} onSeleccionar={seleccionar} />
             )}
           </div>
           {tipo && seleccionado && (

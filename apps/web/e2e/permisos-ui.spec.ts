@@ -26,7 +26,7 @@ test('#604 · Ciudadano con permiso de consulta conserva recibos y ficha', async
   await predios(page)
   await page.goto('/mis-predios')
   const menu = page.getByRole('navigation', { name: 'Principal' })
-  await expect(menu.getByRole('link')).toHaveText(['Inicio', 'Verificar documento', 'Mis predios', 'Recibos', 'Mi identidad'])
+  await expect(menu.getByRole('link')).toHaveText(['Inicio', 'Verificar documento', 'Mis predios', 'Mis recibos', 'Mi identidad'])
   await expect(page.getByRole('tab', { name: 'Ficha' })).toBeEnabled()
   await expect(page.getByRole('tab', { name: 'Seguimiento' })).toHaveCount(0)
   await page.getByRole('tab', { name: 'Trámites' }).click()
@@ -70,15 +70,15 @@ test('#604 · Persona moral con instrumento puede solicitar documentos y consult
 const menus = [
   {
     rol: 'GES', permisos: ['tramite:ver:todos', 'documento:revisar:todos', 'predio:trazar:ot', 'pago:conciliar:todos'],
-    enlaces: ['Inicio', 'Bandeja de trámites', 'Revisión de documentos', 'Editor cartográfico', 'Pagos y conciliación'],
+    enlaces: ['Inicio', 'Bandeja de trámites', 'Revisión de documentos', 'Editor cartográfico', 'Consultas de ciudadanos', 'Pagos y conciliación'],
   },
   {
     rol: 'DIR', permisos: ['tramite:ver:todos', 'cedula:firmar:todos', 'movimiento:autorizar:todos'],
-    enlaces: ['Inicio', 'Bandeja de trámites', 'Firma de cédulas', 'Autorización de trazos'],
+    enlaces: ['Inicio', 'Bandeja de trámites', 'Firma de cédulas', 'Autorización de trazos', 'Consultas de ciudadanos'],
   },
   {
     rol: 'ADM', permisos: ['usuario:administrar:todos', 'tramite:ver:todos', 'caso:reasignar:todos', 'predio:ver:todos'],
-    enlaces: ['Inicio', 'Visor cartográfico', 'Bandeja de trámites', 'Órdenes de trabajo', 'Usuarios y roles'],
+    enlaces: ['Inicio', 'Visor cartográfico', 'Bandeja de trámites', 'Órdenes de trabajo', 'Consultas de ciudadanos', 'Usuarios y roles'],
   },
 ]
 
@@ -120,7 +120,7 @@ test('#604 · Conciliación distingue permiso de propuesta y propuesta pendiente
   const permisos = ['pago:conciliar:todos']
   await sesion(page, 'GES', permisos)
   await page.route('**/api/v1/pagos/conciliacion', (r) => r.fulfill({ json: {
-    discrepancias: [{ pago_id: 604, folio: FOLIO, openpay_id: 'cargo604', metodo: 'store', monto: '200.00', monto_orden: '150.00', motivo: 'Importe distinto' }],
+    discrepancias: [{ pago_id: 604, folio: FOLIO, openpay_id: 'cargo604', metodo: 'store', monto: '200.00', monto_orden: '150.00', motivo: 'Importe distinto', requiere_confirmar_devolucion: false }],
     cancelaciones: [], cargos_abiertos: 0, siguiente: null,
   } }))
 

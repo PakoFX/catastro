@@ -4,13 +4,31 @@ import type { StyleSpecification } from 'maplibre-gl'
 import { entorno } from '@/lib/entorno'
 import { colorDeToken } from '@/lib/tema'
 
+import { zoomMinimo } from './alejamiento'
+
 // Centro del levantamiento catastral (db/predios_coatza_poligonos.geojson). Sin predios, el mapa abre aquí.
 export const CENTRO: [number, number] = [-94.4706, 18.1447]
+/** #866: extensión de todas las colonias del padrón (cartografía de INEGI), para abrir los mapas por colonia completos. */
+export const COLONIAS: [[number, number], [number, number]] = [[-94.603, 18.075], [-94.257, 18.191]]
 /**
- * No se aleja ni se arrastra fuera del municipio (todo lo de INEGI, con ~2 km de margen): sin esto
- * el mapa se pierde en un fondo vacío.
+ * #912: no se arrastra fuera del municipio. El polígono del municipio es todo lo de INEGI con ~1 km de margen
+ * (`Datagen/Reales.cs`: -94.612, 18.066, -94.248, 18.201); aquí ~500 m más. El `minZoom` fijo es solo el piso
+ * antes de medir el contenedor: `limitarAlejamiento` lo sube según el tamaño del mapa.
  */
-export const LIMITES = { maxBounds: [[-94.63, 18.05], [-94.23, 18.22]] as [[number, number], [number, number]], minZoom: 11 }
+export const LIMITES = { maxBounds: [[-94.617, 18.061], [-94.243, 18.206]] as [[number, number], [number, number]], minZoom: 11 }
+
+/**
+ * #912: al máximo alejamiento la mancha urbana cubre todo el mapa. Tope en `ZOOM.municipioHasta` para que el límite
+ * municipal se siga viendo en pantallas grandes. Se recalcula si cambia el contenedor (girar el teléfono, el panel).
+ */
+export function limitarAlejamiento(m: maplibregl.Map) {
+  const ajustar = () => {
+    const c = m.getContainer()
+    if (c.clientWidth && c.clientHeight) m.setMinZoom(zoomMinimo(c.clientWidth, c.clientHeight, LIMITES.minZoom, ZOOM.municipioHasta))
+  }
+  ajustar()
+  m.on('resize', ajustar)
+}
 /** Teselas filtradas por RLS. Plano pinta cuerpos y Satelital piezas, ambos desde z13. */
 const teselasPredios = (base: Base) => {
   const fondo = base === 'satelite' ? 'satelital' : 'plano'
@@ -41,11 +59,11 @@ export const fuente = ['Open Sans Semibold']
 
 /**
  * RF-MAP-02: de lo grande a lo chico según el zoom, un nivel a la vez, para no saturar el mapa ni
- * pedir teselas de más: municipio hasta 12.5 → regiones (AGEB) hasta 14 → colonias hasta 15.5 →
+ * pedir teselas de más: municipio hasta 12.5 → regiones (AGEB) hasta 14 → nombres de colonias hasta 15.5 →
  * manzanas, con su número desde 16.5 → lotes desde 16.5 (las teselas de predios de la API, ERS
  * §10.1) con su número desde 18. Los predios propios (GeoJSON, pocos) se ven siempre.
  */
-export const ZOOM = { municipioHasta: 12.5, regionesHasta: 14, coloniasHasta: 15.5, numeroManzana: 15.5, lotesDesde: 16.5, numeroLote: 18 }
+export const ZOOM = { municipioHasta: 12.5, regionesHasta: 14, manzanasDesde: 15.5, numeroManzana: 15.5, lotesDesde: 16.5, numeroLote: 18 }
 
 export const ESTILO: StyleSpecification = {
   version: 8,
@@ -126,8 +144,7 @@ export const ESTILO: StyleSpecification = {
       source: 'colonias',
       'source-layer': 'colonias',
       minzoom: ZOOM.regionesHasta,
-      maxzoom: ZOOM.coloniasHasta,
-      paint: { 'line-width': 1.5, 'line-dasharray': [3, 2] },
+      paint: { 'line-width': ['step', ['zoom'], 3, ZOOM.manzanasDesde, 2], 'line-dasharray': [3, 2] },
     },
     {
       id: 'colonias-nombre',
@@ -136,11 +153,11 @@ export const ESTILO: StyleSpecification = {
       'source-layer': 'etiquetas',
       filter: ['==', ['get', 'tipo'], 'colonia'],
       minzoom: ZOOM.regionesHasta,
-      maxzoom: ZOOM.coloniasHasta,
+      maxzoom: ZOOM.manzanasDesde,
       layout: { 'text-field': ['get', 'nombre'], 'text-font': fuente, 'text-size': 13, 'text-transform': 'uppercase', 'text-letter-spacing': 0.05 },
       paint: { 'text-halo-width': 1.5 },
     },
-    { id: 'manzanas', type: 'line', source: 'manzanas', 'source-layer': 'manzanas', minzoom: ZOOM.coloniasHasta, paint: { 'line-width': 1.5, 'line-opacity': 0.8 } },
+    { id: 'manzanas', type: 'line', source: 'manzanas', 'source-layer': 'manzanas', minzoom: ZOOM.manzanasDesde, paint: { 'line-width': 1.5, 'line-opacity': 0.8 } },
     {
       id: 'manzanas-numero',
       type: 'symbol',
@@ -200,7 +217,10 @@ export function pintarCartografia(m: maplibregl.Map, base: Base) {
   const texto = colorDeToken(satelite ? '--snd-neutro-100' : '--foreground')
   const halo = colorDeToken(satelite ? '--snd-neutro-800' : '--background')
   const pintar = (id: string, prop: string, valor: unknown) => m.getLayer(id) && m.setPaintProperty(id, prop, valor)
-  for (const id of ['municipio', 'regiones', 'colonias', 'manzanas']) pintar(id, 'line-color', linea)
+  pintar('colonias', 'line-color', colorDeToken(satelite ? '--mapa-colonia-satelite' : '--mapa-colonia'))
+  for (const id of ['municipio', 'regiones', 'manzanas']) pintar(id, 'line-color', linea)
+  // Las manzanas y los lotes pueden compartir borde con la colonia. Mantén visible el trazo discontinuo.
+  if (m.getLayer('colonias')) m.moveLayer('colonias')
   for (const id of ['municipio-nombre', 'regiones-nombre', 'colonias-nombre', 'manzanas-numero', 'calles', 'predios-lote', 'lotes-numero']) {
     pintar(id, 'text-color', texto)
     pintar(id, 'text-halo-color', halo)

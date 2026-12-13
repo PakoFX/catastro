@@ -35,17 +35,17 @@ function VerificarCorreo() {
             <CircleCheck className="size-14 text-primary" aria-hidden />
             <h1 className="font-serif text-h2 font-normal">{yaVerificado ? 'Tu correo ya está confirmado' : 'Correo verificado'}</h1>
             <p className="text-muted-foreground">
-              {yaVerificado ? 'Este enlace ya se usó. Inicia sesión para continuar.' : 'Tu cuenta está lista. Ya puedes iniciar sesión.'}
+              Inicia sesión con el correo que registraste y tu contraseña. En «Mis predios» encontrarás las opciones para agregar un predio y, si necesitas validar tu identidad, el enlace a «Mi identidad».
             </p>
             <Button asChild>
-              <Link to="/ingreso">Iniciar sesión</Link>
+              <Link to="/ingreso" search={{ volver: '/mis-predios' }}>Iniciar sesión</Link>
             </Button>
           </>
         ) : status === 'error' ? (
           <>
             <CircleX className="size-14 text-destructive" aria-hidden />
             <h1 className="font-serif text-h2 font-normal">No pudimos verificar tu correo</h1>
-            <p className="text-muted-foreground">{interpretarError(error).detalle ?? 'El enlace no es válido, ya se usó o venció.'}</p>
+            <p className="text-muted-foreground">{interpretarError(error).detalle ?? 'Este enlace ya no funciona. Abre el último correo que te enviamos o pide otro enlace.'}</p>
             <ReenviarEnlace />
             <Link to="/ingreso" className="font-semibold text-primary underline">
               Ir a iniciar sesión

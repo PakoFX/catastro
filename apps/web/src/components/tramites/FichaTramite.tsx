@@ -20,6 +20,7 @@ const TIPOS_CON_ACUSE = new Set(['cedula', 'no_adeudo', 'alta', 'cambio_propieta
 /**
  * Detalle de un trámite. `children` = acciones del trámite según quien lo ve (cancelar…);
  * `accionesDocumento` = lo que puede hacer en cada renglón del expediente (subir, revisar);
+ * `envioExpediente` = acción del solicitante al pie de los documentos;
  * `ayuda` = texto del aviso de arriba cuando el del estado no basta;
  * `responsables` = renglones extra de la ficha que solo ve el personal (quién autorizó).
  * #685, para el personal: `barra` = estado, plazo, responsable y acciones del caso, fija arriba; `historial` = una sola
@@ -30,6 +31,7 @@ export function FichaTramite({
   tramite: t,
   ayuda,
   accionesDocumento,
+  envioExpediente,
   revisionesDocumento,
   responsables,
   trabajo,
@@ -42,6 +44,7 @@ export function FichaTramite({
   tramite: DetalleTramiteOutput
   ayuda?: string
   accionesDocumento?: (r: RequisitoTramiteOutput) => ReactNode
+  envioExpediente?: ReactNode
   revisionesDocumento?: ReactNode
   responsables?: ReactNode
   trabajo?: ReactNode
@@ -60,6 +63,7 @@ export function FichaTramite({
       <Requisitos folio={t.folio} requisitos={t.requisitos} acciones={accionesDocumento} />
       <PredialConsultado predial={t.predial} />
       <p className="mt-3 text-sd text-muted-foreground">PDF, JPG o PNG de hasta 15 MB.</p>
+      {envioExpediente}
     </Panel>
   )
   return (
@@ -80,12 +84,18 @@ export function FichaTramite({
       {/* El texto cambia con el estado: en teléfono se reservan 3 renglones (el más largo). */}
       <p role="status" className="min-h-[calc(3lh+2rem)] rounded-md bg-card p-4 text-b1 inset-ring inset-ring-border sm:min-h-0">
         {estado.ayuda} Fecha límite de atención: <strong>{formatoDia(t.fecha_limite)}</strong>.
+        <span className="mt-1 block text-sd text-muted-foreground">
+          El plazo cuenta solo días hábiles: no cuenta sábados, domingos ni días inhábiles.
+        </span>
       </p>
 
       {barra}
 
-      <div className="grid items-start gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] md:grid-rows-[min-content_1fr]">
-        <div className="min-w-0">
+      {/* #861: lo largo y lo que más se lee va en la columna ancha (expediente, revisiones, historial y el trabajo del caso); los
+        bloques cortos, en la angosta. Antes la izquierda solo tenía el expediente y debajo quedaba un hueco. En teléfono,
+        una sola columna en el mismo orden. */}
+      <div className="grid items-start gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div className="@container flex min-w-0 flex-col gap-6">
           {captura ? (
             // forceMount: lo capturado no se pierde al cambiar de pestaña.
             <Tabs defaultValue={captura.primero ? 'captura' : 'expediente'}>
@@ -104,17 +114,19 @@ export function FichaTramite({
             <Panel titulo="Predial">
               <p>{audiencia === 'personal'
                 ? 'Este pago no requiere documentos. Al confirmarse, se abonan los bimestres y se genera el recibo.'
-                : 'Este pago no lleva documentos. Al confirmarse, los bimestres quedan abonados y sale tu recibo.'}</p>
+                : 'No necesitas subir documentos. Cuando se confirme el pago, verás los bimestres pagados y tu recibo.'}</p>
             </Panel>
           ) : (
             expediente
           )}
-        </div>
-        <div className="@container flex min-w-0 flex-col gap-6 md:col-start-2 md:row-span-2 md:row-start-1">
+          {revisionesDocumento}
           <Panel titulo="Historial">
             {historial ?? <Historial eventos={t.eventos} />}
           </Panel>
-          {revisionesDocumento}
+          {/* Después del historial, como ya iba en teléfono: al firmar o enviar, lo que cambia aquí no mueve lo de arriba (RF-TRA-09). */}
+          {trabajo}
+        </div>
+        <div className="@container flex min-w-0 flex-col gap-6">
           <Panel titulo="Datos de la solicitud">
             <dl className="grid gap-2 text-sd">
               <div>
@@ -133,7 +145,6 @@ export function FichaTramite({
           {t.estado === 'emitido' && (t.tipo === 'cedula' || t.tipo === 'no_adeudo') && <DocumentoEmitido folio={t.folio} tipo={t.tipo} audiencia={audiencia} />}
           {TIPOS_CON_ACUSE.has(t.tipo) && <AcuseRecibo folio={t.folio} />}
         </div>
-        {trabajo && <div className="@container flex min-w-0 flex-col gap-6 md:col-start-1">{trabajo}</div>}
       </div>
     </>
   )

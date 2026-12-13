@@ -25,7 +25,10 @@ import {
 import type { CasoTramiteOutput, DetalleTramiteOutput } from '@/lib/api/modelos'
 import { formatoClave, formatoDia, formatoFecha } from '@/lib/formato'
 import { motivoCaso } from '@/lib/motivo'
-import { DIAS_AVISO_PLAZO, estadoTramite, textoPlazo } from '@/lib/tramites'
+import { MOTIVOS_RECHAZO_TRAMITE } from '@/lib/motivos-sugeridos'
+import { DIAS_AVISO_PLAZO, estadoTramite, textoEspera, textoLleva, textoPlazo } from '@/lib/tramites'
+
+import { ChipPrioridad } from './ChipPrioridad'
 
 const MOTIVOS: Record<string, string> = { compra: 'Compra o donación', herencia: 'Herencia', sentencia: 'Sentencia' }
 export const CAUSAS_BAJA: Record<string, string> = {
@@ -139,25 +142,34 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
   const dias = t.dias_habiles ?? null
   return (
     <Panel titulo="Caso" className="gap-3">
-      {/* #685: estado y plazo también aquí: la barra queda fija arriba y el encabezado de la ficha se va al bajar. */}
+      {/* #685: estado y plazo también aquí, junto a las acciones. */}
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sd">
         <Chip tono={estado.tono} tamano="chico">{estado.etiqueta}</Chip>
+        <ChipPrioridad prioridad={t.prioridad} />
         <span className={dias !== null && dias <= DIAS_AVISO_PLAZO ? 'font-semibold text-destructive' : 'text-muted-foreground'}>
           {dias !== null ? `${textoPlazo(dias)} · ` : ''}vence el {formatoDia(t.fecha_limite)}
         </span>
+        {/* #927: desde cuándo se pidió y cuánto lleva esperando su documento, en días hábiles. */}
+        <span className="text-muted-foreground">
+          Solicitado el {formatoFecha(t.fecha_solicitud)}{t.dias_transcurridos != null && ` · ${textoLleva(t.dias_transcurridos)}`}
+        </span>
+        {t.documento_esperando != null && <span className="text-muted-foreground">{textoEspera(t.documento_esperando)}</span>}
       </p>
       <div className="flex flex-wrap items-center gap-3">
         <p className="wrap-anywhere text-b1">{propio && !c.asignado ? 'Lo abriste tú.' : gestor && c.mio ? 'Lo llevas tú.' : c.asignado ? `Gestor asignado: ${c.asignado}.` : gestor ? 'Está libre.' : 'El caso aún no tiene Gestor asignado.'}</p>
+        {/* #926: el Gestor pide soltarlo; lo sigue llevando hasta que el Director decide. */}
         {gestor && (c.mio ? (
-          <DialogoMotivo
-            disparador={<Button variant="outline">Soltar caso</Button>}
-            titulo="Soltar caso"
-            descripcion="El caso queda libre para otro Gestor; si nadie lo toma en un día hábil, se reparte solo. El motivo queda en el historial del caso."
-            confirmar="Soltar caso"
-            variante="default"
-            regla={motivoCaso}
-            accion={conConflicto(async (motivo: string) => listo((await soltar.mutateAsync({ folio, data: { motivo } })).data, 'Caso libre'))}
-          />
+          !c.soltar_pedido && (
+            <DialogoMotivo
+              disparador={<Button variant="outline">Pedir soltar el caso</Button>}
+              titulo="Pedir soltar el caso"
+              descripcion="El Director decide: si lo aprueba, el caso pasa a otro Gestor; si no, sigue contigo. Mientras tanto lo sigues llevando. El motivo queda en el historial del caso."
+              confirmar="Enviar solicitud"
+              variante="default"
+              regla={motivoCaso}
+              accion={conConflicto(async (motivo: string) => listo((await soltar.mutateAsync({ folio, data: { motivo } })).data, 'Solicitud enviada al Director'))}
+            />
+          )
         ) : (
           !propio && !c.asignado && (
             <Button disabled={tomar.isPending} onClick={() => directo(tomar.mutateAsync({ folio }), 'El caso es tuyo')}>
@@ -166,6 +178,11 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
           )
         ))}
       </div>
+      {gestor && c.mio && c.soltar_pedido && (
+        <p className="wrap-anywhere text-b1">
+          <span className="font-semibold">Pediste soltarlo el {formatoFecha(c.soltar_pedido.pedido_en)}:</span> {c.soltar_pedido.motivo}. Lo sigues llevando hasta que el Director decida.
+        </p>
+      )}
       {c.devolucion && (
         <p className="text-b1">
           <span className="font-semibold">El Director lo devolvió:</span> {c.devolucion}
@@ -274,6 +291,10 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
             }
             titulo="Rechazar en definitiva"
             descripcion={`El trámite termina y el solicitante ve el motivo. No se puede reabrir.${t.estado === 'por_pagar' ? ' Su orden de pago se cancela: la referencia ya no se cobra.' : ''}`}
+            cuando={director && t.estado === 'por_autorizar'
+              ? `Solo si no tiene arreglo. Si se puede corregir, usa «${t.tipo === 'cedula' ? 'Devolver al Gestor' : 'Regresar con observaciones'}».`
+              : 'Solo si no tiene arreglo. Si falta o está mal un documento, recházalo en el expediente o pídelo: el trámite sigue abierto.'}
+            sugerencias={MOTIVOS_RECHAZO_TRAMITE}
             confirmar="Rechazar"
             regla={motivoCaso}
             accion={conConflicto(async (motivo: string) => {

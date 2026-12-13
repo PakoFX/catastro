@@ -29,7 +29,7 @@ public abstract record Conciliacion
 
 /// <summary>Cuánto se paga y qué intentos lleva.</summary>
 /// <param name="Explicacion">Por qué se cobra la diferencia de un alta (#490).</param>
-public sealed record EstadoPago(bool Exento, IReadOnlyList<Concepto> Conceptos, Dinero Monto, OrdenPago? Orden, IReadOnlyList<CargoResumen> Cargos, ReciboEmitido? Recibo, TipoTramite Tipo, string? Explicacion = null);
+public sealed record EstadoPago(bool Exento, IReadOnlyList<Concepto> Conceptos, Dinero Monto, OrdenPago? Orden, IReadOnlyList<CargoResumen> Cargos, ReciboEmitido? Recibo, TipoTramite Tipo, IReadOnlyList<CargoHistorico> Historial, string? Explicacion = null);
 
 public sealed record ReporteConciliacionPagos(IReadOnlyList<Discrepancia> Discrepancias, IReadOnlyList<string> Cancelaciones, long CargosAbiertos, DateTimeOffset? Siguiente);
 
@@ -153,6 +153,10 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
                 if (pagoSustituto is { } sustituto)
                 {
                     await tx.Encolar(new EmitirRecibo(sustituto), null, ct);
+                }
+                if (await tx.DevolucionManualSolicitada(pago.Id, ct))
+                {
+                    await tx.Encolar(new AvisarDevolucion(pago.Id), null, ct);
                 }
             }
             resultado = new Conciliacion.Avanzo(cargo.Estado);
@@ -306,6 +310,12 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         var t = await TramiteVisible(tx, folio, ct);
         var exento = await tx.TramiteExento(t.Id, ct);
         var recibo = await tx.ReciboDelTramite(t.Id, ct);
+        var historial = await tx.HistorialDePagos(t.Id, ct);
+        if (t.Estado == EstadoTramite.Rechazado)
+        {
+            await tx.Confirmar(ct);
+            return new EstadoPago(exento, [], Dinero.Nuevo(0), null, [], recibo, t.Tipo, historial);
+        }
         var orden = await tx.OrdenDelTramite(t.Id, ct);
         if (orden is not null && (Cobro.SeProponen(t.Tipo) || t.Tipo == TipoTramite.Predial) && !CobrosAutorizados(orden))
         {
@@ -315,7 +325,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         var cargos = orden is null ? [] : await tx.Cargos(orden.Id, ct);
         var explicacion = orden is not null && t.Tipo == TipoTramite.Alta ? RevisionCobro.Explicacion(await tx.DiferenciaDelAlta(t.Id, ct)) : null;
         await tx.Confirmar(ct);
-        return new EstadoPago(exento, conceptos, orden?.Monto ?? Cobro.MontoOrden(conceptos), orden, cargos, recibo, t.Tipo, explicacion);
+        return new EstadoPago(exento, conceptos, orden?.Monto ?? Cobro.MontoOrden(conceptos), orden, cargos, recibo, t.Tipo, historial, explicacion);
     }
 
     /// <summary>PDF del recibo oficial del trámite (lo ve quien ve el trámite): (folio, bytes).</summary>
@@ -673,7 +683,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
     public async Task<ReporteConciliacionPagos> Reporte(Contexto ctx, CancellationToken ct)
     {
         await using var tx = await pg.Iniciar(ctx, ct);
-        var discrepancias = await tx.Discrepancias(ct);
+        var discrepancias = await tx.Discrepancias(ct: ct);
         var cancelaciones = await tx.CancelacionesPedidas(ct);
         var (abiertos, siguiente) = await tx.ResumenConciliacion(ct);
         await tx.Confirmar(ct);
@@ -756,13 +766,22 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
     }
 
     /// <summary>El Director decide una discrepancia: acepta la propuesta de otra persona o se la devuelve al Gestor.</summary>
-    public async Task ResolverDiscrepancia(Contexto ctx, PagoId pago, bool acepta, string? nota, CancellationToken ct)
+    public async Task ResolverDiscrepancia(Contexto ctx, PagoId pago, bool acepta, string? nota, bool confirmaDevolucion, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         var decision = Nota(nota);
         var actor = ctx.ExigirActor();
         await using var tx = await pg.Iniciar(ctx, ct);
-        var d = (await tx.Discrepancias(ct)).FirstOrDefault(x => x.PagoId == pago) ?? throw new NoEncontrado("discrepancia");
+        var estado = await tx.BloquearEstadoPago(pago, ct);
+        var d = (await tx.Discrepancias(pago, ct)).SingleOrDefault();
+        if (d is null)
+        {
+            if (confirmaDevolucion && estado == "refunded" && await tx.DevolucionManualSolicitada(pago, ct))
+            {
+                throw new Conflicto("La devolución ya se registró");
+            }
+            throw new NoEncontrado("discrepancia");
+        }
         if (d.Propuesta is not { } propuesta)
         {
             throw new Conflicto("El Gestor todavía no propone una solución");
@@ -771,7 +790,23 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         {
             throw new SeparacionFunciones("no puedes decidir lo que tú propusiste");
         }
-        if (acepta ? !await tx.ResolverDiscrepancia(pago, actor.UsuarioId, $"{propuesta} · {decision}", ct) : !await tx.DevolverPropuesta(pago, ct))
+        if (acepta && d.Metodo == "card" && await tx.DevolucionSolicitada(pago, ct))
+        {
+            throw new Conflicto("La devolución de tarjeta sigue pendiente en Openpay");
+        }
+        var devolucionManual = acepta && d.RequiereConfirmarDevolucion;
+        if (devolucionManual != confirmaDevolucion)
+        {
+            throw new Validacion("confirma_devolucion", devolucionManual
+                ? "Confirma que el dinero ya fue devuelto"
+                : "Esta decisión no confirma una devolución manual");
+        }
+        var resuelta = !acepta
+            ? await tx.DevolverPropuesta(pago, ct)
+            : devolucionManual
+                ? await tx.ConfirmarDevolucionManual(pago, decision, ct)
+                : await tx.ResolverDiscrepancia(pago, actor.UsuarioId, $"{propuesta} · {decision}", ct);
+        if (!resuelta)
         {
             throw new NoEncontrado("discrepancia");
         }

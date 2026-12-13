@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.1.1
+ * OpenAPI spec version: 1.2.0
  */
 import * as zod from 'zod';
 
@@ -12,6 +12,8 @@ export const UsuarioDetalle = zod.object({
   "celular_verificado": zod.boolean(),
   "correo_verificado": zod.boolean(),
   "eliminada_en": zod.iso.datetime({"offset":true}).nullish().describe('Cuándo la eliminó su dueño; `null` si no. Una cuenta eliminada no se reactiva (#837).'),
+  "celular": zod.string().nullish().describe('#869: a 10 dígitos con lada (+52…).'),
+  "invitacion_vence": zod.iso.datetime({"offset":true}).nullish().describe('#869: personal invitado que todavía no elige su contraseña: cuándo vence su enlace (en el pasado, ya venció). `null` si ya entró o no tiene invitación.'),
   "intentos_fallidos": zod.int(),
   "permisos": zod.array(zod.string()).describe('Permisos de su rol.'),
   "sesiones_activas": zod.int().describe('Sesiones vigentes (no revocadas, no expiradas, con uso en los últimos 30 min).'),

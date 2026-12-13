@@ -137,6 +137,7 @@ public static class ServicioAdministracion
         await NoDejarSinAdministrador(tx, id, "darlo de baja", ct);
         await tx.DarDeBajaUsuario(id, ct);
         await tx.RevocarSesionesDeUsuario(id, ct);
+        await tx.CerrarSolicitudBaja(id, true, motivo.Texto, ct); // #914: si la persona había pedido su baja, queda atendida
         await tx.RegistrarEventoBitacora("BAJA", Usuario, Id(id), Json(new Dictionary<string, string> { ["motivo"] = motivo.Texto }), ct);
         await tx.Confirmar(ct);
     }
@@ -226,6 +227,47 @@ public static class ServicioAdministracion
         await tx.RegistrarEventoBitacora(aprobar ? "REACTIVAR" : "RECHAZAR_REACTIVACION", Usuario, Id(s.Usuario),
             Json(new Dictionary<string, string> { ["motivo"] = motivo.Texto, ["solicitud"] = s.Id.ToString(CultureInfo.InvariantCulture) }), ct);
         await tx.Encolar(Correos.ReactivacionDecidida(Correo.Nuevo(s.Correo), aprobar, motivo.Texto, $"{urlPublica.TrimEnd('/')}/ingreso", bloqueada), null, ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>#914: solicitudes de baja por decidir.</summary>
+    public static async Task<IReadOnlyList<SolicitudBaja>> SolicitudesBaja<TTx>(IAlmacen<TTx> a, Contexto ctx, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        return await tx.BajasPendientes(ct);
+    }
+
+    /// <summary>
+    /// #914: el Administrador acepta o rechaza, con motivo, la solicitud de baja de un ciudadano o persona moral. Al
+    /// aceptarla, la cuenta queda dada de baja (se puede reactivar) y se cierran sus sesiones; en los dos casos se le
+    /// avisa por correo. Si para entonces tiene trámites abiertos, la baja no procede.
+    /// </summary>
+    public static async Task DecidirSolicitudBaja<TTx>(IAlmacen<TTx> a, Contexto ctx, long solicitud, bool aprobar, Motivo motivo, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion, IRepoCuentas, IRepoSesiones, IColaTrabajo
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(motivo);
+        var actor = ctx.ExigirActor();
+        await using var tx = await a.Iniciar(ctx, ct);
+        var s = await tx.BajaPendiente(solicitud, ct) ?? throw new NoEncontrado("solicitud");
+        if (aprobar)
+        {
+            var o = await tx.ObjetivoAdmin(s.Usuario, ct) ?? throw new NoEncontrado("usuario");
+            ReglasAdministracion.ValidarBaja(actor, o);
+            if (await tx.FoliosAbiertos(s.Usuario, ct) is { } folios)
+            {
+                throw new Conflicto($"Tiene trámites abiertos ({folios}); no se puede dar de baja hasta que terminen o se cancelen");
+            }
+            await tx.DarDeBajaUsuario(s.Usuario, ct);
+            await tx.RevocarSesionesDeUsuario(s.Usuario, ct);
+        }
+        await tx.CerrarSolicitudBaja(s.Usuario, aprobar, motivo.Texto, ct);
+        await tx.RegistrarEventoBitacora(aprobar ? "BAJA" : "RECHAZAR_BAJA", Usuario, Id(s.Usuario),
+            Json(new Dictionary<string, string> { ["motivo"] = motivo.Texto, ["solicitud"] = s.Id.ToString(CultureInfo.InvariantCulture) }), ct);
+        await tx.Encolar(Correos.BajaDecidida(Correo.Nuevo(s.Correo), aprobar, motivo.Texto), null, ct);
         await tx.Confirmar(ct);
     }
 
@@ -463,14 +505,40 @@ public static class ServicioAdministracion
         return r;
     }
 
-    public static async Task<Pagina<Tarifa>> Tarifas<TTx>(IAlmacen<TTx> a, Contexto ctx, TipoTramite? tipo, DateOnly? vigentesEn, Paginacion p, CancellationToken ct = default)
+    public static async Task<Pagina<Tarifa>> Tarifas<TTx>(
+        IAlmacen<TTx> a, Contexto ctx, TipoTramite? tipo, DateOnly? vigentesEn, string? concepto, Paginacion p, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoTarifas
     {
         ArgumentNullException.ThrowIfNull(a);
         await using var tx = await a.Iniciar(ctx, ct);
-        var r = await tx.ListarTarifas(tipo, vigentesEn, p, ct);
+        var r = await tx.ListarTarifas(tipo, vigentesEn, concepto, p, ct);
         await tx.Confirmar(ct);
         return r;
+    }
+
+    /// <summary>#860: un renglón por concepto, con la versión que rige hoy y la siguiente programada.</summary>
+    public static async Task<IReadOnlyList<ConceptoTarifa>> ConceptosTarifa<TTx>(IAlmacen<TTx> a, Contexto ctx, TipoTramite? tipo, DateOnly hoy, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTarifas
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var r = ConceptoTarifa.Agrupar(await tx.TodasLasTarifas(tipo, ct), hoy);
+        await tx.Confirmar(ct);
+        return r;
+    }
+
+    /// <summary>#860: corrige en su lugar una versión que todavía no entra en vigor; la anterior termina el día que esta empieza.</summary>
+    public static async Task<Tarifa> EditarTarifa<TTx>(IAlmacen<TTx> a, Contexto ctx, long id, Dinero monto, DateOnly desde, DateOnly hoy, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTarifas
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var t = await tx.TarifaParaCambiar(id, ct) ?? throw new NoEncontrado("tarifa");
+        ReglasTarifa.ValidarEdicion(t, await tx.TarifaAnterior(t, ct), monto, desde, hoy);
+        await tx.EditarTarifa(t, monto, desde, ct);
+        var editada = await tx.TarifaParaCambiar(id, ct) ?? throw new NoEncontrado("tarifa");
+        await tx.Confirmar(ct);
+        return editada;
     }
 
     public static async Task<IReadOnlyList<Tarifa>> TarifasVigentes<TTx>(IAlmacen<TTx> a, IReloj reloj, Contexto ctx, CancellationToken ct = default)
@@ -520,8 +588,11 @@ public static class ServicioAdministracion
         await tx.Confirmar(ct);
     }
 
-    /// <summary>#625: le pone fin a una versión sin fecha de fin; después de <paramref name="ultimoDia"/> el concepto deja de cobrarse.</summary>
-    public static async Task CerrarTarifa<TTx>(IAlmacen<TTx> a, Contexto ctx, long id, DateOnly ultimoDia, DateOnly hoy, CancellationToken ct = default)
+    /// <summary>
+    /// #625: le pone fin a una versión sin fecha de fin; después de <paramref name="ultimoDia"/> el concepto deja de cobrarse.
+    /// #860: solo con <paramref name="retirar"/>, la confirmación de que el concepto se retira.
+    /// </summary>
+    public static async Task CerrarTarifa<TTx>(IAlmacen<TTx> a, Contexto ctx, long id, DateOnly ultimoDia, bool retirar, DateOnly hoy, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoTarifas
     {
         ArgumentNullException.ThrowIfNull(a);
@@ -540,6 +611,8 @@ public static class ServicioAdministracion
         {
             throw new Validacion("ultimo_dia", "El último día de cobro no puede ser antes del inicio de la vigencia");
         }
+        // #860: la versión sin fin es la última de su concepto: sin relevo, el concepto se queda sin precio.
+        ReglasTarifa.ValidarFin(t, ultimoDia, retirar);
         await tx.CerrarTarifa(t.Id, hasta, ct);
         await tx.Confirmar(ct);
     }
@@ -615,6 +688,33 @@ public static class ServicioAdministracion
             throw siNo;
         }
         await tx.Confirmar(ct);
+    }
+
+    /// <summary>
+    /// #929: agrega cada día de lunes a viernes del periodo que no estaba, en una sola transacción y con un evento
+    /// de bitácora con el rango y los días agregados. El trigger de plazos recorre las fechas límite como con un día suelto.
+    /// </summary>
+    public static async Task<IReadOnlyList<DateOnly>> RegistrarPeriodoInhabil<TTx>(IAlmacen<TTx> a, IReloj reloj, Contexto ctx, PeriodoInhabil p, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCatalogos, IRepoAdministracion
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(reloj);
+        ArgumentNullException.ThrowIfNull(p);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var nuevos = await tx.AgregarDiasInhabiles(p.Dias, ct);
+        if (nuevos.Count == 0)
+        {
+            throw new Validacion("desde", "Todos los días hábiles de ese periodo ya son inhábiles");
+        }
+        var fmt = (DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        await tx.RegistrarEventoBitacora(
+            "AGREGAR_PERIODO",
+            "catalogo.dia_inhabil",
+            $"{fmt(p.Desde)}..{fmt(p.Hasta)}",
+            Json(new { desde = fmt(p.Desde), hasta = fmt(p.Hasta), motivo = p.Motivo, dias = nuevos.Select(fmt).ToArray() }),
+            ct);
+        await tx.Confirmar(ct);
+        return nuevos;
     }
 
     private static async Task<(bool, ErrorDominio)> QuitarDia<TTx>(TTx tx, IReloj reloj, DateOnly fecha, CancellationToken ct) where TTx : IRepoCatalogos

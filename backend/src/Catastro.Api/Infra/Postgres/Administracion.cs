@@ -42,6 +42,8 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
         public long SesionesActivas { get; init; }
         public DateTime? EliminadaEn { get; init; }
         public string[] Permisos { get; init; } = [];
+        public string? Celular { get; init; }
+        public DateTime? InvitacionVence { get; init; }
     }
 
     private sealed class FilaAdmObjetivo
@@ -122,14 +124,26 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
                      WHERE s.usuario_id = v.usuario_id AND s.revocada_en IS NULL AND s.expira > now()
                        AND s.ultimo_uso > now() - interval '30 minutes') AS sesiones_activas,
                    ARRAY(SELECT rp.permiso FROM seguridad.rol_permiso rp JOIN seguridad.rol r USING (rol_id)
-                          WHERE r.clave = v.rol ORDER BY rp.permiso) AS permisos
-              FROM seguridad.v_usuario_admin v WHERE v.usuario_id = @id
+                          WHERE r.clave = v.rol ORDER BY rp.permiso) AS permisos,
+                   u.celular,
+                   -- #869: personal invitado que nunca ha entrado ni usado su enlace: cuándo vence el último.
+                   CASE WHEN v.ultimo_acceso IS NULL AND v.estado = 'activo'
+                             AND (SELECT r.base FROM seguridad.rol r WHERE r.clave = v.rol) IN ('GES', 'DIR', 'ADM')
+                             AND EXISTS (SELECT 1 FROM seguridad.token_un_uso t
+                                          WHERE t.usuario_id = v.usuario_id AND t.proposito = 'recuperar_password')
+                             AND NOT EXISTS (SELECT 1 FROM seguridad.token_un_uso t
+                                              WHERE t.usuario_id = v.usuario_id AND t.proposito = 'recuperar_password' AND t.usado_en IS NOT NULL)
+                        THEN (SELECT max(t.expira) FROM seguridad.token_un_uso t
+                               WHERE t.usuario_id = v.usuario_id AND t.proposito = 'recuperar_password' AND t.anulado_en IS NULL)
+                   END AS invitacion_vence
+              FROM seguridad.v_usuario_admin v JOIN seguridad.usuario u USING (usuario_id) WHERE v.usuario_id = @id
             """,
             new { id = id.Valor },
             ct));
         return f is null ? null : new UsuarioDetalle(
             f.Resumen(), f.CorreoVerificado, f.CelularVerificado, f.IntentosFallidos,
-            f.BloqueadoHasta is { } b ? Utc(b) : null, f.SesionesActivas, f.Permisos, f.EliminadaEn is { } e ? Utc(e) : null);
+            f.BloqueadoHasta is { } b ? Utc(b) : null, f.SesionesActivas, f.Permisos, f.EliminadaEn is { } e ? Utc(e) : null,
+            f.Celular, f.InvitacionVence is { } iv ? Utc(iv) : null);
     }
 
     public Task<bool> EsDirector(UsuarioId id, CancellationToken ct = default) =>
@@ -350,13 +364,68 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
             new { u = usuario.Valor, aprobada, motivo },
             ct));
 
+    private sealed class FilaBaja
+    {
+        public long SolicitudId { get; init; }
+        public long UsuarioId { get; init; }
+        public string Nombre { get; init; } = "";
+        public string Correo { get; init; } = "";
+        public string Rol { get; init; } = "";
+        public string Motivo { get; init; } = "";
+        public DateTime PedidaEn { get; init; }
+
+        public SolicitudBaja Dominio() => new(SolicitudId, new UsuarioId(UsuarioId), Nombre, Correo, Rol, Motivo, Utc(PedidaEn));
+    }
+
+    private const string SelectBaja =
+        """
+        SELECT s.solicitud_id, s.usuario_id, v.nombre, v.correo, v.rol, s.motivo, s.pedida_en
+          FROM seguridad.solicitud_baja s
+          JOIN seguridad.v_usuario_admin v USING (usuario_id)
+        """;
+
+    public async Task<IReadOnlyList<SolicitudBaja>> BajasPendientes(CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaBaja>(Cmd(
+            SelectBaja + " WHERE s.estado = 'pendiente' ORDER BY s.pedida_en, s.solicitud_id", null, ct)))
+            .Select(f => f.Dominio())];
+
+    public async Task<SolicitudBaja?> BajaPendiente(long id, CancellationToken ct = default)
+    {
+        // Primero se bloquea la solicitud (la vista no admite FOR UPDATE) y luego se lee con sus datos.
+        var hay = await Conexion.ExecuteScalarAsync<long?>(Cmd(
+            "SELECT solicitud_id FROM seguridad.solicitud_baja WHERE solicitud_id = @id AND estado = 'pendiente' FOR UPDATE",
+            new { id },
+            ct));
+        if (hay is null)
+        {
+            return null;
+        }
+        var f = await Conexion.QuerySingleAsync<FilaBaja>(Cmd(SelectBaja + " WHERE s.solicitud_id = @id", new { id }, ct));
+        return f.Dominio();
+    }
+
+    public Task CerrarSolicitudBaja(UsuarioId usuario, bool aprobada, string motivo, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE seguridad.solicitud_baja
+               SET estado = CASE WHEN @aprobada THEN 'aprobada' ELSE 'rechazada' END,
+                   decidida_por = seguridad.usuario_actual(), decidida_en = now(), motivo_decision = @motivo
+             WHERE usuario_id = @u AND estado = 'pendiente'
+            """,
+            new { u = usuario.Valor, aprobada, motivo },
+            ct));
+
     public Task<string> CorreoDeUsuario(UsuarioId id, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<string>(Cmd(
             "SELECT correo::text FROM seguridad.usuario WHERE usuario_id = @id", new { id = id.Valor }, ct))!;
 
     public Task QuitarTotpUsuario(UsuarioId id, CancellationToken ct = default) =>
+        // RF-CTA-15 (#889): sus códigos de recuperación se van con la app autenticadora.
         Conexion.ExecuteAsync(Cmd(
-            "UPDATE seguridad.usuario SET totp_secreto_cifrado = NULL, totp_ultimo_paso = NULL WHERE usuario_id = @id", new { id = id.Valor }, ct));
+            """
+            DELETE FROM seguridad.codigo_recuperacion WHERE usuario_id = @id;
+            UPDATE seguridad.usuario SET totp_secreto_cifrado = NULL, totp_ultimo_paso = NULL WHERE usuario_id = @id;
+            """, new { id = id.Valor }, ct));
 
     public Task QuitarEfirmaUsuario(UsuarioId id, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
@@ -690,16 +759,18 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
                lower(t.vigencia) AS desde, upper(t.vigencia) AS hasta
         """;
 
-    public async Task<Pagina<Tarifa>> ListarTarifas(TipoTramite? tipo, DateOnly? vigentesEn, Paginacion pag, CancellationToken ct = default)
+    public async Task<Pagina<Tarifa>> ListarTarifas(TipoTramite? tipo, DateOnly? vigentesEn, string? concepto, Paginacion pag, CancellationToken ct = default)
     {
         var args = new
         {
             tipo = tipo is { } t ? EnumBd.Texto(t) : null,
             vigentes = vigentesEn,
+            concepto,
             limite = pag.Limite,
             desplazamiento = pag.Desplazamiento,
         };
-        const string donde = " WHERE (@tipo::text IS NULL OR t.tipo_tramite::text = @tipo) AND (@vigentes::date IS NULL OR t.vigencia @> @vigentes::date)";
+        const string donde = " WHERE (@tipo::text IS NULL OR t.tipo_tramite::text = @tipo) AND (@vigentes::date IS NULL OR t.vigencia @> @vigentes::date)"
+            + " AND (@concepto::text IS NULL OR lower(t.concepto) = lower(@concepto))";
         var total = await Conexion.ExecuteScalarAsync<long>(Cmd("SELECT count(*) FROM catalogo.tarifa t" + donde, args, ct));
         var filas = await Conexion.QueryAsync<FilaAdmTarifa>(Cmd(
             $"""
@@ -712,6 +783,48 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
             args,
             ct));
         return new Pagina<Tarifa>([.. filas.Select(f => f.Dominio())], total);
+    }
+
+    public async Task<IReadOnlyList<Tarifa>> TodasLasTarifas(TipoTramite? tipo, CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaAdmTarifa>(Cmd(
+            $"""
+            SELECT {ColumnasAdmTarifa}
+              FROM catalogo.tarifa t
+             WHERE @tipo::text IS NULL OR t.tipo_tramite::text = @tipo
+            """,
+            new { tipo = tipo is { } x ? EnumBd.Texto(x) : null },
+            ct))).Select(f => f.Dominio())];
+
+    public async Task<Tarifa?> TarifaAnterior(Tarifa t, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(t);
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaAdmTarifa>(Cmd(
+            $"""
+            SELECT {ColumnasAdmTarifa}
+              FROM catalogo.tarifa t
+             WHERE t.tipo_tramite::text = @tipo AND t.concepto = @concepto AND upper(t.vigencia) = @desde::date
+               FOR UPDATE
+            """,
+            new { tipo = EnumBd.Texto(t.TipoTramite), concepto = t.Concepto, desde = t.Desde },
+            ct));
+        return f?.Dominio();
+    }
+
+    public Task EditarTarifa(Tarifa t, Dinero monto, DateOnly desde, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(t);
+        // La exclusión de traslapes no es diferible: si la versión se adelanta, primero se recorta la anterior; si se
+        // atrasa, primero se mueve la versión y luego se alarga la anterior.
+        const string anterior =
+            """
+            UPDATE catalogo.tarifa SET vigencia = daterange(lower(vigencia), @desde::date)
+             WHERE tipo_tramite::text = @tipo AND concepto = @concepto AND upper(vigencia) = @viejo::date;
+            """;
+        const string propia = "UPDATE catalogo.tarifa SET monto = @monto, vigencia = daterange(@desde::date, upper(vigencia)) WHERE tarifa_id = @id;";
+        return Conexion.ExecuteAsync(Cmd(
+            desde < t.Desde ? anterior + propia : propia + anterior,
+            new { id = t.Id, tipo = EnumBd.Texto(t.TipoTramite), concepto = t.Concepto, viejo = t.Desde, desde, monto = monto.ComoDecimal },
+            ct));
     }
 
     public async Task<IReadOnlyList<Tarifa>> TarifasVigentes(DateOnly hoy, CancellationToken ct = default) =>

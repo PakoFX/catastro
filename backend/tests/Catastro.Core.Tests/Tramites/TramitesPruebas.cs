@@ -215,12 +215,26 @@ public class DocumentosPruebas
         Assert.Equal(EstadoDocumento.EnRevisionManual,
             Documentos.Aplicar(EstadoDocumento.Validando, new EventoDocumento.EnviarARevision(), null).Estado);
         Assert.Throws<Validacion>(() => Documentos.Aplicar(EstadoDocumento.EnRevisionManual, new EventoDocumento.Rechazar(" "), Ven));
+        // #876: entre 5 y 2000 caracteres.
+        Assert.Throws<Validacion>(() => Documentos.Aplicar(EstadoDocumento.EnRevisionManual, new EventoDocumento.Rechazar("mal"), Ven));
+        Assert.Throws<Validacion>(() => Documentos.Aplicar(EstadoDocumento.EnRevisionManual, new EventoDocumento.Rechazar(new string('a', 2001)), Ven));
+        Assert.Equal(EstadoDocumento.Rechazado, Documentos.Aplicar(EstadoDocumento.EnRevisionManual, new EventoDocumento.Rechazar(new string('a', 2000)), Ven).Estado);
         var c = Documentos.Aplicar(EstadoDocumento.EnRevisionManual, new EventoDocumento.Rechazar("ilegible"), Ven);
         Assert.Equal((EstadoDocumento.Rechazado, (UsuarioId?)new UsuarioId(2)), (c.Estado, c.RevisadoPor));
         // El worker no aprueba a mano; ventanilla no toma la validación.
         Assert.Throws<Prohibido>(() => Documentos.Aplicar(EstadoDocumento.EnRevisionManual, new EventoDocumento.AprobarManual(), null));
         Assert.Throws<Prohibido>(() => Documentos.Aplicar(EstadoDocumento.Pendiente, new EventoDocumento.TomarValidacion(), Ven));
         Assert.Throws<TransicionInvalida>(() => Documentos.Aplicar(EstadoDocumento.Rechazado, new EventoDocumento.Vencer(), null));
+    }
+
+    /// <summary>#859: solo el Gestor deshace un rechazo, y solo de un documento rechazado.</summary>
+    [Fact]
+    public void ElRechazoSeDeshaceARevisionManual()
+    {
+        var c = Documentos.Aplicar(EstadoDocumento.Rechazado, new EventoDocumento.DeshacerRechazo(), Ven);
+        Assert.Equal((EstadoDocumento.EnRevisionManual, (UsuarioId?)new UsuarioId(2), (string?)null), (c.Estado, c.RevisadoPor, c.MotivoRechazo));
+        Assert.Throws<Prohibido>(() => Documentos.Aplicar(EstadoDocumento.Rechazado, new EventoDocumento.DeshacerRechazo(), null));
+        Assert.Throws<TransicionInvalida>(() => Documentos.Aplicar(EstadoDocumento.AprobadoManual, new EventoDocumento.DeshacerRechazo(), Ven));
     }
 
     /// <summary>#766: lo aprobado por error se rechaza con su motivo; aprobarlo otra vez no.</summary>

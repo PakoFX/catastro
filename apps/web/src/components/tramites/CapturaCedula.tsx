@@ -13,10 +13,17 @@ import { interpretarError } from '@/lib/api/cliente'
 import { getCapturaCedulaQueryKey, getCapturaCedulaQueryOptions, getCasoTramiteQueryOptions, getDetalleQueryOptions, useEnviarAFirma, useGuardarCaptura } from '@/lib/api/endpoints/tramites/tramites'
 import type { DatosCapturaOutput, DetalleTramiteOutput } from '@/lib/api/modelos'
 import { formatoPesos } from '@/lib/formato'
+import { aNumero, errorNumero, sePuedeEscribir, type NumeroConstruccion } from '@/lib/numeros-captura'
 import { etiquetaTerreno } from '@/lib/terreno'
 
 const USOS = { habitacional: 'Habitacional', comercial: 'Comercial', industrial: 'Industrial', indefinido: 'Sin definir' }
 const FISICOS = { baldio: 'Baldío', construido: 'Construido', en_construccion: 'En construcción', precaria: 'Precario' }
+// Cada número de una construcción: el prefijo de su id y su etiqueta.
+const NUMEROS: { campo: NumeroConstruccion; id: string; etiqueta: string }[] = [
+  { campo: 'anio', id: 'anio', etiqueta: 'Año' },
+  { campo: 'area_m2', id: 'area', etiqueta: 'Área m²' },
+  { campo: 'niveles', id: 'niv', etiqueta: 'Niveles' },
+]
 const SUELOS = { temporal: 'Temporal', riego: 'Riego', humedad: 'Humedad', arido: 'Árido', pantanoso: 'Pantanoso' }
 function Lista({
   id,
@@ -72,6 +79,8 @@ export function CapturaCedula({ folio, edita, deOficio = false, onEnviada }: { f
   const c = consulta.data?.data
   const [d, setD] = useState<DatosCapturaOutput>()
   const [error, setError] = useState('')
+  // Al intentar guardar se marcan todos los números que falten, aunque no se haya pasado por ellos.
+  const [intentado, setIntentado] = useState(false)
   useEffect(() => setD(c?.datos), [c?.datos])
 
   if (consulta.isError)
@@ -90,6 +99,13 @@ export function CapturaCedula({ folio, edita, deOficio = false, onEnviada }: { f
 
   async function enviar() {
     if (!d) return
+    const malo = d.construcciones.flatMap((x, i) => NUMEROS.filter((n) => errorNumero(n.campo, x[n.campo])).map((n) => `${n.id}-${i}`))[0]
+    setIntentado(!!malo)
+    if (malo) {
+      setError('Corrige los números marcados en las construcciones.')
+      document.getElementById(malo)?.focus()
+      return
+    }
     try {
       setError('')
       const r = await guardar.mutateAsync({ folio, data: d })
@@ -167,9 +183,10 @@ export function CapturaCedula({ folio, edita, deOficio = false, onEnviada }: { f
                 />
                 <Lista id={`est-${i}`} etiqueta="Conservación" valor={x.estado} opciones={opciones(c.conservaciones)} disabled={fijo} onCambiar={(v) => construccion(i, { estado: v ?? x.estado })} />
                 <Lista id={`ter-${i}`} etiqueta="Terminación" valor={x.terminacion} opciones={opciones(c.terminaciones)} disabled={fijo} onCambiar={(v) => construccion(i, { terminacion: v ?? x.terminacion })} />
-                <Texto id={`anio-${i}`} etiqueta="Año" tipo="number" valor={String(x.anio)} onCambiar={(v) => construccion(i, { anio: Math.trunc(Number(v)) })} />
-                <Texto id={`area-${i}`} etiqueta="Área m²" tipo="number" valor={String(x.area_m2)} onCambiar={(v) => construccion(i, { area_m2: Number(v) })} />
-                <Texto id={`niv-${i}`} etiqueta="Niveles" tipo="number" valor={String(x.niveles)} onCambiar={(v) => construccion(i, { niveles: Math.trunc(Number(v)) })} />
+                {NUMEROS.map((n) => (
+                  <CampoNumero key={n.campo} id={`${n.id}-${i}`} campo={n.campo} etiqueta={n.etiqueta} valor={x[n.campo]} fijo={fijo} intentado={intentado}
+                    onCambiar={(v) => construccion(i, { [n.campo]: v })} />
+                ))}
                 {!fijo && (
                   <Button type="button" variant="ghost" className="justify-self-start" onClick={() => setD({ ...d, construcciones: d.construcciones.filter((_, j) => j !== i) })}>
                     <Trash2 aria-hidden /> Quitar
@@ -229,11 +246,43 @@ export function CapturaCedula({ folio, edita, deOficio = false, onEnviada }: { f
   )
 }
 
-function Texto({ id, etiqueta, valor, tipo, onCambiar }: { id: string; etiqueta: string; valor: string; tipo?: 'number'; onCambiar: (v: string) => void }) {
+/** Un número de la construcción: no deja escribir letras ni signos y dice qué falta al salir del campo o al guardar. */
+function CampoNumero({ id, campo, etiqueta, valor, fijo, intentado, onCambiar }: {
+  id: string
+  campo: NumeroConstruccion
+  etiqueta: string
+  valor: number
+  fijo: boolean
+  intentado: boolean
+  onCambiar: (v: number) => void
+}) {
+  const [texto, setTexto] = useState('')
+  const [tocado, setTocado] = useState(false)
+  // Se respeta lo escrito («120.») mientras valga lo mismo; si el valor cambió por fuera, manda el valor.
+  const mostrado = Object.is(aNumero(texto), valor) ? texto : Number.isNaN(valor) ? '' : String(valor)
+  const error = !fijo && (tocado || intentado) ? errorNumero(campo, valor) : undefined
   return (
-    <div className="grid gap-1.5">
+    <div className="grid content-start gap-1.5">
       <Label htmlFor={id}>{etiqueta}</Label>
-      <Input id={id} className="disabled:cursor-default disabled:opacity-100" type={tipo} step={tipo ? 'any' : undefined} value={valor} onChange={(e) => onCambiar(e.target.value)} />
+      <Input
+        id={id}
+        type="text"
+        inputMode={campo === 'area_m2' ? 'decimal' : 'numeric'}
+        autoComplete="off"
+        className="disabled:cursor-default disabled:opacity-100"
+        value={mostrado}
+        aria-invalid={!!error}
+        aria-describedby={fijo ? undefined : `${id}-error`}
+        onBlur={() => setTocado(true)}
+        onChange={(e) => {
+          const nuevo = e.target.value.trim()
+          if (!sePuedeEscribir(campo, nuevo)) return
+          setTexto(nuevo)
+          onCambiar(aNumero(nuevo))
+        }}
+      />
+      {/* Renglón reservado: el error no mueve lo de abajo. */}
+      {!fijo && <p id={`${id}-error`} className="min-h-5 text-sd text-destructive">{error}</p>}
     </div>
   )
 }

@@ -4,16 +4,22 @@ import { FileCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { getPdfAcuseQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
 
+/** Cada 3 s durante 2 minutos. */
+const INTENTOS = 40
+
 /**
  * RF-TRA-03: el acuse de recibo firmado de la solicitud. El worker lo emite al pedir el trámite; mientras
  * tanto se pregunta cada 3 s (hasta 2 minutos). Listo o no, el botón ocupa lo mismo: sin brincos.
  */
 export function AcuseRecibo({ folio }: { folio: string }) {
-  const listo = useQuery({
+  const acuse = useQuery({
     ...getPdfAcuseQueryOptions(folio),
     retry: false,
-    refetchInterval: (q) => (q.state.status === 'success' || q.state.errorUpdateCount >= 40 ? false : 3000),
-  }).isSuccess
+    refetchInterval: (q) => (q.state.status === 'success' || q.state.errorUpdateCount >= INTENTOS ? false : 3000),
+  })
+  const listo = acuse.isSuccess
+  // #864: los trámites anteriores al acuse no lo tienen; pasados los 2 minutos ya no se dice «Preparando…».
+  const sinAcuse = !listo && acuse.errorUpdateCount >= INTENTOS
 
   return (
     <Button variant="outline" asChild={listo} disabled={!listo}>
@@ -24,7 +30,7 @@ export function AcuseRecibo({ folio }: { folio: string }) {
         </a>
       ) : (
         <>
-          <FileCheck aria-hidden /> Preparando acuse de recibo…
+          <FileCheck aria-hidden /> {sinAcuse ? 'Sin acuse de recibo' : 'Preparando acuse de recibo…'}
         </>
       )}
     </Button>

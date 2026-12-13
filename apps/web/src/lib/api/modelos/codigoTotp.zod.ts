@@ -3,12 +3,12 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.1.1
+ * OpenAPI spec version: 1.2.0
  */
 import * as zod from 'zod';
 
 export const CodigoTotp = zod.object({
-  "codigo": zod.string()
+  "codigo": zod.string().describe('Los 6 dígitos de la app autenticadora o un código de recuperación (`XXXX-XXXX`, RF-CTA-15).')
 })
 
 export type CodigoTotp = zod.input<typeof CodigoTotp>;

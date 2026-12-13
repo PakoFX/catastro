@@ -96,6 +96,12 @@ mapa: ## Levanta Martin (teselas públicas); requiere cartografía cargada
 # ---------------------------------------------------------------------
 #  Base de datos
 # ---------------------------------------------------------------------
+migracion: ## Crea una migración nueva con fecha y hora UTC: make migracion NOMBRE=algo_que_cambia
+	@[ -n "$(NOMBRE)" ] || { echo "  Falta el nombre: make migracion NOMBRE=algo_que_cambia"; exit 1; }
+	@f="db/migrations/$$(date -u +%Y%m%d%H%M)_$(NOMBRE).sql"; \
+	  [ ! -e "$$f" ] || { echo "  Ya existe $$f"; exit 1; }; \
+	  printf -- '-- %s\n' "$(NOMBRE)" > "$$f" && echo "  $$f"
+
 migrar: ## Aplica las migraciones pendientes (con el dueño de las tablas)
 ifneq ($(filter staging produccion,$(AMBIENTE)),)
 	$(COMPOSE) run --rm migraciones
@@ -134,7 +140,9 @@ ifneq ($(filter staging produccion,$(AMBIENTE)),)
 	$(error pagar no corre en $(AMBIENTE): ahí paga Openpay)
 endif
 	@[ -n "$(FOLIO)" ] || { echo "  Falta el folio: make pagar FOLIO=CAT-2026-000001"; exit 1; }
-	@$(CARGA_ENV) PERMITIR_DEMO=1 dotnet run --project backend/src/Catastro.Api -- pagar "$(FOLIO)"
+	@# #866: con la API corriendo sus DLL están ocupados; se usa lo ya compilado y solo se compila si no hay nada.
+	@[ -f backend/src/Catastro.Api/bin/Debug/net10.0/Catastro.Api.dll ] || dotnet build backend/src/Catastro.Api -v q
+	@$(CARGA_ENV) PERMITIR_DEMO=1 dotnet run --no-build --project backend/src/Catastro.Api -- pagar "$(FOLIO)"
 
 llave: ## Llave Ed25519 de desarrollo (secrets/, fuera del repo) del Director demo; otro Director: make llave CORREO=... KID=...
 ifneq ($(filter staging produccion,$(AMBIENTE)),)
@@ -187,6 +195,14 @@ capturas: ## Capturas del README desde la app local (antes: make all); escriben 
 
 # ---------------------------------------------------------------------
 PERFIL ?= humo
+liberar: ## Prepara una versión: rama release, versión, notas y PR a main. make liberar VERSION=1.2.0
+	@[ -n "$(VERSION)" ] || { echo "  Falta la versión: make liberar VERSION=1.2.0"; exit 1; }
+	@bash scripts/liberar.sh preparar $(VERSION)
+
+liberar-cerrar: ## Tras fusionar el release a main: etiqueta, release en GitHub y back-merge. make liberar-cerrar VERSION=1.2.0
+	@[ -n "$(VERSION)" ] || { echo "  Falta la versión: make liberar-cerrar VERSION=1.2.0"; exit 1; }
+	@bash scripts/liberar.sh cerrar $(VERSION)
+
 estres: ## Prueba de carga k6: PERFIL=humo|carga|estres|pico|resistencia (ERS §10.4)
 	@if [ "$(AMBIENTE)" = produccion ]; then echo "  No se estresa producción. Usa AMBIENTE=staging."; exit 1; fi
 	@mkdir -p tests/k6/resultados

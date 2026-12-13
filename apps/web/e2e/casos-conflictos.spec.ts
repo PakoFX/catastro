@@ -26,6 +26,7 @@ async function preparar(page: Page, sesion: object, estado = 'en_revision') {
     r.fulfill({ json: { asignado: s.asignado, mio: s.mio, falta_aceptar: false, visitas: [], tipos_documento: [], movimientos: [], devolucion: null } }),
   )
   await page.route(`${TRAMITE}/documentos/revisiones`, (r) => r.fulfill({ json: [] }))
+  await page.route('**/api/v1/consultas?**', (r) => r.fulfill({ json: [] }))
   return { s, detalle }
 }
 
@@ -102,6 +103,82 @@ test('#683 · el inicio del Gestor dice qué casos le asignaron o le quitaron', 
   await expect(page.getByRole('link', { name: FOLIO })).toHaveAttribute('href', `/personal/bandeja/${FOLIO}`)
 })
 
+test('La campanita del Gestor abre el expediente corregido', async ({ page }) => {
+  await preparar(page, gestor)
+  await page.route('**/api/v1/panel/resumen', (r) => r.fulfill({ json: {} }))
+  await page.route('**/api/v1/tramites?**', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+  await page.route('**/api/v1/casos/avisos', (r) => r.fulfill({ json: [{
+    folio: FOLIO, tipo: 'cedula', recibido: true, documentos_corregidos: true, creado_en: '2026-12-11T15:00:00Z',
+  }] }))
+  await page.goto('/personal')
+  await page.getByRole('button', { name: /Notificaciones, hay documentos corregidos/ }).click()
+  const lista = page.getByRole('dialog', { name: 'Notificaciones' })
+  await lista.getByRole('link', { name: new RegExp(`Documentos corregidos · ${FOLIO}`) }).click()
+  await expect(page).toHaveURL(`/personal/bandeja/${FOLIO}`)
+  await expect(lista).toHaveCount(0)
+})
+
+test('#916 · la campanita del Gestor avisa de los trámites nuevos, libres o que le tocaron por reparto', async ({ page }) => {
+  await preparar(page, gestor)
+  await page.route('**/api/v1/panel/resumen', (r) => r.fulfill({ json: {} }))
+  await page.route('**/api/v1/tramites?**', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+  await page.route('**/api/v1/casos/avisos', (r) => r.fulfill({ json: [
+    { folio: 'CAT-2026-000916', tipo: 'no_adeudo', recibido: false, por: null, lleva: null, motivo: null, nuevo: true, creado_en: '2026-12-12T15:00:00Z' },
+    { folio: FOLIO, tipo: 'cedula', recibido: true, por: null, lleva: 'Yo', motivo: 'Reparto automático', nuevo: true, creado_en: '2026-12-12T14:00:00Z' },
+  ] }))
+  await page.goto('/personal')
+  // El libre no es una asignación: no sale en «Asignaciones recientes».
+  await expect(page.getByText('Ya no lo llevas: está libre')).toHaveCount(0)
+  await page.getByRole('button', { name: /Notificaciones, hay trámites nuevos/ }).click()
+  const lista = page.getByRole('dialog', { name: 'Notificaciones' })
+  await expect(lista.getByText('Constancia de no adeudo · está libre en la bandeja.')).toBeVisible()
+  await expect(lista.getByText('Cédula catastral · te tocó por reparto.')).toBeVisible()
+  await lista.getByRole('link', { name: /Trámite nuevo · CAT-2026-000916/ }).click()
+  await expect(page).toHaveURL('/personal/bandeja/CAT-2026-000916')
+})
+
+test('#926 · el Director ve en su tablero y en la campana a quién pidió soltar un caso', async ({ page }) => {
+  await preparar(page, { ...director, permisos: [...director.permisos, 'caso:reasignar:todos'] })
+  await page.route('**/api/v1/panel/resumen', (r) => r.fulfill({ json: {} }))
+  await page.route('**/api/v1/tramites?**', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+  await page.route('**/api/v1/casos/solicitudes-soltar', (r) => r.fulfill({ json: [
+    { folio: FOLIO, tipo: 'cedula', gestor_id: 7, gestor: 'Gema Gestora', abiertos: 6, motivo: 'Tengo demasiados casos', pedido_en: '2026-12-12T15:00:00Z' },
+  ] }))
+  await page.goto('/personal')
+  const panel = page.getByRole('heading', { name: 'Solicitudes para soltar casos' }).locator('..')
+  await expect(panel).toContainText('Gema Gestora · 6 casos abiertos')
+  await expect(panel).toContainText('Tengo demasiados casos')
+  await page.getByRole('button', { name: /Notificaciones, hay solicitudes para soltar casos/ }).click()
+  const lista = page.getByRole('dialog', { name: 'Notificaciones' })
+  await lista.getByRole('link', { name: new RegExp(`Solicitud para soltar · ${FOLIO}`) }).click()
+  await expect(page).toHaveURL(`/personal/bandeja/${FOLIO}`)
+})
+
+test('#927 · la campanita del Gestor avisa de sus casos urgentes con su fecha límite', async ({ page }) => {
+  await preparar(page, gestor)
+  await page.route('**/api/v1/panel/resumen', (r) => r.fulfill({ json: {} }))
+  await page.route('**/api/v1/tramites?**', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+  await page.route('**/api/v1/casos/avisos', (r) => r.fulfill({ json: [
+    { folio: FOLIO, tipo: 'cedula', recibido: true, por: null, lleva: null, motivo: null, urgente: true, creado_en: '2026-12-15T00:00:00Z' },
+  ] }))
+  await page.goto('/personal')
+  // No es una asignación: no sale en «Asignaciones recientes».
+  await expect(page.getByText('Te lo asignó el reparto automático')).toHaveCount(0)
+  await page.getByRole('button', { name: /Notificaciones, hay casos urgentes/ }).click()
+  const lista = page.getByRole('dialog', { name: 'Notificaciones' })
+  await expect(lista.getByText('Cédula catastral · vence el 15 de diciembre de 2026.')).toBeVisible()
+  await lista.getByRole('link', { name: new RegExp(`Caso urgente · ${FOLIO}`) }).click()
+  await expect(page).toHaveURL(`/personal/bandeja/${FOLIO}`)
+})
+
+test('Dirección tiene campanita aunque su rol no revise documentos', async ({ page }) => {
+  await preparar(page, director)
+  await page.route('**/api/v1/panel/resumen', (r) => r.fulfill({ json: {} }))
+  await page.goto('/personal')
+  await page.getByRole('button', { name: 'Notificaciones', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'Notificaciones' }).getByText('No tienes notificaciones.')).toBeVisible()
+})
+
 test('#628 · antes de su fecha, la visita se mueve pero no se registra su resultado', async ({ page }) => {
   await preparar(page, gestor)
   const visita = { id: 3, programada: new Date(Date.now() + 5 * 86_400_000).toISOString(), nota: null, procede: null, resultado: null, realizada_en: null }
@@ -115,4 +192,28 @@ test('#628 · antes de su fecha, la visita se mueve pero no se registra su resul
   await page.reload()
   await expect(page.getByRole('button', { name: 'Registrar visita' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Cambiar fecha de visita' })).toHaveCount(0)
+})
+
+test('#859 · un rechazo por error se deshace y el documento vuelve a revisión', async ({ page }) => {
+  const { s, detalle } = await preparar(page, gestor)
+  s.documento = 'rechazado'
+  await page.route(`${TRAMITE}/documentos/9/deshacer-rechazo`, (r) => {
+    s.documento = 'en_revision_manual'
+    return r.fulfill({ json: detalle() })
+  })
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await expect(page.getByRole('button', { name: 'Aprobar Predial' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Deshacer rechazo de Predial' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Deshacer rechazo' }).click()
+  await expect(page.getByText('Predial: vuelve a revisión')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Aprobar Predial' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Deshacer rechazo de Predial' })).toHaveCount(0)
+})
+
+test('#859 · en observaciones el rechazo ya no se deshace', async ({ page }) => {
+  const { s } = await preparar(page, gestor, 'observaciones')
+  s.documento = 'rechazado'
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await expect(page.getByText('Predial', { exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /Deshacer rechazo/ })).toHaveCount(0)
 })

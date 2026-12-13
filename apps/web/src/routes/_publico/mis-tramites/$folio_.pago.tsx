@@ -1,3 +1,4 @@
+import { RequiereIdentidad } from '@/components/acceso/IdentidadPrimero'
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { useQuery } from '@tanstack/react-query'
@@ -21,7 +22,12 @@ export const Route = createFileRoute('/_publico/mis-tramites/$folio_/pago')({
   // `?id=` con el que Openpay regresa del 3D Secure: se verifica una vez al llegar.
   validateSearch: z.object({ id: z.string().regex(/^[a-z0-9]{1,40}$/).optional().catch(undefined) }),
   head: ({ params }) => ({ meta: [{ title: `Pago ${params.folio} · Catastro Coatzacoalcos` }] }),
-  component: Pago,
+  // RF-CTA-16: sin validar la identidad, la cuenta ciudadana ve «Antes valida tu identidad».
+  component: () => (
+    <RequiereIdentidad>
+      <Pago />
+    </RequiereIdentidad>
+  ),
 })
 
 function Pago() {

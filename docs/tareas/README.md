@@ -13,6 +13,8 @@
 | Pako | PakoFX | [issues abiertos](https://github.com/PakoFX/catastro/issues?q=is%3Aissue+is%3Aopen+label%3Apako) |
 | De todos | — | [issues abiertos](https://github.com/PakoFX/catastro/issues?q=is%3Aissue+is%3Aopen+label%3Aequipo) |
 
+> **Los módulos de Pako están abiertos.** Mientras Pako tenga poco tiempo, cualquiera puede trabajar lo que dice «Pako» en estas tablas sin pedir permiso: comenta en el issue que lo tomas. Pako sigue siendo su dueño y de vez en cuando arregla alguno.
+
 > **Todo el proyecto tiene dueño.** Estas tablas cubren cada requisito de la ERS, cada carpeta del backend, cada pantalla y componente de la web, las migraciones, las pruebas, la documentación y la infraestructura. Si algo de tu lista falla, es tuyo aunque lo haya escrito otra persona. Si crees que algo no está aquí, revisa primero la sección 7. Si de verdad no está, se agrega en un PR antes de seguir. Nadie puede decir «eso no me tocó».
 
 ---
@@ -172,7 +174,6 @@
 | `docs/diagramas/`: BPMN (`bpmn-roles.drawio`) | Miguel, que coordina; cada quien revisa los flujos de su módulo |
 | `docs/prototipo/`, `docs/diseno/`, `docs/identidad/`, `docs/capturas/` | Kat |
 | `docs/especificacion/`, `docs/plantillas/` (LaTeX), `docs/arquitectura.md`, `docs/despliegue.md` | Pako |
-| `docs/registro-cambios.md` | Cada quien, la entrada de su cambio |
 | `docs/versiones/`, `docs/README.md`, `PLAN.md`, `README.md`, `AGENTS.md`, `docs/guia-equipo.md`, `.agents/skills/` | Pako |
 | `.github/workflows/`, `docker-compose.yml`, `infra/` (Caddy, Martin, Postgres, web), `Makefile`, `.env.example`, la VPS y los respaldos | Pako |
 | `scripts/efirma-demo.sh` | César |
@@ -190,7 +191,7 @@
   3. Si tampoco, quien lo encontró crea el issue con la etiqueta `equipo` y abre un PR que lo agregue a estas tablas con su dueño.
 
   Mientras no tenga dueño, **lo que hay que hacer es anotarlo**, no ignorarlo.
-- **Para cambiar de dueño** una parte hace falta el acuerdo de las dos personas y un PR que cambie esta tabla, con su entrada en el registro de cambios.
+- **Para cambiar de dueño** una parte hace falta el acuerdo de las dos personas y un PR que cambie esta tabla.
 
 ---
 

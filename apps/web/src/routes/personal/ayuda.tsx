@@ -24,9 +24,9 @@ const SECCIONES: { titulo: string; preguntas: { pregunta: string; respuesta: Rea
         pregunta: '¿Cómo tomo un caso y qué pasa si nadie lo toma?',
         respuesta: (
           <p>
-            En la bandeja, abre un trámite libre y pulsa <strong>Tomar</strong>: desde ese momento lo llevas tú. Lo que nadie
-            toma en un día hábil se reparte solo al Gestor activo con menos casos abiertos (en empate, al que lleva más
-            tiempo sin recibir uno).
+            Cada trámite que llega a revisión o a pagado se reparte solo, en ese momento, al Gestor activo que menos casos
+            ha recibido en el mes (en empate, al que lleva más tiempo sin recibir uno), así que no castiga a quien termina
+            rápido. Si ves uno libre en la bandeja, pulsa <strong>Tomar</strong> y desde ese momento lo llevas tú.
           </p>
         ),
       },
@@ -43,9 +43,9 @@ const SECCIONES: { titulo: string; preguntas: { pregunta: string; respuesta: Rea
         pregunta: '¿Cómo le paso un caso a un compañero?',
         respuesta: (
           <p>
-            Pulsa <strong>Soltar</strong> y escribe el motivo: el caso vuelve a quedar libre para que otro lo tome (o para
-            el reparto). Si debe ir a una persona en particular, pídele al Director que lo reasigne; él también deja el
-            motivo.
+            Pulsa <strong>Pedir soltar el caso</strong> y escribe el motivo. Lo sigues llevando hasta que el Director decida:
+            si lo aprueba, el caso pasa en ese momento al compañero que él elija (o al que elija el sistema); si no, sigue
+            contigo y te llega su motivo en los avisos. Así ningún caso se queda sin quién lo atienda.
           </p>
         ),
       },
@@ -98,12 +98,31 @@ const SECCIONES: { titulo: string; preguntas: { pregunta: string; respuesta: Rea
     titulo: 'Estados y plazos',
     preguntas: [
       {
+        pregunta: '¿Cómo contesto las consultas de los ciudadanos?',
+        respuesta: (
+          <p>
+            En «Consultas de ciudadanos» están las que atiendes y las libres; también te llegan a la campana y por correo. La de
+            un trámite la atiende quien lleva el caso; la general se reparte. Contesta en 2 días hábiles como máximo (pasado eso
+            sale «Atrasada»). Es una guía: no pidas datos personales y, si hace falta un trámite, pega el enlace de su pantalla
+            (por ejemplo /tramites/cedula). El ciudadano escribe por turnos y hasta 5 veces; ciérrala con una nota cuando quede
+            resuelta. Se cierra sola cuando el trámite termina.
+          </p>
+        ),
+      },
+      {
         pregunta: '¿Qué significa cada estado y el plazo de 15 días hábiles?',
         respuesta: (
           <div className="space-y-2">
             <p>
               Cada trámite tiene 15 días hábiles desde la solicitud; la bandeja marca los que vencen pronto o ya vencieron.
               Los días inhábiles del catálogo no cuentan.
+            </p>
+            <p>
+              La bandeja va por prioridad. <strong>Urgente</strong>: la cédula o la constancia vencida o con 3 días hábiles o
+              menos (también te llega en la campana). <strong>Alta</strong>: ya pasó más de la mitad del plazo, un documento
+              espera revisión desde hace 2 días hábiles o más, o un movimiento (alta, fusión, subdivisión, baja o cambio de
+              propietario) lleva 10 días hábiles o más. Dentro de cada una va primero el que vence antes. Si prefieres verlos
+              por fecha, elige «Más recientes» en «Ordenar por».
             </p>
             <ul className="list-disc space-y-1 pl-5">
               {Object.values(ESTADOS_TRAMITE).map((e) => (

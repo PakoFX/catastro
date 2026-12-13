@@ -14,8 +14,12 @@ function frase(m: MovimientoCasoOutput) {
       return `${m.por ?? m.a ?? 'Un Gestor'} tomó el caso.`
     case 'soltar':
       return `${m.de ?? 'El Gestor'} soltó el caso.`
+    case 'pedir_soltar':
+      return `${m.de ?? 'El Gestor'} pidió soltar el caso.`
+    case 'rechazar_soltar':
+      return `${m.por ?? 'El Director'} no aprobó que ${m.de ?? 'el Gestor'} soltara el caso; lo sigue llevando.`
     case 'reparto':
-      return `Reparto automático: nadie lo tomó en un día hábil y pasó a ${m.a ?? nadie}.`
+      return `Reparto automático: pasó a ${m.a ?? nadie}, el Gestor que menos casos había recibido en el mes.`
     case 'reasignar':
       // MIG-14 (#452): sin Gestor anterior es una asignación (Director o Administrador).
       return m.de ? `${m.por ?? 'El Director'} lo reasignó de ${m.de} a ${m.a ?? nadie}.` : `${m.por ?? 'El Director'} se lo asignó a ${m.a ?? nadie}.`

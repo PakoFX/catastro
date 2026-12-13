@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { sinBrincos } from './sinBrincos'
+import { datosCuenta } from './datos-cuenta'
 
 // Mis predios con el mapa a pantalla completa: el mapa llena todo bajo el encabezado y el panel (lista, ficha y
 // acciones) flota encima; a la izquierda en escritorio, abajo en el teléfono. API simulada (page.route).
@@ -55,6 +56,20 @@ async function simularApi(page: Page) {
 const mapa = (page: Page) => page.getByRole('region', { name: /Mapa de tus predios/ })
 const panel = (page: Page) => page.getByRole('region', { name: 'Mis predios' })
 
+test('Una cuenta sin predios puede identificar cómo agregar uno', async ({ page }) => {
+  await simularApi(page)
+  await page.route('**/api/v1/predios/mios', (r) => r.fulfill({ json: [] }))
+  await page.goto('/mis-predios')
+  await expect(page.getByRole('link', { name: 'Mis recibos', exact: true })).toHaveAttribute('href', '/recibos')
+  await expect(panel(page).getByText(/Abre «Agregar predios» sobre el mapa/)).toBeVisible()
+  await page.getByText('Agregar predios', { exact: true }).click()
+  await expect(page.getByText(/Si ya está a tu nombre en el padrón/)).toBeVisible()
+  await expect(page.getByText(/Si aún no está en el padrón/)).toBeVisible()
+  await expect(page.getByText(/Si está registrado a nombre de otra persona/)).toBeVisible()
+  await page.getByRole('button', { name: 'Vincular predio', exact: true }).click()
+  await expect(page.getByRole('dialog').getByText(/copia el folio del último recibo predial/)).toBeVisible()
+})
+
 test('RF-MAP-04 · el mapa llena la pantalla bajo el encabezado, sin pie de página, y el panel flota encima', async ({ page }) => {
   await simularApi(page)
   await page.goto('/mis-predios')
@@ -64,10 +79,16 @@ test('RF-MAP-04 · el mapa llena la pantalla bajo el encabezado, sin pie de pág
   const m = (await mapa(page).boundingBox())!
   expect(m.x).toBe(0)
   expect(Math.round(m.width)).toBe(ventana.width)
-  expect(Math.round(m.y + m.height)).toBe(ventana.height)
+  const leyenda = page.getByRole('list', { name: 'Simbología del mapa' })
+  await expect(leyenda).toBeInViewport({ ratio: 1 })
+  for (const texto of ['Colonia', 'Región', 'Manzana', 'Selección', 'Casa', 'Predio propio']) {
+    await expect(leyenda.getByText(texto, { exact: true })).toBeVisible()
+  }
+  const caja = (await leyenda.boundingBox())!
+  expect(caja.y).toBeCloseTo(m.y + m.height, 0)
+  expect(caja.y + caja.height).toBeCloseTo(ventana.height, 0)
   await expect(page.getByRole('contentinfo')).toHaveCount(0)
-  const ayuda = page.getByRole('link', { name: 'Ayuda', exact: true })
-  await expect(ayuda).toHaveAttribute('href', '/ayuda')
+  const ayuda = page.getByRole('button', { name: '¿Te ayudo?' })
   await ayuda.click({ trial: true })
   await page.getByRole('button', { name: 'Plano', exact: true }).click({ trial: true })
 
@@ -468,28 +489,16 @@ test('EVE-8 · el diálogo recuerda la última solicitud por nombre y su motivo 
   await expect(dialogo.getByText('El Gestor rechazó el predio que termina en 0008: La INE no corresponde al dueño')).toBeVisible()
 })
 
-test('#688 · RF-VIN-01 · al vincular un predio se quita el aviso de identidad sin recargar', async ({ page }) => {
+test('RF-CTA-16 · sin validar la identidad, «Mis predios» no ofrece vincular: pide validarla primero', async ({ page }) => {
   await simularApi(page)
-  let probada = false
   await page.route('**/api/v1/cuentas/identidad', (r) =>
-    r.fulfill({ json: { estado: 'sin_enviar', probada, tipo_persona: 'fisica', motivo: null, documentos: [] } }),
+    r.fulfill({ json: { estado: 'sin_enviar', probada: false, tipo_persona: 'fisica', motivo: null, documentos: [], datos: datosCuenta } }),
   )
-  await page.route('**/api/v1/predios/vincular/sugerencias', (r) => r.fulfill({ json: { identificador: null, predios: [] } }))
-  await page.route('**/api/v1/predios/vincular', (r) => {
-    probada = true
-    return r.fulfill({ json: mio(B, '0104000010100100700002', 'Juárez') })
-  })
   await page.goto('/mis-predios')
-  const aviso = page.getByText('valida tu identidad para verlos', { exact: false })
-  await expect(aviso).toBeVisible({ timeout: 15_000 })
-  await page.getByText('Agregar predios', { exact: true }).click()
-  await page.getByRole('button', { name: 'Vincular predio' }).click()
-  const dialogo = page.getByRole('dialog', { name: 'Vincular un predio' })
-  await dialogo.getByRole('textbox', { name: 'CURP o RFC del propietario' }).fill('LOOA531113HTCPBN07')
-  await dialogo.getByRole('textbox', { name: 'Folio del último recibo predial' }).fill('TES-2026-0001234')
-  await dialogo.getByRole('button', { name: 'Vincular', exact: true }).click()
-  await expect(page.getByText('Predio vinculado')).toBeVisible()
-  await expect(aviso).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Antes valida tu identidad' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('Agregar predios', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Mis predios', level: 1 })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Ir a Mi identidad' })).toHaveAttribute('href', '/identidad')
 })
 
 test('#638 · RF-VIN-01 · con los datos de otra persona se espera a que el dueño acepte', async ({ page }) => {
@@ -506,4 +515,32 @@ test('#638 · RF-VIN-01 · con los datos de otra persona se espera a que el due�
   await expect(page.getByText('Verás el predio cuando el dueño acepte', { exact: false })).toBeVisible()
   await expect(dialogo).toHaveCount(0)
   await expect(page.getByText('Predio vinculado')).toHaveCount(0)
+})
+
+test('#855 · RF-VIN-02 · con la identidad validada, vincular habla solo del predio de otra persona', async ({ page }) => {
+  await simularApi(page)
+  await page.route('**/api/v1/cuentas/identidad', (r) =>
+    r.fulfill({ json: { probada: true, tipo_persona: 'fisica', estado: 'validada', documentos: [], datos: datosCuenta } }),
+  )
+  await page.goto('/mis-predios')
+  await page.getByText('Agregar predios', { exact: true }).click()
+  await expect(page.getByText(/Tus predios del padrón ya aparecen solos/)).toBeVisible()
+  await page.getByRole('button', { name: 'Vincular predio', exact: true }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Vincular un predio' })
+  await expect(dialogo.getByText(/Para el predio de otra persona/)).toBeVisible()
+  await expect(dialogo.getByRole('link', { name: 'Mi identidad' })).toHaveCount(0)
+})
+
+test('RF-MAP-01 · #912 al alejar hasta el tope, la ciudad sigue llenando el mapa', async ({ page }) => {
+  await simularApi(page)
+  await page.route('**/api/v1/predios/mios', (r) => r.fulfill({ json: [] }))
+  await page.goto('/mis-predios')
+  // Abre en z14. Con el tope viejo (z11) hacían falta tres clics; ahora el mínimo es el zoom con el que la mancha
+  // urbana cubre el mapa (~12 en escritorio y en el teléfono), así que al segundo clic ya no se aleja más.
+  const alejar = page.getByRole('button', { name: 'Zoom out' })
+  await expect(alejar).toBeEnabled({ timeout: 15_000 })
+  await alejar.click()
+  await expect(alejar).toBeEnabled()
+  await alejar.click()
+  await expect(alejar).toBeDisabled()
 })

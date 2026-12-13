@@ -1,4 +1,5 @@
 using Catastro.Core;
+using Catastro.Core.Predios;
 using Catastro.Core.Puertos;
 using Catastro.Core.Tramites;
 using Catastro.Core.Valores;
@@ -28,7 +29,10 @@ public sealed partial class PgTx : IRepoTramites
         long? OrdenId,
         string? OrdenEstado,
         DateOnly? OposicionHasta,
-        bool? Mio);
+        bool? Mio,
+        int? Corregidos,
+        int? DiasTranscurridos,
+        int? DocumentoEsperando);
 
     private static ResumenTramite AResumen(FilaResumen f) => new(
         f.Folio,
@@ -44,7 +48,14 @@ public sealed partial class PgTx : IRepoTramites
         f.DiasHabiles,
         f.Devolucion,
         f.OrdenId is { } o ? new OrdenDelTramite(o, f.OrdenEstado!, f.OposicionHasta) : null,
-        f.Mio);
+        f.Mio,
+        f.Corregidos,
+        f.DiasTranscurridos,
+        f.DocumentoEsperando,
+        // #927: la prioridad es para el personal (quien recibe «mio») y solo en casos abiertos.
+        f.Mio is not null && f.DiasHabiles is { } restan && f.DiasTranscurridos is { } llevan
+            ? Prioridades.De(EnumBd.Parse<TipoTramite>(f.Tipo), restan, llevan, f.DocumentoEsperando)
+            : null);
 
     /// <remarks>#689: el predio de un alta aún no tiene calle oficial; su dirección es el domicilio que declaró quien la pidió.</remarks>
     private const string ColumnasResumen =
@@ -55,7 +66,56 @@ public sealed partial class PgTx : IRepoTramites
         pf.uuid_publico AS predio_uuid, pf.clave_catastral::text AS clave,
         coalesce(nullif(concat_ws(' ', pf.calle_frente, pf.numero_postal), ''),
                  (SELECT d.domicilio_declarado FROM cartografia.predio d WHERE d.predio_id = pf.predio_id)) AS direccion,
-        """ + AsignadoYPlazo + ", " + Devolucion + ", " + OrdenYMio;
+        """ + AsignadoYPlazo + ", " + Devolucion + ", " + OrdenYMio + ", " + Corregidos + ", " + Antiguedad;
+
+    /// <summary>
+    /// #927: días hábiles que lleva abierto el trámite y, para el personal, los que lleva esperando revisión el documento
+    /// más viejo (el último archivo de cada requisito en <c>en_revision_manual</c>). Con ellos se calcula la prioridad.
+    /// </summary>
+    private const string Antiguedad =
+        """
+        CASE WHEN t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado')
+             THEN -tramites.dias_habiles_hasta((t.fecha_solicitud AT TIME ZONE 'America/Mexico_City')::date) END AS dias_transcurridos,
+        CASE WHEN seguridad.rol_actual() IN ('GES', 'DIR', 'ADM') AND t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado') THEN (
+            SELECT -tramites.dias_habiles_hasta(min((v.subido_en AT TIME ZONE 'America/Mexico_City')::date))
+              FROM (SELECT DISTINCT ON (d.tipo_documento_id) d.estado, d.subido_en
+                      FROM tramites.documento d WHERE d.tramite_id = t.tramite_id
+                     ORDER BY d.tipo_documento_id, d.documento_id DESC) v
+             WHERE v.estado = 'en_revision_manual'
+        ) END AS documento_esperando
+        """;
+
+    /// <summary>
+    /// #927: la regla de <see cref="Prioridades.De"/> en SQL, para ordenar la bandeja completa (no solo la página). Usa
+    /// las columnas de <see cref="ColumnasResumen"/> y los umbrales de Core como parámetros.
+    /// </summary>
+    private const string PrioridadSql =
+        """
+        CASE WHEN x.dias_habiles IS NULL OR x.dias_transcurridos IS NULL THEN 0
+             WHEN x.tipo = ANY(@con_plazo) AND x.dias_habiles <= @urgente THEN 2
+             WHEN x.tipo = ANY(@con_plazo) AND x.dias_transcurridos * 2 > x.dias_habiles + x.dias_transcurridos THEN 1
+             WHEN NOT x.tipo = ANY(@con_plazo) AND x.dias_transcurridos >= @sin_plazo THEN 1
+             WHEN coalesce(x.documento_esperando, 0) >= @documento THEN 1
+             ELSE 0 END
+        """;
+
+    /// <summary>
+    /// #858: cuántos requisitos tienen como último archivo uno que corrige a otro rechazado y que nadie ha revisado. Así el
+    /// Gestor sabe que el solicitante ya respondió. Para GES, DIR y ADM.
+    /// </summary>
+    private const string Corregidos =
+        """
+        CASE WHEN seguridad.rol_actual() IN ('GES', 'DIR', 'ADM') THEN (
+            SELECT count(*)::int
+              FROM (SELECT DISTINCT ON (d.tipo_documento_id) d.documento_id, d.tipo_documento_id, d.estado
+                      FROM tramites.documento d WHERE d.tramite_id = t.tramite_id
+                     ORDER BY d.tipo_documento_id, d.documento_id DESC) v
+             WHERE v.estado IN ('pendiente', 'validando', 'en_revision_manual')
+               AND EXISTS (SELECT 1 FROM tramites.documento a
+                            WHERE a.tramite_id = t.tramite_id AND a.tipo_documento_id = v.tipo_documento_id
+                              AND a.documento_id < v.documento_id AND a.estado = 'rechazado')
+        ) END AS corregidos
+        """;
 
     /// <summary>
     /// #636 (RF-VIN-04): el titular del trámite. En la cédula y la constancia de un predio en copropiedad lleva
@@ -112,11 +172,11 @@ public sealed partial class PgTx : IRepoTramites
     {
         ArgumentNullException.ThrowIfNull(nuevo);
         if (await Conexion.ExecuteScalarAsync<bool>(Cmd(
-            "SELECT NOT u.identidad_probada AND r.base = 'MOR' FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id) WHERE u.usuario_id = @u",
+            "SELECT NOT u.identidad_probada AND r.base IN ('CIU', 'MOR') FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id) WHERE u.usuario_id = @u",
             new { u = nuevo.SolicitanteId.Valor },
             ct)))
         {
-            throw new Prohibido("tu cuenta de persona moral aún no está validada");
+            throw new Prohibido(IdentidadPrimero.Motivo);
         }
         var (id, folio) = await Conexion.QuerySingleAsync<(long, string)>(Cmd(
             """
@@ -361,16 +421,24 @@ public sealed partial class PgTx : IRepoTramites
             estado = filtro.Estado?.Texto(),
             tipo = filtro.Tipo?.Texto(),
             abiertos = filtro.Abiertos,
+            con_plazo = Prioridades.ConPlazoLegal.Select(x => x.Texto()).ToArray(),
+            urgente = Prioridades.UrgenteConDiasRestantes,
+            sin_plazo = Prioridades.SinPlazoLegalAlta,
+            documento = Prioridades.DocumentoEsperandoAlta,
             limite = filtro.Paginacion.Limite,
             desplazamiento = filtro.Paginacion.Desplazamiento,
         };
         var total = await Conexion.ExecuteScalarAsync<long>(Cmd($"SELECT count(*) FROM tramites.tramite t {donde}", p, ct));
         var filas = await Conexion.QueryAsync<FilaResumen>(Cmd(
             $"""
-            SELECT {ColumnasResumen}
-            {JoinsResumen}
-            {donde}
-            ORDER BY t.fecha_solicitud DESC, t.tramite_id DESC
+            SELECT x.* FROM (
+                SELECT {ColumnasResumen}
+                {JoinsResumen}
+                {donde}
+            ) x
+            -- #927: la bandeja va por prioridad y, dentro de cada una, el que vence antes; «Mis trámites» y quien
+            -- elige «recientes», del más nuevo al más viejo.
+            ORDER BY {(filtro.PorPrioridad ? $"{PrioridadSql} DESC, x.fecha_limite, " : "")}x.fecha_solicitud DESC, x.folio DESC
             LIMIT @limite OFFSET @desplazamiento
             """,
             p,
@@ -403,7 +471,10 @@ public sealed partial class PgTx : IRepoTramites
         DateTime Ahora,
         string? Predial,
         bool SinCuenta,
-        bool DeOficio);
+        bool DeOficio,
+        int? Corregidos,
+        int? DiasTranscurridos,
+        int? DocumentoEsperando);
 
     private sealed record FilaEvento(string? De, string A, string? Motivo, DateTime CreadoEn, string? ActorRol, string? ActorNombre, bool EsSolicitante);
 
@@ -432,7 +503,7 @@ public sealed partial class PgTx : IRepoTramites
                                    ELSE 'al_corriente' END
                          FROM tramites.tramite_predio tp LEFT JOIN cartografia.predio pv ON pv.predio_id = tp.predio_id
                         WHERE tp.tramite_id = t.tramite_id) END AS predial,
-                   t.solicitante_id IS NULL AS sin_cuenta, t.de_oficio
+                   t.solicitante_id IS NULL AS sin_cuenta, t.de_oficio, {Corregidos}, {Antiguedad}
             {JoinsResumen}
             WHERE t.folio = @folio
             """,
@@ -462,7 +533,8 @@ public sealed partial class PgTx : IRepoTramites
             "SELECT gestor, director FROM tramites.responsables_tramite(@id)", new { id = f.TramiteId }, ct));
         var (requisitos, documentos) = await Expediente(folio, ct);
         var resumen = AResumen(new FilaResumen(
-            f.Folio, f.Tipo, f.Estado, f.FechaSolicitud, f.FechaLimite, f.Titular, f.PredioUuid, f.Clave, f.Direccion, f.Asignado, f.DiasHabiles, f.Devolucion, f.OrdenId, f.OrdenEstado, f.OposicionHasta, f.Mio));
+            f.Folio, f.Tipo, f.Estado, f.FechaSolicitud, f.FechaLimite, f.Titular, f.PredioUuid, f.Clave, f.Direccion, f.Asignado, f.DiasHabiles, f.Devolucion, f.OrdenId, f.OrdenEstado, f.OposicionHasta, f.Mio, f.Corregidos,
+            f.DiasTranscurridos, f.DocumentoEsperando));
         // DIO-12: la hora es la de la base, la misma que fecha los eventos.
         var cancelacion = !f.EsMio ? null
             : f.DeOficio ? Cancelacion.EvaluarExento(resumen.Estado)

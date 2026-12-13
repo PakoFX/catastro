@@ -16,6 +16,9 @@ public sealed record SolicitudTramite(string Tipo, Guid Predio);
 /// <param name="Devolucion">RF-CAS-04 (#236) y MIG-9 (#308): motivo de la última devolución del Director (cobros, trazo, cédula, constancia o movimiento) mientras el caso no vuelva a él; solo para el personal.</param>
 /// <param name="Orden">MIG-11 (#310): la orden de trabajo más reciente del trámite; solo para el personal.</param>
 /// <param name="Mio">MIG-11 (#310): el caso lo lleva quien consulta; <c>null</c> para quien no es del personal.</param>
+/// <param name="DiasTranscurridos">#927: días hábiles desde que se solicitó; <c>null</c> si terminó.</param>
+/// <param name="DocumentoEsperando">#927: días hábiles que lleva esperando revisión el documento más viejo; <c>null</c> si no hay o no es del personal.</param>
+/// <param name="Prioridad">#927: <c>urgente</c>, <c>alta</c> o <c>normal</c>; solo para el personal y en casos abiertos.</param>
 public sealed record ResumenTramiteDto(
     string Folio,
     string Tipo,
@@ -30,19 +33,26 @@ public sealed record ResumenTramiteDto(
     int? DiasHabiles,
     string? Devolucion,
     OrdenDelTramite? Orden,
-    bool? Mio)
+    bool? Mio,
+    int? Corregidos,
+    int? DiasTranscurridos = null,
+    int? DocumentoEsperando = null,
+    string? Prioridad = null)
 {
     public static ResumenTramiteDto De(ResumenTramite r)
     {
         ArgumentNullException.ThrowIfNull(r);
-        return new(r.Folio, r.Tipo.Texto(), r.Estado.Texto(), r.FechaSolicitud, r.FechaLimite, r.Titular, r.PredioUuid, r.Clave, r.Direccion, r.Asignado, r.DiasHabiles, r.Devolucion, r.Orden, r.Mio);
+        return new(r.Folio, r.Tipo.Texto(), r.Estado.Texto(), r.FechaSolicitud, r.FechaLimite, r.Titular, r.PredioUuid, r.Clave, r.Direccion, r.Asignado, r.DiasHabiles, r.Devolucion, r.Orden, r.Mio,
+            r.Corregidos, r.DiasTranscurridos, r.DocumentoEsperando, r.Prioridad?.Texto());
     }
 }
 
 /// <param name="Quien">Quién lo hizo: el nombre para el personal; para el ciudadano, el rol, «Solicitante» o «Sistema».</param>
 public sealed record EventoTramiteDto(string? De, string A, string? Motivo, DateTimeOffset CreadoEn, string? Quien);
 
-public sealed record DocumentoTramiteDto(long Id, string Estado, string Mime, int Bytes, string? MotivoRechazo, DateTimeOffset SubidoEn);
+/// <param name="Anterior">#858: el documento rechazado que este vino a corregir, con su motivo; <c>null</c> si no corrige nada.</param>
+/// <param name="TomadoDe">#918: folio del trámite anterior de donde se tomó el documento ya aprobado; <c>null</c> si se subió aquí.</param>
+public sealed record DocumentoTramiteDto(long Id, string Estado, string Mime, int Bytes, string? MotivoRechazo, DateTimeOffset SubidoEn, bool DeMiIdentidad, RechazoAnterior? Anterior, string? TomadoDe);
 
 /// <summary>Una revisión manual del expediente (RF-DOC-07).</summary>
 /// <param name="Resultado"><c>aprobado_manual</c> o <c>rechazado</c>.</param>
@@ -103,7 +113,11 @@ public sealed record DetalleTramiteDto(
     OrdenDelTramite? Orden,
     bool? Mio,
     bool SinCuenta,
-    AltaDeclarada? Alta = null)
+    AltaDeclarada? Alta = null,
+    int? Corregidos = null,
+    int? DiasTranscurridos = null,
+    int? DocumentoEsperando = null,
+    string? Prioridad = null)
 {
     public static DetalleTramiteDto De(DetalleTramite d)
     {
@@ -115,7 +129,7 @@ public sealed record DetalleTramiteDto(
             [.. d.Eventos.Select(e => new EventoTramiteDto(e.De?.Texto(), e.A.Texto(), e.Motivo, e.CreadoEn, e.Actor is null ? null : ReglasActores.Quien(e.Actor)))],
             [.. d.Requisitos.Select(q => new RequisitoTramite(q.Clave, q.Nombre, q.Obligatorio, q.Condicion,
                 d.Documentos.FirstOrDefault(x => x.Clave == q.Clave) is { } x
-                    ? new DocumentoTramiteDto(x.Id.Valor, x.Estado.Texto(), x.Mime, x.Bytes, x.MotivoRechazo, x.SubidoEn)
+                    ? new DocumentoTramiteDto(x.Id.Valor, x.Estado.Texto(), x.Mime, x.Bytes, x.MotivoRechazo, x.SubidoEn, x.DeMiIdentidad, x.Anterior, x.TomadoDe)
                     : null))],
             d.Gestor,
             d.Director,
@@ -127,7 +141,11 @@ public sealed record DetalleTramiteDto(
             r.Orden,
             r.Mio,
             d.SinCuenta,
-            d.Alta);
+            d.Alta,
+            r.Corregidos,
+            r.DiasTranscurridos,
+            r.DocumentoEsperando,
+            r.Prioridad?.Texto());
     }
 }
 
@@ -142,18 +160,26 @@ public sealed record ConsultaTramites(
     [property: FromQuery(Name = "por_pagina")] int? PorPagina,
     [property: FromQuery(Name = "caso")] string? Caso,
     [property: FromQuery(Name = "gestor")] long? Gestor = null,
-    [property: FromQuery(Name = "persona")] string? Persona = null)
+    [property: FromQuery(Name = "persona")] string? Persona = null,
+    [property: FromQuery(Name = "orden")] string? Orden = null)
 {
-    public FiltroTramites Filtro(bool abiertosPorOmision) => new(
+    /// <param name="bandeja">#927: la bandeja del personal ordena por prioridad, salvo que pida <c>orden=recientes</c>.</param>
+    public FiltroTramites Filtro(bool bandeja) => new(
         Estado is null ? null : ModeloTramites.Estado(Estado),
         Tipo is null ? null : ModeloTramites.Tipo(Tipo),
         // DIO (#607): con filtro de estado se incluyen los cerrados (cancelado, emitido…), como dice la bandeja.
-        Abiertos ?? (abiertosPorOmision && Estado is null),
+        Abiertos ?? (bandeja && Estado is null),
         Paginacion.Nueva(Pagina, PorPagina),
         // RF-COB-01 (#705): «cobros», los que esperan que el Director autorice sus cobros.
         Caso is null or "libres" or "mios" or "devueltos" or "cobros" ? Caso : throw new Validacion("caso", "Elige libres, mios, devueltos o cobros"),
         Gestor is null or > 0 ? Gestor : throw new Validacion("gestor", "Elige un Gestor"),
-        PersonaValida(Persona));
+        PersonaValida(Persona),
+        bandeja && (Orden ?? "prioridad") switch
+        {
+            "prioridad" => true,
+            "recientes" => false,
+            _ => throw new Validacion("orden", "Elige prioridad o recientes"),
+        });
 
     /// <summary>MIG-4 (#239): una CURP (18) o un RFC (12 o 13) válidos, en mayúsculas.</summary>
     private static string? PersonaValida(string? texto)

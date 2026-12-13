@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Catastro.Api.Dominio.Cuentas;
 using Catastro.Api.Infra;
+using Catastro.Core;
 using Catastro.Core.Puertos;
 using Catastro.Core.Valores;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -118,6 +119,21 @@ public class InfraCuentasPruebas
         Assert.NotEqual(Resend.LlaveIdempotencia(m), Resend.LlaveIdempotencia(m with { Asunto = "Otro" }));
         Assert.NotEqual(Resend.LlaveIdempotencia(m), Resend.LlaveIdempotencia(m with { Para = Correo.Nuevo("beto@correo.mx") }));
         Assert.True(Resend.LlaveIdempotencia(m).Length <= 256, "Resend acepta llaves de hasta 256 caracteres");
+    }
+
+    [Fact]
+    public void Issue693_LaLlaveDelAvisoDistingueCargosDelMismoImporte()
+    {
+        var para = Correo.Nuevo("ana@correo.mx");
+        const string folio = "CAT-2026-000693";
+        const string enlace = "https://catastro.prueba/mis-tramites/CAT-2026-000693";
+        var monto = Dinero.Nuevo(500);
+        var primero = Correos.DevolucionRealizada(para, new PagoId(1), folio, monto, enlace);
+        var segundo = Correos.DevolucionRealizada(para, new PagoId(2), folio, monto, enlace);
+
+        Assert.Equal(primero.Html, segundo.Html);
+        Assert.NotEqual(Resend.LlaveIdempotencia(primero), Resend.LlaveIdempotencia(segundo));
+        Assert.Equal(Resend.LlaveIdempotencia(primero), Resend.LlaveIdempotencia(primero with { }));
     }
 
     [Fact]

@@ -118,11 +118,11 @@ test('#685 · las pestañas de la bandeja cambian de quién son los casos', asyn
   await expect(page).toHaveURL(/caso=libres/)
 })
 
-test('#685 · en el detalle, las acciones del caso van arriba y hay un solo historial', async ({ page, isMobile }) => {
+test('#685 · en el detalle, las acciones del caso van arriba y hay un solo historial', async ({ page }) => {
   await simular(page)
   await page.goto(`/personal/bandeja/${FOLIO}`)
   const barra = page.locator('section', { has: page.getByRole('heading', { name: 'Caso', exact: true }) })
-  await expect(barra.getByRole('button', { name: 'Soltar caso' })).toBeVisible()
+  await expect(barra.getByRole('button', { name: 'Pedir soltar el caso' })).toBeVisible()
   await expect(barra).toContainText('Quedan 2 días hábiles')
   // Antes, en el teléfono, las acciones quedaban a unos 2,500 px, debajo del historial y los datos; ahora, justo
   // debajo del estado del trámite.
@@ -135,11 +135,12 @@ test('#685 · en el detalle, las acciones del caso van arriba y hay un solo hist
   await expect(page.getByText(`${gestor.nombre} tomó el caso.`)).toBeVisible()
   // El Gestor no se repite en los datos de la solicitud.
   await expect(page.locator('dl > div').filter({ has: page.locator('dt', { hasText: /^Gestor$/ }) })).toHaveCount(0)
-  if (!isMobile) {
-    // En escritorio la barra se queda arriba al bajar.
-    await page.mouse.wheel(0, 2000)
-    await expect(barra.getByRole('button', { name: 'Soltar caso' })).toBeInViewport()
-  }
+  // La barra ya no se queda fija al bajar (flotaba encima del expediente y del historial): sube con la página.
+  const antes = (await barra.boundingBox())!.y
+  await page.mouse.wheel(0, 2000)
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+  const bajado = await page.evaluate(() => window.scrollY)
+  expect(Math.round(antes - (await barra.boundingBox())!.y)).toBe(Math.round(bajado))
 })
 
 test('#685 · la captura de la cédula va en su pestaña y abre primero si el expediente ya está aprobado', async ({ page }) => {
@@ -193,4 +194,63 @@ test('#685 · a 1280 px el menú «Agregar predios» del ciudadano cabe en la ve
   expect(caja.x).toBeGreaterThanOrEqual(0)
   expect(caja.x + caja.width).toBeLessThanOrEqual(1280)
   expect(caja.y).toBeGreaterThanOrEqual(0)
+})
+
+test('el historial largo muestra los 5 pasos más recientes y despliega los anteriores', async ({ page }) => {
+  await simular(page)
+  const movimientos = Array.from({ length: 6 }, (_, i) => ({
+    tipo: i % 2 ? 'soltar' : 'tomar', por: gestor.nombre, de: null, a: gestor.nombre, motivo: i % 2 ? 'Se cubre otra zona' : null,
+    creado_en: `2026-12-0${i + 2}T11:00:00Z`,
+  }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: { ...caso, movimientos } }))
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  const historial = page.locator('section', { has: page.getByRole('heading', { name: 'Historial', exact: true }) })
+  // 2 estados del trámite + 6 movimientos del caso = 8 pasos: se ven los 5 más recientes.
+  await expect(historial.getByRole('listitem')).toHaveCount(5)
+  await expect(historial.getByText('Recibido', { exact: true })).toHaveCount(0)
+  const ver = historial.getByRole('button', { name: 'Ver los 3 pasos anteriores' })
+  await expect(ver).toHaveAttribute('aria-expanded', 'false')
+  await ver.click()
+  await expect(historial.getByRole('listitem')).toHaveCount(8)
+  await expect(historial.getByText('Recibido', { exact: true })).toBeVisible()
+  await historial.getByRole('button', { name: 'Ver solo los más recientes' }).click()
+  await expect(historial.getByRole('listitem')).toHaveCount(5)
+})
+
+test('al rechazar un documento, las sugerencias llenan el motivo, se editan y no borran lo escrito', async ({ page }) => {
+  await simular(page)
+  let cuerpo: unknown
+  await page.route(`**/api/v1/tramites/${FOLIO}/documentos/*/revision`, (r) => {
+    cuerpo = r.request().postDataJSON()
+    return r.fulfill({ json: detalle([requisito('ESCRITURA', 'Escritura o título de propiedad', 'rechazado')]) })
+  })
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await page.getByRole('button', { name: 'Rechazar Escritura' }).click()
+  const dialogo = page.getByRole('dialog')
+  const motivo = dialogo.getByLabel('Motivo')
+  await expect(dialogo).toContainText('El trámite sigue abierto')
+  await dialogo.getByRole('button', { name: 'La escritura es de otro predio.' }).click()
+  await expect(motivo).toHaveValue('La escritura es de otro predio.')
+  await expect(motivo).toBeFocused()
+  // Otra sugerencia cambia a la anterior; sobre un texto propio, se suma.
+  await dialogo.getByRole('button', { name: 'Al documento le faltan páginas.' }).click()
+  await expect(motivo).toHaveValue('Al documento le faltan páginas. Súbelo completo.')
+  await motivo.fill('Falta la hoja 3.')
+  await dialogo.getByRole('button', { name: 'El archivo no se lee bien.' }).click()
+  await expect(motivo).toHaveValue('Falta la hoja 3. El archivo no se lee bien. Súbelo más claro y completo.')
+  // El diálogo cabe en la pantalla, sin desplazarse de lado.
+  expect(await dialogo.evaluate((n) => n.scrollWidth - n.clientWidth)).toBeLessThanOrEqual(1)
+  await dialogo.getByRole('button', { name: 'Rechazar', exact: true }).click()
+  await expect(dialogo).toHaveCount(0)
+  expect(cuerpo).toMatchObject({ aprobar: false, motivo: 'Falta la hoja 3. El archivo no se lee bien. Súbelo más claro y completo.' })
+})
+
+test('al rechazar el trámite, el diálogo dice cuándo conviene y da motivos', async ({ page }) => {
+  await simular(page)
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await page.getByRole('button', { name: 'Rechazar trámite' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Rechazar en definitiva' })
+  await expect(dialogo).toContainText('Si falta o está mal un documento, recházalo en el expediente o pídelo')
+  await dialogo.getByRole('button', { name: 'El trámite está duplicado' }).click()
+  await expect(dialogo.getByLabel('Motivo')).toHaveValue('El trámite está duplicado: ya hay otro igual para este predio.')
 })

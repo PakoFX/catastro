@@ -1,7 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
+import { datosCuenta } from './datos-cuenta'
 
-// #687 · RF-CTA-13: la validación de identidad es un estado de la cuenta, no un trámite. Su aviso sale en «Mis
-// trámites» y en el inicio, «Mi identidad» está en el menú y tiene «Regresar». API simulada (page.route), sin base.
+// #687 · RF-CTA-13: la validación de identidad es un estado de la cuenta, no un trámite. En el inicio salen los pasos (#913),
+// «Mi identidad» está en el menú y tiene «Regresar». RF-CTA-16: sin validar, Mis predios, Mis trámites y Mis recibos
+// muestran «Antes valida tu identidad». API simulada (page.route), sin base.
 
 const ciudadano = {
   rol: 'CIU',
@@ -17,6 +19,7 @@ const enRevision = {
   estado: 'por_revisar',
   motivo: null,
   documentos: [{ clave: 'INE', nombre: 'Identificación oficial', subido_en: '2026-12-10T10:00:00Z' }],
+  datos: datosCuenta,
 }
 const tramite = (n: number) => ({
   asignado: null,
@@ -34,14 +37,16 @@ const tramite = (n: number) => ({
   titular: 'DEMO CIU',
 })
 
-async function simular(page: Page, sesion: object = ciudadano) {
+const validada = { probada: true, tipo_persona: 'fisica', estado: 'validada', motivo: null, documentos: [], datos: datosCuenta }
+
+async function simular(page: Page, sesion: object = ciudadano, identidad: object = enRevision) {
   const pedidas: string[] = []
   await page.route('**/api/v1/**', (r) => r.fulfill({ status: 404, contentType: 'application/problem+json', json: { status: 404, title: 'No existe' } }))
   await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: sesion }))
   await page.route('**/api/v1/cuentas/identidad', (r) => {
     pedidas.push(r.request().url())
-    return r.fulfill({ json: enRevision })
+    return r.fulfill({ json: identidad })
   })
   await page.route('**/api/v1/tramites/mios?**', (r) => {
     const pagina = Number(new URL(r.request().url()).searchParams.get('pagina'))
@@ -50,12 +55,31 @@ async function simular(page: Page, sesion: object = ciudadano) {
   return pedidas
 }
 
-test('#687 · «Mis trámites» avisa que la identidad está en revisión y lleva a «Mi identidad», que tiene «Regresar»', async ({ page }) => {
+for (const [ruta, nombre] of [['/mis-predios', 'Mis predios'], ['/mis-tramites', 'Mis trámites'], ['/recibos', 'Mis recibos']]) {
+  test(`RF-CTA-16 · sin validar, «${nombre}» pide validar la identidad y lleva a «Mi identidad»`, async ({ page }) => {
+    await simular(page, ciudadano, { ...enRevision, estado: 'sin_enviar', documentos: [] })
+    await page.goto('/')
+    await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: nombre }).click()
+    await expect(page.getByRole('heading', { name: 'Antes valida tu identidad' })).toBeVisible()
+    await expect(page.getByText('Sube tu INE (frente y reverso).')).toBeVisible()
+    await page.getByRole('link', { name: 'Ir a Mi identidad' }).click()
+    await expect(page).toHaveURL(/\/identidad$/)
+    await expect(page.getByRole('heading', { name: 'Mi identidad' })).toBeVisible()
+  })
+}
+
+test('RF-CTA-16 · «Verificar documento» sigue abierta para una cuenta sin validar', async ({ page }) => {
+  await simular(page)
+  await page.goto('/verificar')
+  await expect(page.getByRole('heading', { name: 'Verificar documento' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Antes valida tu identidad' })).toHaveCount(0)
+})
+
+test('#687 · con la identidad en revisión, «Mis trámites» lo dice y lleva a «Mi identidad», que tiene «Regresar»', async ({ page }) => {
   await simular(page)
   await page.goto('/mis-tramites')
-  const aviso = page.getByRole('status').filter({ hasText: 'documentos de identidad' })
-  await expect(aviso).toContainText('los revisa un Gestor y te avisamos por correo')
-  await aviso.getByRole('link', { name: 'Mi identidad' }).click()
+  await expect(page.getByText('Ya recibimos tus documentos. Un Gestor los está revisando')).toBeVisible()
+  await page.getByRole('link', { name: 'Ir a Mi identidad' }).click()
   await expect(page.getByRole('heading', { name: 'Mi identidad' })).toBeVisible()
   // Ya enviada, la página no vuelve a pedir que valide.
   await expect(page.getByText('Los revisa un Gestor y te avisamos por correo cuando termine.')).toBeVisible()
@@ -64,19 +88,43 @@ test('#687 · «Mis trámites» avisa que la identidad está en revisión y llev
   await expect(page).toHaveURL(/\/mis-tramites/)
 })
 
-test('#687 · «Mi identidad» está en el menú y, abierta directo, regresa a «Mis predios»', async ({ page }) => {
+test('#687 · «Mi identidad» está en el menú y, abierta directo, regresa a «Mis predios» (o al inicio, sin validar)', async ({ page }) => {
   await simular(page)
   await page.goto('/mis-tramites')
   await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Mi identidad' }).click()
   await expect(page).toHaveURL(/\/identidad$/)
   await page.goto('/identidad')
-  await expect(page.getByRole('link', { name: 'Mis predios' }).first()).toHaveAttribute('href', '/mis-predios')
+  await expect(page.getByRole('main').getByRole('link', { name: /^(Regresar|Inicio)$/ })).toHaveAttribute('href', '/')
 })
 
-test('#687 · el inicio muestra el aviso de identidad a la cuenta que aún no la valida', async ({ page }) => {
+test('#687 · validada, «Mi identidad» abierta directo regresa a «Mis predios»', async ({ page }) => {
+  await simular(page, ciudadano, validada)
+  await page.goto('/identidad')
+  await expect(page.getByRole('main').getByRole('link', { name: /^(Regresar|Mis predios)$/ })).toHaveAttribute('href', '/mis-predios')
+})
+
+test('#913 · el inicio muestra los pasos en orden a la cuenta que aún no valida su identidad', async ({ page }) => {
   await simular(page)
   await page.goto('/')
-  await expect(page.getByRole('status').filter({ hasText: 'documentos de identidad' })).toBeVisible()
+  const pasos = page.getByRole('region', { name: 'Para empezar, sigue estos pasos' })
+  await expect(pasos.getByRole('listitem')).toHaveCount(4)
+  await expect(pasos.locator('[aria-current="step"]')).toContainText('Un Gestor los revisa y te avisamos por correo')
+  await expect(pasos.getByRole('listitem').last()).toContainText('Haz tus trámites')
+})
+
+test('#913 · con un documento observado, el paso de la identidad lleva a corregirlo', async ({ page }) => {
+  await simular(page, ciudadano, { ...enRevision, estado: 'observada' })
+  await page.goto('/')
+  const pasos = page.getByRole('region', { name: 'Para empezar, sigue estos pasos' })
+  await pasos.getByRole('link', { name: 'Corregir mis documentos' }).click()
+  await expect(page).toHaveURL(/\/identidad$/)
+})
+
+test('#913 · validada, el inicio ya no muestra los pasos', async ({ page }) => {
+  await simular(page, ciudadano, validada)
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Trámites en línea' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Para empezar, sigue estos pasos' })).toHaveCount(0)
 })
 
 test('#687 · el personal no ve «Mi identidad» ni pide el estado de identidad', async ({ page }) => {
@@ -88,10 +136,30 @@ test('#687 · el personal no ve «Mi identidad» ni pide el estado de identidad'
 })
 
 test('#687 · una página fuera de rango en «Mis trámites» lleva a la última válida', async ({ page }) => {
-  await simular(page)
+  await simular(page, ciudadano, validada)
   await page.goto('/mis-tramites?pagina=99999')
   await expect(page).toHaveURL(/pagina=1$/)
   await expect(page.getByText('CAT-2026-000121')).toBeVisible()
   await expect(page.getByText('Página 1 de 1')).toBeVisible()
   await expect(page.getByText('Aún no has solicitado trámites.')).toHaveCount(0)
+})
+
+test('#919 · «Mi identidad» muestra nombre, CURP, RFC, correo y celular, y al final la baja de la cuenta', async ({ page }) => {
+  await simular(page, ciudadano, { ...validada, datos: { ...datosCuenta, celular_verificado: false } })
+  await page.route('**/api/v1/cuentas/actual/solicitud-baja', (r) => r.fulfill({ json: { solicitud: null } }))
+  await page.goto('/identidad')
+  const datos = page.getByRole('region', { name: 'Demo Ciudadano' })
+  await expect(datos.getByRole('definition').first()).toHaveText('XAXA000101HVZXXX00')
+  // Sin RFC registrado se dice, en vez de dejar el hueco.
+  await expect(datos.getByText('Sin registrar')).toBeVisible()
+  const contacto = page.getByRole('region', { name: 'Número de celular y correo electrónico' })
+  await expect(contacto.getByText('+52 2290000000')).toBeVisible()
+  await expect(contacto.getByText('ciu@demo.catastro.example')).toBeVisible()
+  await expect(contacto.getByText('Verificado', { exact: true })).toHaveCount(1)
+  await expect(contacto.getByText('Sin verificar')).toBeVisible()
+  // La solicitud de baja va hasta abajo, después de los documentos.
+  const baja = page.getByRole('button', { name: 'Solicitar la baja' })
+  await expect(baja).toBeVisible()
+  const [y1, y2] = await Promise.all([contacto.boundingBox(), baja.boundingBox()])
+  expect(y2!.y).toBeGreaterThan(y1!.y)
 })

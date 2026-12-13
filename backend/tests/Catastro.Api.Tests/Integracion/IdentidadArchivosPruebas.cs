@@ -87,4 +87,26 @@ public sealed class IdentidadArchivosPruebas(ApiDePrueba api) : IClassFixture<Ap
         Assert.True(await archivos.Existe(subida));
         Assert.False(await archivos.Existe(huerfana));
     }
+
+    [Fact]
+    public async Task MiIdentidadMuestraLosDatosDeLaCuenta()
+    {
+        // #919: «Mi identidad» enseña nombre, CURP, RFC, correo y celular, y si ya se verificaron.
+        var ctx = await Ciudadano();
+        var u = ctx.Actor!.UsuarioId;
+        await Escenario.Sql("UPDATE seguridad.usuario SET celular_verificado_en = NULL WHERE usuario_id = @u", new { u = u.Valor });
+
+        var mia = await Servicio(new ArchivosEnMemoria()).Mia(ctx, CancellationToken.None);
+
+        var esperada = await Escenario.Escalar<string>(
+            "SELECT p.curp::text FROM seguridad.usuario u JOIN padron.persona p USING (persona_id) WHERE u.usuario_id = @u", new { u = u.Valor });
+        Assert.Equal("Prueba Integración", mia.Datos.Nombre);
+        Assert.Equal(esperada, mia.Datos.Curp);
+        Assert.Null(mia.Datos.Rfc);
+        Assert.Null(mia.Datos.Representante);
+        Assert.StartsWith("prueba-", mia.Datos.Correo, StringComparison.Ordinal);
+        Assert.True(mia.Datos.CorreoVerificado);
+        Assert.Equal("+522291234567", mia.Datos.Celular);
+        Assert.False(mia.Datos.CelularVerificado);
+    }
 }

@@ -8,17 +8,19 @@ import { Chip } from '@/components/datos/Chip'
 import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
 import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
 import { BarraFiltros, FiltroOpciones, FiltroTexto } from '@/components/datos/Filtro'
+import { SelectorOpciones } from '@/components/datos/SelectorOpciones'
 import { MarcoTabla } from '@/components/datos/MarcoTabla'
 import { Paginacion } from '@/components/datos/Paginacion'
 import { PestanasCaso } from '@/components/personal/PestanasCaso'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { ChipPrioridad } from '@/components/tramites/ChipPrioridad'
 import { interpretarError } from '@/lib/api/cliente'
 import { getBandejaQueryOptions, getGestoresActivosQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
 import { curp, rfc } from '@/lib/esquemas/comunes'
 import { consultaSesion } from '@/lib/sesion'
 import { formatoDia, formatoFecha } from '@/lib/formato'
 import { exigirPermiso } from '@/lib/sesion-guardia'
-import { DIAS_AVISO_PLAZO, ESTADOS_TRAMITE, TIPOS_TRAMITE, estadoTramite, textoPlazo } from '@/lib/tramites'
+import { DIAS_AVISO_PLAZO, ESTADOS_TRAMITE, TIPOS_TRAMITE, estadoTramite, textoEspera, textoLleva, textoPlazo } from '@/lib/tramites'
 
 const POR_PAGINA = 20
 // MIG-4 (#239): CURP o RFC exactos del titular o de quien lo pidió.
@@ -32,6 +34,8 @@ export const Route = createFileRoute('/personal/bandeja/')({
     caso: z.enum(['libres', 'mios', 'devueltos', 'cobros']).optional().catch(undefined),
     gestor: z.coerce.number().int().positive().optional().catch(undefined),
     persona: persona.optional().catch(undefined),
+    // #927: por omisión, por prioridad; «recientes», del más nuevo al más viejo.
+    orden: z.enum(['prioridad', 'recientes']).optional().catch(undefined),
   }),
   beforeLoad: ({ context }) => exigirPermiso(context.sesion, ['tramite:ver:todos']),
   head: () => ({ meta: [{ title: 'Bandeja de trámites · Backoffice Catastro' }] }),
@@ -55,10 +59,10 @@ function pasoTramite(t: { estado: string; tipo: string; orden?: { estado: string
 }
 
 function Bandeja() {
-  const { pagina = 1, estado, tipo, caso, gestor, persona: deQuien } = Route.useSearch()
+  const { pagina = 1, estado, tipo, caso, gestor, persona: deQuien, orden } = Route.useSearch()
   const navegar = Route.useNavigate()
   const lista = useQuery(
-    getBandejaQueryOptions({ pagina, por_pagina: POR_PAGINA, estado, tipo, caso, gestor, persona: deQuien }, { query: { placeholderData: (p) => p } }),
+    getBandejaQueryOptions({ pagina, por_pagina: POR_PAGINA, estado, tipo, caso, gestor, persona: deQuien, orden }, { query: { placeholderData: (p) => p } }),
   )
   // RF-CAS-06: Dirección y Administración ven la carga de cada Gestor.
   const sesion = useQuery(consultaSesion()).data?.data
@@ -97,6 +101,15 @@ function Bandeja() {
             onCambiar={(v) => navegar({ search: (s) => ({ ...s, gestor: v ? Number(v) : undefined, pagina: 1 }) })}
           />
         )}
+        <SelectorOpciones
+          id="orden"
+          etiqueta="Ordenar por"
+          valor={orden === 'recientes' ? 'recientes' : undefined}
+          todos="Prioridad"
+          opciones={[{ valor: 'recientes', etiqueta: 'Más recientes' }]}
+          onCambiar={(v) => navegar({ search: (s) => ({ ...s, orden: v === 'recientes' ? 'recientes' : undefined, pagina: 1 }) })}
+          className="w-full sm:w-48"
+        />
         <FiltroTexto
           etiqueta="CURP o RFC"
           valor={deQuien}
@@ -134,9 +147,13 @@ function Bandeja() {
                 return (
                   <TableRow key={t.folio}>
                     <TableCell etiquetaMovil="Plazo">
+                      {t.prioridad && t.prioridad !== 'normal' && <span className="mb-1 block"><ChipPrioridad prioridad={t.prioridad} /></span>}
                       <span className={`block ${urge ? 'font-semibold text-destructive' : ''}`}>{dias !== null ? plazo(dias) : 'Terminado'}</span>
                       <span className="block text-sd text-muted-foreground">Vence el {formatoDia(t.fecha_limite)}</span>
-                      <span className="block text-sd text-muted-foreground">Recibido el {formatoFecha(t.fecha_solicitud)}</span>
+                      <span className="block text-sd text-muted-foreground">
+                        Solicitado el {formatoFecha(t.fecha_solicitud)}{t.dias_transcurridos != null && ` · ${textoLleva(t.dias_transcurridos)}`}
+                      </span>
+                      {t.documento_esperando != null && <span className="block text-sd text-muted-foreground">{textoEspera(t.documento_esperando)}</span>}
                     </TableCell>
                     <TableCell etiquetaMovil="Folio y trámite" className="whitespace-normal">
                       <Link to="/personal/bandeja/$folio" params={{ folio: t.folio }} className="font-mono font-semibold text-primary underline">
@@ -149,6 +166,10 @@ function Bandeja() {
                     <TableCell etiquetaMovil="Estado" className="whitespace-normal">
                       <Chip tono={e.tono} tamano="chico">{e.etiqueta}</Chip>
                       {t.devolucion && <span className="block max-w-80 text-sd text-muted-foreground">Devuelto por el Director: {t.devolucion}</span>}
+                      {/* #858: el solicitante ya respondió al rechazo. */}
+                      {!!t.corregidos && (
+                        <span className="mt-1 block"><Chip tono="info" tamano="chico">{t.corregidos === 1 ? '1 documento corregido' : `${t.corregidos} documentos corregidos`}</Chip></span>
+                      )}
                     </TableCell>
                     <TableCell etiquetaMovil="Lo lleva" className={t.asignado ? 'whitespace-normal' : 'whitespace-normal text-muted-foreground'}>{t.asignado ?? 'Sin asignar'}</TableCell>
                   </TableRow>

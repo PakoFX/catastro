@@ -53,6 +53,157 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         return (http, await Escenario.PersonaDe(u));
     }
 
+    /// <summary>
+    /// RF-CTA-16: primero se valida la identidad y después se tramita. Sin validarla, la cuenta ciudadana no inicia
+    /// trámites ni ve los suyos ni sus predios (403); validada, sí.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Cta_16_SinValidarLaIdentidadNoSeTramita()
+    {
+        var (http, usuario) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (_, predio) = await Escenario.Predio(await Escenario.PersonaDe(usuario));
+        await Escenario.Sql("UPDATE seguridad.usuario SET identidad_probada = false WHERE usuario_id = @u", new { u = usuario.Valor });
+
+        var (estado, problema) = await Post(http, "/api/v1/tramites", new { tipo = "cedula", predio });
+        Assert.Equal(HttpStatusCode.Forbidden, estado);
+        Assert.Contains("valida tu identidad", problema.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Get(http, "/api/v1/tramites/mios")).Item1);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Get(http, "/api/v1/predios/mios")).Item1);
+        Assert.Equal(0L, await Escenario.Escalar<long>("SELECT count(*) FROM tramites.tramite WHERE solicitante_id = @u", new { u = usuario.Valor }));
+
+        // Un Gestor valida sus documentos: ya ve sus predios y trámites y puede iniciar uno.
+        await Escenario.Sql("UPDATE seguridad.usuario SET identidad_probada = true WHERE usuario_id = @u", new { u = usuario.Valor });
+        Assert.Equal(HttpStatusCode.Created, (await Post(http, "/api/v1/tramites", new { tipo = "cedula", predio })).Item1);
+        Assert.Equal(HttpStatusCode.OK, (await Get(http, "/api/v1/tramites/mios")).Item1);
+        Assert.Equal(HttpStatusCode.OK, (await Get(http, "/api/v1/predios/mios")).Item1);
+    }
+
+    [Theory]
+    [InlineData("validada", true)]
+    [InlineData("por_revisar", true)]
+    [InlineData("observada", false)]
+    [InlineData("rechazada", false)]
+    public async Task Rf_Doc_08_ReutilizaIneSegunElEstadoDeMiIdentidad(string estado, bool reutiliza)
+    {
+        var (http, usuario) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (_, predio) = await Escenario.Predio(await Escenario.PersonaDe(usuario));
+        var llave = $"identidad/pruebas/{Guid.CreateVersion7():N}.pdf";
+        await Escenario.Sql(
+            """
+            INSERT INTO seguridad.validacion_identidad (usuario_id, estado, motivo)
+            VALUES (@usuario, @estado, CASE WHEN @estado IN ('observada', 'rechazada') THEN 'Corregir INE' END);
+            INSERT INTO seguridad.documento_identidad (usuario_id, clave, storage_key, sha256, mime, bytes)
+            VALUES (@usuario, 'INE', @llave, @sha, 'application/pdf', @bytes);
+            """,
+            new { usuario = usuario.Valor, estado, llave, sha = System.Security.Cryptography.SHA256.HashData(Pdf), bytes = Pdf.Length });
+
+        var (creada, cedula) = await Post(http, "/api/v1/tramites", new { tipo = "cedula", predio });
+        Assert.Equal(HttpStatusCode.Created, creada);
+        var ine = Documento(cedula, "INE");
+        if (!reutiliza)
+        {
+            Assert.Equal(JsonValueKind.Null, ine.ValueKind);
+            return;
+        }
+
+        Assert.True(ine.GetProperty("de_mi_identidad").GetBoolean());
+        Assert.Equal("pendiente", Texto(ine, "estado"));
+        var (creadaConstancia, constancia) = await Post(http, "/api/v1/tramites", new { tipo = "no_adeudo", predio });
+        Assert.Equal(HttpStatusCode.Created, creadaConstancia);
+        var otraIne = Documento(constancia, "INE");
+        Assert.True(otraIne.GetProperty("de_mi_identidad").GetBoolean());
+        Assert.NotEqual(ine.GetProperty("id").GetInt64(), otraIne.GetProperty("id").GetInt64());
+
+        // Cambiar el documento de la cuenta conserva el archivo de los expedientes ya creados.
+        await Escenario.Sql("DELETE FROM seguridad.documento_identidad WHERE usuario_id = @usuario", new { usuario = usuario.Valor });
+        Assert.True(await Escenario.Escalar<bool>("SELECT seguridad.archivo_en_uso(@llave)", new { llave }));
+        var (_, detalle) = await Get(http, $"/api/v1/tramites/{Texto(cedula, "folio")}");
+        Assert.Equal(ine.GetProperty("id").GetInt64(), Documento(detalle, "INE").GetProperty("id").GetInt64());
+    }
+
+    /// <summary>
+    /// #918 (RF-DOC-08): lo ya entregado no se vuelve a pedir. La escritura aprobada en un trámite anterior del mismo
+    /// solicitante y predio entra sola al nuevo (dice de qué folio salió y el Gestor la revisa otra vez); una rechazada,
+    /// no. A la persona moral validada, el acta constitutiva y el poder de «Mi identidad» le llegan al expediente.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Doc_08_918_LoYaEntregadoNoSeVuelveAPedir()
+    {
+        var (http, usuario) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var persona = await Escenario.PersonaDe(usuario);
+        var (_, predio) = await Escenario.Predio(persona);
+        async Task<string> Escritura(string folio, string estado)
+        {
+            var llave = $"tramites/pruebas/{Guid.CreateVersion7():N}.pdf";
+            await Escenario.Sql(
+                """
+                INSERT INTO tramites.documento (tramite_id, tipo_documento_id, storage_key, sha256, mime, bytes, estado, motivo_rechazo, revisado_por)
+                SELECT t.tramite_id, td.tipo_documento_id, @llave, @sha, 'application/pdf', @bytes, @estado::catalogo.estado_documento,
+                       CASE WHEN @estado = 'rechazado' THEN 'No se lee' END, CASE WHEN @estado = 'aprobado_manual' THEN t.solicitante_id END
+                  FROM tramites.tramite t, catalogo.tipo_documento td WHERE t.folio = @folio AND td.clave = 'ESCRITURA';
+                UPDATE tramites.tramite SET estado = 'emitido' WHERE folio = @folio;
+                """,
+                new { folio, llave, estado, sha = System.Security.Cryptography.SHA256.HashData(Pdf), bytes = Pdf.Length });
+            return llave;
+        }
+
+        // Primera cédula: sube la escritura y se aprueba.
+        var (_, primera) = await Post(http, "/api/v1/tramites", new { tipo = "cedula", predio });
+        var folio1 = Texto(primera, "folio")!;
+        var llave = await Escritura(folio1, "aprobado_manual");
+        Assert.Equal(JsonValueKind.Null, Documento(primera, "ESCRITURA").ValueKind);
+
+        // Segunda cédula del mismo predio: la escritura ya viene, con su origen, y el Gestor la revisa de nuevo.
+        var (creada, segunda) = await Post(http, "/api/v1/tramites", new { tipo = "cedula", predio });
+        Assert.Equal(HttpStatusCode.Created, creada);
+        var escritura = Documento(segunda, "ESCRITURA");
+        Assert.Equal((folio1, "pendiente", false), (Texto(escritura, "tomado_de"), Texto(escritura, "estado"), escritura.GetProperty("de_mi_identidad").GetBoolean()));
+        Assert.Equal(llave, await Escenario.Escalar<string>("SELECT storage_key FROM tramites.documento WHERE documento_id = @id", new { id = escritura.GetProperty("id").GetInt64() }));
+
+        // Si se rechazó, no se reutiliza: hay que subirla.
+        var (_, otro) = await Escenario.Predio(persona);
+        var (_, a) = await Post(http, "/api/v1/tramites", new { tipo = "cedula", predio = otro });
+        await Escritura(Texto(a, "folio")!, "rechazado");
+        var (_, b) = await Post(http, "/api/v1/tramites", new { tipo = "cedula", predio = otro });
+        Assert.Equal(JsonValueKind.Null, Documento(b, "ESCRITURA").ValueKind);
+
+        // Persona moral validada: el acta y el poder de «Mi identidad» ya están en el expediente.
+        var (mor, representante) = await Escenario.ClienteCon(api, Rol.Moral);
+        var empresa = new PersonaId(await Escenario.Escalar<long>(
+            """
+            INSERT INTO padron.persona (tipo_persona, razon_social, rfc, representante_id)
+            SELECT 'moral', 'EMPRESA 918 SA', @rfc, persona_id FROM seguridad.usuario WHERE usuario_id = @u
+            RETURNING persona_id
+            """,
+            new { rfc = Escenario.RfcMoralUnico(), u = representante.Valor }));
+        var (_, predioEmpresa) = await Escenario.Predio(empresa);
+        // El representante ve el predio de la empresa (vinculado).
+        await Escenario.Sql(
+            """
+            INSERT INTO padron.predio_vinculado (persona_id, predio_id, propietario_id, medio)
+            SELECT u.persona_id, p.predio_id, @empresa, 'curp' FROM seguridad.usuario u, cartografia.predio p
+             WHERE u.usuario_id = @u AND p.uuid_publico = @predio
+            """,
+            new { u = representante.Valor, empresa = empresa.Valor, predio = predioEmpresa });
+        foreach (var clave in new[] { "ACTA_CONSTITUTIVA", "PODER" })
+        {
+            await Escenario.Sql(
+                """
+                INSERT INTO seguridad.documento_identidad (usuario_id, clave, storage_key, sha256, mime, bytes)
+                VALUES (@u, @clave, @llave, @sha, 'application/pdf', @bytes)
+                """,
+                new { u = representante.Valor, clave, llave = $"identidad/pruebas/{Guid.CreateVersion7():N}.pdf", sha = System.Security.Cryptography.SHA256.HashData(Pdf), bytes = Pdf.Length });
+        }
+        await Escenario.Sql(
+            "INSERT INTO seguridad.validacion_identidad (usuario_id, estado) VALUES (@u, 'validada') ON CONFLICT (usuario_id) DO UPDATE SET estado = 'validada'",
+            new { u = representante.Valor });
+        var (creadaMoral, cedulaMoral) = await Post(mor, "/api/v1/tramites", new { tipo = "cedula", predio = predioEmpresa });
+        Assert.True(creadaMoral == HttpStatusCode.Created, cedulaMoral.ToString());
+        Assert.True(Documento(cedulaMoral, "ACTA_CONSTITUTIVA").GetProperty("de_mi_identidad").GetBoolean());
+        Assert.True(Documento(cedulaMoral, "PODER").GetProperty("de_mi_identidad").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, Documento(cedulaMoral, "ESCRITURA").ValueKind);
+    }
+
     [Fact]
     public async Task Rf_Tra_01_SolicitarCedulaYSeguirla()
     {
@@ -332,6 +483,10 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         // Aprobarlo otra vez sigue siendo un conflicto; rechazarlo sin motivo, no.
         Assert.Equal(HttpStatusCode.Conflict, (await Post(ges, Revision("INE"), new { aprobar = true })).Item1);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(ges, Revision("INE"), new { aprobar = false, motivo = " " })).Item1);
+        // #876: el motivo tiene tope, como los demás motivos del caso.
+        var (largo, pLargo) = await Post(ges, Revision("INE"), new { aprobar = false, motivo = new string('a', 3000) });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, largo);
+        Assert.True(pLargo.GetProperty("campos").TryGetProperty("motivo", out _), pLargo.ToString());
         var (er, r) = await Post(ges, Revision("INE"), new { aprobar = false, motivo = "La copia no se lee" });
         Assert.True(er == HttpStatusCode.OK, r.ToString());
         Assert.Equal("rechazado", Texto(Documento(r, "INE"), "estado"));
@@ -343,6 +498,93 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         Assert.Equal("observaciones", Texto(r2, "estado"));
         Assert.Contains("La copia no se lee", Texto(r2.GetProperty("eventos").EnumerateArray().Last(), "motivo"), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.Conflict, (await Post(ges, Revision("ESCRITURA"), new { aprobar = false, motivo = "Me equivoqué" })).Item1);
+    }
+
+    /// <summary>
+    /// #859: un rechazo hecho por error se deshace mientras el trámite siga en revisión; el documento vuelve a revisión,
+    /// se aprueba y el trámite sigue su camino. Con el trámite en observaciones ya no se deshace (409).
+    /// </summary>
+    [Fact]
+    public async Task Doc_859_ElRechazoPorErrorSeDeshaceMientrasSigaEnRevision()
+    {
+        var (ca, folio, t) = await CedulaEnRevision();
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var ine = Documento(t, "INE").GetProperty("id").GetInt64();
+        var escritura = Documento(t, "ESCRITURA").GetProperty("id").GetInt64();
+        string Revision(long id) => $"/api/v1/tramites/{folio}/documentos/{id}/revision";
+        string Deshacer(long id) => $"/api/v1/tramites/{folio}/documentos/{id}/deshacer-rechazo";
+
+        // Sin rechazo no hay nada que deshacer; el solicitante no deshace nada.
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(ges, Deshacer(ine))).Item1);
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, Revision(ine), new { aprobar = false, motivo = "La copia no se lee" })).Item1);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(ca, Deshacer(ine))).Item1);
+
+        var (ed, d) = await Post(ges, Deshacer(ine));
+        Assert.True(ed == HttpStatusCode.OK, d.ToString());
+        Assert.Equal(("en_revision_manual", "en_revision"), (Texto(Documento(d, "INE"), "estado"), Texto(d, "estado")));
+        var (_, revisiones) = await Get(ges, $"/api/v1/tramites/{folio}/documentos/revisiones");
+        Assert.Contains(revisiones.EnumerateArray(), r => Texto(r, "resultado") == "en_revision_manual" && r.GetProperty("motivo").ValueKind == JsonValueKind.Null);
+
+        // Se aprueba y el trámite sigue el camino normal.
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, Revision(ine), new { aprobar = true })).Item1);
+        var (ea, a) = await Post(ges, Revision(escritura), new { aprobar = true, titular_documento = Texto(t, "titular") });
+        Assert.True(ea == HttpStatusCode.OK, a.ToString());
+        Assert.NotEqual("observaciones", Texto(a, "estado"));
+    }
+
+    /// <summary>
+    /// #858: cuando el solicitante vuelve a subir un documento rechazado, el Gestor lo sabe: el caso cuenta los
+    /// corregidos sin revisar y el documento nuevo trae el motivo del rechazado. El solicitante no ve la cuenta.
+    /// </summary>
+    [Fact]
+    public async Task Doc_858_ElGestorSabeQueDocumentosSeCorrigieron()
+    {
+        var (ca, folio, t) = await CedulaEnRevision();
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        string R(string s) => $"/api/v1/tramites/{folio}{s}";
+        Assert.Equal(JsonValueKind.Null, Documento(t, "INE").GetProperty("anterior").ValueKind);
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, R($"/documentos/{Documento(t, "INE").GetProperty("id").GetInt64()}/revision"),
+            new { aprobar = false, motivo = "La copia no se lee" })).Item1);
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, R($"/documentos/{Documento(t, "ESCRITURA").GetProperty("id").GetInt64()}/revision"),
+            new { aprobar = true, titular_documento = Texto(t, "titular") })).Item1);
+        var (_, d) = await Get(ges, R(""));
+        Assert.Equal(0, d.GetProperty("corregidos").GetInt32());
+
+        Assert.Equal(HttpStatusCode.OK, (await Subir(ca, folio, "INE", Pdf)).Item1);
+        (_, d) = await Get(ges, R(""));
+        Assert.Equal(1, d.GetProperty("corregidos").GetInt32());
+        var ine = Documento(d, "INE");
+        Assert.NotEqual("rechazado", Texto(ine, "estado"));
+        Assert.Equal("La copia no se lee", Texto(ine.GetProperty("anterior"), "motivo"));
+        var (_, delCiudadano) = await Get(ca, R(""));
+        Assert.Equal(JsonValueKind.Null, delCiudadano.GetProperty("corregidos").ValueKind);
+        // La bandeja trae la misma marca.
+        var curp = await Escenario.Escalar<string>(
+            "SELECT pe.curp FROM tramites.tramite t JOIN padron.persona pe ON pe.persona_id = t.titular_id WHERE t.folio = @folio", new { folio });
+        var (eb, bandeja) = await Get(ges, $"/api/v1/tramites?persona={curp}");
+        Assert.True(eb == HttpStatusCode.OK, bandeja.ToString());
+        var fila = bandeja.GetProperty("elementos").EnumerateArray().Single(x => Texto(x, "folio") == folio);
+        Assert.Equal(1, fila.GetProperty("corregidos").GetInt32());
+
+        // Revisado, ya no cuenta como pendiente; el motivo anterior se sigue viendo.
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, R($"/documentos/{ine.GetProperty("id").GetInt64()}/revision"), new { aprobar = true })).Item1);
+        (_, d) = await Get(ges, R(""));
+        Assert.Equal(0, d.GetProperty("corregidos").GetInt32());
+        Assert.Equal("La copia no se lee", Texto(Documento(d, "INE").GetProperty("anterior"), "motivo"));
+    }
+
+    /// <summary>#859: en observaciones el solicitante ya fue avisado; el rechazo ya no se deshace.</summary>
+    [Fact]
+    public async Task Doc_859_EnObservacionesElRechazoNoSeDeshace()
+    {
+        var (_, folio, t) = await CedulaEnRevision();
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var ine = Documento(t, "INE").GetProperty("id").GetInt64();
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, $"/api/v1/tramites/{folio}/documentos/{ine}/revision", new { aprobar = false, motivo = "La copia no se lee" })).Item1);
+        var (_, o) = await Post(ges, $"/api/v1/tramites/{folio}/documentos/{Documento(t, "ESCRITURA").GetProperty("id").GetInt64()}/revision",
+            new { aprobar = true, titular_documento = Texto(t, "titular") });
+        Assert.Equal("observaciones", Texto(o, "estado"));
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(ges, $"/api/v1/tramites/{folio}/documentos/{ine}/deshacer-rechazo")).Item1);
     }
 
     /// <summary>
@@ -499,7 +741,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
     {
         var (ca, a) = await Ciudadano();
         var (cb, _) = await Ciudadano();
-        var (ven, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (ven, gestor) = await Escenario.ClienteCon(api, Rol.Gestor);
         var (_, predio) = await Escenario.Predio(a);
         var (e, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio });
         Assert.Equal(HttpStatusCode.Created, e);
@@ -524,6 +766,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         Assert.Equal("recibido", t.GetProperty("estado").GetString()); // DIO-11: no pasa solo
         t = await Escenario.EnviarARevision(ca, folio);
         Assert.Equal("en_revision_manual", Documento(t, "INE").GetProperty("estado").GetString());
+        await Escenario.Sql("UPDATE tramites.tramite SET asignado_a = @gestor WHERE folio = @folio", new { gestor = gestor.Valor, folio });
         Assert.Equal(HttpStatusCode.Conflict, (await Subir(ca, folio, "INE", Pdf)).Item1);
 
         // El archivo: lo ve el solicitante y ventanilla; nadie más.
@@ -543,13 +786,25 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         Assert.Equal("observaciones", t.GetProperty("estado").GetString());
         Assert.Equal("La escritura está ilegible", Documento(t, "ESCRITURA").GetProperty("motivo_rechazo").GetString());
 
+        async Task<bool> HayCorreccion(HttpClient quien)
+        {
+            var (estado, avisos) = await Get(quien, "/api/v1/casos/avisos");
+            Assert.Equal(HttpStatusCode.OK, estado);
+            return avisos.EnumerateArray().Any(aviso => Texto(aviso, "folio") == folio && aviso.GetProperty("documentos_corregidos").GetBoolean());
+        }
+        Assert.False(await HayCorreccion(ven));
+
         // Corrige: vuelve a revisión y, aprobado, queda por pagar.
         (_, t) = await Subir(ca, folio, "ESCRITURA", Pdf);
         Assert.Equal("en_revision", t.GetProperty("estado").GetString());
+        Assert.True(await HayCorreccion(ven));
+        var (otroGestor, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        Assert.False(await HayCorreccion(otroGestor));
         var nuevo = Documento(t, "ESCRITURA").GetProperty("id").GetInt64();
         Assert.NotEqual(escritura, nuevo);
         (_, t) = await Post(ven, Revision(nuevo), new { aprobar = true, titular_documento = Texto(t, "titular") });
         Assert.Equal("por_pagar", t.GetProperty("estado").GetString());
+        Assert.False(await HayCorreccion(ven));
         Assert.Equal(HttpStatusCode.Conflict, (await Subir(ca, folio, "CARTA_PODER", Pdf)).Item1); // por pagar ya no recibe documentos
     }
 

@@ -49,4 +49,9 @@ public class CotejoPruebas
         Assert.False(CotejoTitular.Coincide(enDocumento ?? "", "Juan Pérez López"));
         Assert.NotNull(CotejoTitular.Motivo(enDocumento, "Juan Pérez López"));
     }
+
+    /// <summary>#876: el nombre escrito al cotejar tiene tope.</summary>
+    [Fact]
+    public void ElTitularEscritoTieneTope() =>
+        Assert.Equal($"Máximo {CotejoTitular.TitularMaximo} caracteres", CotejoTitular.Motivo(new string('a', 300_000), "Juan Pérez López"));
 }

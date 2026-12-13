@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.1.1
+ * OpenAPI spec version: 1.2.0
  */
 import {
   useMutation,
@@ -25,18 +25,22 @@ import type {
 } from '@tanstack/react-query';
 
 import {
+  CodigosRecuperacionNuevos,
   CorreoVerificado,
   CuentaCreada,
   EnvioDeCodigo,
   IdentidadDetalle,
   IdentidadResumen,
   MiIdentidad,
+  MiSolicitudBaja,
   NuevoTotp,
   RetoEfirmaRespuesta,
-  SesionActual
+  SesionActual,
+  SolicitudBajaDto
 } from '../../modelos';
 import type {
   CodigoTotp,
+  CodigosRecuperacionNuevosOutput,
   ConfirmarEfirmaSolicitud,
   ConfirmarTotp,
   CorreoVerificadoOutput,
@@ -47,11 +51,13 @@ import type {
   IdentidadResumenOutput,
   IdentidadesParams,
   MiIdentidadOutput,
+  MiSolicitudBajaOutput,
   NuevoTotpOutput,
   Problema,
   RetoEfirmaRespuestaOutput,
   SesionActualOutput,
-  SolicitudEliminarCuenta,
+  SolicitudBajaDtoOutput,
+  SolicitudDeBaja,
   SolicitudReactivacionCuenta,
   SolicitudRecuperacion,
   SolicitudReenvio,
@@ -214,50 +220,50 @@ export const useRegistrar = <TError = globalThis.Error & { info?: Problema; stat
       > => {
       return useMutation(getRegistrarMutationOptions(options), queryClient);
     }
-    export type eliminarCuentaResponse204 = {
-  data: void
-  status: 204
+    export type solicitarBajaResponse201 = {
+  data: SolicitudBajaDtoOutput
+  status: 201
 }
 
-export type eliminarCuentaResponse401 = {
+export type solicitarBajaResponse401 = {
   data: Problema
   status: 401
 }
 
-export type eliminarCuentaResponse403 = {
+export type solicitarBajaResponse403 = {
   data: Problema
   status: 403
 }
 
-export type eliminarCuentaResponse409 = {
+export type solicitarBajaResponse409 = {
   data: Problema
   status: 409
 }
 
-export type eliminarCuentaResponse422 = {
+export type solicitarBajaResponse422 = {
   data: Problema
   status: 422
 }
 
-export type eliminarCuentaResponseSuccess = (eliminarCuentaResponse204) & {
+export type solicitarBajaResponseSuccess = (solicitarBajaResponse201) & {
   headers: Headers;
 };
-export type eliminarCuentaResponseError = (eliminarCuentaResponse401 | eliminarCuentaResponse403 | eliminarCuentaResponse409 | eliminarCuentaResponse422) & {
+export type solicitarBajaResponseError = (solicitarBajaResponse401 | solicitarBajaResponse403 | solicitarBajaResponse409 | solicitarBajaResponse422) & {
   headers: Headers;
 };
 
-export const getEliminarCuentaUrl = () => {
+export const getSolicitarBajaUrl = () => {
 
 
 
 
-  return `${entorno.VITE_API_URL}/api/v1/cuentas/actual/eliminacion`
+  return `${entorno.VITE_API_URL}/api/v1/cuentas/actual/solicitud-baja`
 }
 
 /**
- * @summary #837: el ciudadano o la persona moral elimina su cuenta con su contraseña (y su segundo factor reciente, si tiene TOTP). Sin trámites abiertos; suelta el correo y la identidad para registrarse otra vez, cierra las sesiones y borra la cookie.
+ * @summary #914 (RF-CTA-14): el ciudadano o la persona moral pide dar de baja su cuenta, con su motivo y su contraseña (y su segundo factor reciente, si tiene TOTP). La cuenta sigue activa hasta que el Administrador la atiende. Sin trámites abiertos ni otra solicitud pendiente.
  */
-export const eliminarCuenta = async (solicitudEliminarCuenta: SolicitudEliminarCuenta, options?: RequestInit): Promise<eliminarCuentaResponseSuccess> => {
+export const solicitarBaja = async (solicitudDeBaja: SolicitudDeBaja, options?: RequestInit): Promise<solicitarBajaResponseSuccess> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -273,40 +279,41 @@ export const eliminarCuenta = async (solicitudEliminarCuenta: SolicitudEliminarC
     }
     return headers;
   };
-const res = await fetch(getEliminarCuentaUrl(),
+const res = await fetch(getSolicitarBajaUrl(),
   {
     ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(solicitudEliminarCuenta)
+    body: JSON.stringify(solicitudDeBaja)
   }
 )
 
-
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
   if (!res.ok) {
 
-    const err: globalThis.Error & {info?: eliminarCuentaResponseError['data'], status?: number} = new globalThis.Error();
-    const data : eliminarCuentaResponseError['data'] = body ? JSON.parse(body) : {}
+    const err: globalThis.Error & {info?: solicitarBajaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : solicitarBajaResponseError['data'] = body ? JSON.parse(body) : {}
     err.info = data;
     err.status = res.status;
     throw err;
   }
-  const data: eliminarCuentaResponseSuccess['data'] = body ? JSON.parse(body) : undefined
-  return { data, status: res.status, headers: res.headers } as eliminarCuentaResponseSuccess
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? SolicitudBajaDto.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as solicitarBajaResponseSuccess
 }
 
 
 
 
 
-export const getEliminarCuentaMutationKey = () => ['eliminarCuenta'] as const;
+export const getSolicitarBajaMutationKey = () => ['solicitarBaja'] as const;
 
-export const getEliminarCuentaMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof eliminarCuenta>>, TError,EliminarCuentaMutationVariables, TContext>, fetch?: RequestInit}
-): UseMutationOptions<Awaited<ReturnType<typeof eliminarCuenta>>, TError,EliminarCuentaMutationVariables, TContext> => {
+export const getSolicitarBajaMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof solicitarBaja>>, TError,SolicitarBajaMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof solicitarBaja>>, TError,SolicitarBajaMutationVariables, TContext> => {
 
-const mutationKey = getEliminarCuentaMutationKey();
+const mutationKey = getSolicitarBajaMutationKey();
 const {mutation: mutationOptions, fetch: fetchOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
@@ -316,10 +323,10 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof eliminarCuenta>>, EliminarCuentaMutationVariables> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof solicitarBaja>>, SolicitarBajaMutationVariables> = (props) => {
           const {data} = props ?? {};
 
-          return  eliminarCuenta(data,fetchOptions)
+          return  solicitarBaja(data,fetchOptions)
         }
 
 
@@ -329,23 +336,155 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
   return  { mutationFn, ...mutationOptions }}
 
-    export type EliminarCuentaMutationResult = NonNullable<Awaited<ReturnType<typeof eliminarCuenta>>>
-    export type EliminarCuentaMutationBody = SolicitudEliminarCuenta
-    export type EliminarCuentaMutationError = globalThis.Error & { info?: Problema; status?: number }
-    export type EliminarCuentaMutationVariables = {data: SolicitudEliminarCuenta}
+    export type SolicitarBajaMutationResult = NonNullable<Awaited<ReturnType<typeof solicitarBaja>>>
+    export type SolicitarBajaMutationBody = SolicitudDeBaja
+    export type SolicitarBajaMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type SolicitarBajaMutationVariables = {data: SolicitudDeBaja}
 
-    /** @summary #837: el ciudadano o la persona moral elimina su cuenta con su contraseña (y su segundo factor reciente, si tiene TOTP). Sin trámites abiertos; suelta el correo y la identidad para registrarse otra vez, cierra las sesiones y borra la cookie. */
-export const useEliminarCuenta = <TError = globalThis.Error & { info?: Problema; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof eliminarCuenta>>, TError,EliminarCuentaMutationVariables, TContext>, fetch?: RequestInit}
+    /** @summary #914 (RF-CTA-14): el ciudadano o la persona moral pide dar de baja su cuenta, con su motivo y su contraseña (y su segundo factor reciente, si tiene TOTP). La cuenta sigue activa hasta que el Administrador la atiende. Sin trámites abiertos ni otra solicitud pendiente. */
+export const useSolicitarBaja = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof solicitarBaja>>, TError,SolicitarBajaMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof eliminarCuenta>>,
+        Awaited<ReturnType<typeof solicitarBaja>>,
         TError,
-        EliminarCuentaMutationVariables,
+        SolicitarBajaMutationVariables,
         TContext
       > => {
-      return useMutation(getEliminarCuentaMutationOptions(options), queryClient);
+      return useMutation(getSolicitarBajaMutationOptions(options), queryClient);
     }
-    export type solicitarRecuperacionResponse202 = {
+    export type miSolicitudBajaResponse200 = {
+  data: MiSolicitudBajaOutput
+  status: 200
+}
+
+export type miSolicitudBajaResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type miSolicitudBajaResponseSuccess = (miSolicitudBajaResponse200) & {
+  headers: Headers;
+};
+export type miSolicitudBajaResponseError = (miSolicitudBajaResponse401) & {
+  headers: Headers;
+};
+
+export const getMiSolicitudBajaUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/cuentas/actual/solicitud-baja`
+}
+
+/**
+ * @summary #914: la última solicitud de baja de quien está en sesión (pendiente, aprobada o rechazada con su motivo), o null si nunca pidió una.
+ */
+export const miSolicitudBaja = async ( options?: RequestInit): Promise<miSolicitudBajaResponseSuccess> => {
+
+  const res = await fetch(getMiSolicitudBajaUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: miSolicitudBajaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : miSolicitudBajaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? MiSolicitudBaja.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as miSolicitudBajaResponseSuccess
+}
+
+
+
+
+
+export const getMiSolicitudBajaQueryKey = () => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/cuentas/actual/solicitud-baja`
+    ] as const;
+    }
+
+
+export const getMiSolicitudBajaQueryOptions = <TData = Awaited<ReturnType<typeof miSolicitudBaja>>, TError = globalThis.Error & { info?: Problema; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof miSolicitudBaja>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getMiSolicitudBajaQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof miSolicitudBaja>>> = ({ signal }) => miSolicitudBaja({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof miSolicitudBaja>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type MiSolicitudBajaQueryResult = NonNullable<Awaited<ReturnType<typeof miSolicitudBaja>>>
+export type MiSolicitudBajaQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary #914: la última solicitud de baja de quien está en sesión (pendiente, aprobada o rechazada con su motivo), o null si nunca pidió una. */
+export function useMiSolicitudBaja<TData = Awaited<ReturnType<typeof miSolicitudBaja>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof miSolicitudBaja>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof miSolicitudBaja>>,
+          TError,
+          Awaited<ReturnType<typeof miSolicitudBaja>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #914: la última solicitud de baja de quien está en sesión (pendiente, aprobada o rechazada con su motivo), o null si nunca pidió una. */
+export function useMiSolicitudBaja<TData = Awaited<ReturnType<typeof miSolicitudBaja>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof miSolicitudBaja>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof miSolicitudBaja>>,
+          TError,
+          Awaited<ReturnType<typeof miSolicitudBaja>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #914: la última solicitud de baja de quien está en sesión (pendiente, aprobada o rechazada con su motivo), o null si nunca pidió una. */
+export function useMiSolicitudBaja<TData = Awaited<ReturnType<typeof miSolicitudBaja>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof miSolicitudBaja>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #914: la última solicitud de baja de quien está en sesión (pendiente, aprobada o rechazada con su motivo), o null si nunca pidió una. */
+export function useMiSolicitudBaja<TData = Awaited<ReturnType<typeof miSolicitudBaja>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof miSolicitudBaja>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getMiSolicitudBajaQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type solicitarRecuperacionResponse202 = {
   data: void
   status: 202
 }
@@ -1403,6 +1542,114 @@ export const useCerrarSesion = <TError = globalThis.Error & { info?: Problema; s
       > => {
       return useMutation(getCerrarSesionMutationOptions(options), queryClient);
     }
+    export type regenerarCodigosRecuperacionResponse200 = {
+  data: CodigosRecuperacionNuevosOutput
+  status: 200
+}
+
+export type regenerarCodigosRecuperacionResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type regenerarCodigosRecuperacionResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type regenerarCodigosRecuperacionResponseSuccess = (regenerarCodigosRecuperacionResponse200) & {
+  headers: Headers;
+};
+export type regenerarCodigosRecuperacionResponseError = (regenerarCodigosRecuperacionResponse403 | regenerarCodigosRecuperacionResponse409) & {
+  headers: Headers;
+};
+
+export const getRegenerarCodigosRecuperacionUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/sesiones/actual/codigos-recuperacion`
+}
+
+/**
+ * @summary RF-CTA-15: 10 códigos de recuperación nuevos; los anteriores dejan de servir. Pide segundo factor reciente.
+ */
+export const regenerarCodigosRecuperacion = async ( options?: RequestInit): Promise<regenerarCodigosRecuperacionResponseSuccess> => {
+
+  const res = await fetch(getRegenerarCodigosRecuperacionUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: regenerarCodigosRecuperacionResponseError['data'], status?: number} = new globalThis.Error();
+    const data : regenerarCodigosRecuperacionResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? CodigosRecuperacionNuevos.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as regenerarCodigosRecuperacionResponseSuccess
+}
+
+
+
+
+
+export const getRegenerarCodigosRecuperacionMutationKey = () => ['regenerarCodigosRecuperacion'] as const;
+
+export const getRegenerarCodigosRecuperacionMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof regenerarCodigosRecuperacion>>, TError,void, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof regenerarCodigosRecuperacion>>, TError,void, TContext> => {
+
+const mutationKey = getRegenerarCodigosRecuperacionMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof regenerarCodigosRecuperacion>>, void> = () => {
+
+
+          return  regenerarCodigosRecuperacion(fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RegenerarCodigosRecuperacionMutationResult = NonNullable<Awaited<ReturnType<typeof regenerarCodigosRecuperacion>>>
+
+    export type RegenerarCodigosRecuperacionMutationError = globalThis.Error & { info?: Problema; status?: number }
+
+
+    /** @summary RF-CTA-15: 10 códigos de recuperación nuevos; los anteriores dejan de servir. Pide segundo factor reciente. */
+export const useRegenerarCodigosRecuperacion = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof regenerarCodigosRecuperacion>>, TError,void, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof regenerarCodigosRecuperacion>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getRegenerarCodigosRecuperacionMutationOptions(options), queryClient);
+    }
     export type segundoFactorResponse204 = {
   data: void
   status: 204
@@ -1434,7 +1681,7 @@ export const getSegundoFactorUrl = () => {
 }
 
 /**
- * @summary Segundo factor de la sesión: código de la app autenticadora.
+ * @summary Segundo factor de la sesión: código de la app autenticadora o uno de recuperación (RF-CTA-15).
  */
 export const segundoFactor = async (codigoTotp: CodigoTotp, options?: RequestInit): Promise<segundoFactorResponseSuccess> => {
 
@@ -1513,7 +1760,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type SegundoFactorMutationError = globalThis.Error & { info?: Problema; status?: number }
     export type SegundoFactorMutationVariables = {data: CodigoTotp}
 
-    /** @summary Segundo factor de la sesión: código de la app autenticadora. */
+    /** @summary Segundo factor de la sesión: código de la app autenticadora o uno de recuperación (RF-CTA-15). */
 export const useSegundoFactor = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof segundoFactor>>, TError,SegundoFactorMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
@@ -1524,9 +1771,9 @@ export const useSegundoFactor = <TError = globalThis.Error & { info?: Problema; 
       > => {
       return useMutation(getSegundoFactorMutationOptions(options), queryClient);
     }
-    export type confirmarTotpResponse204 = {
-  data: void
-  status: 204
+    export type confirmarTotpResponse200 = {
+  data: CodigosRecuperacionNuevosOutput
+  status: 200
 }
 
 export type confirmarTotpResponse409 = {
@@ -1539,7 +1786,7 @@ export type confirmarTotpResponse422 = {
   status: 422
 }
 
-export type confirmarTotpResponseSuccess = (confirmarTotpResponse204) & {
+export type confirmarTotpResponseSuccess = (confirmarTotpResponse200) & {
   headers: Headers;
 };
 export type confirmarTotpResponseError = (confirmarTotpResponse409 | confirmarTotpResponse422) & {
@@ -1555,7 +1802,7 @@ export const getConfirmarTotpUrl = () => {
 }
 
 /**
- * @summary Confirma el enrolamiento con el primer código y eleva la sesión.
+ * @summary Confirma el enrolamiento con el primer código, eleva la sesión y devuelve, una sola vez, los 10 códigos de recuperación (RF-CTA-15).
  */
 export const confirmarTotp = async (confirmarTotpBody: ConfirmarTotp, options?: RequestInit): Promise<confirmarTotpResponseSuccess> => {
 
@@ -1582,7 +1829,7 @@ const res = await fetch(getConfirmarTotpUrl(),
   }
 )
 
-
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
   if (!res.ok) {
 
@@ -1592,7 +1839,8 @@ const res = await fetch(getConfirmarTotpUrl(),
     err.status = res.status;
     throw err;
   }
-  const data: confirmarTotpResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? CodigosRecuperacionNuevos.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as confirmarTotpResponseSuccess
 }
 
@@ -1634,7 +1882,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type ConfirmarTotpMutationError = globalThis.Error & { info?: Problema; status?: number }
     export type ConfirmarTotpMutationVariables = {data: ConfirmarTotp}
 
-    /** @summary Confirma el enrolamiento con el primer código y eleva la sesión. */
+    /** @summary Confirma el enrolamiento con el primer código, eleva la sesión y devuelve, una sola vez, los 10 códigos de recuperación (RF-CTA-15). */
 export const useConfirmarTotp = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmarTotp>>, TError,ConfirmarTotpMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
@@ -1644,6 +1892,113 @@ export const useConfirmarTotp = <TError = globalThis.Error & { info?: Problema; 
         TContext
       > => {
       return useMutation(getConfirmarTotpMutationOptions(options), queryClient);
+    }
+    export type quitarTotpResponse204 = {
+  data: void
+  status: 204
+}
+
+export type quitarTotpResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type quitarTotpResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type quitarTotpResponseSuccess = (quitarTotpResponse204) & {
+  headers: Headers;
+};
+export type quitarTotpResponseError = (quitarTotpResponse403 | quitarTotpResponse409) & {
+  headers: Headers;
+};
+
+export const getQuitarTotpUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/sesiones/actual/totp`
+}
+
+/**
+ * @summary RF-CTA-15: quita la app autenticadora propia y sus códigos de recuperación para configurarla otra vez. Pide segundo factor reciente.
+ */
+export const quitarTotp = async ( options?: RequestInit): Promise<quitarTotpResponseSuccess> => {
+
+  const res = await fetch(getQuitarTotpUrl(),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: quitarTotpResponseError['data'], status?: number} = new globalThis.Error();
+    const data : quitarTotpResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: quitarTotpResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as quitarTotpResponseSuccess
+}
+
+
+
+
+
+export const getQuitarTotpMutationKey = () => ['quitarTotp'] as const;
+
+export const getQuitarTotpMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof quitarTotp>>, TError,void, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof quitarTotp>>, TError,void, TContext> => {
+
+const mutationKey = getQuitarTotpMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof quitarTotp>>, void> = () => {
+
+
+          return  quitarTotp(fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type QuitarTotpMutationResult = NonNullable<Awaited<ReturnType<typeof quitarTotp>>>
+
+    export type QuitarTotpMutationError = globalThis.Error & { info?: Problema; status?: number }
+
+
+    /** @summary RF-CTA-15: quita la app autenticadora propia y sus códigos de recuperación para configurarla otra vez. Pide segundo factor reciente. */
+export const useQuitarTotp = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof quitarTotp>>, TError,void, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof quitarTotp>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getQuitarTotpMutationOptions(options), queryClient);
     }
     export type iniciarTotpResponse200 = {
   data: NuevoTotpOutput

@@ -170,8 +170,21 @@ AvisosArranque.Revisar(Environment.GetEnvironmentVariable, File.Exists, config,
 app.UseForwardedHeaders();
 app.UseExceptionHandler();
 // #654: las respuestas de error sin cuerpo (una ruta que no existe o un id que no cumple `{id:long}`) salen como problem+json.
-app.UseStatusCodePages();
+// #873: el 404 sale con el mismo `type` que los de la API (no-encontrado), no con el genérico de ASP.NET.
+app.UseStatusCodePages(async c =>
+{
+    if (c.HttpContext.Response.StatusCode == StatusCodes.Status404NotFound)
+    {
+        await Problemas.Escribir(c.HttpContext, Problemas.De(new Catastro.Core.NoEncontrado("ruta")));
+        return;
+    }
+    // Los demás (405, 415…) como antes: el ProblemDetails de ASP.NET.
+    await c.HttpContext.RequestServices.GetRequiredService<IProblemDetailsService>()
+        .WriteAsync(new() { HttpContext = c.HttpContext, ProblemDetails = { Status = c.HttpContext.Response.StatusCode } });
+});
 app.UsarSolicitudId();
+// #872: una escritura que llega desde otro sitio (Origin ajeno) es 403 antes de tocar nada.
+app.UsarOrigenEscrituras(config);
 // #691: un NUL en la consulta (?q=%00) es 422 antes de llegar a la base; en el cuerpo lo rechaza TextoSinNul.
 app.Use(async (http, siguiente) =>
 {

@@ -8,10 +8,12 @@ import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { FiltroOpciones } from '@/components/datos/Filtro'
 import { MapaMunicipalDirector } from '@/components/mapa/MapaMunicipalDirector'
 import { FichaPredio } from '@/components/predios/FichaPredio'
+import { ActividadDeUsuarioEnPredio, PrediosDeUsuario } from '@/components/predios/PrediosDeUsuario'
 import { HistorialDelPredio } from '@/components/predios/HistorialDelPredio'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { getPrediosDeUsuarioQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
 import { getBuscarQueryOptions, getFichaQueryOptions } from '@/lib/api/endpoints/predios/predios'
 import { BuscarParams } from '@/lib/api/modelos/buscarParams.zod'
 import { ZONAS } from '@/lib/ordenes'
@@ -50,6 +52,8 @@ const REGISTROS = [
 export const Route = createFileRoute('/personal/visor-catastral')({
   validateSearch: z.object({
     predio: z.string().optional().catch(undefined),
+    // #915: el Administrador elige un usuario y ve sus predios.
+    usuario: z.coerce.number().int().positive().optional().catch(undefined),
     q: z.string().max(MAX_BUSQUEDA).optional().catch(undefined),
     zona: filtros.shape.zona.catch(undefined),
     uso: filtros.shape.uso.catch(undefined),
@@ -61,8 +65,13 @@ export const Route = createFileRoute('/personal/visor-catastral')({
 })
 
 function VisorCatastral() {
-  const { predio, q: consultaActiva = '', zona, uso, tipo_registro } = Route.useSearch()
+  const { predio, usuario: usuarioElegido, q: consultaActiva = '', zona, uso, tipo_registro } = Route.useSearch()
   const navegar = Route.useNavigate()
+  const { sesion } = Route.useRouteContext()
+  // #915: solo quien administra usuarios elige uno y ve sus predios.
+  const administra = !!sesion?.permisos.includes('usuario:administrar:todos')
+  const usuario = administra ? usuarioElegido : undefined
+  const prediosDelUsuario = useQuery({ ...getPrediosDeUsuarioQueryOptions(usuario ?? 0), enabled: !!usuario, retry: false })
   const [busqueda, setBusqueda] = useState(consultaActiva)
   const [muyCorta, setMuyCorta] = useState(false)
   const [cuantos, setCuantos] = useState(POR_PAGINA)
@@ -120,17 +129,17 @@ function VisorCatastral() {
   return (
     // Llena el <main> del personal (que es relative): el mapa ocupa todo y el panel flota encima,
     // a la izquierda en pantalla ancha y abajo en el teléfono, como Mis predios.
-    <div className="absolute inset-0">
+    <div className="absolute inset-0 grid grid-rows-[minmax(0,1fr)_auto]">
       <MapaMunicipalDirector
         predioSeleccionado={predio}
         onSeleccionarPredio={seleccionar}
         onAcercar={() => setAcercado(true)}
+        encuadre={prediosDelUsuario.data?.data.caja}
         // Con el teléfono acostado el panel va a la izquierda (abajo tapaba casi todo el mapa y el predio quedaba fuera).
         margen={!abierto ? MARGEN_PLEGADO : ancho ? MARGEN_ANCHO : acostado ? MARGEN_ACOSTADO : MARGEN_ANGOSTO}
-        className="absolute inset-0 rounded-none border-0"
       />
       {/* Capa transparente: deja pasar el ratón al mapa salvo sobre el panel. */}
-      <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-end p-2 pb-8 max-lg:landscape:justify-start max-lg:landscape:pb-2 lg:justify-start lg:p-4">
+      <div className="pointer-events-none absolute inset-0 row-start-1 row-end-2 z-10 flex flex-col justify-end p-2 pb-8 max-lg:landscape:justify-start max-lg:landscape:pb-2 lg:justify-start lg:p-4">
         <section
           aria-labelledby="titulo-visor"
           className={cn(
@@ -161,6 +170,15 @@ function VisorCatastral() {
           </header>
 
           <div id="cuerpo-visor" hidden={!abierto} className="flex flex-col gap-4">
+            {administra && (
+              <PrediosDeUsuario
+                usuario={usuario}
+                predio={predio}
+                onUsuario={(id) => navegar({ search: (s) => ({ ...s, usuario: id, predio: undefined }), replace: true })}
+                onPredio={seleccionar}
+              />
+            )}
+
             <form onSubmit={ejecutarBusqueda} role="search" className="flex gap-2">
               <div className="relative min-w-0 flex-1">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -281,6 +299,7 @@ function VisorCatastral() {
                   </Button>
                 </div>
                 {ficha.isError ? <ErrorConsulta consulta={ficha} /> : <FichaPredio ficha={ficha.data?.data} />}
+                {usuario && <ActividadDeUsuarioEnPredio usuario={usuario} predio={predio} />}
                 <HistorialDelPredio predio={predio} />
               </div>
             ) : (

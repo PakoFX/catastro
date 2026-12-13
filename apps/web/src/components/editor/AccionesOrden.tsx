@@ -18,6 +18,7 @@ import {
 } from '@/lib/api/endpoints/ordenes/ordenes'
 import type { DetalleOrdenOutput } from '@/lib/api/modelos'
 import { motivoCaso } from '@/lib/motivo'
+import { MOTIVOS_RECHAZO_TRAMITE, MOTIVOS_REGRESAR_TRAZO, motivosDevolverMovimiento } from '@/lib/motivos-sugeridos'
 import { folioOt, type Vertice } from '@/lib/ordenes'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
 
@@ -114,6 +115,8 @@ export function AccionesDirector({ orden, onCambio }: { orden: DetalleOrdenOutpu
         }
         titulo="Devolver al Gestor"
         descripcion={`El Gestor verá el motivo, pedirá al solicitante lo que haga falta y reenviará ${ot}.`}
+        cuando="Devuélvelo si se puede corregir. Si no tiene arreglo, usa «Rechazar»."
+        sugerencias={motivosDevolverMovimiento(orden.tipo)}
         confirmar="Devolver"
         regla={motivoCaso}
         accion={async (motivo) => {
@@ -131,6 +134,8 @@ export function AccionesDirector({ orden, onCambio }: { orden: DetalleOrdenOutpu
         }
         titulo="Regresar el trazo"
         descripcion={`El editor verá el motivo y podrá corregir ${ot}.`}
+        cuando="Regrésalo si el trazo se puede corregir. Si el trámite no tiene arreglo, usa «Rechazar»."
+        sugerencias={MOTIVOS_REGRESAR_TRAZO}
         confirmar="Regresar"
         minimo={10}
         accion={async (motivo) => {
@@ -159,6 +164,8 @@ export function RechazarOrden({ orden }: { orden: DetalleOrdenOutput }) {
       }
       titulo="Rechazar en definitiva"
       descripcion="El trámite termina. Si se cobró y el plano no se hizo, el pago se devuelve."
+      cuando="Solo si no tiene arreglo: no se puede reabrir."
+      sugerencias={MOTIVOS_RECHAZO_TRAMITE}
       confirmar="Rechazar"
       regla={motivoCaso}
       accion={async (motivo) => {

@@ -1,7 +1,10 @@
+import { useQuery } from '@tanstack/react-query'
+
 import { DialogoAlta } from '@/components/predios/DialogoAlta'
 import { DialogoCompra } from '@/components/predios/DialogoCompra'
 import { DialogoVincular } from '@/components/predios/DialogoVincular'
 import { DialogoAltaDeOtro } from '@/components/predios/PrediosAjenos'
+import { getMiIdentidadQueryOptions } from '@/lib/api/endpoints/cuentas/cuentas'
 import type { DetalleTramiteOutput, MiPredioOutput } from '@/lib/api/modelos'
 
 /** Acciones generales de «Mis predios»: dar de alta, comprar y vincular. Cada botón aparece según el permiso. */
@@ -18,6 +21,8 @@ export function AccionesMisPredios({
 }) {
   const puedeAlta = permisos.includes('tramite:solicitar:propios')
   const puedeVincular = permisos.includes('predio:vincular:propios')
+  // #855: con la identidad probada, los predios del padrón a su nombre ya aparecen solos; vincular es para los de otra persona.
+  const probada = useQuery({ ...getMiIdentidadQueryOptions(), enabled: puedeVincular }).data?.data.probada
 
   if (!puedeAlta && !puedeVincular) return null
 
@@ -27,15 +32,27 @@ export function AccionesMisPredios({
         Agregar predios
       </summary>
       {/* #773: el menú no pasa del ancho de la pantalla y los botones bajan de renglón en vez de cortarse. */}
-      <div className="absolute top-full left-0 mt-2 grid w-80 max-w-[calc(100vw-1.5rem)] gap-2 rounded-lg border bg-card p-3 shadow-md lg:inset-auto lg:right-0 lg:bottom-full lg:mb-2 [&>button]:h-auto [&>button]:min-h-12 [&>button]:justify-start [&>button]:px-4 [&>button]:py-2 [&>button]:text-left [&>button]:whitespace-normal">
+      <div className="absolute top-full left-0 mt-2 grid max-h-[calc(100dvh-13rem)] w-96 max-w-[calc(100vw-1.5rem)] gap-2 overflow-y-auto rounded-lg border bg-card p-3 shadow-md lg:inset-auto lg:right-0 lg:bottom-full lg:mb-2 [&>button]:h-auto [&>button]:min-h-12 [&>button]:justify-start [&>button]:px-4 [&>button]:py-2 [&>button]:text-left [&>button]:whitespace-normal">
+        {puedeVincular && <>
+          <p className="text-sd text-muted-foreground">
+            {probada
+              ? 'Tus predios del padrón ya aparecen solos porque validaste tu identidad. Vincula aquí solo el predio de otra persona: le pediremos que lo acepte desde su cuenta.'
+              : 'Si ya está a tu nombre en el padrón, valida tu identidad en «Mi identidad» y aparecerá solo. Si tienes el último recibo predial, vincúlalo ahora con la CURP o RFC del propietario y el folio.'}
+          </p>
+          <DialogoVincular probada={probada} onVinculado={onVinculado} />
+        </>}
         {puedeAlta && (
           <>
+            <p className="mt-1 text-sd text-muted-foreground">Si aún no está en el padrón, prepara el domicilio, la ubicación y la superficie de la escritura para solicitar el alta.</p>
             <DialogoAlta onSolicitado={onSolicitado} />
+            <p className="mt-1 text-sd text-muted-foreground">Si está registrado a nombre de otra persona y lo adquiriste por compra, donación, herencia o sentencia, ten a la mano la clave catastral de 22 dígitos.</p>
             <DialogoCompra onSolicitado={onSolicitado} />
-            {rol === 'MOR' && <DialogoAltaDeOtro onSolicitado={onSolicitado} />}
+            {rol === 'MOR' && <>
+              <p className="mt-1 text-sd text-muted-foreground">Si representas a otra persona y su predio aún no está registrado, prepara sus datos y el instrumento público o la carta poder notariada.</p>
+              <DialogoAltaDeOtro onSolicitado={onSolicitado} />
+            </>}
           </>
         )}
-        {puedeVincular && <DialogoVincular onVinculado={onVinculado} />}
       </div>
     </details>
   )

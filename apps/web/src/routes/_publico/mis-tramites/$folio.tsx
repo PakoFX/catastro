@@ -1,13 +1,16 @@
+import { RequiereIdentidad } from '@/components/acceso/IdentidadPrimero'
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { PanelPago } from '@/components/pagos/PanelPago'
+import { HistorialPago } from '@/components/pagos/HistorialPago'
 import { seCobra } from '@/components/pagos/seCobra'
 import { RecibosDelTramite } from '@/components/recibos/RecibosDelTramite'
 import { AceptarConstancia } from '@/components/tramites/AceptarConstancia'
 import { CancelarTramite } from '@/components/tramites/CancelarTramite'
+import { DudaTramite } from '@/components/consultas/DudaTramite'
 import { DatosCaso } from '@/components/tramites/CasoTramite'
 import { EnviarARevision } from '@/components/tramites/EnviarARevision'
 import { FichaTramite } from '@/components/tramites/FichaTramite'
@@ -19,7 +22,7 @@ import { getTarifasVigentesQueryOptions } from '@/lib/api/endpoints/administraci
 import { getRecibosTramiteQueryOptions } from '@/lib/api/endpoints/pagos/pagos'
 import { getCasoTramiteQueryOptions, getDetalleQueryKey, getDetalleQueryOptions, getMisTramitesQueryKey } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
-import { PERMISOS_MIS_TRAMITES, tieneAlgunPermiso } from '@/lib/roles'
+import { PERMISOS_MIS_TRAMITES, esPersonal, tieneAlgunPermiso } from '@/lib/roles'
 import { exigirSesion } from '@/lib/sesion-guardia'
 import { expedienteCompleto } from '@/lib/tramites'
 
@@ -27,7 +30,12 @@ export const Route = createFileRoute('/_publico/mis-tramites/$folio')({
   beforeLoad: ({ context, location }) =>
     exigirSesion(context.queryClient, location.href, PERMISOS_MIS_TRAMITES),
   head: ({ params }) => ({ meta: [{ title: `${params.folio} · Catastro Coatzacoalcos` }] }),
-  component: MiTramite,
+  // RF-CTA-16: sin validar la identidad, la cuenta ciudadana ve «Antes valida tu identidad».
+  component: () => (
+    <RequiereIdentidad>
+      <MiTramite />
+    </RequiereIdentidad>
+  ),
 })
 
 function MiTramite() {
@@ -43,9 +51,10 @@ function MiTramite() {
     refetchInterval: (q) => (q.state.data?.data.cancelacion?.hasta ? 30_000 : false),
   })
   // Si el tipo de trámite tiene tarifa vigente se muestra el recuadro de pago (alta y otros no se cobran).
-  const tarifas = useQuery({ ...getTarifasVigentesQueryOptions(), enabled: vePagos })
   const caso = useQuery(getCasoTramiteQueryOptions(folio)).data?.data
   const t = detalle.data?.data
+  const consultaTarifas = vePagos && t?.estado !== 'rechazado'
+  const tarifas = useQuery({ ...getTarifasVigentesQueryOptions(), enabled: consultaTarifas })
   const recibos = useQuery(getRecibosTramiteQueryOptions(folio, {
     query: {
       enabled: vePagos && !!t,
@@ -74,12 +83,15 @@ function MiTramite() {
       {/* Se espera también a las tarifas: el recuadro de pago no aparece después y empuja lo de abajo. */}
       {detalle.isError ? (
         <ErrorConsulta consulta={detalle} />
-      ) : !t || (vePagos && tarifas.isPending) ? (
+      ) : !t || (consultaTarifas && tarifas.isPending) ? (
         <Skeleton className="h-96 w-full" />
       ) : (
         <FichaTramite
           tramite={t}
-          ayuda={puedeSubir && t.estado === 'recibido' && completo && !porAceptar ? 'Ya puedes enviarlo a revisión cuando quieras.' : t.estado === 'pagado' && ['alta', 'fusion', 'subdivision'].includes(t.tipo) ? 'Pago confirmado; sigue el trazo del predio y la autorización de Dirección.' : undefined}
+          envioExpediente={puedeSubir && t.estado === 'recibido' && (
+            <EnviarARevision folio={folio} completo={completo} porAceptar={porAceptar} onEnviado={actualizar} />
+          )}
+          ayuda={puedeSubir && t.estado === 'recibido' && completo && !porAceptar ? 'Ya está completo, pero falta enviarlo: pulsa «Enviar a revisión».' : t.estado === 'pagado' && ['alta', 'fusion', 'subdivision'].includes(t.tipo) ? 'Pago confirmado; sigue el trazo del predio y la autorización de Dirección.' : undefined}
           accionesDocumento={(r) => {
             const estado = r.documento?.estado
             // #635: antes de enviarlo, lo que espera en «pendiente» se cambia o se quita.
@@ -88,13 +100,16 @@ function MiTramite() {
             const Subir = r.clave === 'INE' ? SubirIne : SubirDocumento
             return (
               <>
-                <Subir folio={folio} clave={r.clave} nombre={r.nombre} reemplazo={!!estado} onSubido={actualizar} />
+                <Subir folio={folio} clave={r.clave} nombre={r.nombre} reemplazo={!!estado}
+                  etiqueta={sinEnviar ? 'Cambiar archivo' : estado === 'rechazado' ? 'Subir versión corregida' : estado === 'vencido' ? 'Subir documento vigente' : undefined}
+                  onSubido={actualizar} />
                 {sinEnviar && r.documento && <QuitarDocumento folio={folio} id={r.documento.id} nombre={r.nombre} onQuitado={actualizar} />}
               </>
             )
           }}
         >
-          {vePagos && cobrable(t.tipo) && ['por_pagar', 'pagado', 'por_autorizar', 'emitido'].includes(t.estado) && (
+          {vePagos && t.estado === 'rechazado' && <HistorialPago folio={folio} />}
+          {vePagos && ['por_pagar', 'pagado', 'por_autorizar', 'emitido'].includes(t.estado) && cobrable(t.tipo) && (
             <PanelPago
               folio={folio}
               tipoTramite={t.tipo}
@@ -104,7 +119,8 @@ function MiTramite() {
           )}
           {vePagos && <RecibosDelTramite folio={folio} consulta={recibos} />}
           <DatosCaso folio={folio} />
-          {puedeSubir && t.estado === 'recibido' && <EnviarARevision folio={folio} completo={completo} porAceptar={porAceptar} onEnviado={actualizar} />}
+          {/* #923: la duda la atiende el Gestor del caso; el personal no escribe consultas. */}
+          {!esPersonal(sesion.rol) && !['emitido', 'rechazado', 'vencido', 'cancelado'].includes(t.estado) && <DudaTramite folio={folio} />}
           {t.tipo === 'no_adeudo' && t.estado === 'recibido' && <AceptarConstancia folio={folio} onAceptada={actualizar} />}
           <CancelarTramite tramite={t} onCancelado={actualizar} />
         </FichaTramite>

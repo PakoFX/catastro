@@ -1,3 +1,4 @@
+import { RequiereIdentidad } from '@/components/acceso/IdentidadPrimero'
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { useQuery } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
@@ -11,6 +12,7 @@ import { PagarPredial } from '@/components/recibos/PagarPredial'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
 import { getMisPrediosQueryOptions } from '@/lib/api/endpoints/predios/predios'
 import { formatoClave, formatoDireccion } from '@/lib/formato'
 import { PERMISOS_MIS_PREDIOS } from '@/lib/roles'
@@ -24,7 +26,12 @@ export const Route = createFileRoute('/_publico/recibos')({
   }),
   beforeLoad: ({ context, location }) => exigirSesion(context.queryClient, location.href, PERMISOS_MIS_PREDIOS),
   head: () => ({ meta: [{ title: 'Recibos del predial · Catastro Coatzacoalcos' }] }),
-  component: Recibos,
+  // RF-CTA-16: sin validar la identidad, la cuenta ciudadana ve «Antes valida tu identidad».
+  component: () => (
+    <RequiereIdentidad>
+      <Recibos />
+    </RequiereIdentidad>
+  ),
 })
 
 function Recibos() {
@@ -67,7 +74,7 @@ function Recibos() {
         </div>
         <div className="flex w-full flex-col gap-2 sm:w-80">
           <Label htmlFor="vivienda">Vivienda o lote</Label>
-          <Select value={uuid ?? ''} onValueChange={(v) => navegar({ search: { predio: v } })}>
+          <Select value={uuid ?? ''} onValueChange={(v) => navegar({ search: { predio: v }, resetScroll: false })}>
             <SelectTrigger disabled={lista.isError} id="vivienda" className="w-full" aria-describedby="vivienda-ayuda">
               <SelectValue placeholder={lista.isError ? 'Lista no disponible' : 'Cargando…'} />
             </SelectTrigger>
@@ -88,7 +95,7 @@ function Recibos() {
       {lista.isError ? <ErrorConsulta consulta={lista} /> : (
         <>
           {sesion.permisos.includes('pago:pagar:propios') && (
-            <div className="min-h-40">{uuid && <PagarPredial key={uuid} predio={uuid} />}</div>
+            uuid ? <PagarPredial key={`pago-${uuid}`} predio={uuid} /> : <Skeleton className="h-14 w-full" />
           )}
 
           <HistorialPorAnio
@@ -96,7 +103,7 @@ function Recibos() {
             predio={uuid}
             clave={actual?.clave}
             anio={anio}
-            onCambiarAnio={(a) => navegar({ search: { predio: uuid, anio: a }, replace: true })}
+            onCambiarAnio={(a) => navegar({ search: { predio: uuid, anio: a }, replace: true, resetScroll: false })}
           />
 
           <div>

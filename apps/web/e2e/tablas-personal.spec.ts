@@ -16,6 +16,7 @@ const discrepancia = {
   completado_en: '2026-11-20T10:00:00Z',
   motivo: 'Openpay cobró un monto distinto al de la orden de pago: el ciudadano pagó de menos por SPEI y el trámite sigue sin avanzar.',
   propuesta: 'Pedir al ciudadano la diferencia con una orden nueva y dejar el trámite en espera hasta que se confirme.',
+  requiere_confirmar_devolucion: false,
 }
 const reporte = (propuesta: string | null) => ({
   discrepancias: [{ ...discrepancia, propuesta }],

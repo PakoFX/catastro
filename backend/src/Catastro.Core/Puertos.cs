@@ -61,6 +61,7 @@ public interface IColaTrabajo
 [JsonDerivedType(typeof(AvisarTramite), "avisar_tramite")]
 [JsonDerivedType(typeof(AvisarCaso), "avisar_caso")]
 [JsonDerivedType(typeof(AvisarReciboCancelado), "avisar_recibo_cancelado")]
+[JsonDerivedType(typeof(AvisarDevolucion), "avisar_devolucion")]
 [JsonDerivedType(typeof(DevolverCargo), "devolver_cargo")]
 [JsonDerivedType(typeof(RefrescarAdeudos), "refrescar_adeudos")]
 [JsonDerivedType(typeof(RefrescarServicios), "refrescar_servicios")]
@@ -70,7 +71,11 @@ public interface IColaTrabajo
 public abstract record Trabajo;
 
 /// <summary>Solo identificadores y enlaces: nunca CURP, RFC ni datos del predio.</summary>
-public sealed record EnviarCorreo(Correo Para, string Asunto, string Html, string Texto = "") : Trabajo;
+public sealed record EnviarCorreo(Correo Para, string Asunto, string Html, string Texto = "") : Trabajo
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ClaveEnvio { get; init; }
+}
 
 /// <summary>Validación automática de un documento (RF-DOC-03).</summary>
 public sealed record ValidarDocumento(DocumentoId DocumentoId) : Trabajo;
@@ -128,6 +133,8 @@ public sealed record DevolverCargo(PagoId PagoId) : Trabajo;
 
 /// <summary>Aviso al solicitante: se canceló el recibo oficial de su trámite. Solo el id; el correo se busca al enviar.</summary>
 public sealed record AvisarReciboCancelado(long ReciboId) : Trabajo;
+
+public sealed record AvisarDevolucion(PagoId PagoId) : Trabajo;
 
 /// <summary>
 /// Se encola antes de subir un archivo: si al correr ninguna fila usa <paramref name="Llave"/> (la carga

@@ -5,10 +5,11 @@ import logoOscuro from '@/assets/logo-coatzacoalcos.webp'
 import logo from '@/assets/logo-institucional-coatzacoalcos.png'
 import { BarraAccesibilidad } from '@/components/marco/BarraAccesibilidad'
 import { CuentaEncabezado } from '@/components/marco/CuentaEncabezado'
+import { NotificacionesPersonal } from '@/components/personal/NotificacionesPersonal'
 import { useCerrarSesion } from '@/lib/api/endpoints/cuentas/cuentas'
 import { NOMBRE_ROL } from '@/lib/sesion'
 
-export function BarraPersonal({ rol }: { rol: string }) {
+export function BarraPersonal({ rol, permisos }: { rol: string; permisos: string[] }) {
   const queryClient = useQueryClient()
   const navegar = useNavigate()
   const cerrar = useCerrarSesion({
@@ -33,7 +34,8 @@ export function BarraPersonal({ rol }: { rol: string }) {
           </span>
           <span className="sr-only">, ir al inicio del personal</span>
         </Link>
-        <div className="ml-auto min-w-0">
+        <div className="ml-auto flex min-w-0 flex-1 items-center justify-end sm:flex-none sm:gap-2">
+          <NotificacionesPersonal permisos={permisos} />
           <CuentaEncabezado nombre={NOMBRE_ROL[rol] ?? rol} cerrando={cerrar.isPending} cerrar={() => cerrar.mutate()} />
         </div>
       </div>

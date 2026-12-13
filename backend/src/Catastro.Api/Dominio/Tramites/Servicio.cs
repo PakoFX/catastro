@@ -3,6 +3,7 @@ using Catastro.Api.Infra;
 using Catastro.Api.Infra.Postgres;
 using Catastro.Core;
 using Catastro.Core.Pagos;
+using Catastro.Core.Predios;
 using Catastro.Core.Puertos;
 using Catastro.Core.Tramites;
 
@@ -18,7 +19,7 @@ public static class ServicioTramites
     /// principal, con fecha límite a 15 días hábiles.
     /// </summary>
     public static async Task<DetalleTramite> Solicitar<TTx>(IAlmacen<TTx> almacen, IReloj reloj, Contexto ctx, TipoTramite tipo, Guid predio, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos
+        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos, IRepoPredios
     {
         ArgumentNullException.ThrowIfNull(almacen);
         ArgumentNullException.ThrowIfNull(reloj);
@@ -29,11 +30,21 @@ public static class ServicioTramites
             throw new Validacion("tipo", "En línea solo se solicita cédula catastral o constancia de no adeudo");
         }
         await using var tx = await almacen.Iniciar(ctx, ct);
+        // RF-CTA-16: antes que buscar el predio, que la RLS oculta a la cuenta sin validar (sería un 404 sin motivo).
+        await tx.ExigirIdentidad(actor, ct);
         var p = await tx.PredioParaTramite(predio, ct) ?? throw new NoEncontrado("predio");
         await tx.BloquearPredio($"predio:{p.PredioId.Valor}", ct);
         if (await tx.TramiteAbierto(p.PredioId, tipo, ct) is { } folioAbierto)
         {
             throw new Conflicto($"Ya hay un trámite abierto para este predio: {folioAbierto}");
+        }
+        // #871: no se emite cédula ni constancia de un predio que se está dando de baja, fusionando o subdividiendo.
+        foreach (var movimiento in TramitesExtensiones.MovimientosDelPredio)
+        {
+            if (await tx.TramiteAbierto(p.PredioId, movimiento, ct) is { } folioMovimiento)
+            {
+                throw new Conflicto($"El predio tiene {movimiento.ConArticulo()} en curso ({folioMovimiento}); espera a que termine para pedir {tipo.ConArticulo()}");
+            }
         }
         if (tipo == TipoTramite.NoAdeudo && await tx.TieneAdeudoPredial(p.PredioId, ct))
         {
@@ -49,10 +60,12 @@ public static class ServicioTramites
 
     /// <summary>Mis trámites (solicitante) o la bandeja (personal): RLS decide cuáles.</summary>
     public static async Task<Pagina<ResumenTramite>> Listar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, FiltroTramites filtro, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoTramites
+        where TTx : ITransaccion, IRepoTramites, IRepoPredios
     {
         ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(ctx);
         await using var tx = await almacen.Iniciar(ctx, ct);
+        await tx.ExigirIdentidad(ctx.ExigirActor(), ct);
         var pagina = await tx.ListarTramites(filtro, ct);
         await tx.Confirmar(ct);
         return pagina;
@@ -352,6 +365,39 @@ public static class ServicioTramites
     /// Ventanilla aprueba o rechaza un documento (RF-DOC-05). Al revisar el último, el trámite pasa solo:
     /// todo aprobado → por pagar (o por autorizar si es exento o es un movimiento); algo rechazado → observaciones.
     /// </summary>
+    /// <summary>
+    /// #859 (RF-DOC-05): el Gestor deshace un rechazo hecho por error; el documento vuelve a revisión manual. Solo mientras
+    /// el trámite siga en revisión (en observaciones el solicitante ya fue avisado) y nadie haya subido otro archivo para
+    /// ese requisito. Queda en el historial de revisiones y en la bitácora.
+    /// </summary>
+    public static async Task<DetalleTramite> DeshacerRechazo<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, DocumentoId documento, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirActor();
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+        if (t.Estado != EstadoTramite.EnRevision)
+        {
+            throw new Conflicto("El trámite ya no está en revisión: el solicitante ya recibió las observaciones");
+        }
+        await ServicioCasos.LlevarDocumento(tx, t, actor, ct);
+        var doc = await tx.DocumentoParaActualizar(t.Id, documento, ct) ?? throw new NoEncontrado("documento");
+        if (doc.Estado != EstadoDocumento.Rechazado)
+        {
+            throw new Conflicto("Ese documento no está rechazado");
+        }
+        if (await tx.HayDocumentoPosterior(t.Id, doc, ct))
+        {
+            throw new Conflicto("El solicitante ya subió otro archivo para ese requisito");
+        }
+        await tx.GuardarEstadoDocumento(doc.Id, Documentos.Aplicar(doc.Estado, new EventoDocumento.DeshacerRechazo(), actor), ct);
+        var d = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
+        await tx.Confirmar(ct);
+        return d;
+    }
+
     public static async Task<DetalleTramite> RevisarDocumento<TTx>(IAlmacen<TTx> almacen, IReloj reloj, string urlPublica, Contexto ctx, string folio, DocumentoId documento, EventoDocumento evento, string? titularDocumento = null, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoTramites, IRepoDocumentos, IRepoAperturaMovimientos, IColaTrabajo
     {
@@ -375,7 +421,7 @@ public static class ServicioTramites
         // #766: lo aprobado sí se rechaza, con su motivo, mientras el trámite siga en revisión.
         if ((doc.Estado.Aprobado() && evento is not EventoDocumento.Rechazar) || doc.Estado == EstadoDocumento.Rechazado)
         {
-            throw new Conflicto(doc.Estado.Aprobado() ? "Ese documento ya está aprobado" : "Otro Gestor ya rechazó ese documento");
+            throw new Conflicto(doc.Estado.Aprobado() ? "Ese documento ya está aprobado" : "Ese documento está rechazado; si fue un error, usa «Deshacer rechazo» y vuelve a revisarlo");
         }
         if (doc.Estado.Aprobado() && await tx.CobrosConElDirector(t.Id, ct))
         {

@@ -3,18 +3,22 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.1.1
+ * OpenAPI spec version: 1.2.0
  */
 import * as zod from 'zod';
 
 export const AvisoCaso = zod.object({
+  "documentos_corregidos": zod.boolean().optional().describe('El solicitante envió sus correcciones y el expediente espera revisión del Gestor asignado.'),
   "folio": zod.string(),
   "tipo": zod.string(),
   "recibido": zod.boolean().describe('`true`: se lo asignaron; `false`: pasó a otro Gestor.'),
   "por": zod.string().nullish().describe('Quién lo decidió; `null` si fue el reparto.'),
   "lleva": zod.string().nullish().describe('Quién lo lleva ahora; `null` si está libre.'),
   "motivo": zod.string().nullish(),
-  "creado_en": zod.iso.datetime({"offset":true})
+  "creado_en": zod.iso.datetime({"offset":true}),
+  "nuevo": zod.boolean().optional().describe('Trámite que acaba de llegar: libre en la bandeja (24 h) o que el reparto le dio por primera vez (#916).'),
+  "soltar_rechazado": zod.boolean().optional().describe('#926: el Director no aprobó que soltara el caso; sigue siendo suyo.'),
+  "urgente": zod.boolean().optional().describe('#927: un caso suyo con plazo legal, vencido o con 3 días hábiles o menos; `creado_en` es su fecha límite.')
 })
 
 export type AvisoCaso = zod.input<typeof AvisoCaso>;

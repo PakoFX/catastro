@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.1.1
+ * OpenAPI spec version: 1.2.0
  */
 import {
   useMutation,
@@ -25,21 +25,26 @@ import type {
 } from '@tanstack/react-query';
 
 import {
+  ActividadDeCuenta,
   CatalogoValores,
   CorreosCuenta,
   ListaAccesos,
   ListaAccesosSospechosos,
   ListaBitacora,
   ListaCatalogos,
+  ListaConceptosTarifa,
   ListaEntidades,
   ListaPermisos,
   ListaReactivaciones,
   ListaRoles,
   ListaSolicitudes,
+  ListaSolicitudesBaja,
   ListaTarifas,
   ListaTarifasVigentes,
   ListaUsuarios,
+  PeriodoInhabilRegistrado,
   PersonalCreado,
+  PrediosDeCuenta,
   PropuestaValor,
   ResumenPanel,
   TablaCatalogo,
@@ -48,16 +53,20 @@ import {
   Verificacion
 } from '../../modelos';
 import type {
+  ActividadDeCuentaOutput,
   AltaPersonal,
   AnulacionValor,
   CambioRol,
   CatalogoValoresOutput,
+  ConceptosTarifaParams,
   CorreosCuentaOutput,
   CuerpoDiaInhabil,
   CuerpoNuevoRol,
+  CuerpoPeriodoInhabil,
   CuerpoPermisosRol,
   CuerpoRequisito,
   CuerpoTipoDocumento,
+  DecisionBaja,
   DecisionReactivacion,
   DecisionValor,
   EdicionUsuario,
@@ -65,10 +74,12 @@ import type {
   ListaAccesosSospechososOutput,
   ListaBitacoraOutput,
   ListaCatalogosOutput,
+  ListaConceptosTarifaOutput,
   ListaEntidadesOutput,
   ListaPermisosOutput,
   ListaReactivacionesOutput,
   ListaRolesOutput,
+  ListaSolicitudesBajaOutput,
   ListaSolicitudesOutput,
   ListaTarifasOutput,
   ListaTarifasVigentesOutput,
@@ -78,12 +89,15 @@ import type {
   ListarSolicitudesParams,
   ListarTarifasParams,
   ListarUsuariosParams,
+  PeriodoInhabilRegistradoOutput,
   PersonalCreadoOutput,
+  PrediosDeCuentaOutput,
   Problema,
   PropuestaValorOutput,
   PropuestasValorParams,
   ResumenPanelOutput,
   SolicitudBloqueo,
+  SolicitudEdicionTarifa,
   SolicitudFinTarifa,
   SolicitudTarifa,
   SolicitudValor,
@@ -118,6 +132,298 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export type prediosDeUsuarioResponse200 = {
+  data: PrediosDeCuentaOutput
+  status: 200
+}
+
+export type prediosDeUsuarioResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type prediosDeUsuarioResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type prediosDeUsuarioResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type prediosDeUsuarioResponseSuccess = (prediosDeUsuarioResponse200) & {
+  headers: Headers;
+};
+export type prediosDeUsuarioResponseError = (prediosDeUsuarioResponse401 | prediosDeUsuarioResponse403 | prediosDeUsuarioResponse404) & {
+  headers: Headers;
+};
+
+export const getPrediosDeUsuarioUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/usuarios/${id}/predios`
+}
+
+/**
+ * @summary #915: los predios de una cuenta (suyos, de la empresa que representa o vinculados) y la caja que los encuadra. Permiso `usuario:administrar:todos`.
+ */
+export const prediosDeUsuario = async (id: number, options?: RequestInit): Promise<prediosDeUsuarioResponseSuccess> => {
+
+  const res = await fetch(getPrediosDeUsuarioUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: prediosDeUsuarioResponseError['data'], status?: number} = new globalThis.Error();
+    const data : prediosDeUsuarioResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? PrediosDeCuenta.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as prediosDeUsuarioResponseSuccess
+}
+
+
+
+
+
+export const getPrediosDeUsuarioQueryKey = (id: number,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/usuarios/${id}/predios`
+    ] as const;
+    }
+
+
+export const getPrediosDeUsuarioQueryOptions = <TData = Awaited<ReturnType<typeof prediosDeUsuario>>, TError = globalThis.Error & { info?: Problema; status?: number }>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof prediosDeUsuario>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPrediosDeUsuarioQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof prediosDeUsuario>>> = ({ signal }) => prediosDeUsuario(id, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof prediosDeUsuario>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PrediosDeUsuarioQueryResult = NonNullable<Awaited<ReturnType<typeof prediosDeUsuario>>>
+export type PrediosDeUsuarioQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary #915: los predios de una cuenta (suyos, de la empresa que representa o vinculados) y la caja que los encuadra. Permiso `usuario:administrar:todos`. */
+export function usePrediosDeUsuario<TData = Awaited<ReturnType<typeof prediosDeUsuario>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof prediosDeUsuario>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof prediosDeUsuario>>,
+          TError,
+          Awaited<ReturnType<typeof prediosDeUsuario>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #915: los predios de una cuenta (suyos, de la empresa que representa o vinculados) y la caja que los encuadra. Permiso `usuario:administrar:todos`. */
+export function usePrediosDeUsuario<TData = Awaited<ReturnType<typeof prediosDeUsuario>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof prediosDeUsuario>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof prediosDeUsuario>>,
+          TError,
+          Awaited<ReturnType<typeof prediosDeUsuario>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #915: los predios de una cuenta (suyos, de la empresa que representa o vinculados) y la caja que los encuadra. Permiso `usuario:administrar:todos`. */
+export function usePrediosDeUsuario<TData = Awaited<ReturnType<typeof prediosDeUsuario>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof prediosDeUsuario>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #915: los predios de una cuenta (suyos, de la empresa que representa o vinculados) y la caja que los encuadra. Permiso `usuario:administrar:todos`. */
+export function usePrediosDeUsuario<TData = Awaited<ReturnType<typeof prediosDeUsuario>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof prediosDeUsuario>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPrediosDeUsuarioQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type tramitesDeUsuarioEnPredioResponse200 = {
+  data: ActividadDeCuentaOutput
+  status: 200
+}
+
+export type tramitesDeUsuarioEnPredioResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type tramitesDeUsuarioEnPredioResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type tramitesDeUsuarioEnPredioResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type tramitesDeUsuarioEnPredioResponseSuccess = (tramitesDeUsuarioEnPredioResponse200) & {
+  headers: Headers;
+};
+export type tramitesDeUsuarioEnPredioResponseError = (tramitesDeUsuarioEnPredioResponse401 | tramitesDeUsuarioEnPredioResponse403 | tramitesDeUsuarioEnPredioResponse404) & {
+  headers: Headers;
+};
+
+export const getTramitesDeUsuarioEnPredioUrl = (id: number,
+    uuid: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/usuarios/${id}/predios/${uuid}/tramites`
+}
+
+/**
+ * @summary #915: todo lo que la cuenta pidió sobre el predio: trámites (abiertos primero) con su línea de tiempo, pagos, documentos y total pagado. Permiso `usuario:administrar:todos`.
+ */
+export const tramitesDeUsuarioEnPredio = async (id: number,
+    uuid: string, options?: RequestInit): Promise<tramitesDeUsuarioEnPredioResponseSuccess> => {
+
+  const res = await fetch(getTramitesDeUsuarioEnPredioUrl(id,uuid),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: tramitesDeUsuarioEnPredioResponseError['data'], status?: number} = new globalThis.Error();
+    const data : tramitesDeUsuarioEnPredioResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? ActividadDeCuenta.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as tramitesDeUsuarioEnPredioResponseSuccess
+}
+
+
+
+
+
+export const getTramitesDeUsuarioEnPredioQueryKey = (id: number,
+    uuid: string,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/usuarios/${id}/predios/${uuid}/tramites`
+    ] as const;
+    }
+
+
+export const getTramitesDeUsuarioEnPredioQueryOptions = <TData = Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(id: number,
+    uuid: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getTramitesDeUsuarioEnPredioQueryKey(id,uuid);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>> = ({ signal }) => tramitesDeUsuarioEnPredio(id,uuid, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined && uuid !== null && uuid !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type TramitesDeUsuarioEnPredioQueryResult = NonNullable<Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>>
+export type TramitesDeUsuarioEnPredioQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary #915: todo lo que la cuenta pidió sobre el predio: trámites (abiertos primero) con su línea de tiempo, pagos, documentos y total pagado. Permiso `usuario:administrar:todos`. */
+export function useTramitesDeUsuarioEnPredio<TData = Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number,
+    uuid: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>,
+          TError,
+          Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #915: todo lo que la cuenta pidió sobre el predio: trámites (abiertos primero) con su línea de tiempo, pagos, documentos y total pagado. Permiso `usuario:administrar:todos`. */
+export function useTramitesDeUsuarioEnPredio<TData = Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number,
+    uuid: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>,
+          TError,
+          Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #915: todo lo que la cuenta pidió sobre el predio: trámites (abiertos primero) con su línea de tiempo, pagos, documentos y total pagado. Permiso `usuario:administrar:todos`. */
+export function useTramitesDeUsuarioEnPredio<TData = Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number,
+    uuid: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #915: todo lo que la cuenta pidió sobre el predio: trámites (abiertos primero) con su línea de tiempo, pagos, documentos y total pagado. Permiso `usuario:administrar:todos`. */
+export function useTramitesDeUsuarioEnPredio<TData = Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number,
+    uuid: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tramitesDeUsuarioEnPredio>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getTramitesDeUsuarioEnPredioQueryOptions(id,uuid,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
 
 export type listarAccesosResponse200 = {
   data: ListaAccesosOutput
@@ -1146,6 +1452,137 @@ export const useAgregarDia = <TError = globalThis.Error & { info?: Problema; sta
         TContext
       > => {
       return useMutation(getAgregarDiaMutationOptions(options), queryClient);
+    }
+    export type registrarPeriodoInhabilResponse201 = {
+  data: PeriodoInhabilRegistradoOutput
+  status: 201
+}
+
+export type registrarPeriodoInhabilResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type registrarPeriodoInhabilResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type registrarPeriodoInhabilResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type registrarPeriodoInhabilResponseSuccess = (registrarPeriodoInhabilResponse201) & {
+  headers: Headers;
+};
+export type registrarPeriodoInhabilResponseError = (registrarPeriodoInhabilResponse401 | registrarPeriodoInhabilResponse403 | registrarPeriodoInhabilResponse422) & {
+  headers: Headers;
+};
+
+export const getRegistrarPeriodoInhabilUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/catalogos/dia_inhabil/periodo`
+}
+
+/**
+ * @summary Registra un periodo inhábil (desde, hasta y motivo): cada día de lunes a viernes que aún no lo sea. Hasta 31 días, a partir de mañana (#929).
+Permiso `catalogo:administrar:todos`.
+ */
+export const registrarPeriodoInhabil = async (cuerpoPeriodoInhabil: CuerpoPeriodoInhabil, options?: RequestInit): Promise<registrarPeriodoInhabilResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getRegistrarPeriodoInhabilUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(cuerpoPeriodoInhabil)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: registrarPeriodoInhabilResponseError['data'], status?: number} = new globalThis.Error();
+    const data : registrarPeriodoInhabilResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? PeriodoInhabilRegistrado.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as registrarPeriodoInhabilResponseSuccess
+}
+
+
+
+
+
+export const getRegistrarPeriodoInhabilMutationKey = () => ['registrarPeriodoInhabil'] as const;
+
+export const getRegistrarPeriodoInhabilMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registrarPeriodoInhabil>>, TError,RegistrarPeriodoInhabilMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof registrarPeriodoInhabil>>, TError,RegistrarPeriodoInhabilMutationVariables, TContext> => {
+
+const mutationKey = getRegistrarPeriodoInhabilMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof registrarPeriodoInhabil>>, RegistrarPeriodoInhabilMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  registrarPeriodoInhabil(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RegistrarPeriodoInhabilMutationResult = NonNullable<Awaited<ReturnType<typeof registrarPeriodoInhabil>>>
+    export type RegistrarPeriodoInhabilMutationBody = CuerpoPeriodoInhabil
+    export type RegistrarPeriodoInhabilMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type RegistrarPeriodoInhabilMutationVariables = {data: CuerpoPeriodoInhabil}
+
+    /**
+ * @summary Registra un periodo inhábil (desde, hasta y motivo): cada día de lunes a viernes que aún no lo sea. Hasta 31 días, a partir de mañana (#929).
+Permiso `catalogo:administrar:todos`.
+ */
+export const useRegistrarPeriodoInhabil = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registrarPeriodoInhabil>>, TError,RegistrarPeriodoInhabilMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof registrarPeriodoInhabil>>,
+        TError,
+        RegistrarPeriodoInhabilMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRegistrarPeriodoInhabilMutationOptions(options), queryClient);
     }
     export type quitarDiaResponse204 = {
   data: void
@@ -3193,6 +3630,150 @@ export const usePublicarTarifa = <TError = globalThis.Error & { info?: Problema;
       > => {
       return useMutation(getPublicarTarifaMutationOptions(options), queryClient);
     }
+    export type editarTarifaResponse200 = {
+  data: TarifaFilaOutput
+  status: 200
+}
+
+export type editarTarifaResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type editarTarifaResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type editarTarifaResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type editarTarifaResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type editarTarifaResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type editarTarifaResponseSuccess = (editarTarifaResponse200) & {
+  headers: Headers;
+};
+export type editarTarifaResponseError = (editarTarifaResponse401 | editarTarifaResponse403 | editarTarifaResponse404 | editarTarifaResponse409 | editarTarifaResponse422) & {
+  headers: Headers;
+};
+
+export const getEditarTarifaUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tarifas/${id}`
+}
+
+/**
+ * @summary Corrige en su lugar una versión de tarifa que todavía no entra en vigor (#860):
+monto y primer día, sin publicar otra. La versión anterior termina el día que
+esta empieza. Queda en la bitácora. Permiso `catalogo:administrar:todos`.
+ */
+export const editarTarifa = async (id: number,
+    solicitudEdicionTarifa: SolicitudEdicionTarifa, options?: RequestInit): Promise<editarTarifaResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getEditarTarifaUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudEdicionTarifa)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: editarTarifaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : editarTarifaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? TarifaFila.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as editarTarifaResponseSuccess
+}
+
+
+
+
+
+export const getEditarTarifaMutationKey = () => ['editarTarifa'] as const;
+
+export const getEditarTarifaMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof editarTarifa>>, TError,EditarTarifaMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof editarTarifa>>, TError,EditarTarifaMutationVariables, TContext> => {
+
+const mutationKey = getEditarTarifaMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof editarTarifa>>, EditarTarifaMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  editarTarifa(id,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EditarTarifaMutationResult = NonNullable<Awaited<ReturnType<typeof editarTarifa>>>
+    export type EditarTarifaMutationBody = SolicitudEdicionTarifa
+    export type EditarTarifaMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type EditarTarifaMutationVariables = {id: number;data: SolicitudEdicionTarifa}
+
+    /**
+ * @summary Corrige en su lugar una versión de tarifa que todavía no entra en vigor (#860):
+monto y primer día, sin publicar otra. La versión anterior termina el día que
+esta empieza. Queda en la bitácora. Permiso `catalogo:administrar:todos`.
+ */
+export const useEditarTarifa = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof editarTarifa>>, TError,EditarTarifaMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof editarTarifa>>,
+        TError,
+        EditarTarifaMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEditarTarifaMutationOptions(options), queryClient);
+    }
     export type cancelarTarifaResponse204 = {
   data: void
   status: 204
@@ -3457,7 +4038,169 @@ export const useCerrarTarifa = <TError = globalThis.Error & { info?: Problema; s
       > => {
       return useMutation(getCerrarTarifaMutationOptions(options), queryClient);
     }
-    export type tarifasVigentesResponse200 = {
+    export type conceptosTarifaResponse200 = {
+  data: ListaConceptosTarifaOutput
+  status: 200
+}
+
+export type conceptosTarifaResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type conceptosTarifaResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type conceptosTarifaResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type conceptosTarifaResponseSuccess = (conceptosTarifaResponse200) & {
+  headers: Headers;
+};
+export type conceptosTarifaResponseError = (conceptosTarifaResponse401 | conceptosTarifaResponse403 | conceptosTarifaResponse422) & {
+  headers: Headers;
+};
+
+export const getConceptosTarifaUrl = (params?: ConceptosTarifaParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${entorno.VITE_API_URL}/api/v1/tarifas/conceptos?${stringifiedParams}` : `${entorno.VITE_API_URL}/api/v1/tarifas/conceptos`
+}
+
+/**
+ * @summary Un renglón por concepto de tarifa (#860), con la versión que rige hoy y la
+siguiente programada. Permiso `catalogo:administrar:todos`.
+ */
+export const conceptosTarifa = async (params?: ConceptosTarifaParams, options?: RequestInit): Promise<conceptosTarifaResponseSuccess> => {
+
+  const res = await fetch(getConceptosTarifaUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: conceptosTarifaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : conceptosTarifaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? ListaConceptosTarifa.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as conceptosTarifaResponseSuccess
+}
+
+
+
+
+
+export const getConceptosTarifaQueryKey = (params?: ConceptosTarifaParams,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/tarifas/conceptos`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getConceptosTarifaQueryOptions = <TData = Awaited<ReturnType<typeof conceptosTarifa>>, TError = globalThis.Error & { info?: Problema; status?: number }>(params?: ConceptosTarifaParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof conceptosTarifa>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getConceptosTarifaQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof conceptosTarifa>>> = ({ signal }) => conceptosTarifa(params, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof conceptosTarifa>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ConceptosTarifaQueryResult = NonNullable<Awaited<ReturnType<typeof conceptosTarifa>>>
+export type ConceptosTarifaQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/**
+ * @summary Un renglón por concepto de tarifa (#860), con la versión que rige hoy y la
+siguiente programada. Permiso `catalogo:administrar:todos`.
+ */
+export function useConceptosTarifa<TData = Awaited<ReturnType<typeof conceptosTarifa>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: undefined |  ConceptosTarifaParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof conceptosTarifa>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof conceptosTarifa>>,
+          TError,
+          Awaited<ReturnType<typeof conceptosTarifa>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Un renglón por concepto de tarifa (#860), con la versión que rige hoy y la
+siguiente programada. Permiso `catalogo:administrar:todos`.
+ */
+export function useConceptosTarifa<TData = Awaited<ReturnType<typeof conceptosTarifa>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: ConceptosTarifaParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof conceptosTarifa>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof conceptosTarifa>>,
+          TError,
+          Awaited<ReturnType<typeof conceptosTarifa>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Un renglón por concepto de tarifa (#860), con la versión que rige hoy y la
+siguiente programada. Permiso `catalogo:administrar:todos`.
+ */
+export function useConceptosTarifa<TData = Awaited<ReturnType<typeof conceptosTarifa>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: ConceptosTarifaParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof conceptosTarifa>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Un renglón por concepto de tarifa (#860), con la versión que rige hoy y la
+siguiente programada. Permiso `catalogo:administrar:todos`.
+ */
+export function useConceptosTarifa<TData = Awaited<ReturnType<typeof conceptosTarifa>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: ConceptosTarifaParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof conceptosTarifa>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getConceptosTarifaQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type tarifasVigentesResponse200 = {
   data: ListaTarifasVigentesOutput
   status: 200
 }
@@ -4715,6 +5458,284 @@ export const useReactivarUsuario = <TError = globalThis.Error & { info?: Problem
       > => {
       return useMutation(getReactivarUsuarioMutationOptions(options), queryClient);
     }
+    export type listarSolicitudesBajaResponse200 = {
+  data: ListaSolicitudesBajaOutput
+  status: 200
+}
+
+export type listarSolicitudesBajaResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type listarSolicitudesBajaResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type listarSolicitudesBajaResponseSuccess = (listarSolicitudesBajaResponse200) & {
+  headers: Headers;
+};
+export type listarSolicitudesBajaResponseError = (listarSolicitudesBajaResponse401 | listarSolicitudesBajaResponse403) & {
+  headers: Headers;
+};
+
+export const getListarSolicitudesBajaUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/usuarios/solicitudes-baja`
+}
+
+/**
+ * @summary #914: solicitudes de baja de ciudadanos y personas morales, por decidir, de la más antigua a la más nueva. Permiso `usuario:administrar:todos`.
+ */
+export const listarSolicitudesBaja = async ( options?: RequestInit): Promise<listarSolicitudesBajaResponseSuccess> => {
+
+  const res = await fetch(getListarSolicitudesBajaUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: listarSolicitudesBajaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : listarSolicitudesBajaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? ListaSolicitudesBaja.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as listarSolicitudesBajaResponseSuccess
+}
+
+
+
+
+
+export const getListarSolicitudesBajaQueryKey = () => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/usuarios/solicitudes-baja`
+    ] as const;
+    }
+
+
+export const getListarSolicitudesBajaQueryOptions = <TData = Awaited<ReturnType<typeof listarSolicitudesBaja>>, TError = globalThis.Error & { info?: Problema; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarSolicitudesBaja>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListarSolicitudesBajaQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listarSolicitudesBaja>>> = ({ signal }) => listarSolicitudesBaja({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listarSolicitudesBaja>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListarSolicitudesBajaQueryResult = NonNullable<Awaited<ReturnType<typeof listarSolicitudesBaja>>>
+export type ListarSolicitudesBajaQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary #914: solicitudes de baja de ciudadanos y personas morales, por decidir, de la más antigua a la más nueva. Permiso `usuario:administrar:todos`. */
+export function useListarSolicitudesBaja<TData = Awaited<ReturnType<typeof listarSolicitudesBaja>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarSolicitudesBaja>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listarSolicitudesBaja>>,
+          TError,
+          Awaited<ReturnType<typeof listarSolicitudesBaja>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #914: solicitudes de baja de ciudadanos y personas morales, por decidir, de la más antigua a la más nueva. Permiso `usuario:administrar:todos`. */
+export function useListarSolicitudesBaja<TData = Awaited<ReturnType<typeof listarSolicitudesBaja>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarSolicitudesBaja>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listarSolicitudesBaja>>,
+          TError,
+          Awaited<ReturnType<typeof listarSolicitudesBaja>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #914: solicitudes de baja de ciudadanos y personas morales, por decidir, de la más antigua a la más nueva. Permiso `usuario:administrar:todos`. */
+export function useListarSolicitudesBaja<TData = Awaited<ReturnType<typeof listarSolicitudesBaja>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarSolicitudesBaja>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #914: solicitudes de baja de ciudadanos y personas morales, por decidir, de la más antigua a la más nueva. Permiso `usuario:administrar:todos`. */
+export function useListarSolicitudesBaja<TData = Awaited<ReturnType<typeof listarSolicitudesBaja>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarSolicitudesBaja>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListarSolicitudesBajaQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type decidirSolicitudBajaResponse204 = {
+  data: void
+  status: 204
+}
+
+export type decidirSolicitudBajaResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type decidirSolicitudBajaResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type decidirSolicitudBajaResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type decidirSolicitudBajaResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type decidirSolicitudBajaResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type decidirSolicitudBajaResponseSuccess = (decidirSolicitudBajaResponse204) & {
+  headers: Headers;
+};
+export type decidirSolicitudBajaResponseError = (decidirSolicitudBajaResponse401 | decidirSolicitudBajaResponse403 | decidirSolicitudBajaResponse404 | decidirSolicitudBajaResponse409 | decidirSolicitudBajaResponse422) & {
+  headers: Headers;
+};
+
+export const getDecidirSolicitudBajaUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/usuarios/solicitudes-baja/${id}/decision`
+}
+
+/**
+ * @summary #914: acepta (da de baja la cuenta, que se puede reactivar) o rechaza la solicitud, con motivo; le avisa por correo.
+Permiso `usuario:administrar:todos` con segundo factor reciente.
+ */
+export const decidirSolicitudBaja = async (id: number,
+    decisionBaja: DecisionBaja, options?: RequestInit): Promise<decidirSolicitudBajaResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getDecidirSolicitudBajaUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(decisionBaja)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: decidirSolicitudBajaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : decidirSolicitudBajaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: decidirSolicitudBajaResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as decidirSolicitudBajaResponseSuccess
+}
+
+
+
+
+
+export const getDecidirSolicitudBajaMutationKey = () => ['decidirSolicitudBaja'] as const;
+
+export const getDecidirSolicitudBajaMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decidirSolicitudBaja>>, TError,DecidirSolicitudBajaMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof decidirSolicitudBaja>>, TError,DecidirSolicitudBajaMutationVariables, TContext> => {
+
+const mutationKey = getDecidirSolicitudBajaMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof decidirSolicitudBaja>>, DecidirSolicitudBajaMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  decidirSolicitudBaja(id,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DecidirSolicitudBajaMutationResult = NonNullable<Awaited<ReturnType<typeof decidirSolicitudBaja>>>
+    export type DecidirSolicitudBajaMutationBody = DecisionBaja
+    export type DecidirSolicitudBajaMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type DecidirSolicitudBajaMutationVariables = {id: number;data: DecisionBaja}
+
+    /**
+ * @summary #914: acepta (da de baja la cuenta, que se puede reactivar) o rechaza la solicitud, con motivo; le avisa por correo.
+Permiso `usuario:administrar:todos` con segundo factor reciente.
+ */
+export const useDecidirSolicitudBaja = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decidirSolicitudBaja>>, TError,DecidirSolicitudBajaMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof decidirSolicitudBaja>>,
+        TError,
+        DecidirSolicitudBajaMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDecidirSolicitudBajaMutationOptions(options), queryClient);
+    }
     export type listarReactivacionesResponse200 = {
   data: ListaReactivacionesOutput
   status: 200
@@ -5113,6 +6134,127 @@ export const useDesbloquear = <TError = globalThis.Error & { info?: Problema; st
         TContext
       > => {
       return useMutation(getDesbloquearMutationOptions(options), queryClient);
+    }
+    export type reenviarInvitacionResponse204 = {
+  data: void
+  status: 204
+}
+
+export type reenviarInvitacionResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type reenviarInvitacionResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type reenviarInvitacionResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type reenviarInvitacionResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type reenviarInvitacionResponseSuccess = (reenviarInvitacionResponse204) & {
+  headers: Headers;
+};
+export type reenviarInvitacionResponseError = (reenviarInvitacionResponse401 | reenviarInvitacionResponse403 | reenviarInvitacionResponse404 | reenviarInvitacionResponse409) & {
+  headers: Headers;
+};
+
+export const getReenviarInvitacionUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/usuarios/${id}/invitacion`
+}
+
+/**
+ * @summary Reenvía la invitación de alguien del personal que todavía no elige su contraseña (#869): anula el enlace
+anterior y manda uno nuevo de 72 h. Queda en la bitácora. Permiso `usuario:administrar:todos` con segundo factor reciente.
+ */
+export const reenviarInvitacion = async (id: number, options?: RequestInit): Promise<reenviarInvitacionResponseSuccess> => {
+
+  const res = await fetch(getReenviarInvitacionUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: reenviarInvitacionResponseError['data'], status?: number} = new globalThis.Error();
+    const data : reenviarInvitacionResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: reenviarInvitacionResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as reenviarInvitacionResponseSuccess
+}
+
+
+
+
+
+export const getReenviarInvitacionMutationKey = () => ['reenviarInvitacion'] as const;
+
+export const getReenviarInvitacionMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reenviarInvitacion>>, TError,ReenviarInvitacionMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof reenviarInvitacion>>, TError,ReenviarInvitacionMutationVariables, TContext> => {
+
+const mutationKey = getReenviarInvitacionMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reenviarInvitacion>>, ReenviarInvitacionMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  reenviarInvitacion(id,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReenviarInvitacionMutationResult = NonNullable<Awaited<ReturnType<typeof reenviarInvitacion>>>
+
+    export type ReenviarInvitacionMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type ReenviarInvitacionMutationVariables = {id: number}
+
+    /**
+ * @summary Reenvía la invitación de alguien del personal que todavía no elige su contraseña (#869): anula el enlace
+anterior y manda uno nuevo de 72 h. Queda en la bitácora. Permiso `usuario:administrar:todos` con segundo factor reciente.
+ */
+export const useReenviarInvitacion = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reenviarInvitacion>>, TError,ReenviarInvitacionMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reenviarInvitacion>>,
+        TError,
+        ReenviarInvitacionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReenviarInvitacionMutationOptions(options), queryClient);
     }
     export type cambiarRolResponse204 = {
   data: void

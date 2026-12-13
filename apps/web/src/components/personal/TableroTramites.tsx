@@ -6,13 +6,14 @@ import type { ReactNode } from 'react'
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { Indicador } from '@/components/datos/Indicador'
 import { Panel } from '@/components/datos/Panel'
+import { ChipPrioridad } from '@/components/tramites/ChipPrioridad'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getPropuestasValorQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
 import { getIdentidadesQueryOptions } from '@/lib/api/endpoints/cuentas/cuentas'
-import { getAvisosCasosQueryOptions, getBandejaQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
+import { getAvisosCasosQueryOptions, getBandejaQueryOptions, getSolicitudesSoltarCasosQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
 import type { ResumenTramiteOutput } from '@/lib/api/modelos'
 import { formatoDia, formatoFecha } from '@/lib/formato'
-import { TIPOS_TRAMITE, textoPlazo } from '@/lib/tramites'
+import { TIPOS_TRAMITE, textoLleva, textoPlazo } from '@/lib/tramites'
 
 const TAMANO_BANDEJA = 100
 const CASOS_VISIBLES = 5
@@ -31,6 +32,8 @@ export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR' | 'ADM';
   const bandeja = useQuery(getBandejaQueryOptions({
     caso: gestor ? 'mios' : undefined,
     abiertos: true,
+    // #927: los casos del Gestor por prioridad; el Director y el Administrador ven los recientes.
+    orden: gestor ? 'prioridad' : 'recientes',
     pagina: 1,
     por_pagina: TAMANO_BANDEJA,
   }))
@@ -56,7 +59,9 @@ export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR' | 'ADM';
     )
   }
 
-  const porPlazo = [...casos].sort((a, b) => (a.dias_habiles ?? Infinity) - (b.dias_habiles ?? Infinity))
+  // #927: por prioridad y, dentro de cada una, el que vence antes (el mismo orden de la API).
+  const rango = (p?: string | null) => (p === 'urgente' ? 2 : p === 'alta' ? 1 : 0)
+  const porPlazo = [...casos].sort((a, b) => rango(b.prioridad) - rango(a.prioridad) || (a.dias_habiles ?? Infinity) - (b.dias_habiles ?? Infinity))
   const porVencer = casos.filter((t) => t.dias_habiles != null && (gestor ? t.dias_habiles <= DIAS_PARA_AVISAR : t.dias_habiles < 0))
     .sort((a, b) => (a.dias_habiles ?? 0) - (b.dias_habiles ?? 0))
   const totalCobros = cobros.data?.data.total ?? 0
@@ -133,6 +138,7 @@ export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR' | 'ADM';
             <Link to="/personal/bandeja" search={{ estado: 'por_autorizar', pagina: 1 }} className={enlace}>Ver trámites por autorizar</Link>
           </Bloque>
         )}
+        {rol === 'DIR' && permisos.includes('caso:reasignar:todos') && <SolicitudesSoltar />}
         {!gestor && <Bloque titulo="Casos vencidos" casos={porVencer} vacio="No hay casos vencidos." mostrarPlazo />}
       </div>
       {hayMasCasos && (
@@ -143,10 +149,37 @@ export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR' | 'ADM';
   )
 }
 
+/** #926 (RF-CAS-06): los Gestores que pidieron soltar un caso; el Director lo decide en el expediente. */
+function SolicitudesSoltar() {
+  const solicitudes = useQuery(getSolicitudesSoltarCasosQueryOptions())
+  const lista = solicitudes.data?.data ?? []
+  return (
+    <Panel titulo="Solicitudes para soltar casos" className="min-w-0">
+      {solicitudes.isError ? <ErrorConsulta consulta={solicitudes} />
+        : solicitudes.isPending ? <p role="status" className="text-sd text-muted-foreground">Consultando solicitudes…</p>
+          : lista.length > 0 ? (
+            <ul className="divide-y divide-border">
+              {lista.map((s) => (
+                <li key={s.folio} className="flex min-w-0 flex-col gap-1 py-2 text-sd">
+                  <Link to="/personal/bandeja/$folio" params={{ folio: s.folio }} className={enlace}>{s.folio}</Link>
+                  <p className="font-semibold">
+                    {s.gestor} · {s.abiertos} {s.abiertos === 1 ? 'caso abierto' : 'casos abiertos'}
+                  </p>
+                  <p className="wrap-anywhere">{s.motivo}</p>
+                  <p className="text-muted-foreground">{TIPOS_TRAMITE[s.tipo] ?? s.tipo} · {formatoFecha(s.pedido_en)}</p>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="text-sd text-muted-foreground">Ningún Gestor ha pedido soltar un caso.</p>}
+    </Panel>
+  )
+}
+
 /** #683: lo que le asignaron o le quitaron al Gestor en los últimos días, con quién y por qué. */
 function AvisosDeCasos() {
   const avisos = useQuery(getAvisosCasosQueryOptions())
-  const lista = avisos.data?.data ?? []
+  // #916: los trámites nuevos que siguen libres no son asignaciones; salen en la campana.
+  const lista = (avisos.data?.data ?? []).filter((aviso) => !aviso.documentos_corregidos && !aviso.urgente && !(aviso.nuevo && !aviso.recibido))
   return (
     <Panel titulo="Asignaciones recientes" className="min-w-0">
       {avisos.isError ? <p className="text-sd text-muted-foreground">No se pudieron consultar tus asignaciones.</p>
@@ -157,7 +190,7 @@ function AvisosDeCasos() {
                 <li key={a.folio} className="flex min-w-0 flex-col gap-1 py-2 text-sd">
                   <Link to="/personal/bandeja/$folio" params={{ folio: a.folio }} className={enlace}>{a.folio}</Link>
                   <p className="font-semibold">
-                    {a.recibido ? `Te lo asignó ${a.por ?? 'el reparto automático'}` : a.lleva ? `Ahora lo lleva ${a.lleva}` : 'Ya no lo llevas: está libre'}
+                    {a.soltar_rechazado ? `${a.por ?? 'El Director'} no aprobó que lo soltaras` : a.recibido ? `Te lo asignó ${a.por ?? 'el reparto automático'}` : a.lleva ? `Ahora lo lleva ${a.lleva}` : 'Ya no lo llevas: está libre'}
                   </p>
                   {a.motivo && <p className="wrap-anywhere">{a.motivo}</p>}
                   <p className="text-muted-foreground">{formatoFecha(a.creado_en)}</p>
@@ -216,6 +249,13 @@ function Bloque({ titulo, casos, vacio, destino = 'caso', mostrarMotivo, mostrar
               {destino === 'orden' && t.orden?.oposicion_hasta && <p>Espera el plazo de oposición, hasta el {formatoDia(t.orden.oposicion_hasta)}</p>}
               {mostrarMotivo && <p className="wrap-anywhere">{t.devolucion}</p>}
               {mostrarPlazo && <p>Fecha límite: {formatoDia(t.fecha_limite)}{t.dias_habiles != null && ` · ${textoPlazo(t.dias_habiles)}`}</p>}
+              {/* #927: la prioridad que calcula la API y cuánto lleva. */}
+              {mostrarPlazo && (t.prioridad || t.dias_transcurridos != null) && (
+                <p className="flex flex-wrap items-center gap-2">
+                  <ChipPrioridad prioridad={t.prioridad} />
+                  {t.dias_transcurridos != null && <span className="text-muted-foreground">Solicitado: {textoLleva(t.dias_transcurridos)}</span>}
+                </p>
+              )}
             </li>
           ))}
         </ul>

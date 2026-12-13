@@ -48,3 +48,28 @@ for (const tipo of ['alta', 'cambio_propietario', 'fusion', 'subdivision', 'baja
     await expect(acuse).toHaveAttribute('href', `/api/v1/tramites/${FOLIO}/acuse/pdf`)
   })
 }
+
+test('#864 · RF-TRA-03 · un trámite sin acuse deja de decir «Preparando…» a los 2 minutos', async ({ page }) => {
+  await page.clock.install()
+  await simularApi(page, 'cedula')
+  let preguntas = 0
+  await page.route(`**/api/v1/tramites/${FOLIO}/acuse/pdf`, (r) => {
+    preguntas++
+    return r.fulfill({ status: 404, contentType: 'application/problem+json', json: { type: 'no-encontrado', title: 'No encontrado', status: 404 } })
+  })
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  const boton = page.getByRole('button', { name: /acuse de recibo/ })
+  await expect(boton).toHaveText(/Preparando acuse de recibo/)
+  // Una pregunta cada 3 s: se adelanta el reloj y se espera a que llegue cada una.
+  for (let i = 1; i < 40; i++) {
+    await expect.poll(() => preguntas).toBeGreaterThanOrEqual(i)
+    await page.clock.runFor(3_000)
+  }
+  await expect.poll(() => preguntas).toBeGreaterThanOrEqual(40)
+  await expect(boton).toHaveText(/Sin acuse de recibo/)
+  await expect(boton).toBeDisabled()
+  // Y deja de preguntar.
+  const hechas = preguntas
+  await page.clock.runFor(30_000)
+  expect(preguntas).toBe(hechas)
+})

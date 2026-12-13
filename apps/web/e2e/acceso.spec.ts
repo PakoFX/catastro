@@ -3,16 +3,30 @@ import { expect, test } from '@playwright/test'
 
 import { sinBrincos } from './sinBrincos'
 
+test('El correo y el celular quedan alineados con la ayuda visible', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({ status: 401 }))
+  await page.goto('/registro')
+  const correo = page.getByLabel('Correo Electrónico')
+  const celular = page.getByLabel('Celular (10 dígitos)')
+  await expect(correo).toHaveAccessibleDescription('Aquí recibirás el enlace de confirmación.')
+  await expect(celular).toBeVisible()
+  expect((await celular.boundingBox())!.y).toBeCloseTo((await correo.boundingBox())!.y, 0)
+})
+
 test('KAT-3: el registro cambia de persona con el teclado', async ({ page }) => {
   await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({ status: 401 }))
   await page.goto('/registro')
   const fisica = page.getByRole('tab', { name: /Persona F.sica/ })
   const moral = page.getByRole('tab', { name: 'Persona Moral' })
   await expect(fisica).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByLabel('Nombre(s)', { exact: true })).toHaveAccessibleDescription('Como aparecen en tu identificación.')
+  await expect(page.getByLabel('Correo Electrónico')).toHaveAccessibleDescription(/Aquí recibirás el enlace/)
   await fisica.focus()
   await page.keyboard.press('ArrowRight')
   await expect(moral).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('tabpanel', { name: 'Persona Moral' })).toBeVisible()
+  await expect(page.getByLabel('Razón Social')).toHaveAccessibleDescription(/constancia del RFC de la empresa/)
   await page.keyboard.press('ArrowLeft')
   await expect(page.getByRole('tabpanel', { name: /Persona F.sica/ })).toBeVisible()
 })
@@ -130,9 +144,9 @@ test('RF-CTA-04 · después del registro el reenvío espera dos minutos y reinic
   expect(reenvios).toBe(1)
 })
 
-for (const [yaVerificado, titulo, texto] of [
-  [false, 'Correo verificado', 'Tu cuenta está lista. Ya puedes iniciar sesión.'],
-  [true, 'Tu correo ya está confirmado', 'Este enlace ya se usó. Inicia sesión para continuar.'],
+for (const [yaVerificado, titulo] of [
+  [false, 'Correo verificado'],
+  [true, 'Tu correo ya está confirmado'],
 ] as const) {
   test(`#681 · el enlace ${yaVerificado ? 'ya usado' : 'nuevo'} dice «${titulo}» y lleva a iniciar sesión`, async ({ page }) => {
     await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
@@ -143,10 +157,10 @@ for (const [yaVerificado, titulo, texto] of [
     })
     await page.goto('/verificar-correo?token=prueba')
     await expect(page.getByRole('heading', { level: 1, name: titulo })).toBeVisible()
-    await expect(page.getByText(texto)).toBeVisible()
+    await expect(page.getByText(/Inicia sesión con el correo que registraste.*«Mis predios»/)).toBeVisible()
     await expect(page.getByText('No pudimos verificar tu correo')).toHaveCount(0)
     await page.getByRole('status').getByRole('link', { name: 'Iniciar sesión' }).click()
-    await expect(page).toHaveURL(/\/ingreso$/)
+    await expect(page).toHaveURL((url) => url.pathname === '/ingreso' && url.searchParams.get('volver') === '/mis-predios')
     expect(envios).toBe(1)
   })
 }

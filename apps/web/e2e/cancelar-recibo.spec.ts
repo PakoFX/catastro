@@ -112,3 +112,75 @@ test('RF-PAG-07 · sin permisos de recibos no aparece el panel', async ({ page }
   await expect(page.getByRole('heading', { name: 'Conciliación de pagos' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Cancelar un recibo oficial' })).toHaveCount(0)
 })
+
+test('#693 · el Director certifica una devolución ya realizada', async ({ page }) => {
+  await simularApi(page, director)
+  const solicitudes: unknown[] = []
+  await page.route('**/api/v1/pagos/conciliacion', (r) => r.fulfill({
+    json: solicitudes.length ? reporte : {
+      ...reporte,
+      discrepancias: [{
+        pago_id: 693, openpay_id: 'cargo-693', folio: 'CAT-2026-000123', metodo: 'bank_account',
+        monto: '500.00', monto_orden: '500.00', completado_en: '2026-11-16T21:39:03Z',
+        motivo: 'Se rechazó sin hacer el plano: devolver', propuesta: 'La devolución fue realizada',
+        requiere_confirmar_devolucion: true,
+      }],
+    },
+  }))
+  await page.route('**/api/v1/pagos/693/resolucion', async (r) => {
+    solicitudes.push(r.request().postDataJSON())
+    await r.fulfill({ status: 204 })
+  })
+  const confirmar = 'Confirmar devolución realizada'
+  await page.goto('/personal/conciliacion')
+  await page.getByRole('button', { name: confirmar }).click()
+  const dialogo = page.getByRole('dialog')
+  await expect(dialogo.getByText(/Confirma que ya se devolvieron \$500\.00/)).toBeVisible()
+  expect(solicitudes).toEqual([])
+  await dialogo.getByLabel('Motivo').fill('Devolución externa verificada')
+  await dialogo.getByRole('button', { name: confirmar, exact: true }).click()
+  await expect(page.getByRole('button', { name: confirmar })).toHaveCount(0)
+  expect(solicitudes).toEqual([{ acepta: true, nota: 'Devolución externa verificada', confirma_devolucion: true }])
+})
+
+test('#694 · las cancelaciones pendientes son botones que llenan y consultan el recibo', async ({ page }) => {
+  await simularApi(page, director, { ...vigente, cancelacion_pedida: 'Cobro duplicado' })
+  await page.route('**/api/v1/pagos/conciliacion', (r) => r.fulfill({
+    json: { ...reporte, cancelaciones: [FOLIO, 'REC-2026-0000452'] },
+  }))
+  await page.goto('/personal/conciliacion')
+  const boton = page.getByRole('button', { name: FOLIO, exact: true })
+  await expect(boton).toBeVisible()
+  await expect(page.getByRole('button', { name: 'REC-2026-0000452', exact: true })).toBeVisible()
+  await boton.click()
+  await expect(page.getByLabel('Folio del recibo')).toHaveValue(FOLIO)
+  await expect(page.getByText('CAT-2026-000123')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Autorizar cancelación' })).toBeVisible()
+})
+
+test('#694 · Conciliar ahora usa singular correcto y muestra el error 503 de Openpay', async ({ page }) => {
+  await simularApi(page, director)
+  let intentos = 0
+  await page.route('**/api/v1/pagos/conciliacion', (r) => {
+    if (r.request().method() === 'POST') {
+      intentos += 1
+      if (intentos === 1) return r.fulfill({ json: { ordenes_expiradas: 1, cargos_por_consultar: 1 } })
+      return r.fulfill({
+        status: 503,
+        contentType: 'application/problem+json',
+        json: {
+          type: 'no-disponible',
+          title: 'No se pudo completar la conciliación con Openpay; la conciliación automática de las 03:00 lo reintentará. Si el problema persiste, revisa la configuración de la pasarela.',
+          status: 503,
+        },
+      })
+    }
+    return r.fulfill({ json: reporte })
+  })
+  await page.goto('/personal/conciliacion')
+  const boton = page.getByRole('button', { name: 'Conciliar ahora' })
+  await boton.click()
+  await expect(page.getByText('1 cargo por re-consultar en Openpay; 1 orden vencida expirada')).toBeVisible()
+  await boton.click()
+  await expect(page.getByText(/conciliación automática de las 03:00 lo reintentará/)).toBeVisible()
+})

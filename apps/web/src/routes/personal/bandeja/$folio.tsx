@@ -13,8 +13,10 @@ import { FichaTramite } from '@/components/tramites/FichaTramite'
 import { Responsables } from '@/components/tramites/Responsables'
 import { FirmaDirector } from '@/components/tramites/FirmaDirector'
 import { SubirDocumento } from '@/components/tramites/SubirDocumento'
+import { DeshacerRechazo } from '@/components/tramites/DeshacerRechazo'
 import { RevisarDocumento } from '@/components/tramites/RevisarDocumento'
 import { HistorialConCaso } from '@/components/tramites/HistorialCaso'
+import { DecidirSoltarCaso } from '@/components/tramites/DecidirSoltarCaso'
 import { ReasignarCaso } from '@/components/tramites/ReasignarCaso'
 import { RevisionesDocumento } from '@/components/tramites/RevisionesDocumento'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -105,22 +107,25 @@ function TramiteBandeja() {
           responsables={<Responsables gestor={CERRADOS.includes(t.estado) ? t.gestor : undefined} director={t.director} />}
           historial={<HistorialConCaso folio={folio} eventos={t.eventos} />}
           barra={
-            // #685: las acciones del caso, fijas arriba en tableta y escritorio; en teléfono, justo debajo del estado.
-            <div className="z-10 md:sticky md:top-0">
-              <CasoTramite tramite={t} gestor={puedeRevisar} director={puedeFirmar} onCambio={() => detalle.refetch()} />
-            </div>
+            // #685: las acciones del caso van arriba, justo debajo del estado. Ya no se quedan fijas al bajar: el panel
+            // flotaba encima del expediente y del historial y tapaba lo que se estaba leyendo.
+            <CasoTramite tramite={t} gestor={puedeRevisar} director={puedeFirmar} onCambio={() => detalle.refetch()} />
           }
           captura={capturaCedula ? { titulo: 'Captura de la cédula', contenido: <CapturaCedula key={`captura-${t.estado}`} folio={folio} edita={edita} onEnviada={actualizar} />, primero: t.estado !== 'en_revision' || expedienteAprobado(t.requisitos) } : undefined}
           accionesDocumento={(r) => {
             const enRevision = puedeRevisar && t.estado === 'en_revision' && r.documento?.estado === 'en_revision_manual'
             // #766: lo aprobado por error se rechaza con su motivo mientras el trámite siga en revisión.
             const aprobado = puedeRevisar && t.estado === 'en_revision' && ['aprobado_manual', 'aprobado_automatico'].includes(r.documento?.estado ?? '')
+            // #859: lo rechazado por error vuelve a revisión, si el solicitante no ha subido otro archivo (r.documento es el último).
+            const rechazado = puedeRevisar && t.estado === 'en_revision' && r.documento?.estado === 'rechazado'
             return (
               <>
                 {exento && r.clave === 'DOCUMENTO_EXENTO' && t.estado === 'recibido' ? (
                   <SubirDocumento folio={folio} clave={r.clave} nombre={r.nombre} onSubido={actualizar} />
                 ) : (enRevision || aprobado) && r.documento ? (
                   <RevisarDocumento folio={folio} id={r.documento.id} nombre={r.nombre} clave={r.clave} aprobado={aprobado} tramite={t} onRevisado={actualizar} onConflicto={recargar} />
+                ) : rechazado && r.documento ? (
+                  <DeshacerRechazo folio={folio} id={r.documento.id} nombre={r.nombre} onDeshecho={actualizar} onConflicto={recargar} />
                 ) : null}
                 {puedeVerTodo && r.clave === 'INE' && r.documento && <ConsultaIne folio={folio} documento={r.documento} consulta={enRevision} />}
               </>
@@ -135,7 +140,10 @@ function TramiteBandeja() {
                   onCambio={() => detalle.refetch()} />
               )}
               {reasigna && !['emitido', 'rechazado', 'vencido', 'cancelado'].includes(t.estado) && (
-                <ReasignarCaso folio={folio} asignado={t.asignado} onCambio={() => detalle.refetch()} />
+                <>
+                  <DecidirSoltarCaso folio={folio} onCambio={() => detalle.refetch()} />
+                  <ReasignarCaso folio={folio} asignado={t.asignado} onCambio={() => detalle.refetch()} />
+                </>
               )}
               {(edita || puedeFirmar) && t.tipo === 'alta' && ['pagado', 'por_autorizar', 'emitido'].includes(t.estado) && (
                 <CapturaCedula key={`captura-${t.estado}`} folio={folio} edita={edita} deOficio={deOficio} onEnviada={actualizar} />

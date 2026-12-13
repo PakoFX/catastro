@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.1.1
+ * OpenAPI spec version: 1.2.0
  */
 import * as zod from 'zod';
 
@@ -14,6 +14,7 @@ export const listarTarifasParamsPorPaginaMax = 100;
 export const ListarTarifasParams = zod.object({
   "tipo_tramite": zod.string().optional(),
   "vigentes": zod.boolean().optional(),
+  "concepto": zod.string().optional(),
   "pagina": zod.int().min(1).optional(),
   "por_pagina": zod.int().min(1).max(listarTarifasParamsPorPaginaMax).optional()
 })

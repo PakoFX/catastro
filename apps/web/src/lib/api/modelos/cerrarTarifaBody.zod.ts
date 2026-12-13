@@ -3,12 +3,13 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.1.1
+ * OpenAPI spec version: 1.2.0
  */
 import * as zod from 'zod';
 
 export const CerrarTarifaBody = zod.object({
-  "ultimo_dia": zod.iso.date().describe('Último día que se cobra (de hoy en adelante); se muestra como `vigencia_hasta`.')
+  "ultimo_dia": zod.iso.date().describe('Último día que se cobra (de hoy en adelante); se muestra como `vigencia_hasta`.'),
+  "retirar": zod.boolean().nullish().describe('#860: confirma que el concepto se retira. Es la última versión: después de `ultimo_dia` el concepto no tiene precio y nadie puede pagarlo. Sin esto, 422 en `retirar`.')
 })
 
 export type CerrarTarifaBody = zod.input<typeof CerrarTarifaBody>;

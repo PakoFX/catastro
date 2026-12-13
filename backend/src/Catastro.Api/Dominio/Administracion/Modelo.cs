@@ -253,9 +253,11 @@ public sealed record ConsultaAccesos(
 
 /// <param name="TipoTramite">cedula, no_adeudo, alta…</param>
 /// <param name="Vigentes"><c>true</c> = solo las vigentes hoy.</param>
+/// <param name="Concepto">#860: solo las versiones de ese concepto (historial), sin distinguir mayúsculas.</param>
 public sealed record ConsultaTarifas(
     [property: FromQuery(Name = "tipo_tramite")] string? TipoTramite,
     [property: FromQuery(Name = "vigentes")] string? Vigentes,
+    [property: FromQuery(Name = "concepto")] string? Concepto,
     [property: FromQuery(Name = "pagina")] string? Pagina,
     [property: FromQuery(Name = "por_pagina")] string? PorPagina)
 {
@@ -295,6 +297,11 @@ public sealed record UsuarioFila(long Id, string Nombre, string Correo, RolRef R
 /// <param name="Permisos">Permisos de su rol.</param>
 /// <param name="TieneLlaveFirma">#703: si el Director puede firmar con su llave; <c>null</c> en los demás roles.</param>
 /// <param name="EliminadaEn">#837: cuándo la eliminó su dueño; <c>null</c> si no. Una cuenta eliminada no se reactiva.</param>
+/// <param name="Celular">#869: a 10 dígitos con lada (+52…).</param>
+/// <param name="InvitacionVence">
+/// #869: personal invitado que todavía no elige su contraseña: cuándo vence su enlace (en el pasado, ya venció).
+/// <c>null</c> si ya entró o no tiene invitación.
+/// </param>
 public sealed record UsuarioDetalleDto(
     UsuarioFila Usuario,
     bool CorreoVerificado,
@@ -304,12 +311,15 @@ public sealed record UsuarioDetalleDto(
     long SesionesActivas,
     IReadOnlyList<string> Permisos,
     bool? TieneLlaveFirma,
-    DateTimeOffset? EliminadaEn)
+    DateTimeOffset? EliminadaEn,
+    string? Celular,
+    DateTimeOffset? InvitacionVence)
 {
     public static UsuarioDetalleDto De(UsuarioDetalle d, bool? tieneLlaveFirma)
     {
         ArgumentNullException.ThrowIfNull(d);
-        return new(UsuarioFila.De(d.Resumen), d.CorreoVerificado, d.CelularVerificado, d.IntentosFallidos, d.BloqueadoHasta, d.SesionesActivas, d.Permisos, tieneLlaveFirma, d.EliminadaEn);
+        return new(UsuarioFila.De(d.Resumen), d.CorreoVerificado, d.CelularVerificado, d.IntentosFallidos, d.BloqueadoHasta, d.SesionesActivas, d.Permisos, tieneLlaveFirma, d.EliminadaEn,
+            d.Celular, d.InvitacionVence);
     }
 }
 
@@ -415,6 +425,20 @@ public sealed record EnlaceCuentaFila(string Proposito, DateTimeOffset Expira, D
     public static EnlaceCuentaFila De(EnlaceCuenta e) =>
         new(e.Proposito, e.Expira, e.UsadoEn, e.UsadoEn is not null ? "usado" : e.Expira <= DateTimeOffset.UtcNow ? "vencido" : "vigente");
 }
+
+/// <summary>#914: una persona pidió dar de baja su cuenta.</summary>
+/// <param name="Usuario">Cuenta que quiere darse de baja.</param>
+/// <param name="Rol">Clave de su rol.</param>
+/// <param name="Motivo">Por qué la quiere dar de baja, con sus palabras.</param>
+public sealed record SolicitudBajaFila(long Id, long Usuario, string Nombre, string Correo, string Rol, string Motivo, DateTimeOffset PedidaEn)
+{
+    public static SolicitudBajaFila De(SolicitudBaja s) =>
+        new(s.Id, s.Usuario.Valor, s.Nombre, s.Correo, s.Rol, s.Motivo, s.PedidaEn);
+}
+
+/// <param name="Aprobar"><c>true</c> da de baja la cuenta; <c>false</c> rechaza la solicitud.</param>
+/// <param name="Motivo">Justificación (5 a 500 caracteres); le llega a la persona y queda en la bitácora.</param>
+public sealed record DecisionBaja(bool Aprobar, string Motivo);
 
 /// <param name="Aprobar"><c>true</c> reactiva la cuenta; <c>false</c> rechaza la solicitud.</param>
 /// <param name="Motivo">Justificación (5 a 500 caracteres); le llega a la persona y queda en la bitácora.</param>
@@ -530,7 +554,54 @@ public sealed record TarifaVigente(string TipoTramite, string Concepto, Dinero M
 }
 
 /// <summary>#625: el último día que se cobra (inclusivo, como <c>vigencia_hasta</c> en la lista).</summary>
-public sealed record SolicitudFinTarifa(DateOnly UltimoDia);
+/// <param name="Retirar">#860: confirma que el concepto se retira y se queda sin precio después de <c>ultimo_dia</c>.</param>
+public sealed record SolicitudFinTarifa(DateOnly UltimoDia, bool? Retirar);
+
+/// <summary>#860: tipo de trámite de la lista por concepto.</summary>
+public sealed record ConsultaConceptosTarifa([property: FromQuery(Name = "tipo_tramite")] string? TipoTramite)
+{
+    internal TipoTramite? Validar()
+    {
+        var e = new Errores();
+        var tipo = Query.Enum<TipoTramite>(e, "tipo_tramite", TipoTramite);
+        e.Terminar();
+        return tipo;
+    }
+}
+
+/// <summary>#860: un concepto de tarifa por renglón.</summary>
+/// <param name="Vigente">La versión que rige hoy; <c>null</c> si hoy no tiene precio.</param>
+/// <param name="Programada">La siguiente versión que todavía no empieza.</param>
+/// <param name="UltimoDia">Si la última versión tiene fin: el último día que se cobra. Después, el concepto no tiene precio.</param>
+/// <param name="Versiones">Cuántas versiones tiene, contando la vigente y la programada.</param>
+public sealed record ConceptoTarifaFila(string TipoTramite, string Concepto, TarifaFila? Vigente, TarifaFila? Programada, DateOnly? UltimoDia, int Versiones)
+{
+    public static ConceptoTarifaFila De(ConceptoTarifa c, DateOnly hoy)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        return new(
+            EnumBd.Texto(c.TipoTramite), c.Concepto, c.Vigente is { } v ? TarifaFila.De(v, hoy) : null, c.Programada is { } p ? TarifaFila.De(p, hoy) : null,
+            c.Ultima.Hasta?.AddDays(-1), c.Versiones);
+    }
+}
+
+/// <summary>#860: corrige una versión que todavía no entra en vigor, sin publicar otra.</summary>
+/// <param name="Monto">Importe exacto como texto decimal (nunca flotante).</param>
+/// <param name="VigenteDesde">Desde hoy en adelante, entre el inicio de la versión anterior y el de la siguiente.</param>
+public sealed record SolicitudEdicionTarifa(string Monto, DateOnly VigenteDesde)
+{
+    internal Dinero Validar()
+    {
+        try
+        {
+            return Dinero.Parse(Monto ?? "");
+        }
+        catch (ErrorValor v)
+        {
+            throw Validacion.En("monto", v);
+        }
+    }
+}
 
 /// <summary>
 /// Versión nueva de una tarifa. Si ya hay una vigente del mismo concepto, se cierra el día anterior a
@@ -651,6 +722,12 @@ public sealed record CuerpoPermisosRol(IReadOnlyList<string> Permisos);
 
 /// <summary>Día inhábil nuevo (solo a partir de mañana).</summary>
 public sealed record CuerpoDiaInhabil(DateOnly Fecha, string Motivo);
+
+/// <summary>Periodo inhábil (vacaciones del personal, Semana Santa): cada día de lunes a viernes del rango que aún no sea inhábil. Hasta 31 días, a partir de mañana (#929).</summary>
+public sealed record CuerpoPeriodoInhabil(DateOnly Desde, DateOnly Hasta, string Motivo);
+
+/// <summary>Los días que quedaron como inhábiles al registrar un periodo (los que ya lo eran no aparecen).</summary>
+public sealed record PeriodoInhabilRegistrado(DateOnly Desde, DateOnly Hasta, string Motivo, IReadOnlyList<DateOnly> Dias);
 
 /// <summary>Tipo de documento. La clave (<c>INE</c>, <c>ESCRITURA</c>…) va en la ruta al editar y no cambia.</summary>
 /// <param name="Clave">Solo al crear.</param>

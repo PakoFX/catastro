@@ -6,9 +6,525 @@
     "license": {
       "name": "Uso académico"
     },
-    "version": "1.1.1"
+    "version": "1.2.0"
   },
   "paths": {
+    "/api/v1/consultas": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "RF-CAS-07 (#923): el ciudadano ve sus consultas; el Gestor, las que atiende y las libres; el Director y el Administrador, todas. Abiertas primero.",
+        "operationId": "consultas",
+        "parameters": [
+          {
+            "name": "abiertas",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "required": false,
+            "description": "`true`: solo las abiertas."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ResumenConsulta"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "RF-CAS-07 (#923): el ciudadano con la identidad probada abre una consulta, de un trámite suyo o general.",
+        "operationId": "abrir_consulta",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NuevaConsulta"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Consulta abierta; se avisa al Gestor que la atiende",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Consulta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Solo el ciudadano o la persona moral con la identidad probada",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El trámite no existe o no es suyo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El trámite ya terminó o ya hay una consulta abierta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta el mensaje o es muy largo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/consultas/{id}": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "RF-CAS-07 (#923): la consulta con su conversación.",
+        "operationId": "consulta",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Consulta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no la puede ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/consultas/{id}/mensajes": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "RF-CAS-07 (#923): un mensaje más. El ciudadano escribe por turnos y hasta 5 veces; el Gestor que la atiende contesta (y se queda con una libre).",
+        "operationId": "escribir_consulta",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NuevoMensajeConsulta"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Consulta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "La atiende otro Gestor o el rol no escribe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no la puede ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Cerrada, le toca esperar la respuesta o ya mandó 5 mensajes",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta el mensaje o el enlace no es del portal",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/consultas/{id}/cierre": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "RF-CAS-07 (#923): el Gestor que la atiende la da por resuelta, con nota opcional.",
+        "operationId": "cerrar_consulta",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CierreConsulta"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Consulta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Solo el Gestor que la atiende",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no la puede ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya estaba cerrada",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "La nota es muy larga",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usuarios/{id}/predios": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "#915: los predios de una cuenta (suyos, de la empresa que representa o vinculados) y la caja que los encuadra. Permiso `usuario:administrar:todos`.",
+        "operationId": "predios_de_usuario",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del usuario",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrediosDeCuenta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso o sin segundo factor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La cuenta no existe o no es de un ciudadano o persona moral, o el predio no existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usuarios/{id}/predios/{uuid}/tramites": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "#915: todo lo que la cuenta pidió sobre el predio: trámites (abiertos primero) con su línea de tiempo, pagos, documentos y total pagado. Permiso `usuario:administrar:todos`.",
+        "operationId": "tramites_de_usuario_en_predio",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del usuario",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "uuid",
+            "in": "path",
+            "description": "UUID público del predio",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActividadDeCuenta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso o sin segundo factor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La cuenta no existe o no es de un ciudadano o persona moral, o el predio no existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/accesos": {
       "get": {
         "tags": [
@@ -471,6 +987,67 @@
           },
           "422": {
             "description": "Fecha de hoy o pasada, o motivo vacío",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalogos/dia_inhabil/periodo": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Registra un periodo inhábil (desde, hasta y motivo): cada día de lunes a viernes que aún no lo sea. Hasta 31 días, a partir de mañana (#929).\nPermiso `catalogo:administrar:todos`.",
+        "operationId": "registrar_periodo_inhabil",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CuerpoPeriodoInhabil"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Días que quedaron como inhábiles",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeriodoInhabilRegistrado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fechas inválidas, rango de más de 31 días, motivo vacío o sin días hábiles nuevos",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1067,26 +1644,33 @@
         }
       }
     },
-    "/api/v1/cuentas/actual/eliminacion": {
+    "/api/v1/cuentas/actual/solicitud-baja": {
       "post": {
         "tags": [
           "cuentas"
         ],
-        "summary": "#837: el ciudadano o la persona moral elimina su cuenta con su contraseña (y su segundo factor reciente, si tiene TOTP). Sin trámites abiertos; suelta el correo y la identidad para registrarse otra vez, cierra las sesiones y borra la cookie.",
-        "operationId": "eliminar_cuenta",
+        "summary": "#914 (RF-CTA-14): el ciudadano o la persona moral pide dar de baja su cuenta, con su motivo y su contraseña (y su segundo factor reciente, si tiene TOTP). La cuenta sigue activa hasta que el Administrador la atiende. Sin trámites abiertos ni otra solicitud pendiente.",
+        "operationId": "solicitar_baja",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SolicitudEliminarCuenta"
+                "$ref": "#/components/schemas/SolicitudDeBaja"
               }
             }
           },
           "required": true
         },
         "responses": {
-          "204": {
-            "description": "Cuenta eliminada; la sesión se cerró"
+          "201": {
+            "description": "Solicitud creada; la cuenta sigue activa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SolicitudBajaDto"
+                }
+              }
+            }
           },
           "401": {
             "description": "Sin sesión",
@@ -1109,7 +1693,7 @@
             }
           },
           "409": {
-            "description": "Tiene trámites abiertos o ya está dada de baja",
+            "description": "Tiene trámites abiertos (dice los folios), ya hay una solicitud pendiente o la cuenta ya está dada de baja",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1119,7 +1703,36 @@
             }
           },
           "422": {
-            "description": "Contraseña incorrecta (cuenta como intento fallido)",
+            "description": "Motivo fuera de 10 a 1000 caracteres, o contraseña incorrecta (cuenta como intento fallido)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "#914: la última solicitud de baja de quien está en sesión (pendiente, aprobada o rechazada con su motivo), o null si nunca pidió una.",
+        "operationId": "mi_solicitud_baja",
+        "responses": {
+          "200": {
+            "description": "La última solicitud, o `solicitud: null`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MiSolicitudBaja"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3480,6 +4093,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
           }
         }
       }
@@ -5343,12 +5966,53 @@
         }
       }
     },
+    "/api/v1/sesiones/actual/codigos-recuperacion": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "RF-CTA-15: 10 códigos de recuperación nuevos; los anteriores dejan de servir. Pide segundo factor reciente.",
+        "operationId": "regenerar_codigos_recuperacion",
+        "responses": {
+          "200": {
+            "description": "Los 10 códigos de recuperación; solo se muestran esta vez",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodigosRecuperacionNuevos"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Falta un segundo factor reciente",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No tiene app autenticadora",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sesiones/actual/segundo-factor": {
       "post": {
         "tags": [
           "cuentas"
         ],
-        "summary": "Segundo factor de la sesión: código de la app autenticadora.",
+        "summary": "Segundo factor de la sesión: código de la app autenticadora o uno de recuperación (RF-CTA-15).",
         "operationId": "segundo_factor",
         "requestBody": {
           "content": {
@@ -5392,7 +6056,7 @@
         "tags": [
           "cuentas"
         ],
-        "summary": "Confirma el enrolamiento con el primer código y eleva la sesión.",
+        "summary": "Confirma el enrolamiento con el primer código, eleva la sesión y devuelve, una sola vez, los 10 códigos de recuperación (RF-CTA-15).",
         "operationId": "confirmar_totp",
         "requestBody": {
           "content": {
@@ -5405,8 +6069,15 @@
           "required": true
         },
         "responses": {
-          "204": {
-            "description": "TOTP activo y sesión con segundo factor"
+          "200": {
+            "description": "Los 10 códigos de recuperación; solo se muestran esta vez",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodigosRecuperacionNuevos"
+                }
+              }
+            }
           },
           "409": {
             "description": "Ya tiene TOTP",
@@ -5420,6 +6091,38 @@
           },
           "422": {
             "description": "Código incorrecto",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "RF-CTA-15: quita la app autenticadora propia y sus códigos de recuperación para configurarla otra vez. Pide segundo factor reciente.",
+        "operationId": "quitar_totp",
+        "responses": {
+          "204": {
+            "description": "Sin app autenticadora ni códigos; la sesión sigue"
+          },
+          "403": {
+            "description": "Falta un segundo factor reciente",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No tiene app autenticadora",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5610,6 +6313,16 @@
             }
           },
           {
+            "name": "concepto",
+            "in": "query",
+            "description": "#860: solo las versiones de ese concepto (historial), sin distinguir mayúsculas.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "Cédula catastral"
+          },
+          {
             "name": "pagina",
             "in": "query",
             "required": false,
@@ -5745,6 +6458,97 @@
       }
     },
     "/api/v1/tarifas/{id}": {
+      "put": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Corrige en su lugar una versión de tarifa que todavía no entra en vigor (#860):\nmonto y primer día, sin publicar otra. La versión anterior termina el día que\nesta empieza. Queda en la bitácora. Permiso `catalogo:administrar:todos`.",
+        "operationId": "editar_tarifa",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 12
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudEdicionTarifa"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarifaFila"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya entró en vigor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Monto o fecha fuera de rango",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "tags": [
           "administracion"
@@ -5885,6 +6689,69 @@
           },
           "422": {
             "description": "Datos por corregir",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tarifas/conceptos": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Un renglón por concepto de tarifa (#860), con la versión que rige hoy y la\nsiguiente programada. Permiso `catalogo:administrar:todos`.",
+        "operationId": "conceptos_tarifa",
+        "parameters": [
+          {
+            "name": "tipo_tramite",
+            "in": "query",
+            "description": "cedula, no_adeudo, alta…",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "cedula"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaConceptosTarifa"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Filtro inválido",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6381,6 +7248,15 @@
             "name": "persona",
             "in": "query",
             "description": "MIG-4: CURP o RFC exactos del titular o de quien lo pidió; si no es válido, 422 en `persona`.",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "#927: `prioridad` (por omisión: urgente, alta y normal; dentro de cada una, el que vence antes) o `recientes` (del más nuevo al más viejo).",
             "schema": {
               "type": "string"
             },
@@ -7484,6 +8360,88 @@
           },
           "422": {
             "description": "Rechazo sin motivo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/documentos/{id}/deshacer-rechazo": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "Ventanilla deshace un rechazo hecho por error (#859): el documento vuelve a revisión manual. Solo con el\ntrámite en revisión y sin otro archivo subido para ese requisito. Permiso `documento:revisar:todos`.",
+        "operationId": "deshacer_rechazo_documento",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del documento",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso o es tu propio trámite",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El trámite ya no está en revisión, el documento no está rechazado o ya hay otro archivo",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9356,6 +10314,133 @@
         }
       }
     },
+    "/api/v1/usuarios/solicitudes-baja": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "#914: solicitudes de baja de ciudadanos y personas morales, por decidir, de la más antigua a la más nueva. Permiso `usuario:administrar:todos`.",
+        "operationId": "listar_solicitudes_baja",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaSolicitudesBaja"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usuarios/solicitudes-baja/{id}/decision": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "#914: acepta (da de baja la cuenta, que se puede reactivar) o rechaza la solicitud, con motivo; le avisa por correo.\nPermiso `usuario:administrar:todos` con segundo factor reciente.",
+        "operationId": "decidir_solicitud_baja",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id de la solicitud",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionBaja"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Solicitud decidida"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso o sin segundo factor reciente",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La solicitud no existe o ya se decidió",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Para aceptar: la cuenta ya está dada de baja o tiene trámites abiertos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Motivo fuera de 5 a 500 caracteres",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/usuarios/reactivaciones": {
       "get": {
         "tags": [
@@ -9538,6 +10623,72 @@
           },
           "409": {
             "description": "La cuenta no está bloqueada",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usuarios/{id}/invitacion": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Reenvía la invitación de alguien del personal que todavía no elige su contraseña (#869): anula el enlace\nanterior y manda uno nuevo de 72 h. Queda en la bitácora. Permiso `usuario:administrar:todos` con segundo factor reciente.",
+        "operationId": "reenviar_invitacion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del usuario",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Invitación reenviada"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La cuenta no tiene una invitación pendiente",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9799,6 +10950,16 @@
           },
           "404": {
             "description": "No hay documento con ese UUID",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas desde la misma IP (#644)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10921,7 +12082,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "RF-CAS-01: el Gestor deja libre un trámite suyo, con motivo.",
+        "summary": "RF-CAS-01 (#926): el Gestor pide soltar un caso suyo, con motivo; lo sigue llevando hasta que el Director decide.",
         "operationId": "soltar_caso",
         "parameters": [
           {
@@ -10996,6 +12157,141 @@
           },
           "422": {
             "description": "Falta el motivo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/caso/soltar/decision": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "RF-CAS-06 (#926): el Director aprueba (y elige otro Gestor o deja que elija el sistema) o rechaza con motivo la solicitud de soltar el caso. Permiso `caso:reasignar:todos`.",
+        "operationId": "decidir_soltar_caso",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionSoltar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CasoTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso: solo el Director o el Administrador",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Sin solicitud pendiente, trámite cerrado o sin otro Gestor disponible",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta el motivo o el Gestor no es válido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/casos/solicitudes-soltar": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "RF-CAS-06 (#926): solicitudes de los Gestores para soltar casos, de la más antigua a la más nueva. Permiso `caso:reasignar:todos`.",
+        "operationId": "solicitudes_soltar_casos",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SolicitudSoltarCaso"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso: solo el Director o el Administrador",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11103,7 +12399,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "RF-CAS-05 y RF-CAS-06: casos que le asignaron o le quitaron al Gestor en los últimos 3 días. Permiso `documento:revisar:todos`.",
+        "summary": "Asignaciones recientes y expedientes corregidos pendientes de revisión del Gestor. Permiso `documento:revisar:todos`.",
         "operationId": "avisos_casos",
         "responses": {
           "200": {
@@ -13401,6 +14697,606 @@
   },
   "components": {
     "schemas": {
+      "CierreConsulta": {
+        "type": "object",
+        "description": "#923: el Gestor cierra la consulta con una nota opcional.",
+        "properties": {
+          "nota": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hasta 500 caracteres."
+          }
+        }
+      },
+      "Consulta": {
+        "type": "object",
+        "description": "#923: la consulta con su conversación.",
+        "required": [
+          "id",
+          "folio",
+          "tipo",
+          "estado",
+          "solicitante",
+          "gestor",
+          "mia",
+          "creada_en",
+          "cerrada_en",
+          "nota_cierre",
+          "espera_gestor",
+          "ultimo_en",
+          "dias_sin_respuesta",
+          "atrasada",
+          "mensajes_restantes",
+          "mensajes"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "folio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El trámite de la consulta; `null` = consulta general."
+          },
+          "tipo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tipo de trámite (si es de un trámite)."
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "abierta",
+              "cerrada"
+            ]
+          },
+          "solicitante": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quién pregunta (solo para el personal)."
+          },
+          "gestor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quién la atiende (solo para el personal); `null` = libre."
+          },
+          "mia": {
+            "type": "boolean",
+            "description": "La atiende el Gestor que pregunta, o está libre y la puede tomar."
+          },
+          "creada_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cerrada_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "nota_cierre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "espera_gestor": {
+            "type": "boolean",
+            "description": "El último mensaje es del ciudadano: le toca contestar al Gestor."
+          },
+          "ultimo_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dias_sin_respuesta": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Días hábiles que lleva esperando respuesta (si la espera)."
+          },
+          "atrasada": {
+            "type": "boolean",
+            "description": "Pasó el plazo de respuesta de 2 días hábiles."
+          },
+          "mensajes_restantes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Cuántos mensajes más puede mandar el ciudadano."
+          },
+          "mensajes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MensajeConsulta"
+            }
+          }
+        }
+      },
+      "MensajeConsulta": {
+        "type": "object",
+        "description": "#923: un mensaje de la consulta.",
+        "required": [
+          "id",
+          "del_personal",
+          "autor",
+          "texto",
+          "enlace",
+          "creado_en"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "del_personal": {
+            "type": "boolean"
+          },
+          "autor": {
+            "type": "string",
+            "description": "Para el personal, el nombre; para el ciudadano, «Tú» o «Gestor del Catastro»."
+          },
+          "texto": {
+            "type": "string"
+          },
+          "enlace": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pantalla del portal que sugiere el Gestor (p. ej. /tramites/cedula)."
+          },
+          "creado_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "NuevaConsulta": {
+        "type": "object",
+        "description": "#923: con `folio`, sobre ese trámite (la atiende su Gestor); sin él, general (se reparte).",
+        "required": [
+          "texto"
+        ],
+        "properties": {
+          "folio": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "texto": {
+            "type": "string",
+            "description": "De 2 a 1000 caracteres. Sin datos personales."
+          }
+        }
+      },
+      "NuevoMensajeConsulta": {
+        "type": "object",
+        "description": "#923: un mensaje más. Solo el Gestor manda `enlace`, y solo a una pantalla del portal.",
+        "required": [
+          "texto"
+        ],
+        "properties": {
+          "texto": {
+            "type": "string",
+            "description": "De 2 a 1000 caracteres."
+          },
+          "enlace": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ResumenConsulta": {
+        "type": "object",
+        "description": "#923: una consulta en la lista.",
+        "required": [
+          "id",
+          "folio",
+          "tipo",
+          "estado",
+          "solicitante",
+          "gestor",
+          "mia",
+          "creada_en",
+          "cerrada_en",
+          "nota_cierre",
+          "espera_gestor",
+          "ultimo_en",
+          "dias_sin_respuesta",
+          "atrasada",
+          "mensajes_restantes"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "folio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El trámite de la consulta; `null` = consulta general."
+          },
+          "tipo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tipo de trámite (si es de un trámite)."
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "abierta",
+              "cerrada"
+            ]
+          },
+          "solicitante": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quién pregunta (solo para el personal)."
+          },
+          "gestor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quién la atiende (solo para el personal); `null` = libre."
+          },
+          "mia": {
+            "type": "boolean",
+            "description": "La atiende el Gestor que pregunta, o está libre y la puede tomar."
+          },
+          "creada_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cerrada_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "nota_cierre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "espera_gestor": {
+            "type": "boolean",
+            "description": "El último mensaje es del ciudadano: le toca contestar al Gestor."
+          },
+          "ultimo_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dias_sin_respuesta": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Días hábiles que lleva esperando respuesta (si la espera)."
+          },
+          "atrasada": {
+            "type": "boolean",
+            "description": "Pasó el plazo de respuesta de 2 días hábiles."
+          },
+          "mensajes_restantes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Cuántos mensajes más puede mandar el ciudadano."
+          }
+        }
+      },
+      "PrediosDeCuenta": {
+        "type": "object",
+        "description": "#915: los predios de la cuenta y la caja que los encuadra en el mapa.",
+        "required": [
+          "predios",
+          "caja"
+        ],
+        "properties": {
+          "predios": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PredioDeCuenta"
+            }
+          },
+          "caja": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "[lng mínima, lat mínima, lng máxima, lat máxima]; `null` si no tiene predios con geometría."
+          }
+        }
+      },
+      "PredioDeCuenta": {
+        "type": "object",
+        "description": "#915: un predio de la cuenta elegida.",
+        "required": [
+          "uuid",
+          "clave",
+          "colonia",
+          "calle",
+          "numero",
+          "relacion",
+          "porcentaje",
+          "medio",
+          "vinculado_en"
+        ],
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clave": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "colonia": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "calle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "numero": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "relacion": {
+            "type": "string",
+            "description": "`titular`, `copropietario` o `vinculado`.",
+            "example": "titular"
+          },
+          "porcentaje": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Porción de la propiedad, en por ciento; `null` si solo lo tiene vinculado.",
+            "example": "100.00"
+          },
+          "medio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cómo lo vinculó (`curp`, `gestor`…); `null` si es dueño sin vínculo."
+          },
+          "vinculado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ActividadDeCuenta": {
+        "type": "object",
+        "description": "#915: todo lo que la cuenta pidió sobre el predio: los abiertos primero y el total pagado.",
+        "required": [
+          "tramites",
+          "total_pagado"
+        ],
+        "properties": {
+          "tramites": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TramiteDeCuenta"
+            }
+          },
+          "total_pagado": {
+            "type": "string",
+            "example": "969.98"
+          }
+        }
+      },
+      "TramiteDeCuenta": {
+        "type": "object",
+        "description": "#915: un trámite de la cuenta sobre el predio, con su línea de tiempo y lo que pagó.",
+        "required": [
+          "folio",
+          "tipo",
+          "estado",
+          "abierto",
+          "fecha_solicitud",
+          "fecha_limite",
+          "dias_habiles",
+          "gestor",
+          "linea",
+          "documentos",
+          "total_pagado"
+        ],
+        "properties": {
+          "folio": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string"
+          },
+          "abierto": {
+            "type": "boolean"
+          },
+          "fecha_solicitud": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fecha_limite": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "dias_habiles": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Días hábiles que le quedan si sigue abierto."
+          },
+          "gestor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quién lo lleva."
+          },
+          "linea": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PasoTramite"
+            }
+          },
+          "documentos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentoEntregado"
+            }
+          },
+          "total_pagado": {
+            "type": "string",
+            "example": "969.98"
+          }
+        }
+      },
+      "PasoTramite": {
+        "type": "object",
+        "description": "#915: un momento de la línea de tiempo del trámite.",
+        "required": [
+          "cuando",
+          "tipo",
+          "estado",
+          "detalle",
+          "monto",
+          "medio",
+          "folio",
+          "codigo"
+        ],
+        "properties": {
+          "cuando": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tipo": {
+            "type": "string",
+            "description": "`solicitud`, `estado`, `orden` (se le pidió pagar), `pago`, `devolucion` o `documento` (se le entregó)."
+          },
+          "estado": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "En `estado`, al que pasó el trámite; en `orden` y `documento`, el suyo."
+          },
+          "detalle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El motivo del cambio de estado, los conceptos de la orden o el tipo de documento emitido."
+          },
+          "monto": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "969.98"
+          },
+          "medio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "En `pago`: `tarjeta`, `SPEI` o `tienda`."
+          },
+          "folio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El del recibo (pago) o el del documento emitido."
+          },
+          "codigo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Código del verificador del recibo o del documento."
+          }
+        }
+      },
+      "DocumentoEntregado": {
+        "type": "object",
+        "description": "#915: un documento que entregó en el trámite.",
+        "required": [
+          "nombre",
+          "estado",
+          "motivo",
+          "subido_en"
+        ],
+        "properties": {
+          "nombre": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string"
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subido_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "AccesoSospechoso": {
         "type": "object",
         "description": "Una cuenta o una IP con muchos intentos fallidos en la última hora. Viene `usuario` o `ip`, no los dos.",
@@ -13691,6 +15587,22 @@
           }
         }
       },
+      "CodigosRecuperacionNuevos": {
+        "type": "object",
+        "required": [
+          "codigos"
+        ],
+        "properties": {
+          "codigos": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "example": "7K3M-QX9P"
+            },
+            "description": "RF-CTA-15: diez códigos de recuperación de un solo uso. Solo se muestran esta vez."
+          }
+        }
+      },
       "CodigoTotp": {
         "type": "object",
         "required": [
@@ -13699,6 +15611,7 @@
         "properties": {
           "codigo": {
             "type": "string",
+            "description": "Los 6 dígitos de la app autenticadora o un código de recuperación (`XXXX-XXXX`, RF-CTA-15).",
             "example": "123456"
           }
         }
@@ -14184,6 +16097,29 @@
           "motivo": {
             "type": "string",
             "example": "Fiesta de la Virgen de Guadalupe"
+          }
+        }
+      },
+      "CuerpoPeriodoInhabil": {
+        "type": "object",
+        "description": "Periodo inhábil: cada día de lunes a viernes del rango que aún no sea inhábil. Hasta 31 días, a partir de mañana.",
+        "required": [
+          "desde",
+          "hasta",
+          "motivo"
+        ],
+        "properties": {
+          "desde": {
+            "type": "string",
+            "format": "date"
+          },
+          "hasta": {
+            "type": "string",
+            "format": "date"
+          },
+          "motivo": {
+            "type": "string",
+            "example": "Vacaciones del personal"
           }
         }
       },
@@ -14691,7 +16627,8 @@
           "metodo",
           "monto",
           "monto_orden",
-          "motivo"
+          "motivo",
+          "requiere_confirmar_devolucion"
         ],
         "properties": {
           "completado_en": {
@@ -14735,6 +16672,10 @@
               "null"
             ],
             "description": "Lo que propone el Gestor."
+          },
+          "requiere_confirmar_devolucion": {
+            "type": "boolean",
+            "description": "Indica si aceptar exige confirmar que la devolución externa ya se realizó."
           }
         }
       },
@@ -14784,6 +16725,29 @@
             "type": "integer",
             "format": "int32"
           },
+          "de_mi_identidad": {
+            "type": "boolean",
+            "description": "#918: el expediente reutiliza un documento que el titular adjuntó en Mi identidad (INE; acta constitutiva y poder de la persona moral)."
+          },
+          "tomado_de": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "#918: folio del trámite anterior del mismo predio de donde se tomó el documento ya aprobado (escritura, croquis); `null` si se subió en este trámite.",
+            "example": "CAT-2026-000123"
+          },
+          "anterior": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RechazoAnterior",
+                "description": "#858: el documento rechazado que este vino a corregir, con su motivo; `null` si no corrige nada."
+              }
+            ]
+          },
           "estado": {
             "type": "string",
             "description": "`en_revision_manual`, `aprobado_manual`, `rechazado`…",
@@ -14807,6 +16771,25 @@
             "format": "date-time"
           }
         }
+      },
+      "RechazoAnterior": {
+        "type": "object",
+        "description": "#858: el documento que otro vino a corregir: el último rechazado del mismo requisito.",
+        "properties": {
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subido_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "subido_en"
+        ]
       },
       "DocumentoRevision": {
         "type": "object",
@@ -14834,7 +16817,7 @@
           },
           "resultado": {
             "type": "string",
-            "description": "`aprobado_manual` o `rechazado`.",
+            "description": "`aprobado_manual`, `rechazado` o `en_revision_manual` (rechazo deshecho, #859).",
             "example": "aprobado_manual"
           },
           "motivo": {
@@ -15618,9 +17601,10 @@
               "bloqueada",
               "inexistente",
               "inactiva",
+              "se_bloqueo",
               null
             ],
-            "description": "Por qué falló; `null` si entró. `contrasena`: incorrecta; `bloqueada`: la cuenta estaba en su bloqueo temporal y no se revisó; `inexistente`: no hay cuenta con ese dato; `inactiva`: la contraseña es correcta, pero la cuenta está pendiente, bloqueada o de baja."
+            "description": "Por qué falló; `null` si entró. `contrasena`: incorrecta; `bloqueada`: la cuenta estaba en su bloqueo temporal y no se revisó; `inexistente`: no hay cuenta con ese dato; `inactiva`: la contraseña es correcta, pero la cuenta está pendiente, bloqueada o de baja; `se_bloqueo`: contraseña o código del segundo factor equivocado con el que la cuenta quedó en su bloqueo temporal."
           },
           "usuario": {
             "oneOf": [
@@ -16248,6 +18232,17 @@
           }
         }
       },
+      "CargoHistorico": {
+        "type": "object",
+        "required": ["monto", "metodo", "estado", "completado_en", "devolucion"],
+        "properties": {
+          "monto": { "type": "string", "description": "Importe efectivamente cobrado en MXN." },
+          "metodo": { "type": "string", "enum": ["card", "bank_account", "store"] },
+          "estado": { "type": "string", "enum": ["completed", "refunded"] },
+          "completado_en": { "type": ["string", "null"], "format": "date-time" },
+          "devolucion": { "type": ["string", "null"], "enum": ["en_proceso", "hecha", "sin_confirmacion", null] }
+        }
+      },
       "PagoTramite": {
         "type": "object",
         "description": "Cuánto cuesta el trámite y cómo van sus intentos de pago.",
@@ -16266,6 +18261,11 @@
               "$ref": "#/components/schemas/CargoTramite"
             },
             "description": "Del más reciente al más viejo."
+          },
+          "historial": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/CargoHistorico" },
+            "description": "Cargos efectivamente cobrados de todas las órdenes del trámite."
           },
           "conceptos": {
             "type": "array",
@@ -16394,6 +18394,36 @@
           "permiso": {
             "type": "string",
             "example": "predio:ver:todos"
+          }
+        }
+      },
+      "PeriodoInhabilRegistrado": {
+        "type": "object",
+        "description": "Los días que quedaron como inhábiles al registrar un periodo (los que ya lo eran no aparecen).",
+        "required": [
+          "desde",
+          "hasta",
+          "motivo",
+          "dias"
+        ],
+        "properties": {
+          "desde": {
+            "type": "string",
+            "format": "date"
+          },
+          "hasta": {
+            "type": "string",
+            "format": "date"
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "dias": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            }
           }
         }
       },
@@ -17008,6 +19038,10 @@
             "type": "boolean",
             "description": "`false` devuelve la propuesta al Gestor."
           },
+          "confirma_devolucion": {
+            "type": "boolean",
+            "description": "Confirma que el dinero ya fue devuelto. Se exige en la resolución manual."
+          },
           "nota": {
             "type": "string",
             "description": "Mínimo 5 caracteres. Queda en la bitácora."
@@ -17185,6 +19219,14 @@
             ],
             "description": "MIG-11 (#310): el caso lo lleva quien consulta; `null` para quien no es del personal."
           },
+          "corregidos": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "#858: documentos rechazados que el solicitante ya volvió a subir y nadie ha revisado; solo para el personal."
+          },
           "orden": {
             "oneOf": [
               {
@@ -17234,6 +19276,29 @@
           },
           "titular": {
             "type": "string"
+          },
+          "dias_transcurridos": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "#927: días hábiles desde que se solicitó; `null` si terminó."
+          },
+          "documento_esperando": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "#927: días hábiles que lleva esperando revisión el documento más viejo; `null` si no hay o no es del personal."
+          },
+          "prioridad": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "#927: `urgente`, `alta` o `normal`; solo para el personal y en casos abiertos."
           }
         }
       },
@@ -17373,6 +19438,14 @@
               "null"
             ],
             "description": "Si el Director puede firmar documentos con su llave; `null` en los demás roles (#703)."
+          },
+          "codigos_recuperacion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "RF-CTA-15: códigos de recuperación sin usar; `null` si la cuenta no tiene app autenticadora."
           }
         }
       },
@@ -17692,6 +19765,86 @@
             "type": "string",
             "description": "Justificación (5 a 500 caracteres); le llega a la persona y queda en la bitácora.",
             "example": "La persona acreditó que la baja fue un error"
+          }
+        }
+      },
+      "SolicitudBajaFila": {
+        "type": "object",
+        "required": [
+          "id",
+          "usuario",
+          "nombre",
+          "correo",
+          "rol",
+          "motivo",
+          "pedida_en"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "usuario": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cuenta que quiere darse de baja."
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "correo": {
+            "type": "string"
+          },
+          "rol": {
+            "type": "string",
+            "description": "Clave de su rol.",
+            "example": "CIU"
+          },
+          "motivo": {
+            "type": "string",
+            "description": "Por qué la quiere dar de baja, con sus palabras."
+          },
+          "pedida_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ListaSolicitudesBaja": {
+        "type": "object",
+        "required": [
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "elementos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SolicitudBajaFila"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1
+          }
+        }
+      },
+      "DecisionBaja": {
+        "type": "object",
+        "required": [
+          "aprobar",
+          "motivo"
+        ],
+        "properties": {
+          "aprobar": {
+            "type": "boolean",
+            "description": "`true` da de baja la cuenta; `false` rechaza la solicitud."
+          },
+          "motivo": {
+            "type": "string",
+            "description": "Justificación (5 a 500 caracteres); le llega a la persona y queda en la bitácora.",
+            "example": "La persona no tiene trámites abiertos y pidió su baja"
           }
         }
       },
@@ -18036,15 +20189,85 @@
           }
         }
       },
-      "SolicitudEliminarCuenta": {
+      "SolicitudDeBaja": {
         "type": "object",
         "required": [
+          "motivo",
           "contrasena"
         ],
         "properties": {
+          "motivo": {
+            "type": "string",
+            "description": "Por qué quiere dar de baja su cuenta (10 a 1000 caracteres).",
+            "example": "Ya no uso el catastro y quiero cerrar mi cuenta"
+          },
           "contrasena": {
             "type": "string",
             "description": "Contraseña actual de la cuenta."
+          }
+        }
+      },
+      "SolicitudBajaDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "motivo",
+          "estado",
+          "pedida_en"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string",
+            "description": "pendiente, aprobada o rechazada.",
+            "enum": [
+              "pendiente",
+              "aprobada",
+              "rechazada"
+            ]
+          },
+          "pedida_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidida_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "motivo_decision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Lo que respondió el Administrador, si ya la decidió."
+          }
+        }
+      },
+      "MiSolicitudBaja": {
+        "type": "object",
+        "required": [
+          "solicitud"
+        ],
+        "properties": {
+          "solicitud": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SolicitudBajaDto"
+              }
+            ],
+            "description": "La última solicitud de baja de la cuenta, o `null` si nunca pidió una."
           }
         }
       },
@@ -18065,6 +20288,102 @@
           }
         }
       },
+      "ConceptoTarifaFila": {
+        "type": "object",
+        "description": "#860: un concepto de tarifa por renglón.",
+        "required": [
+          "tipo_tramite",
+          "concepto",
+          "versiones"
+        ],
+        "properties": {
+          "concepto": {
+            "type": "string",
+            "example": "Cédula catastral"
+          },
+          "programada": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TarifaFila"
+              }
+            ],
+            "description": "La siguiente versión que todavía no empieza."
+          },
+          "tipo_tramite": {
+            "type": "string",
+            "example": "cedula"
+          },
+          "ultimo_dia": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Si la última versión tiene fin: el último día que se cobra. Después, el concepto no tiene precio."
+          },
+          "versiones": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Cuántas versiones tiene, contando la vigente y la programada.",
+            "example": 2
+          },
+          "vigente": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TarifaFila"
+              }
+            ],
+            "description": "La versión que rige hoy; `null` si hoy no tiene precio."
+          }
+        }
+      },
+      "ListaConceptosTarifa": {
+        "type": "object",
+        "required": [
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "elementos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConceptoTarifaFila"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total que cumple el filtro (no solo esta página).",
+            "example": 1
+          }
+        }
+      },
+      "SolicitudEdicionTarifa": {
+        "type": "object",
+        "description": "#860: corrige una versión que todavía no entra en vigor, sin publicar otra.",
+        "required": [
+          "monto",
+          "vigente_desde"
+        ],
+        "properties": {
+          "monto": {
+            "type": "string",
+            "description": "Texto decimal con hasta dos decimales.",
+            "example": "1015.50"
+          },
+          "vigente_desde": {
+            "type": "string",
+            "format": "date",
+            "description": "Desde hoy en adelante, entre el inicio de la versión anterior y el de la siguiente."
+          }
+        }
+      },
       "SolicitudFinTarifa": {
         "type": "object",
         "required": [
@@ -18076,6 +20395,13 @@
             "format": "date",
             "description": "Último día que se cobra (de hoy en adelante); se muestra como `vigencia_hasta`.",
             "example": "2026-12-31"
+          },
+          "retirar": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "#860: confirma que el concepto se retira. Es la última versión: después de `ultimo_dia` el concepto no tiene precio y nadie puede pagarlo. Sin esto, 422 en `retirar`."
           }
         }
       },
@@ -18577,6 +20903,21 @@
             ],
             "format": "date-time",
             "description": "Cuándo la eliminó su dueño; `null` si no. Una cuenta eliminada no se reactiva (#837)."
+          },
+          "celular": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "#869: a 10 dígitos con lada (+52…)."
+          },
+          "invitacion_vence": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "#869: personal invitado que todavía no elige su contraseña: cuándo vence su enlace (en el pasado, ya venció). `null` si ya entró o no tiene invitación."
           },
           "intentos_fallidos": {
             "type": "integer",
@@ -19417,7 +21758,8 @@
           "probada",
           "tipo_persona",
           "estado",
-          "documentos"
+          "documentos",
+          "datos"
         ],
         "type": "object",
         "properties": {
@@ -19442,8 +21784,61 @@
             "items": {
               "$ref": "#/components/schemas/DocumentoIdentidad"
             }
+          },
+          "datos": {
+            "$ref": "#/components/schemas/DatosCuenta"
           }
         }
+      },
+      "DatosCuenta": {
+        "required": [
+          "nombre",
+          "correo",
+          "correo_verificado",
+          "celular",
+          "celular_verificado"
+        ],
+        "type": "object",
+        "properties": {
+          "nombre": {
+            "type": "string",
+            "description": "Nombre de la persona o razón social de la persona moral."
+          },
+          "curp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "La de la persona o, en la persona moral, la del representante; la declarada si aún no se prueba."
+          },
+          "rfc": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El RFC; la persona física puede no tenerlo."
+          },
+          "representante": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Solo en la persona moral: nombre del representante legal."
+          },
+          "correo": {
+            "type": "string"
+          },
+          "correo_verificado": {
+            "type": "boolean"
+          },
+          "celular": {
+            "type": "string"
+          },
+          "celular_verificado": {
+            "type": "boolean"
+          }
+        },
+        "description": "#919: los datos de la cuenta que se muestran en «Mi identidad»."
       },
       "CasoTramite": {
         "required": [
@@ -19541,6 +21936,17 @@
               "$ref": "#/components/schemas/TipoDocumentoCaso"
             },
             "description": "#766: lo que pidió el Gestor y el solicitante aún no sube; se puede retirar si se pidió por error. Solo para el personal."
+          },
+          "soltar_pedido": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SoltarPedido"
+              }
+            ],
+            "description": "#926: el Gestor que lo lleva pidió soltarlo y el Director aún no decide. Solo para el personal."
           }
         }
       },
@@ -19651,6 +22057,10 @@
         ],
         "type": "object",
         "properties": {
+          "documentos_corregidos": {
+            "type": "boolean",
+            "description": "El solicitante envió sus correcciones y el expediente espera revisión del Gestor asignado."
+          },
           "folio": {
             "type": "string"
           },
@@ -19684,6 +22094,18 @@
           "creado_en": {
             "type": "string",
             "format": "date-time"
+          },
+          "nuevo": {
+            "type": "boolean",
+            "description": "Trámite que acaba de llegar: libre en la bandeja (24 h) o que el reparto le dio por primera vez (#916)."
+          },
+          "soltar_rechazado": {
+            "type": "boolean",
+            "description": "#926: el Director no aprobó que soltara el caso; sigue siendo suyo."
+          },
+          "urgente": {
+            "type": "boolean",
+            "description": "#927: un caso suyo con plazo legal, vencido o con 3 días hábiles o menos; `creado_en` es su fecha límite."
           }
         }
       },
@@ -19707,6 +22129,11 @@
             "type": "integer",
             "format": "int32",
             "description": "Casos que lleva y no han terminado."
+          },
+          "recibidos_mes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Casos que recibió en el mes: repartos, tomas y reasignaciones; cada trámite una vez (#917)."
           }
         }
       },
@@ -19749,6 +22176,95 @@
             ]
           },
           "creado_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DecisionSoltar": {
+        "type": "object",
+        "description": "#926: el Director decide la solicitud de soltar el caso.",
+        "required": [
+          "aprobar"
+        ],
+        "properties": {
+          "aprobar": {
+            "type": "boolean",
+            "description": "`true`: el caso pasa a otro Gestor; `false`: se queda con el mismo."
+          },
+          "gestor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Al aprobar, el Gestor que lo recibe; `null`: lo elige el sistema (el que menos casos recibió en el mes)."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Obligatorio al rechazar; al aprobar, opcional (queda el motivo del Gestor)."
+          }
+        }
+      },
+      "SoltarPedido": {
+        "type": "object",
+        "description": "#926: la solicitud del Gestor para soltar el caso, mientras el Director decide.",
+        "required": [
+          "gestor",
+          "motivo",
+          "pedido_en"
+        ],
+        "properties": {
+          "gestor": {
+            "type": "string"
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "pedido_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SolicitudSoltarCaso": {
+        "type": "object",
+        "description": "#926: una solicitud para soltar un caso, en la lista del Director.",
+        "required": [
+          "folio",
+          "tipo",
+          "gestor_id",
+          "gestor",
+          "abiertos",
+          "motivo",
+          "pedido_en"
+        ],
+        "properties": {
+          "folio": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string"
+          },
+          "gestor_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "gestor": {
+            "type": "string"
+          },
+          "abiertos": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Casos abiertos que lleva ese Gestor."
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "pedido_en": {
             "type": "string",
             "format": "date-time"
           }
@@ -20000,6 +22516,14 @@
               "null"
             ],
             "description": "Pago que ya empezaste; se termina desde ahí."
+          },
+          "orden_vencida": {
+            "type": "boolean",
+            "description": "Indica si la orden del pago en curso ya venció y se puede abrir otra."
+          },
+          "puede_cambiar_bimestres": {
+            "type": "boolean",
+            "description": "Indica si la orden está viva sin cargos abiertos y el solicitante puede cambiar los bimestres."
           }
         }
       },

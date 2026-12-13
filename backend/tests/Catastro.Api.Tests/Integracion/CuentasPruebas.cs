@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -608,6 +609,28 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(antes + 2, await Correos());
     }
 
+    /// <summary>#872: con sesión y un <c>Origin</c> ajeno, una escritura es 403 y no hace nada; del mismo sitio, procede.</summary>
+    [Fact]
+    public async Task Rf_Cta_872_EscrituraDeOtroSitioSeRechaza()
+    {
+        var (http, _) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        async Task<HttpResponseMessage> Salir(string? origen)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Delete, U("/api/v1/sesiones/actual"));
+            if (origen is not null)
+            {
+                req.Headers.Add("Origin", origen);
+            }
+            return await http.SendAsync(req);
+        }
+        var ajena = await Salir("http://evil.example");
+        Assert.Equal(HttpStatusCode.Forbidden, ajena.StatusCode);
+        Assert.Equal("application/problem+json", ajena.Content.Headers.ContentType?.MediaType);
+        // La sesión sigue viva: la escritura no llegó a ejecutarse.
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync(U("/api/v1/sesiones/actual"))).StatusCode);
+        Assert.True((await Salir($"http://{http.BaseAddress!.Authority}")).IsSuccessStatusCode);
+    }
+
     /// <summary>
     /// #767: los inicios de sesión se limitan por IP. Detrás del proxy cuenta la IP de la persona (X-Forwarded-For), no la de
     /// Caddy: una que se pasa no detiene a las demás.
@@ -634,6 +657,35 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.TooManyRequests, pasada.StatusCode);
         Assert.Equal("application/problem+json", pasada.Content.Headers.ContentType?.MediaType);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Entra("203.0.113.8")).StatusCode);
+    }
+
+    /// <summary>
+    /// #644 (RF-ADM-03): el verificador público se limita por IP; pasado el tope responde 429 sin escribir en
+    /// <c>auditoria.verificacion_qr</c>, y otra IP sigue consultando.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Adm_03_VerificadorLimitaPorIp()
+    {
+        await using var conProxy = api.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter, ComoCaddy>()));
+        using var http = conProxy.CreateClient();
+        var uuid = Guid.CreateVersion7();
+        async Task<HttpResponseMessage> Consulta(string ip)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, U($"/api/v1/verificar/{uuid}"));
+            req.Headers.Add("X-Forwarded-For", ip);
+            return await http.SendAsync(req);
+        }
+        for (var i = 0; i < LimitePorIp.MaxVerificaciones; i++)
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await Consulta("203.0.113.44")).StatusCode);
+        }
+        var pasada = await Consulta("203.0.113.44");
+        Assert.Equal(HttpStatusCode.TooManyRequests, pasada.StatusCode);
+        Assert.Equal("application/problem+json", pasada.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(HttpStatusCode.NotFound, (await Consulta("203.0.113.45")).StatusCode);
+        await using var c = new NpgsqlConnection(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!));
+        Assert.Equal(LimitePorIp.MaxVerificaciones + 1L, await c.ExecuteScalarAsync<long>(
+            "SELECT count(*) FROM auditoria.verificacion_qr WHERE uuid_consultado = @uuid", new { uuid }));
     }
 
     /// <summary>La petición llega desde la red de Docker, como con Caddy delante.</summary>
@@ -858,7 +910,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(0L, await c.ExecuteScalarAsync<long>("SELECT count(*) FROM padron.persona WHERE curp = @otra", new { otra }));
     }
 
-    /// <summary>RF-CTA-13: quien ya está en el padrón crea su cuenta sin cambiar sus datos y no ve nada hasta probar quién es.</summary>
+    /// <summary>RF-CTA-13/16: quien ya está en el padrón crea su cuenta sin cambiar sus datos y no ve nada hasta que validan su identidad.</summary>
     [Fact]
     public async Task Rf_Cta_13_CuentaDeQuienYaEstaEnElPadron()
     {
@@ -908,11 +960,13 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(2L, await Enlaces());
         Assert.Equal(HttpStatusCode.OK, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) })).Estado);
 
-        // Entra, pero no ve su predio hasta dar el folio de su recibo.
+        // Entra, pero no ve su predio ni lo vincula con el folio hasta que un Gestor valide su identidad (RF-CTA-16).
         var usuario = new UsuarioId(await c.ExecuteScalarAsync<long>("SELECT usuario_id FROM seguridad.usuario WHERE correo = @correo::citext", new { correo }));
         var cookie = $"catastro_sesion={await Escenario.Sesion(usuario, Rol.Ciudadano)}";
         Assert.Equal(HttpStatusCode.NotFound, (await Pedir("GET", $"/api/v1/predios/{uuid}", cookie)).Estado);
-        Assert.Equal(HttpStatusCode.OK, (await Pedir("POST", "/api/v1/predios/vincular", cookie, new { curp, folio_recibo = folio })).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", "/api/v1/predios/vincular", cookie, new { curp, folio_recibo = folio })).Estado);
+        // Lo que hace la validación del Gestor (seguridad.probar_identidad): la cuenta se une a su persona del padrón.
+        await Escenario.Sql("UPDATE seguridad.usuario SET persona_id = @persona, identidad_probada = true WHERE usuario_id = @u", new { persona, u = usuario.Valor });
         Assert.Equal(HttpStatusCode.OK, (await Pedir("GET", $"/api/v1/predios/{uuid}", cookie)).Estado);
         Assert.Equal((true, persona), await c.QuerySingleAsync<(bool, long)>("SELECT identidad_probada, persona_id FROM seguridad.usuario WHERE usuario_id = @u", new { u = usuario.Valor }));
 
@@ -920,7 +974,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(verificacionAjena) });
         var otro = new UsuarioId(await c.ExecuteScalarAsync<long>("SELECT usuario_id FROM seguridad.usuario WHERE correo = @ajeno::citext", new { ajeno }));
         var cookieAjena = $"catastro_sesion={await Escenario.Sesion(otro, Rol.Ciudadano)}";
-        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", "/api/v1/predios/vincular", cookieAjena, new { curp, folio_recibo = folio })).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", "/api/v1/predios/vincular", cookieAjena, new { curp, folio_recibo = folio })).Estado);
         Assert.Equal(HttpStatusCode.NotFound, (await Pedir("GET", $"/api/v1/predios/{uuid}", cookieAjena)).Estado);
 
         // Con la CURP se entra a la cuenta que la probó.
@@ -939,6 +993,82 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     private async Task<bool> SegundoFactor(string cookie) =>
         (await Pedir("GET", "/api/v1/sesiones/actual", cookie)).Cuerpo.GetProperty("segundo_factor").GetBoolean();
 
+    private async Task<int?> CodigosRestantes(string cookie) =>
+        (await Pedir("GET", "/api/v1/sesiones/actual", cookie)).Cuerpo.GetProperty("codigos_recuperacion") is { ValueKind: JsonValueKind.Number } n ? n.GetInt32() : null;
+
+    private static string[] Codigos(JsonElement cuerpo) => [.. cuerpo.GetProperty("codigos").EnumerateArray().Select(c => c.GetString()!)];
+
+    /// <summary>
+    /// RF-CTA-15 (#889): al activar la app autenticadora nacen 10 códigos de recuperación de un solo uso. Con uno se
+    /// entra sin la app (queda en la bitácora y llega un correo), el mismo no sirve dos veces, los fallos suman al
+    /// bloqueo, regenerar invalida los anteriores y quitar la app propia se lleva los códigos. En la base solo hay huellas.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Cta_15_CodigosDeRecuperacion()
+    {
+        FijarReloj();
+        var u = await Usuario(Rol.Director);
+        var (_, cookie) = await Login(u.Correo, Clave);
+        Assert.Null(await CodigosRestantes(cookie!));
+        var secreto = (await Pedir("POST", "/api/v1/sesiones/actual/totp", cookie)).Cuerpo.GetProperty("secreto").GetString()!;
+        var (e, alta) = await Pedir("PUT", "/api/v1/sesiones/actual/totp", cookie, new { secreto, codigo = CodigoActual(secreto) });
+        Assert.Equal(HttpStatusCode.OK, e);
+        var codigos = Codigos(alta);
+        Assert.Equal(10, codigos.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(10, await CodigosRestantes(cookie!));
+
+        // Solo huellas: ni la tabla ni la bitácora tienen el código.
+        Assert.Equal(10L, await Escenario.Escalar<long>(
+            "SELECT count(*) FROM seguridad.codigo_recuperacion WHERE usuario_id = @id AND length(codigo_hash) = 32", new { id = u.Id.Valor }));
+        foreach (var c in codigos)
+        {
+            Assert.Equal(0L, await Escenario.Escalar<long>(
+                """
+                SELECT (SELECT count(*) FROM seguridad.codigo_recuperacion WHERE codigo_hash IN (convert_to(@c, 'UTF8'), convert_to(@n, 'UTF8')))
+                     + (SELECT count(*) FROM auditoria.bitacora WHERE valor_nuevo::text LIKE '%' || @n || '%' OR valor_nuevo::text LIKE '%' || @c || '%')
+                """, new { c, n = c.Replace("-", "", StringComparison.Ordinal) }));
+        }
+
+        // Sesión nueva sin la app: un código de recuperación (como sea que se teclee) eleva la sesión.
+        var (_, otra) = await Login(u.Correo, Clave);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", otra, new { codigo = $" {codigos[0].ToLowerInvariant()} " })).Estado);
+        Assert.True(await SegundoFactor(otra!));
+        Assert.Equal(9, await CodigosRestantes(otra!));
+        Assert.Equal(1L, await Escenario.Escalar<long>(
+            "SELECT count(*) FROM auditoria.bitacora WHERE accion = 'USAR_CODIGO_RECUPERACION' AND entidad_id = @id AND valor_nuevo->>'restantes' = '9'",
+            new { id = u.Id.Valor.ToString(CultureInfo.InvariantCulture) }));
+        Assert.Equal(1L, await Escenario.Escalar<long>(
+            "SELECT count(*) FROM auditoria.cola_trabajo WHERE payload->>'para' = @correo AND payload->>'asunto' LIKE 'Entraste con un código de recuperación%'",
+            new { correo = u.Correo }));
+
+        // El mismo código no sirve otra vez, ni uno inventado; los dos cuentan para el bloqueo.
+        var (_, tercera) = await Login(u.Correo, Clave);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", tercera, new { codigo = codigos[0] })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", tercera, new { codigo = "ZZZZ-ZZZZ" })).Estado);
+        Assert.Equal(2, await IntentosFallidos(u.Id));
+
+        // Regenerar (con el segundo factor reciente de «otra») invalida los anteriores, usados o no.
+        var (er, regenerados) = await Pedir("POST", "/api/v1/sesiones/actual/codigos-recuperacion", otra);
+        Assert.Equal(HttpStatusCode.OK, er);
+        var nuevos = Codigos(regenerados);
+        Assert.Empty(nuevos.Intersect(codigos, StringComparer.Ordinal));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", tercera, new { codigo = codigos[1] })).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", tercera, new { codigo = nuevos[0] })).Estado);
+        Assert.Equal(0, await IntentosFallidos(u.Id));
+
+        // Sin segundo factor reciente no se regenera ni se quita la app.
+        var (_, sinElevar) = await Login(u.Correo, Clave);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", "/api/v1/sesiones/actual/codigos-recuperacion", sinElevar)).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("DELETE", "/api/v1/sesiones/actual/totp", sinElevar)).Estado);
+
+        // Quitar la app propia se lleva los códigos; luego se puede configurar otra vez.
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("DELETE", "/api/v1/sesiones/actual/totp", tercera)).Estado);
+        Assert.Null(await CodigosRestantes(tercera!));
+        Assert.Equal(0L, await Escenario.Escalar<long>("SELECT count(*) FROM seguridad.codigo_recuperacion WHERE usuario_id = @id", new { id = u.Id.Valor }));
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", "/api/v1/sesiones/actual/codigos-recuperacion", tercera)).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir("POST", "/api/v1/sesiones/actual/totp", tercera)).Estado);
+    }
+
     [Fact]
     public async Task Rf_Cta_08_EnrolaVerificaYBloquea()
     {
@@ -954,7 +1084,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.StartsWith("otpauth://totp/", nuevo.GetProperty("uri").GetString(), StringComparison.Ordinal);
         Assert.StartsWith("iVBORw0KGgo", nuevo.GetProperty("qr_png").GetString(), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", "/api/v1/sesiones/actual/totp", cookie, new { secreto, codigo = "000000" })).Estado);
-        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", "/api/v1/sesiones/actual/totp", cookie, new { secreto, codigo = CodigoActual(secreto) })).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir("PUT", "/api/v1/sesiones/actual/totp", cookie, new { secreto, codigo = CodigoActual(secreto) })).Estado);
         Assert.True(await SegundoFactor(cookie!));
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", "/api/v1/sesiones/actual/totp", cookie)).Estado);
 
@@ -972,6 +1102,9 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", tercera, new { codigo = "000000" })).Estado);
         }
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", tercera, new { codigo = CodigoActual(secreto) })).Estado);
+        // RF-CTA-06: el Administrador ve en «Accesos» el código que bloqueó la cuenta, y solo ese.
+        Assert.Equal(1L, await Escenario.Escalar<long>(
+            "SELECT count(*) FROM seguridad.intento_acceso WHERE usuario_id = @id AND motivo = 'se_bloqueo'", new { id = u.Id.Valor }));
     }
 
     /// <summary>
@@ -1033,7 +1166,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var u = await Usuario(Rol.Director);
         var (_, cookie) = await Login(u.Correo, Clave);
         var secreto = (await Pedir("POST", "/api/v1/sesiones/actual/totp", cookie)).Cuerpo.GetProperty("secreto").GetString()!;
-        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", "/api/v1/sesiones/actual/totp", cookie, new { secreto, codigo = CodigoEn(secreto, -1) })).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir("PUT", "/api/v1/sesiones/actual/totp", cookie, new { secreto, codigo = CodigoEn(secreto, -1) })).Estado);
 
         // El código del enrolamiento no sirve para verificar otra sesión.
         var (_, otra) = await Login(u.Correo, Clave);
@@ -1058,7 +1191,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var u = await Usuario(Rol.Director);
         var (_, cookie) = await Login(u.Correo, Clave);
         var secreto = (await Pedir("POST", "/api/v1/sesiones/actual/totp", cookie)).Cuerpo.GetProperty("secreto").GetString()!;
-        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", "/api/v1/sesiones/actual/totp", cookie, new { secreto, codigo = CodigoEn(secreto, -1) })).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir("PUT", "/api/v1/sesiones/actual/totp", cookie, new { secreto, codigo = CodigoEn(secreto, -1) })).Estado);
 
         var (_, a) = await Login(u.Correo, Clave);
         var (_, b) = await Login(u.Correo, Clave);

@@ -59,4 +59,26 @@ public static class TramitesExtensiones
 
     /// <summary>RF-TRA-01/02: lo que el ciudadano o la notaría piden en línea; lo demás es de ventanilla.</summary>
     public static bool SeSolicitaEnLinea(this TipoTramite t) => t is TipoTramite.Cedula or TipoTramite.NoAdeudo;
+
+    /// <summary>
+    /// #871: movimientos que cambian el predio. Mientras uno está en curso no se pide cédula ni constancia del predio,
+    /// y mientras una de esas está en curso no se abre un movimiento.
+    /// </summary>
+    public static readonly IReadOnlyList<TipoTramite> MovimientosDelPredio =
+        [TipoTramite.Fusion, TipoTramite.Subdivision, TipoTramite.Baja, TipoTramite.CambioPropietario];
+
+    /// <summary>El tipo con su artículo, para los mensajes: «una baja», «una cédula catastral».</summary>
+    public static string ConArticulo(this TipoTramite t) => t switch
+    {
+        TipoTramite.Cedula => "una cédula catastral",
+        TipoTramite.NoAdeudo => "una constancia de no adeudo",
+        TipoTramite.Alta => "un alta",
+        TipoTramite.CambioPropietario => "un cambio de propietario",
+        TipoTramite.Fusion => "una fusión",
+        TipoTramite.Subdivision => "una subdivisión",
+        TipoTramite.Baja => "una baja",
+        TipoTramite.CambioZona => "un cambio de zona",
+        TipoTramite.Predial => "un pago de predial",
+        _ => "un trámite",
+    };
 }

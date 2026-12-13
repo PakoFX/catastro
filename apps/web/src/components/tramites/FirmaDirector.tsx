@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { interpretarError } from '@/lib/api/cliente'
 import { useFirmar, useRegresar } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
+import { MOTIVOS_DEVOLVER_CEDULA, motivosDocumento } from '@/lib/motivos-sugeridos'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
 
 /** Paso «Firma del Director» (prototipo Revisión): firmar y emitir, o regresar con motivo (BPMN D2: la cédula, al Gestor). */
@@ -101,6 +102,8 @@ export function FirmaDirector({
             ? 'La cédula vuelve al Gestor para corregir la captura; verá el motivo.'
             : `El trámite vuelve a observaciones; el ciudadano verá el motivo y volverá a subir: ${aprobados.find((r) => r.clave === requisito)?.nombre ?? 'el documento elegido'}.`
         }
+        cuando={`${cedula ? 'Devuélvela' : 'Regrésalo'} si el error se puede corregir. Si no tiene arreglo, usa «Rechazar trámite».`}
+        sugerencias={cedula ? MOTIVOS_DEVOLVER_CEDULA : motivosDocumento(requisito)}
         confirmar={devolver}
         minimo={10}
         accion={async (motivo) => {

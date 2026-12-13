@@ -3,7 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { toast } from 'sonner'
 
-import { EliminarCuenta } from '@/components/acceso/EliminarCuenta'
+import { DatosCuenta } from '@/components/acceso/DatosCuenta'
+import { SolicitarBaja } from '@/components/acceso/SolicitarBaja'
 import { Chip } from '@/components/datos/Chip'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { Panel } from '@/components/datos/Panel'
@@ -24,12 +25,13 @@ export const Route = createFileRoute('/_publico/identidad')({
 
 /** Qué sigue según el estado: ya enviada, la página no vuelve a pedir que valide (#687). */
 function queSigue(i: { tipo_persona: string; estado: string; probada: boolean } | undefined) {
-  if (i?.probada) return i.tipo_persona === 'moral' ? 'Tu empresa está validada: ya puedes ver tus predios e iniciar trámites.' : 'Tu identidad está validada: ya ves los predios que están a tu nombre.'
+  if (i?.probada) return i.tipo_persona === 'moral' ? 'Tu empresa está validada: ya puedes ver sus predios e iniciar trámites.' : 'Tu identidad está validada: ya puedes ver tus predios y recibos e iniciar trámites.'
   if (i?.estado === 'por_revisar') return 'Recibimos tus documentos. Los revisa un Gestor y te avisamos por correo cuando termine.'
   if (i?.estado === 'rechazada') return 'No pudimos validar tu identidad con estos documentos. Acude al Catastro con tu identificación oficial: ahí revisan tu caso y pueden validarte o pedirte otros documentos.'
+  if (i?.estado === 'observada') return 'Lee el motivo de la observación debajo y reemplaza el documento señalado. Cuando todos los documentos estén completos, un Gestor volverá a revisarlos.'
   return i?.tipo_persona === 'moral'
-    ? 'Hasta que validemos a tu empresa no puedes ver predios ni iniciar trámites.'
-    : 'Para ver los predios que ya están a tu nombre, vincula uno con el folio de su recibo o valida tu identidad aquí.'
+    ? 'Sube el acta constitutiva, la identificación y el poder del representante legal y la constancia del RFC. Cuando un Gestor valide a tu empresa, podrás ver sus predios e iniciar trámites.'
+    : 'Sube tu INE para validar tu identidad. Toma una foto del frente y otra del reverso. Revisa que los códigos QR se vean claros. Te avisaremos por correo cuando termine la revisión.'
 }
 
 /** RF-CTA-13, RF-MOR-01/02: documentos de identidad de la cuenta y en qué van. */
@@ -56,8 +58,9 @@ function MiIdentidad() {
   const estado = ESTADOS_IDENTIDAD[i?.estado ?? ''] ?? ESTADOS_IDENTIDAD.sin_enviar!
   const abierta = !!i && !i.probada && i.estado !== 'rechazada'
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 sm:px-6">
-      <EnlaceRegreso to="/mis-predios" search={{}}>Mis predios</EnlaceRegreso>
+    <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6">
+      {/* RF-CTA-16: sin validar, Mis predios manda de vuelta aquí; el regreso va al inicio. */}
+      {i?.probada ? <EnlaceRegreso to="/mis-predios" search={{}}>Mis predios</EnlaceRegreso> : <EnlaceRegreso to="/">Inicio</EnlaceRegreso>}
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="font-serif text-h1">Mi identidad</h1>
@@ -71,6 +74,8 @@ function MiIdentidad() {
         <Skeleton className="h-64 w-full" />
       ) : (
         <>
+          {/* #919: primero quién es y cómo se le contacta; después sus documentos. */}
+          <DatosCuenta datos={i.datos} moral={i.tipo_persona === 'moral'} />
           {i.motivo && !i.probada && (
             <p role="alert" className="rounded-md border border-warning-fg/30 bg-warning-bg p-4 text-warning-fg">
               {i.motivo}
@@ -96,13 +101,13 @@ function MiIdentidad() {
             <p className="text-sd text-muted-foreground">
               {i.estado === 'por_revisar'
                 ? 'PDF, JPG o PNG de hasta 15 MB. Si cambias un archivo, reemplaza al anterior y conservas tu lugar en la fila.'
-                : 'PDF, JPG o PNG de hasta 15 MB. Al completarlos pasan a revisión.'}
+                : 'Sube un archivo por cada documento marcado como «Falta». Usa PDF, JPG o PNG de hasta 15 MB. Al completar la lista, los documentos pasan a revisión.'}
             </p>
           </Panel>
         </>
       )}
-      {/* #837: al final, para no estorbar a lo que se hace a diario aquí. */}
-      <EliminarCuenta />
+      {/* #914: al final, para no estorbar a lo que se hace a diario aquí. */}
+      <SolicitarBaja />
     </div>
   )
 }

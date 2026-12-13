@@ -73,7 +73,7 @@ public sealed partial class EmisorAcuses(PgSistema pg, IFirmador firmador, IArch
             ["tipo"] = Nombre(d.Tipo),
             ["recibido"] = $"{Fecha(recibido.Day, recibido.Month, recibido.Year)}, {recibido.ToString("HH:mm", CultureInfo.InvariantCulture)} h",
             ["fecha_limite"] = Fecha(d.FechaLimite.Day, d.FechaLimite.Month, d.FechaLimite.Year),
-            ["plazo"] = $"{DiasHabiles.PlazoTramite} días hábiles a partir de la solicitud",
+            ["plazo"] = $"{DiasHabiles.PlazoTramite} días hábiles a partir de la solicitud. El plazo cuenta solo días hábiles: no cuenta sábados, domingos ni días inhábiles.",
             ["solicitante"] = d.Solicitante,
             ["identificador"] = d.Identificador ?? "—",
             ["titular"] = d.Titular,

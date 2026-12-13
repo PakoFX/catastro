@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.1.1
+ * OpenAPI spec version: 1.2.0
  */
 import * as zod from 'zod';
 
@@ -11,7 +11,7 @@ export const DocumentoRevision = zod.object({
   "documento_id": zod.int(),
   "clave": zod.string(),
   "nombre": zod.string(),
-  "resultado": zod.string().describe('`aprobado_manual` o `rechazado`.'),
+  "resultado": zod.string().describe('`aprobado_manual`, `rechazado` o `en_revision_manual` (rechazo deshecho, #859).'),
   "motivo": zod.string().nullable().describe('Motivo del rechazo; `null` en una aprobación.'),
   "revisor": zod.string().describe('Nombre del Gestor que revisó.'),
   "revisado_en": zod.iso.datetime({"offset":true}),

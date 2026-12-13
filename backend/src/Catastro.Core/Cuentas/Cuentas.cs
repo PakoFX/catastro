@@ -52,6 +52,12 @@ public enum MotivoFalloAcceso
 
     /// <summary>La contraseña es correcta, pero la cuenta está pendiente, bloqueada por la administración o de baja.</summary>
     Inactiva,
+
+    /// <summary>
+    /// Contraseña o código del segundo factor equivocado que completó los fallos seguidos: con este intento la cuenta
+    /// quedó en su bloqueo temporal (RF-CTA-06).
+    /// </summary>
+    SeBloqueo,
 }
 
 /// <summary>Lo que el login necesita del usuario. El hash solo viaja al puerto <c>IHashContrasenas</c>.</summary>
@@ -279,6 +285,35 @@ public static class ReglasReactivacion
     }
 }
 
+/// <summary>#914 (RF-CTA-14): lo que pide la persona al solicitar la baja de su cuenta.</summary>
+public static class ReglasSolicitudBaja
+{
+    public const int MotivoMinimo = 10;
+
+    public const int MotivoMaximo = 1000;
+
+    /// <summary>El motivo de la persona, sin espacios de más.</summary>
+    public static string Motivo(string? texto)
+    {
+        var limpio = string.Join(' ', (texto ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return limpio.Length switch
+        {
+            < MotivoMinimo => throw new Validacion("motivo", $"Cuéntanos por qué quieres dar de baja tu cuenta (al menos {MotivoMinimo} caracteres)"),
+            > MotivoMaximo => throw new Validacion("motivo", $"El motivo admite hasta {MotivoMaximo} caracteres"),
+            _ => limpio,
+        };
+    }
+
+    /// <summary>Lo que se le dice a quien pide la baja con trámites abiertos.</summary>
+    public static string TramitesAbiertos(string folios) =>
+        $"Tienes trámites abiertos ({folios}). Espera a que terminen o cancélalos antes de pedir la baja de tu cuenta.";
+}
+
+/// <summary>#914: la solicitud de baja de una cuenta, tal como la ve su dueño.</summary>
+/// <param name="Estado">pendiente, aprobada o rechazada.</param>
+/// <param name="MotivoDecision">Lo que dijo el Administrador al decidirla.</param>
+public sealed record SolicitudBajaCuenta(long Id, string Motivo, string Estado, DateTimeOffset PedidaEn, DateTimeOffset? DecididaEn, string? MotivoDecision);
+
 /// <summary>Un rol tal como lo necesita el alta de personal.</summary>
 public sealed record RolCuenta(string Clave, string Nombre, Rol Base);
 
@@ -356,9 +391,6 @@ public interface IRepoCuentas
 
     Task<Usuario?> UsuarioPorId(UsuarioId id, CancellationToken ct = default);
 
-    /// <summary>#837: elimina la cuenta de quien hace la petición; devuelve por qué no se pudo (trámites abiertos, ya de baja).</summary>
-    Task<string?> EliminarCuenta(UsuarioId id, CancellationToken ct = default);
-
     /// <summary>
     /// #620: el usuario con su fila bloqueada hasta el fin de la transacción. Los inicios de sesión simultáneos de una
     /// cuenta se forman y cada uno ve los fallos y el bloqueo que dejó el anterior.
@@ -375,6 +407,21 @@ public interface IRepoCuentas
     Task<bool> UsarPasoTotp(UsuarioId id, long paso, CancellationToken ct = default);
 
     Task<byte[]?> TotpDe(UsuarioId id, CancellationToken ct = default);
+
+    /// <summary>RF-CTA-15 (#889): cambia los códigos de recuperación de la cuenta por estas huellas; los anteriores ya no sirven.</summary>
+    Task GuardarCodigosRecuperacion(UsuarioId id, IReadOnlyList<byte[]> huellas, CancellationToken ct = default);
+
+    /// <summary>
+    /// RF-CTA-15: marca usado el código con esa huella si es de la cuenta y no se ha usado. Atómico: de dos peticiones
+    /// simultáneas con el mismo código, solo una gana.
+    /// </summary>
+    Task<bool> UsarCodigoRecuperacion(UsuarioId id, byte[] huella, DateTimeOffset ahora, CancellationToken ct = default);
+
+    /// <summary>RF-CTA-15: códigos sin usar; <c>null</c> si la cuenta no tiene app autenticadora.</summary>
+    Task<int?> CodigosRecuperacionRestantes(UsuarioId id, CancellationToken ct = default);
+
+    /// <summary>RF-CTA-15: quita la app autenticadora propia y sus códigos, para configurarla otra vez.</summary>
+    Task QuitarTotp(UsuarioId id, CancellationToken ct = default);
 
     /// <summary>Persiste intentos y bloqueo tras un acceso correcto (los deja en cero).</summary>
     Task GuardarAcceso(Usuario usuario, CancellationToken ct = default);
@@ -404,6 +451,15 @@ public interface IRepoCuentas
 
     /// <summary>#681: ¿el token ya se usó y el correo de su cuenta está verificado? Solo lo sabe quien tiene el enlace.</summary>
     Task<bool> TokenUsadoConCorreoVerificado(PropositoToken proposito, byte[] tokenHash, CancellationToken ct = default);
+
+    /// <summary>#914: deja la solicitud de baja de la cuenta si no tiene otra pendiente. <c>null</c> si ya había una.</summary>
+    Task<SolicitudBajaCuenta?> PedirBaja(UsuarioId id, string motivo, CancellationToken ct = default);
+
+    /// <summary>#914: la última solicitud de baja de la cuenta, decidida o no.</summary>
+    Task<SolicitudBajaCuenta?> UltimaSolicitudBaja(UsuarioId id, CancellationToken ct = default);
+
+    /// <summary>#914: los folios de los trámites abiertos de la cuenta, separados por coma, o <c>null</c> si no tiene.</summary>
+    Task<string?> FoliosAbiertos(UsuarioId id, CancellationToken ct = default);
 
     /// <summary>#592: ¿la cuenta ya tiene una solicitud de reactivación sin decidir?</summary>
     Task<bool> TieneReactivacionPendiente(UsuarioId id, CancellationToken ct = default);

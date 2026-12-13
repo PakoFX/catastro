@@ -1,11 +1,13 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { Check, X } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
 import { Button } from '@/components/ui/button'
 import { interpretarError, textoError } from '@/lib/api/cliente'
-import { useRevisarDocumento } from '@/lib/api/endpoints/tramites/tramites'
+import { getAvisosCasosQueryKey, useRevisarDocumento } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
+import { motivosDocumento } from '@/lib/motivos-sugeridos'
 
 /** RF-DOC-06: la escritura de una cédula o constancia se aprueba cotejando el titular (la regla vive en el servidor). */
 const pideCotejo = (tipo: string, clave: string) => clave === 'ESCRITURA' && (tipo === 'cedula' || tipo === 'no_adeudo')
@@ -37,9 +39,11 @@ export function RevisarDocumento({
   onConflicto: () => Promise<unknown>
 }) {
   const revisar = useRevisarDocumento()
+  const queryClient = useQueryClient()
   const enviar = async (aprobar: boolean, motivo?: string, titularDocumento?: string) => {
     const r = await revisar.mutateAsync({ folio, id, data: { aprobar, motivo, titular_documento: titularDocumento } })
     onRevisado(r.data)
+    void queryClient.invalidateQueries({ queryKey: getAvisosCasosQueryKey() })
     if (aprobar) toast.success(`${nombre}: aprobado`)
     // #684: revisar un documento de un caso libre te lo asigna; que se sepa.
     if (!tramite.asignado && !tramite.mio && r.data.mio) toast.info('El caso estaba libre: ahora lo llevas tú')
@@ -91,6 +95,8 @@ export function RevisarDocumento({
         }
         titulo={`Rechazar ${nombre}`}
         descripcion={`${aprobado ? 'Ya estaba aprobado. ' : ''}El solicitante verá este motivo y tendrá que subirlo de nuevo.`}
+        cuando="El trámite sigue abierto: dile qué está mal y qué debe subir."
+        sugerencias={motivosDocumento(clave)}
         confirmar="Rechazar"
         minimo={5}
         accion={(motivo) => enviar(false, motivo).catch(conflicto)}

@@ -14,10 +14,11 @@ import {
 import { TerraDrawMapLibreGLAdapter } from 'terra-draw-maplibre-gl-adapter'
 
 import { plegarCreditos } from '@/components/mapa/creditos'
-import { type Base, CENTRO, ESTILO, LIMITES, pintarCartografia, verFondo, ZOOM } from '@/components/mapa/estilo'
+import { type Base, CENTRO, ESTILO, LIMITES, limitarAlejamiento, pintarCartografia, verFondo, ZOOM } from '@/components/mapa/estilo'
 import { Button } from '@/components/ui/button'
 import { entorno } from '@/lib/entorno'
 import { redondearVertice, type Vertice } from '@/lib/ordenes'
+import { Simbologia } from '@/components/mapa/Simbologia'
 import { colorDeToken, hexDeToken, useTemaOscuro } from '@/lib/tema'
 
 const SIN_MANZANA: FilterSpecification = ['==', ['id'], -1]
@@ -125,6 +126,7 @@ export function MapaEditor({
     const m = new maplibregl.Map({ container: nodo.current!, style: ESTILO_EDITOR, center: CENTRO, zoom: 17, ...LIMITES, attributionControl: { compact: true } })
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
     plegarCreditos(m)
+    limitarAlejamiento(m)
     let d: TerraDraw | undefined
     // #572: el editor se arma con el estilo, no con «load». «load» espera a que se dibujen todas las teselas; con una red
     // lenta, o con el WebGL por software del CI atorado, no llegaba, y faltaban el punto del ciudadano, el dibujo y el
@@ -329,68 +331,71 @@ export function MapaEditor({
   }, [mapa, oscuro, base])
 
   return (
-    <section className="relative min-h-[420px] overflow-hidden rounded-md border border-border lg:h-full">
-      {/* MapLibre pone `position: relative` a su contenedor; por eso va dentro de la capa absoluta. */}
-      <div className="absolute inset-0">
-        <div
-          ref={nodo}
-          className="size-full"
-          role="region"
-          aria-label="Mapa del trazo. La tabla de vértices a un lado tiene la misma información y se puede editar."
-        />
-      </div>
-      {/*
-        #649: herramientas, encuadre y fondo van en un renglón que deja libre la columna de los botones de acercar;
-        si no caben, el fondo baja. El aviso de la orden (`children`) va en su propio renglón y nunca queda debajo.
-        Lo vacío del área deja pasar los clics al mapa.
-      */}
-      <div className="pointer-events-none relative mt-2.5 mr-12 ml-4 flex flex-col items-start gap-3">
-        <div className="flex w-full flex-wrap items-center gap-3 *:pointer-events-auto">
-          {editable && (
-            <div role="group" aria-label="Herramientas de trazo" className="flex gap-1 rounded-lg border bg-card p-1 shadow-md">
-              <Button variant={modo === 'select' ? 'default' : 'ghost'} size="icon" aria-label="Seleccionar" aria-pressed={modo === 'select'} onClick={() => setModo('select')} className="size-11">
-                <MousePointer2 aria-hidden />
-              </Button>
-              <Button variant={modo === 'polygon' ? 'default' : 'ghost'} size="icon" aria-label="Trazar polígono" aria-pressed={modo === 'polygon'} onClick={() => setModo('polygon')} className="size-11">
-                <Pentagon aria-hidden />
-              </Button>
-            </div>
-          )}
-          {mapa && (lotes.some((l) => l.length) || referencia.length > 0) && (
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Ver el trazado"
-              title="Ver el trazado"
-              onClick={() => encuadrar(mapa, lotes.some((l) => l.length) ? lotes : referencia, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 400)}
-              className="size-11 bg-card shadow-md"
-            >
-              <LocateFixed aria-hidden />
-            </Button>
-          )}
-          <div role="group" aria-label="Fondo del mapa" className="ml-auto flex overflow-hidden rounded-sm border border-border bg-background shadow-sm">
-            {(['plano', 'satelite'] as const).map((b) => (
-              <button
-                key={b}
-                type="button"
-                aria-pressed={base === b}
-                onClick={() => setBase(b)}
-                className="px-3 py-1.5 text-sd font-semibold text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground"
-              >
-                {b === 'plano' ? 'Plano' : 'Satelital'}
-              </button>
-            ))}
-          </div>
+    <section className="grid grid-rows-[minmax(0,1fr)_auto] min-h-[420px] overflow-hidden rounded-md border border-border lg:h-full">
+      <div className="relative">
+        {/* MapLibre pone `position: relative` a su contenedor; por eso va dentro de la capa absoluta. */}
+        <div className="absolute inset-0">
+          <div
+            ref={nodo}
+            className="size-full"
+            role="region"
+            aria-label="Mapa del trazo. La tabla de vértices a un lado tiene la misma información y se puede editar."
+          />
         </div>
-        <div className="pointer-events-auto">{children}</div>
+        {/*
+          #649: herramientas, encuadre y fondo van en un renglón que deja libre la columna de los botones de acercar;
+          si no caben, el fondo baja. El aviso de la orden (`children`) va en su propio renglón y nunca queda debajo.
+          Lo vacío del área deja pasar los clics al mapa.
+        */}
+        <div className="pointer-events-none relative mt-2.5 mr-12 ml-4 flex flex-col items-start gap-3">
+          <div className="flex w-full flex-wrap items-center gap-3 *:pointer-events-auto">
+            {editable && (
+              <div role="group" aria-label="Herramientas de trazo" className="flex gap-1 rounded-lg border bg-card p-1 shadow-md">
+                <Button variant={modo === 'select' ? 'default' : 'ghost'} size="icon" aria-label="Seleccionar" aria-pressed={modo === 'select'} onClick={() => setModo('select')} className="size-11">
+                  <MousePointer2 aria-hidden />
+                </Button>
+                <Button variant={modo === 'polygon' ? 'default' : 'ghost'} size="icon" aria-label="Trazar polígono" aria-pressed={modo === 'polygon'} onClick={() => setModo('polygon')} className="size-11">
+                  <Pentagon aria-hidden />
+                </Button>
+              </div>
+            )}
+            {mapa && (lotes.some((l) => l.length) || referencia.length > 0) && (
+              <Button
+                variant="outline"
+                size="icon"
+                aria-label="Ver el trazado"
+                title="Ver el trazado"
+                onClick={() => encuadrar(mapa, lotes.some((l) => l.length) ? lotes : referencia, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 400)}
+                className="size-11 bg-card shadow-md"
+              >
+                <LocateFixed aria-hidden />
+              </Button>
+            )}
+            <div role="group" aria-label="Fondo del mapa" className="ml-auto flex overflow-hidden rounded-sm border border-border bg-background shadow-sm">
+              {(['plano', 'satelite'] as const).map((b) => (
+                <button
+                  key={b}
+                  type="button"
+                  aria-pressed={base === b}
+                  onClick={() => setBase(b)}
+                  className="px-3 py-1.5 text-sd font-semibold text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+                >
+                  {b === 'plano' ? 'Plano' : 'Satelital'}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="pointer-events-auto">{children}</div>
+        </div>
+        {editable && (
+          <p className="pointer-events-none absolute right-12 bottom-2 left-2 w-fit max-w-[calc(100%-4rem)] rounded-md bg-card/90 px-3 py-1.5 text-sd text-muted-foreground shadow-sm">
+            {modo === 'polygon'
+              ? 'Clic en cada esquina (al menos 3); clic en el primer punto o doble clic cierra. Retroceso quita el último punto; Esc cancela.'
+              : 'Arrastra un vértice para moverlo; clic derecho lo quita. Supr borra el polígono elegido. Ctrl+Z deshace.'}
+          </p>
+        )}
       </div>
-      {editable && (
-        <p className="pointer-events-none absolute right-12 bottom-2 left-2 w-fit max-w-[calc(100%-4rem)] rounded-md bg-card/90 px-3 py-1.5 text-sd text-muted-foreground shadow-sm">
-          {modo === 'polygon'
-            ? 'Clic en cada esquina (al menos 3); clic en el primer punto o doble clic cierra. Retroceso quita el último punto; Esc cancela.'
-            : 'Arrastra un vértice para moverlo; clic derecho lo quita. Supr borra el polígono elegido. Ctrl+Z deshace.'}
-        </p>
-      )}
+      <Simbologia base={base} vista="editor" />
     </section>
   )
 }

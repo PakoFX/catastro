@@ -7,9 +7,10 @@ import { Button } from '@/components/ui/button'
 
 const archivoPermitido = z.file().max(15 * 1024 * 1024)
 
-export function SelectorArchivo({ nombre, reemplazo, ocupado, onElegir }: {
+export function SelectorArchivo({ nombre, reemplazo, etiqueta, ocupado, onElegir }: {
   nombre: string
   reemplazo?: boolean
+  etiqueta?: string
   ocupado: boolean
   onElegir: (archivo: File) => void
 }) {
@@ -43,7 +44,7 @@ export function SelectorArchivo({ nombre, reemplazo, ocupado, onElegir }: {
         onChange={(e) => alElegir(e.target.files?.[0])}
       />
       <Button variant={reemplazo ? 'outline' : 'default'} disabled={ocupado} onClick={() => entrada.current?.click()}>
-        <Upload aria-hidden /> {ocupado ? 'Subiendo…' : reemplazo ? 'Subir de nuevo' : 'Subir'}
+        <Upload aria-hidden /> {ocupado ? 'Subiendo…' : etiqueta ?? (reemplazo ? 'Subir de nuevo' : 'Subir')}
         <span className="sr-only"> {nombre}</span>
       </Button>
     </>

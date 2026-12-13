@@ -79,6 +79,27 @@ test('si se canceló el recibo oficial, el ciudadano lo ve en el botón del reci
   await expect(page.getByRole('link', { name: /Recibo oficial REC-2026-0000451 · cancelado/ })).toBeVisible()
 })
 
+test('#693 · el expediente rechazado conserva sus pagos y el estado de cada devolución', async ({ page }) => {
+  const folio = 'CAT-2026-000405'
+  await simularApi(page, folio, 'alta', 'rechazado', {
+    status: 200,
+    json: {
+      ...pagoPendiente('0.00'),
+      historial: [
+        { monto: '500.00', metodo: 'bank_account', estado: 'completed', completado_en: '2026-11-16T21:39:03Z', devolucion: 'en_proceso' },
+        { monto: '200.00', metodo: 'store', estado: 'refunded', completado_en: '2026-11-15T21:39:03Z', devolucion: 'hecha' },
+        { monto: '100.00', metodo: 'store', estado: 'completed', completado_en: '2026-11-14T21:39:03Z', devolucion: 'sin_confirmacion' },
+      ],
+    },
+  })
+  await page.goto(`/mis-tramites/${folio}`)
+  await expect(page.getByText('Pagado $500.00 · Devolución en proceso')).toBeVisible()
+  await expect(page.getByText('Pagado $200.00 · Devolución hecha')).toBeVisible()
+  await expect(page.getByText('Pagado $100.00 · Sin confirmación de devolución')).toBeVisible()
+  await expect(page.getByRole('link', { name: /Pagar/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Pagar/ })).toHaveCount(0)
+})
+
 test('#490 · la diferencia de un alta le explica al ciudadano por qué se le cobra', async ({ page }) => {
   const folio = 'CAT-2026-000404'
   const explicacion = 'Catastro midió tu terreno y tiene 1,208.33 m²; tu escritura dice 123 m². El plano catastral incluye hasta 1,000 m² '

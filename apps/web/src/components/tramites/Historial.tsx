@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+
+import { Button } from '@/components/ui/button'
 
 import type { EventoTramiteOutput } from '@/lib/api/modelos'
 import { formatoFecha } from '@/lib/formato'
@@ -13,28 +15,44 @@ export interface PasoHistorial {
   motivo?: string | null
 }
 
-/** Línea de tiempo del más viejo al más nuevo. El último punto va relleno. */
+/** Con más pasos que esto, la línea del tiempo muestra solo los más recientes hasta que se pide ver todo. */
+export const PASOS_VISIBLES = 5
+
+/**
+ * Línea de tiempo del más viejo al más nuevo. El último punto va relleno. Si es larga, se ven los
+ * `PASOS_VISIBLES` más recientes y un botón arriba despliega los anteriores.
+ */
 export function LineaTiempo({ pasos }: { pasos: PasoHistorial[] }) {
+  const [todos, setTodos] = useState(false)
+  const ocultos = todos || pasos.length <= PASOS_VISIBLES + 1 ? 0 : pasos.length - PASOS_VISIBLES
+  const visibles = pasos.slice(ocultos)
   return (
-    <ol className="flex flex-col">
-      {pasos.map((p, i) => (
-        <li key={p.clave} className="relative flex gap-4 pb-5 last:pb-0">
-          {i < pasos.length - 1 && <span aria-hidden className="absolute left-[7px] top-5 h-full w-0.5 bg-border" />}
-          <span
-            aria-hidden
-            className="relative mt-1 size-4 shrink-0 rounded-full border-2 border-primary bg-background data-[ultimo=true]:bg-primary"
-            data-ultimo={i === pasos.length - 1}
-          />
-          <div className="min-w-0">
-            <p className="wrap-anywhere text-b1 font-semibold">{p.titulo}</p>
-            <p className="text-sd text-muted-foreground">{formatoFecha(p.fecha)}</p>
-            {/* Siempre presente («—» sin dato) para que la línea del tiempo no brinque cuando llega. */}
-            <p className="text-sd text-muted-foreground">{p.quien ? `por ${p.quien}` : '—'}</p>
-            {p.motivo && <p className="mt-1 wrap-anywhere text-sd">{p.motivo}</p>}
-          </div>
-        </li>
-      ))}
-    </ol>
+    <div className="flex flex-col gap-3">
+      {pasos.length > PASOS_VISIBLES + 1 && (
+        <Button type="button" variant="outline" size="sm" className="self-start" aria-expanded={todos} onClick={() => setTodos(!todos)}>
+          {todos ? 'Ver solo los más recientes' : `Ver los ${ocultos} pasos anteriores`}
+        </Button>
+      )}
+      <ol className="flex flex-col">
+        {visibles.map((p, i) => (
+          <li key={p.clave} className="relative flex gap-4 pb-5 last:pb-0">
+            {i < visibles.length - 1 && <span aria-hidden className="absolute left-[7px] top-5 h-full w-0.5 bg-border" />}
+            <span
+              aria-hidden
+              className="relative mt-1 size-4 shrink-0 rounded-full border-2 border-primary bg-background data-[ultimo=true]:bg-primary"
+              data-ultimo={i === visibles.length - 1}
+            />
+            <div className="min-w-0">
+              <p className="wrap-anywhere text-b1 font-semibold">{p.titulo}</p>
+              <p className="text-sd text-muted-foreground">{formatoFecha(p.fecha)}</p>
+              {/* Siempre presente («—» sin dato) para que la línea del tiempo no brinque cuando llega. */}
+              <p className="text-sd text-muted-foreground">{p.quien ? `por ${p.quien}` : '—'}</p>
+              {p.motivo && <p className="mt-1 wrap-anywhere text-sd">{p.motivo}</p>}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
   )
 }
 

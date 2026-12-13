@@ -73,7 +73,7 @@ export function HistorialPorAnio({
           disabled={elegido === undefined || delAnio.length === 0}
           onClick={() => elegido !== undefined && descargarTexto(csvHistorial(delAnio), nombreCsv(elegido, clave))}
         >
-          <Download aria-hidden /> Descargar CSV
+          <Download aria-hidden /> Descargar CSV (tabla de pagos)
         </Button>
       </div>
       <MarcoTabla>

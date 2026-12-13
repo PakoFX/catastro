@@ -7,7 +7,7 @@ const ANA = { id: 7, correo: 'ana@correo.mx' }
 
 const intentos = [
   { id: 5, fecha: '2026-12-11T18:05:00Z', usuario: ANA, ip: '203.0.113.7', agente: 'Mozilla/5.0 (X11; Linux x86_64)', exito: false, motivo: 'bloqueada' },
-  { id: 4, fecha: '2026-12-11T18:04:00Z', usuario: ANA, ip: '203.0.113.7', agente: 'Mozilla/5.0 (X11; Linux x86_64)', exito: false, motivo: 'contrasena' },
+  { id: 4, fecha: '2026-12-11T18:04:00Z', usuario: ANA, ip: '203.0.113.7', agente: 'Mozilla/5.0 (X11; Linux x86_64)', exito: false, motivo: 'se_bloqueo' },
   { id: 3, fecha: '2026-12-11T18:03:00Z', usuario: null, ip: '203.0.113.7', agente: null, exito: false, motivo: 'inexistente' },
   { id: 2, fecha: '2026-12-11T17:00:00Z', usuario: ANA, ip: '198.51.100.20', agente: 'Mozilla/5.0 (iPhone)', exito: true, motivo: null },
 ]
@@ -55,6 +55,8 @@ test('#768 · la bitácora muestra los intentos de acceso, las ráfagas y filtra
   const tabla = page.getByRole('table', { name: 'Intentos de inicio de sesión' })
   await expect(tabla.getByRole('row')).toHaveCount(5)
   await expect(tabla.getByRole('row').filter({ hasText: 'Durante el bloqueo' })).toContainText(ANA.correo)
+  // RF-CTA-06: el intento que bloqueó la cuenta se distingue de los demás fallos.
+  await expect(tabla.getByRole('row').filter({ hasText: 'Se bloqueó la cuenta' })).toContainText(ANA.correo)
   await expect(tabla.getByRole('row').filter({ hasText: 'Sin cuenta' }).getByText('Sin cuenta').first()).toBeVisible()
   await expect(tabla.getByRole('row').filter({ hasText: 'Entró' })).toContainText('198.51.100.20')
   await auditar(page)

@@ -42,6 +42,9 @@ public sealed class AdministracionModulo : IModulo
         g.MapPut("/usuarios/{id:long}/rol", CambiarRolRuta).WithName("cambiar_rol")
             .WithSummary("Cambia el rol de una cuenta y cierra sus sesiones. Nadie cambia su propio rol.")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapPost("/usuarios/{id:long}/invitacion", ReenviarInvitacion).WithName("reenviar_invitacion")
+            .WithSummary("Reenvía la invitación de alguien del personal que no ha elegido su contraseña; anula el enlace anterior (#869). Permiso `usuario:administrar:todos` con segundo factor reciente.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapPost("/usuarios/{id:long}/bloquear", Bloquear).WithName("bloquear")
             .WithSummary("Bloquea una cuenta (no puede iniciar sesión) y cierra sus sesiones. El motivo va a la bitácora.")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
@@ -62,6 +65,12 @@ public sealed class AdministracionModulo : IModulo
             .ProducesProblem(401).ProducesProblem(403);
         g.MapPost("/usuarios/reactivaciones/{id:long}/decision", DecidirReactivacion).WithName("decidir_reactivacion")
             .WithSummary("#592: aprueba (reactiva la cuenta) o rechaza la solicitud, con motivo y segundo factor reciente; le avisa por correo.")
+            .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapGet("/usuarios/solicitudes-baja", SolicitudesBaja).WithName("listar_solicitudes_baja")
+            .WithSummary("#914: solicitudes de baja de ciudadanos y personas morales, por decidir, de la más antigua a la más nueva.")
+            .ProducesProblem(401).ProducesProblem(403);
+        g.MapPost("/usuarios/solicitudes-baja/{id:long}/decision", DecidirSolicitudBaja).WithName("decidir_solicitud_baja")
+            .WithSummary("#914: acepta (da de baja la cuenta, que se puede reactivar) o rechaza la solicitud, con motivo y segundo factor reciente; le avisa por correo.")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapPost("/usuarios/{id:long}/desbloquear", Desbloquear).WithName("desbloquear")
             .WithSummary("Quita el bloqueo administrativo y el temporal por intentos fallidos.")
@@ -127,6 +136,12 @@ public sealed class AdministracionModulo : IModulo
         g.MapPost("/tarifas/{id:long}/fin", CerrarTarifa).WithName("cerrar_tarifa")
             .WithSummary("Le pone fecha de fin a una versión sin fin: desde ese día el concepto deja de cobrarse (#625).")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapPut("/tarifas/{id:long}", EditarTarifa).WithName("editar_tarifa")
+            .WithSummary("Corrige en su lugar una versión que todavía no entra en vigor: monto y primer día. La anterior termina el día que esta empieza (#860).")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapGet("/tarifas/conceptos", ConceptosTarifa).WithName("conceptos_tarifa")
+            .WithSummary("Un renglón por concepto de tarifa, con la versión que rige hoy y la siguiente programada (#860).")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
         g.MapGet("/tarifas/vigentes", TarifasVigentes).WithName("tarifas_vigentes")
             .WithSummary("Tarifas vigentes hoy, una por concepto. Público (página de inicio).");
         g.MapGet("/catalogos", ListarCatalogos).WithName("listar_catalogos")
@@ -138,6 +153,9 @@ public sealed class AdministracionModulo : IModulo
         g.MapPost("/catalogos/dia_inhabil", AgregarDia).WithName("agregar_dia")
             .WithSummary("Agrega un día inhábil (a partir de mañana) para los plazos de 15 días hábiles.")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(409).ProducesProblem(422);
+        g.MapPost("/catalogos/dia_inhabil/periodo", RegistrarPeriodoInhabil).WithName("registrar_periodo_inhabil")
+            .WithSummary("Registra un periodo inhábil (desde, hasta y motivo): cada día de lunes a viernes que aún no lo sea. Hasta 31 días, a partir de mañana (#929).")
+            .Produces<PeriodoInhabilRegistrado>(201).ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
         g.MapDelete("/catalogos/dia_inhabil/{fecha}", QuitarDia).WithName("quitar_dia")
             .WithSummary("Quita un día inhábil futuro (los de hoy o antes ya contaron en plazos).")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
@@ -178,6 +196,13 @@ public sealed class AdministracionModulo : IModulo
         s.Exigir(Usuarios);
         var (detalle, llave) = await ServicioAdministracion.DetalleUsuario(pg, llavero, s.Ctx, new UsuarioId(id), ct);
         return TypedResults.Ok(UsuarioDetalleDto.De(detalle, llave));
+    }
+
+    private static async Task<NoContent> ReenviarInvitacion(long id, Sesion s, Pg pg, PuertosCuentas puertos, CancellationToken ct)
+    {
+        s.ExigirReciente(Usuarios);
+        await ServicioCuentas.ReenviarInvitacion(pg, puertos, s.Ctx, new UsuarioId(id), ct);
+        return TypedResults.NoContent();
     }
 
     private static async Task<Created<PersonalCreado>> AltaPersonalRuta(AltaPersonal a, Sesion s, Pg pg, PuertosCuentas puertos, CancellationToken ct)
@@ -248,6 +273,21 @@ public sealed class AdministracionModulo : IModulo
         s.ExigirReciente(Usuarios);
         var motivo = Motivo.Nuevo(d.Motivo);
         await ServicioAdministracion.DecidirReactivacion(pg, config.UrlPublica, s.Ctx, id, d.Aprobar, motivo, ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<Ok<Lista<SolicitudBajaFila>>> SolicitudesBaja(Sesion s, Pg pg, CancellationToken ct)
+    {
+        s.Exigir(Usuarios);
+        var r = await ServicioAdministracion.SolicitudesBaja(pg, s.Ctx, ct);
+        return TypedResults.Ok(new Lista<SolicitudBajaFila>([.. r.Select(SolicitudBajaFila.De)], r.Count));
+    }
+
+    private static async Task<NoContent> DecidirSolicitudBaja(long id, DecisionBaja d, Sesion s, Pg pg, CancellationToken ct)
+    {
+        s.ExigirReciente(Usuarios);
+        var motivo = Motivo.Nuevo(d.Motivo);
+        await ServicioAdministracion.DecidirSolicitudBaja(pg, s.Ctx, id, d.Aprobar, motivo, ct);
         return TypedResults.NoContent();
     }
 
@@ -383,7 +423,7 @@ public sealed class AdministracionModulo : IModulo
         s.Exigir(Catalogos);
         var (tipo, vigentes, pag) = c.Validar(l);
         var hoy = reloj.Hoy();
-        var r = await ServicioAdministracion.Tarifas(pg, s.Ctx, tipo, vigentes ? hoy : null, pag, ct);
+        var r = await ServicioAdministracion.Tarifas(pg, s.Ctx, tipo, vigentes ? hoy : null, Query.NoVacio(c.Concepto), pag, ct);
         return TypedResults.Ok(new Lista<TarifaFila>([.. r.Elementos.Select(t => TarifaFila.De(t, hoy))], r.Total));
     }
 
@@ -406,8 +446,24 @@ public sealed class AdministracionModulo : IModulo
     private static async Task<NoContent> CerrarTarifa(long id, SolicitudFinTarifa f, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
     {
         s.Exigir(Catalogos);
-        await ServicioAdministracion.CerrarTarifa(pg, s.Ctx, id, f.UltimoDia, reloj.Hoy(), ct);
+        await ServicioAdministracion.CerrarTarifa(pg, s.Ctx, id, f.UltimoDia, f.Retirar ?? false, reloj.Hoy(), ct);
         return TypedResults.NoContent();
+    }
+
+    private static async Task<Ok<TarifaFila>> EditarTarifa(long id, SolicitudEdicionTarifa e, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
+    {
+        s.Exigir(Catalogos);
+        var hoy = reloj.Hoy();
+        var editada = await ServicioAdministracion.EditarTarifa(pg, s.Ctx, id, e.Validar(), e.VigenteDesde, hoy, ct);
+        return TypedResults.Ok(TarifaFila.De(editada, hoy));
+    }
+
+    private static async Task<Ok<Lista<ConceptoTarifaFila>>> ConceptosTarifa([AsParameters] ConsultaConceptosTarifa c, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
+    {
+        s.Exigir(Catalogos);
+        var hoy = reloj.Hoy();
+        var r = await ServicioAdministracion.ConceptosTarifa(pg, s.Ctx, c.Validar(), hoy, ct);
+        return TypedResults.Ok(Listas.Todos<ConceptoTarifaFila>([.. r.Select(x => ConceptoTarifaFila.De(x, hoy))]));
     }
 
     private static async Task<Ok<Lista<TarifaVigente>>> TarifasVigentes(Anonimo a, Pg pg, IReloj reloj, CancellationToken ct)
@@ -458,6 +514,14 @@ public sealed class AdministracionModulo : IModulo
 
     private static Task<NoContent> AgregarDia(CuerpoDiaInhabil c, Sesion s, Pg pg, IReloj reloj, CancellationToken ct) =>
         Editar(s, pg, reloj, () => new EdicionCatalogo.AgregarDia(DiaInhabil.Nuevo(c.Fecha, c.Motivo, reloj.Hoy())), ct);
+
+    private static async Task<Created<PeriodoInhabilRegistrado>> RegistrarPeriodoInhabil(CuerpoPeriodoInhabil c, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
+    {
+        s.Exigir(Catalogos);
+        var p = PeriodoInhabil.Nuevo(c.Desde, c.Hasta, c.Motivo, reloj.Hoy());
+        var dias = await ServicioAdministracion.RegistrarPeriodoInhabil(pg, reloj, s.Ctx, p, ct);
+        return TypedResults.Created((string?)null, new PeriodoInhabilRegistrado(p.Desde, p.Hasta, p.Motivo, dias));
+    }
 
     // En Rust un `Path<NaiveDate>` inválido era 400 de Axum (texto plano); aquí 422 en `fecha`.
     private static Task<NoContent> QuitarDia(string fecha, Sesion s, Pg pg, IReloj reloj, CancellationToken ct) =>

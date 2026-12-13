@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.1.1
+ * OpenAPI spec version: 1.2.0
  */
 import {
   useQuery
@@ -61,10 +61,15 @@ export type verificarResponse404 = {
   status: 404
 }
 
+export type verificarResponse429 = {
+  data: Problema
+  status: 429
+}
+
 export type verificarResponseSuccess = (verificarResponse200) & {
   headers: Headers;
 };
-export type verificarResponseError = (verificarResponse404) & {
+export type verificarResponseError = (verificarResponse404 | verificarResponse429) & {
   headers: Headers;
 };
 

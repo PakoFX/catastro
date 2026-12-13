@@ -71,6 +71,99 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         return (ca, folio, predioId);
     }
 
+    [Theory]
+    [InlineData(2, false)] // Bimestres 30 y actual, ambos cobrables.
+    [InlineData(1, true)] // Bimestre 31, ya prescrito.
+    [InlineData(2, true)] // Bimestre 31 junto con el actual: no se abona ninguno.
+    public async Task Rf_Pag_09_Issue645_PrescripcionAlAbonar(int cuantos, bool cruzoBimestre)
+    {
+        var (ciudadano, usuario) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        using var ca = ciudadano;
+        var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(usuario));
+        await Escenario.AsignarClave(predioId);
+        await using var bd = Dueno();
+        var hoy = await bd.ExecuteScalarAsync<DateTime>("SELECT catalogo.hoy()::timestamp");
+        var inicioBimestre = new DateTime(hoy.Year, hoy.Month - (hoy.Month - 1) % 2, 1);
+        var bimestre30 = inicioBimestre.AddMonths(-58);
+        var historial = await bd.ExecuteScalarAsync<long>(
+            """
+            INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base)
+            VALUES (@predioId, @ejercicio, @periodo, 100) RETURNING historial_id
+            """, new { predioId, ejercicio = bimestre30.Year, periodo = (bimestre30.Month + 1) / 2 });
+        if (cuantos == 2)
+        {
+            await bd.ExecuteAsync(
+                "INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base) VALUES (@predioId, @ejercicio, @periodo, 200)",
+                new { predioId, ejercicio = hoy.Year, periodo = (hoy.Month + 1) / 2 });
+        }
+
+        var (abierto, tramite) = await Post(ca, $"/api/v1/predios/{predio}/predial/pago", new { cuantos });
+        Assert.Equal(HttpStatusCode.OK, abierto);
+        var folio = tramite.GetProperty("folio").GetString()!;
+        var (creado, cargo) = await Pagar(ca, $"/api/v1/tramites/{folio}/pagos", Nueva(), new { metodo = "bank_account" });
+        Assert.Equal(HttpStatusCode.Created, creado);
+        var id = cargo.GetProperty("openpay_id").GetString()!;
+
+        if (cruzoBimestre)
+        {
+            // Simula el cambio de bimestre sin mover el reloj del servidor. Se conserva el concepto, el saldo y el monto.
+            var bimestre31 = bimestre30.AddMonths(-2);
+            await bd.ExecuteAsync(
+                """
+                UPDATE padron.historial_predial SET ejercicio = @ejercicio, periodo = @periodo WHERE historial_id = @historial;
+                UPDATE pagos.pago SET creado_en = (@inicioBimestre AT TIME ZONE 'America/Mexico_City') - interval '1 second'
+                 WHERE openpay_id = @id;
+                """, new { historial, ejercicio = bimestre31.Year, periodo = (bimestre31.Month + 1) / 2, inicioBimestre, id });
+            Assert.True(await bd.ExecuteScalarAsync<bool>(
+                """
+                SELECT NOT padron.predial_prescrito(h.ejercicio, h.periodo, catalogo.hoy(p.creado_en))
+                       AND padron.predial_prescrito(h.ejercicio, h.periodo, catalogo.hoy())
+                  FROM padron.historial_predial h CROSS JOIN pagos.pago p
+                 WHERE h.historial_id = @historial AND p.openpay_id = @id
+                """, new { historial, id }));
+        }
+
+        Assert.True(Falsa.FijarEstado(id, EstadoCargo.Completed));
+        using var webhook = Webhook(Buena());
+        const string ruta = "/api/v1/openpay/webhook";
+        var aviso = new { type = "charge.succeeded", transaction = new { id } };
+        Assert.Equal(HttpStatusCode.OK, (await Post(webhook, ruta, aviso)).Item1);
+        var ctx = Contexto.Sistema();
+        Assert.Equal(new Conciliacion.Avanzo(EstadoCargo.Completed), await Pagos.ConciliarCargo(ctx, id, CancellationToken.None));
+        Assert.Equal(HttpStatusCode.OK, (await Post(webhook, ruta, aviso)).Item1);
+        Assert.IsType<Conciliacion.SinCambio>(await Pagos.ConciliarCargo(ctx, id, CancellationToken.None));
+        Assert.Equal((1L, 1L), (await Eventos(id), await Trabajos(id)));
+
+        Assert.Equal(cruzoBimestre ? "por_pagar" : "emitido",
+            (await Get(ca, $"/api/v1/tramites/{folio}")).Item2.GetProperty("estado").GetString());
+        Assert.Equal(cruzoBimestre ? 0 : 300, await bd.ExecuteScalarAsync<decimal>(
+            "SELECT sum(pagado) FROM padron.historial_predial WHERE predio_id = @predioId", new { predioId }));
+        Assert.Equal(cruzoBimestre ? 0 : (long)cuantos, await bd.ExecuteScalarAsync<long>(
+            "SELECT count(*) FROM padron.historial_predial WHERE predio_id = @predioId AND saldo = 0 AND fecha_pago = @hoy::date",
+            new { predioId, hoy }));
+        Assert.Equal(cruzoBimestre ? 0L : 1L, await RecibosEncolados(folio));
+
+        var discrepancias = await Discrepancias(folio);
+        if (cruzoBimestre)
+        {
+            Assert.Equal(id, Assert.Single(discrepancias).Key);
+            Assert.Equal("un bimestre de la orden ya prescribió; hay que devolver el pago", await bd.ExecuteScalarAsync<string>(
+                "SELECT error FROM pagos.webhook_evento WHERE openpay_id = @id", new { id }));
+            Assert.Empty((await Get(ca, $"/api/v1/tramites/{folio}/recibos")).Item2.EnumerateArray());
+            Assert.Equal(EstadoCargo.Completed, (await Falsa.ConsultarCargo(id)).Estado);
+            Assert.True(await bd.ExecuteScalarAsync<bool>(
+                """
+                SELECT p.estado = 'completed' AND p.resuelto_en IS NULL AND p.devolucion_pedida_en IS NULL
+                       AND o.estado = 'pendiente'
+                  FROM pagos.pago p JOIN pagos.orden_pago o USING (orden_pago_id) WHERE p.openpay_id = @id
+                """, new { id }));
+        }
+        else
+        {
+            Assert.Empty(discrepancias);
+        }
+    }
+
     /// <summary>
     /// #643: un cargo del predial que Openpay devuelve (fuera del sistema) cancela su recibo en el verificador y el
     /// bimestre vuelve a deber al conciliarse.
@@ -104,11 +197,15 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (_, recibos) = await Get(ca, $"/api/v1/tramites/{folio}/recibos");
         Assert.Equal("Impuesto predial", Assert.Single(recibos.EnumerateArray()).GetProperty("tipo_recibo").GetString());
         using var anonimo = api.CreateClient();
-        Assert.Equal("vigente", (await Get(anonimo, $"/api/v1/verificar/{recibo.Uuid}")).Item2.GetProperty("resultado").GetString());
+        var (estadoVigente, vigente) = await Get(anonimo, $"/api/v1/verificar/{recibo.Uuid}");
+        Assert.Equal((HttpStatusCode.OK, "vigente"), (estadoVigente, vigente.GetProperty("resultado").GetString()));
+        Assert.Equal(JsonValueKind.Null, vigente.GetProperty("clave").ValueKind);
 
         Falsa.FijarEstado(id, EstadoCargo.Refunded);
         Assert.Equal(new Conciliacion.Avanzo(EstadoCargo.Refunded), await Pagos.ConciliarCargo(ctx, id, CancellationToken.None));
-        Assert.Equal("cancelado", (await Get(anonimo, $"/api/v1/verificar/{recibo.Uuid}")).Item2.GetProperty("resultado").GetString());
+        var (estadoCancelado, cancelado) = await Get(anonimo, $"/api/v1/verificar/{recibo.Uuid}");
+        Assert.Equal((HttpStatusCode.OK, "cancelado"), (estadoCancelado, cancelado.GetProperty("resultado").GetString()));
+        Assert.Equal(JsonValueKind.Null, cancelado.GetProperty("clave").ValueKind);
         Assert.True(await bd.ExecuteScalarAsync<bool>(saldo, new { historial }));
         Assert.Null(await bd.ExecuteScalarAsync<string?>("SELECT folio_recibo FROM padron.historial_predial WHERE historial_id = @historial", new { historial }));
         Assert.Equal("Cargo devuelto en Openpay", await bd.ExecuteScalarAsync<string>("SELECT motivo_cancelacion FROM pagos.recibo_oficial WHERE pago_id = @pago", new { pago }));
@@ -1184,10 +1281,12 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             "SELECT carga_firmada::text, firma FROM tramites.documento_emitido WHERE uuid_publico = @u", new { u = primero.Uuid });
         var carga = CargaFirmada.DesdeJson(cargaJson);
         Assert.Equal(("recibo_oficial", Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes))), (carga.Tipo, carga.Sha256));
+        Assert.False(string.IsNullOrWhiteSpace(carga.Clave));
         Assert.True(Ed25519.Verificar(firmador.ClavePublica, carga.Canonica(), firma));
         using var anonimo = api.CreateClient();
         var (ev, v) = await Get(anonimo, $"/api/v1/verificar/{primero.Uuid}");
         Assert.Equal((HttpStatusCode.OK, "vigente", "recibo_oficial"), (ev, v.GetProperty("resultado").GetString(), v.GetProperty("tipo").GetString()));
+        Assert.Equal(JsonValueKind.Null, v.GetProperty("clave").ValueKind);
     }
 
     /// <summary>Llave nueva del Director (titular) y un emisor de recibos como el del worker.</summary>
@@ -1750,5 +1849,226 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
                 "DELETE FROM pagos.recibo_oficial WHERE recibo_id = @recA", new { recA }, tx)));
             Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, e.SqlState);
         }
+    }
+
+    [Theory]
+    [InlineData("openpay")]
+    [InlineData("conexion")]
+    [InlineData("timeout")]
+    public async Task ConciliarAhora_CuandoOpenpayFalla_Responde503YDejaAgendadaLaSiguienteCorrida(string fallo)
+    {
+        Exception error = fallo switch
+        {
+            "openpay" => new ErrorOpenpay(401, 1002, "request", "Authentication failed: secret-key-expired"),
+            "conexion" => new HttpRequestException("No se pudo conectar con sandbox-api.openpay.mx"),
+            _ => new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout of 20 seconds elapsing."),
+        };
+        using var app = api.WithWebHostBuilder(host =>
+            host.ConfigureServices(s => s.AddSingleton<IPasarelaPago>(new PasarelaConciliacionFallida(error))));
+        var (directorApi, _) = await Escenario.ClienteCon(api, Rol.Director);
+        using var sesionOriginal = directorApi;
+        using var director = app.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        director.DefaultRequestHeaders.Add("Cookie", sesionOriginal.DefaultRequestHeaders.GetValues("Cookie"));
+
+        await using var c = Dueno();
+        await c.ExecuteAsync("DELETE FROM auditoria.cola_trabajo WHERE tipo = 'conciliar' AND terminado_en IS NULL");
+
+        using var respuesta = await director.PostAsync("/api/v1/pagos/conciliacion", null);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, respuesta.StatusCode);
+        Assert.Equal("application/problem+json", respuesta.Content.Headers.ContentType?.MediaType);
+        using var json = JsonDocument.Parse(await respuesta.Content.ReadAsStringAsync());
+        var root = json.RootElement;
+        Assert.Equal("no-disponible", root.GetProperty("type").GetString());
+        Assert.Equal(503, root.GetProperty("status").GetInt32());
+        var titulo = root.GetProperty("title").GetString() ?? "";
+        Assert.Contains("03:00", titulo, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret-key-expired", titulo, StringComparison.Ordinal);
+        Assert.DoesNotContain("Authentication failed", titulo, StringComparison.Ordinal);
+
+        // AgendarConciliacion se confirmó antes de consultar Openpay.
+        var programadas = await c.ExecuteScalarAsync<int>(
+            "SELECT count(*) FROM auditoria.cola_trabajo WHERE tipo = 'conciliar' AND terminado_en IS NULL AND ejecutar_en > now()");
+        Assert.True(programadas >= 1);
+    }
+
+    [Fact]
+    public async Task ConciliacionDiaria_LimitaReconsultaDeCompletadosA90Dias()
+    {
+        var (cliente, folio, _) = await TramitePorPagar();
+        using var escenario = cliente;
+        var (estadoOrden, _) = await Pagar(escenario, $"/api/v1/tramites/{folio}/pagos", Nueva(), new { metodo = "store" });
+        Assert.Equal(HttpStatusCode.Created, estadoOrden);
+
+        await using var c = Dueno();
+        var ordenId = await c.ExecuteScalarAsync<long>(
+            """
+            SELECT o.orden_pago_id
+              FROM pagos.orden_pago o JOIN tramites.tramite t USING (tramite_id)
+             WHERE t.folio = @folio ORDER BY o.orden_pago_id DESC LIMIT 1
+            """, new { folio });
+
+        var idAbiertoAntiguo = $"tr{Guid.CreateVersion7():N}";
+        var idCompletadoReciente = $"tr{Guid.CreateVersion7():N}";
+        var idCompletadoEnLimite = $"tr{Guid.CreateVersion7():N}";
+        var idCompletadoFueraLimite = $"tr{Guid.CreateVersion7():N}";
+
+        await c.ExecuteAsync(
+            """
+            INSERT INTO pagos.pago (orden_pago_id, openpay_id, metodo, estado, monto, creado_en, completado_en) VALUES
+              (@ordenId, @idAbiertoAntiguo,        'store', 'in_progress', 100.00, now() - interval '120 days', NULL),
+              (@ordenId, @idCompletadoReciente,    'store', 'completed',   100.00, now() - interval '10 days',  now() - interval '10 days'),
+              (@ordenId, @idCompletadoEnLimite,    'store', 'completed',   100.00, now() - interval '90 days',  now() - interval '89 days 23 hours'),
+              (@ordenId, @idCompletadoFueraLimite, 'store', 'completed',   100.00, now() - interval '91 days',  now() - interval '90 days 5 minutes')
+            """,
+            new { ordenId, idAbiertoAntiguo, idCompletadoReciente, idCompletadoEnLimite, idCompletadoFueraLimite });
+
+        var (director, _) = await Escenario.ClienteCon(api, Rol.Director);
+        using var personal = director;
+        var (estado, _) = await Post(personal, "/api/v1/pagos/conciliacion", new { });
+        Assert.Equal(HttpStatusCode.OK, estado);
+
+        var ids = new[] { idAbiertoAntiguo, idCompletadoReciente, idCompletadoEnLimite, idCompletadoFueraLimite };
+        var encolados = (await c.QueryAsync<string>(
+            """
+            SELECT payload->>'openpay_id'
+              FROM auditoria.cola_trabajo
+             WHERE tipo = 'consultar_cargo' AND terminado_en IS NULL
+               AND payload->>'openpay_id' = ANY(@ids)
+            """, new { ids })).ToHashSet(StringComparer.Ordinal);
+
+        Assert.Contains(idAbiertoAntiguo, encolados);
+        Assert.Contains(idCompletadoReciente, encolados);
+        Assert.Contains(idCompletadoEnLimite, encolados);
+        Assert.DoesNotContain(idCompletadoFueraLimite, encolados);
+    }
+
+    private sealed class PasarelaConciliacionFallida(Exception error) : IPasarelaPago
+    {
+        public Task<CargoPasarela> CrearCargo(SolicitudCargo solicitud, CancellationToken ct = default) => throw error;
+        public Task<CargoPasarela> ConsultarCargo(string openpayId, CancellationToken ct = default) => throw error;
+        public Task<IReadOnlyList<CargoListado>> ListarCargos(DateOnly desde, DateOnly hasta, CancellationToken ct = default) => throw error;
+        public Task<CargoPasarela> Devolver(string openpayId, CancellationToken ct = default) => throw error;
+    }
+
+    [Fact]
+    public async Task Predial_CambiarBimestresConOrdenViva_ValidaCuantosYRespetaCargosAbiertos()
+    {
+        var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        using var ciudadano = ca;
+        var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
+        await Escenario.AsignarClave(predioId);
+        await using var c = Dueno();
+        await c.ExecuteAsync(
+            """
+            INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base) VALUES
+              (@predioId, extract(year FROM current_date)::smallint, 1, 100),
+              (@predioId, extract(year FROM current_date)::smallint, 2, 100),
+              (@predioId, extract(year FROM current_date)::smallint, 3, 100)
+            """,
+            new { predioId });
+
+        var ruta = $"/api/v1/predios/{predio}/predial";
+        foreach (var cuantos in new[] { "\"1\"", "1.5", "null", "99999999999" })
+        {
+            using var cuerpo = new StringContent($$"""{"cuantos":{{cuantos}}}""", Encoding.UTF8, "application/json");
+            using var respuesta = await ciudadano.PostAsync(U($"{ruta}/pago"), cuerpo);
+            var (estado, problema) = await Leer(respuesta);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, estado);
+            Assert.Equal("application/problem+json", respuesta.Content.Headers.ContentType?.MediaType);
+            Assert.False(string.IsNullOrWhiteSpace(problema.GetProperty("campos").GetProperty("cuantos").GetString()));
+        }
+        var (estadoInicial, adeudoInicial) = await Get(ciudadano, ruta);
+        Assert.Equal(HttpStatusCode.OK, estadoInicial);
+        Assert.Equal(JsonValueKind.Null, adeudoInicial.GetProperty("folio_en_curso").ValueKind);
+
+        var (st1, t1) = await Post(ciudadano, $"{ruta}/pago", new { cuantos = 1 });
+        Assert.Equal(HttpStatusCode.OK, st1);
+        var folio1 = t1.GetProperty("folio").GetString()!;
+
+        // Orden viva sin cargos: no está vencida y sí permite cambiar bimestres.
+        var (stCons1, cons1) = await Get(ciudadano, $"/api/v1/predios/{predio}/predial");
+        Assert.Equal(HttpStatusCode.OK, stCons1);
+        Assert.Equal(folio1, cons1.GetProperty("folio_en_curso").GetString());
+        Assert.False(cons1.GetProperty("orden_vencida").GetBoolean());
+        Assert.True(cons1.GetProperty("puede_cambiar_bimestres").GetBoolean());
+
+        // Con orden viva se valida cuantos (0 o 99 → 422).
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(ciudadano, $"/api/v1/predios/{predio}/predial/pago", new { cuantos = 0 })).Item1);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(ciudadano, $"/api/v1/predios/{predio}/predial/pago", new { cuantos = 99 })).Item1);
+
+        // Mismos conceptos → reutiliza el mismo folio.
+        var (stIgual, tIgual) = await Post(ciudadano, $"/api/v1/predios/{predio}/predial/pago", new { cuantos = 1 });
+        Assert.Equal(HttpStatusCode.OK, stIgual);
+        Assert.Equal(folio1, tIgual.GetProperty("folio").GetString());
+
+        // Distintos conceptos sin cargos abiertos → expira orden/trámite anterior y abre uno nuevo.
+        var (st2, t2) = await Post(ciudadano, $"/api/v1/predios/{predio}/predial/pago", new { cuantos = 3 });
+        Assert.Equal(HttpStatusCode.OK, st2);
+        var folio2 = t2.GetProperty("folio").GetString()!;
+        Assert.NotEqual(folio1, folio2);
+
+        Assert.Equal("vencido", await c.ExecuteScalarAsync<string>("SELECT estado::text FROM tramites.tramite WHERE folio = @folio1", new { folio1 }));
+        Assert.Equal("expirada", await c.ExecuteScalarAsync<string>(
+            "SELECT o.estado::text FROM pagos.orden_pago o JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio1", new { folio1 }));
+        Assert.Equal(3, await c.ExecuteScalarAsync<int>(
+            """
+            SELECT count(*) FROM pagos.orden_pago_concepto oc
+              JOIN pagos.orden_pago o USING (orden_pago_id)
+              JOIN tramites.tramite t USING (tramite_id)
+             WHERE t.folio = @folio2
+            """, new { folio2 }));
+
+        // Con un cargo abierto (SPEI) ya no se permite cambiar bimestres → 409 Conflicto.
+        var (stCargo, _) = await Pagar(ciudadano, $"/api/v1/tramites/{folio2}/pagos", Nueva(), new { metodo = "bank_account" });
+        Assert.Equal(HttpStatusCode.Created, stCargo);
+
+        var (_, cons2) = await Get(ciudadano, $"/api/v1/predios/{predio}/predial");
+        Assert.Equal(folio2, cons2.GetProperty("folio_en_curso").GetString());
+        Assert.False(cons2.GetProperty("orden_vencida").GetBoolean());
+        Assert.False(cons2.GetProperty("puede_cambiar_bimestres").GetBoolean());
+
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(ciudadano, $"/api/v1/predios/{predio}/predial/pago", new { cuantos = 1 })).Item1);
+        // Mismos conceptos con cargo abierto sigue regresando el mismo folio.
+        var (stMismoConCargo, tMismoConCargo) = await Post(ciudadano, $"/api/v1/predios/{predio}/predial/pago", new { cuantos = 3 });
+        Assert.Equal(HttpStatusCode.OK, stMismoConCargo);
+        Assert.Equal(folio2, tMismoConCargo.GetProperty("folio").GetString());
+    }
+
+    [Fact]
+    public async Task Predial_OrdenVencida_ReportaBanderaYPermiteReabrir()
+    {
+        var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        using var ciudadano = ca;
+        var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
+        await Escenario.AsignarClave(predioId);
+        await using var c = Dueno();
+        await c.ExecuteAsync(
+            """
+            INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base) VALUES
+              (@predioId, extract(year FROM current_date)::smallint, 1, 100),
+              (@predioId, extract(year FROM current_date)::smallint, 2, 100)
+            """,
+            new { predioId });
+
+        var (_, t1) = await Post(ciudadano, $"/api/v1/predios/{predio}/predial/pago", new { cuantos = 1 });
+        var folio1 = t1.GetProperty("folio").GetString()!;
+
+        await c.ExecuteAsync(
+            """
+            UPDATE pagos.orden_pago o SET fecha_limite = now() - interval '1 hour'
+              FROM tramites.tramite t WHERE t.tramite_id = o.tramite_id AND t.folio = @folio1
+            """, new { folio1 });
+
+        var (_, cons) = await Get(ciudadano, $"/api/v1/predios/{predio}/predial");
+        Assert.Equal(folio1, cons.GetProperty("folio_en_curso").GetString());
+        Assert.True(cons.GetProperty("orden_vencida").GetBoolean());
+        Assert.False(cons.GetProperty("puede_cambiar_bimestres").GetBoolean());
+
+        var (st2, t2) = await Post(ciudadano, $"/api/v1/predios/{predio}/predial/pago", new { cuantos = 2 });
+        Assert.Equal(HttpStatusCode.OK, st2);
+        var folio2 = t2.GetProperty("folio").GetString()!;
+        Assert.NotEqual(folio1, folio2);
+        Assert.Equal("expirada", await c.ExecuteScalarAsync<string>(
+            "SELECT o.estado::text FROM pagos.orden_pago o JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio1", new { folio1 }));
     }
 }

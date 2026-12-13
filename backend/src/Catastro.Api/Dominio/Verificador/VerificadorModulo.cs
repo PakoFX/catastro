@@ -31,7 +31,7 @@ public sealed class VerificadorModulo : IModulo
         ArgumentNullException.ThrowIfNull(api);
         api.MapGet("/verificar/{uuid:guid}", Verificar).WithTags("verificador").WithName("verificar")
             .WithSummary("Estado efectivo de un documento firmado por su UUID público (el del QR). Cada consulta queda registrada.")
-            .ProducesProblem(404);
+            .ProducesProblem(404).ProducesProblem(429).RequireRateLimiting(LimitePorIp.Verificador);
     }
 
     private static byte[] IpAnonima(System.Net.IPAddress ip) =>
@@ -72,8 +72,9 @@ public sealed class VerificadorModulo : IModulo
                 (true, "cancelado") => "cancelado",
                 _ => "vigente",
             };
+            var clave = f.Tipo == "recibo_oficial" ? null : f.Clave;
             respuesta = new VerificacionDocumento(
-                resultado, f.Tipo, f.Folio, f.Clave, new DateTimeOffset(DateTime.SpecifyKind(f.EmitidoEn, DateTimeKind.Utc)), f.VigenteHasta);
+                resultado, f.Tipo, f.Folio, clave, new DateTimeOffset(DateTime.SpecifyKind(f.EmitidoEn, DateTimeKind.Utc)), f.VigenteHasta);
         }
         await c.ExecuteAsync(new CommandDefinition(
             """
