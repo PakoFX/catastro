@@ -853,6 +853,60 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
             new { fecha, clave }));
     }
 
+    /// <summary>#929: un periodo se guarda día por día (solo lunes a viernes), con un evento de bitácora, y los plazos lo saltan.</summary>
+    [Fact]
+    public async Task Rf_Adm_01_PeriodoInhabilSaltaLosPlazos()
+    {
+        var (_, c) = await Adm();
+        var ges = await Sesion((await CrearUsuario(Rol.Gestor)).Id, true);
+        static string Iso(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        // Dos semanas de lunes a viernes, lejos de hoy y de las demás pruebas.
+        var lunes = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(450 + Random.Shared.Next(200));
+        lunes = lunes.AddDays(1 - (int)lunes.DayOfWeek);
+        var hasta = lunes.AddDays(11); // viernes de la semana siguiente: 10 días hábiles
+        var siguiente = hasta.AddDays(3); // lunes después del periodo
+        var motivo = $"Vacaciones {Guid.CreateVersion7():N}"[..30];
+        var cuerpo = new { desde = Iso(lunes), hasta = Iso(hasta), motivo };
+        const string Ruta = "/api/v1/catalogos/dia_inhabil/periodo";
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", Ruta, ges, cuerpo)).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", Ruta, c, new { desde = Iso(lunes), hasta = Iso(lunes.AddDays(31)), motivo })).Estado); // 32 días
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", Ruta, c, new { desde = Iso(hasta), hasta = Iso(lunes), motivo })).Estado); // al revés
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", Ruta, c, new { desde = Iso(lunes.AddDays(5)), hasta = Iso(lunes.AddDays(6)), motivo })).Estado); // sábado y domingo
+        var ayer = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", Ruta, c, new { desde = Iso(ayer), hasta = Iso(lunes), motivo })).Estado);
+
+        await using var d = Dueno();
+        const string Habiles = "SELECT tramites.dias_habiles_hasta(@f::date)";
+        var antes = await d.ExecuteScalarAsync<int>(Habiles, new { f = Iso(siguiente) });
+        try
+        {
+            var (e, r) = await Pedir("POST", Ruta, c, cuerpo);
+            Assert.True(e == HttpStatusCode.Created, r.ToString());
+            Assert.Equal(10, r.GetProperty("dias").GetArrayLength());
+            Assert.Equal(Iso(lunes), r.GetProperty("dias")[0].GetString());
+            Assert.Equal(Iso(hasta), r.GetProperty("dias")[9].GetString());
+            Assert.Equal(10L, await d.ExecuteScalarAsync<long>("SELECT count(*) FROM catalogo.dia_inhabil WHERE motivo = @motivo", new { motivo }));
+            // El plazo salta el periodo: 10 días hábiles menos entre hoy y el lunes siguiente.
+            Assert.Equal(antes - 10, await d.ExecuteScalarAsync<int>(Habiles, new { f = Iso(siguiente) }));
+            // Repetirlo no deja nada nuevo: 422, y sin un segundo evento.
+            var (e2, p2) = await Pedir("POST", Ruta, c, cuerpo);
+            Assert.True(e2 == HttpStatusCode.UnprocessableEntity && p2.GetProperty("campos").TryGetProperty("desde", out _), p2.ToString());
+            // Un solo evento con el rango y los días agregados.
+            var eventos = (await d.QueryAsync<(string Entidad, int Dias)>(
+                """
+                SELECT entidad_id, jsonb_array_length(valor_nuevo -> 'dias')
+                  FROM auditoria.bitacora WHERE accion = 'AGREGAR_PERIODO' AND valor_nuevo ->> 'motivo' = @motivo
+                """,
+                new { motivo })).ToList();
+            Assert.Equal([($"{Iso(lunes)}..{Iso(hasta)}", 10)], eventos);
+        }
+        finally
+        {
+            await d.ExecuteAsync("DELETE FROM catalogo.dia_inhabil WHERE motivo = @motivo", new { motivo });
+        }
+    }
+
     private static List<string> PermisosDe(JsonElement roles, string clave) =>
         [.. Elementos(roles).First(r => r.GetProperty("clave").GetString() == clave).GetProperty("permisos").EnumerateArray().Select(p => p.GetProperty("permiso").GetString()!)];
 

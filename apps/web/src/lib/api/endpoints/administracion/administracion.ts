@@ -41,6 +41,7 @@ import {
   ListaTarifas,
   ListaTarifasVigentes,
   ListaUsuarios,
+  PeriodoInhabilRegistrado,
   PersonalCreado,
   PropuestaValor,
   ResumenPanel,
@@ -58,6 +59,7 @@ import type {
   CorreosCuentaOutput,
   CuerpoDiaInhabil,
   CuerpoNuevoRol,
+  CuerpoPeriodoInhabil,
   CuerpoPermisosRol,
   CuerpoRequisito,
   CuerpoTipoDocumento,
@@ -84,6 +86,7 @@ import type {
   ListarSolicitudesParams,
   ListarTarifasParams,
   ListarUsuariosParams,
+  PeriodoInhabilRegistradoOutput,
   PersonalCreadoOutput,
   Problema,
   PropuestaValorOutput,
@@ -1153,6 +1156,137 @@ export const useAgregarDia = <TError = globalThis.Error & { info?: Problema; sta
         TContext
       > => {
       return useMutation(getAgregarDiaMutationOptions(options), queryClient);
+    }
+    export type registrarPeriodoInhabilResponse201 = {
+  data: PeriodoInhabilRegistradoOutput
+  status: 201
+}
+
+export type registrarPeriodoInhabilResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type registrarPeriodoInhabilResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type registrarPeriodoInhabilResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type registrarPeriodoInhabilResponseSuccess = (registrarPeriodoInhabilResponse201) & {
+  headers: Headers;
+};
+export type registrarPeriodoInhabilResponseError = (registrarPeriodoInhabilResponse401 | registrarPeriodoInhabilResponse403 | registrarPeriodoInhabilResponse422) & {
+  headers: Headers;
+};
+
+export const getRegistrarPeriodoInhabilUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/catalogos/dia_inhabil/periodo`
+}
+
+/**
+ * @summary Registra un periodo inhábil (desde, hasta y motivo): cada día de lunes a viernes que aún no lo sea. Hasta 31 días, a partir de mañana (#929).
+Permiso `catalogo:administrar:todos`.
+ */
+export const registrarPeriodoInhabil = async (cuerpoPeriodoInhabil: CuerpoPeriodoInhabil, options?: RequestInit): Promise<registrarPeriodoInhabilResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getRegistrarPeriodoInhabilUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(cuerpoPeriodoInhabil)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: registrarPeriodoInhabilResponseError['data'], status?: number} = new globalThis.Error();
+    const data : registrarPeriodoInhabilResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? PeriodoInhabilRegistrado.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as registrarPeriodoInhabilResponseSuccess
+}
+
+
+
+
+
+export const getRegistrarPeriodoInhabilMutationKey = () => ['registrarPeriodoInhabil'] as const;
+
+export const getRegistrarPeriodoInhabilMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registrarPeriodoInhabil>>, TError,RegistrarPeriodoInhabilMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof registrarPeriodoInhabil>>, TError,RegistrarPeriodoInhabilMutationVariables, TContext> => {
+
+const mutationKey = getRegistrarPeriodoInhabilMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof registrarPeriodoInhabil>>, RegistrarPeriodoInhabilMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  registrarPeriodoInhabil(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RegistrarPeriodoInhabilMutationResult = NonNullable<Awaited<ReturnType<typeof registrarPeriodoInhabil>>>
+    export type RegistrarPeriodoInhabilMutationBody = CuerpoPeriodoInhabil
+    export type RegistrarPeriodoInhabilMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type RegistrarPeriodoInhabilMutationVariables = {data: CuerpoPeriodoInhabil}
+
+    /**
+ * @summary Registra un periodo inhábil (desde, hasta y motivo): cada día de lunes a viernes que aún no lo sea. Hasta 31 días, a partir de mañana (#929).
+Permiso `catalogo:administrar:todos`.
+ */
+export const useRegistrarPeriodoInhabil = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registrarPeriodoInhabil>>, TError,RegistrarPeriodoInhabilMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof registrarPeriodoInhabil>>,
+        TError,
+        RegistrarPeriodoInhabilMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRegistrarPeriodoInhabilMutationOptions(options), queryClient);
     }
     export type quitarDiaResponse204 = {
   data: void
