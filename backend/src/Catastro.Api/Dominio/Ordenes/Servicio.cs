@@ -48,7 +48,7 @@ public static class ServicioOrdenes
     /// visible solo para él y el personal; sigue el expediente de siempre.
     /// </summary>
     public static async Task<DetalleTramite> SolicitarAlta<TTx>(IAlmacen<TTx> almacen, IReloj reloj, Contexto ctx, DatosAlta s, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoTramites, IRepoOrdenes
+        where TTx : ITransaccion, IRepoTramites, IRepoOrdenes, IRepoPredios
     {
         ArgumentNullException.ThrowIfNull(almacen);
         ArgumentNullException.ThrowIfNull(reloj);
@@ -61,6 +61,8 @@ public static class ServicioOrdenes
             throw new Validacion("colonia_id", "Elige la colonia o marca tu terreno en el mapa");
         }
         await using var tx = await almacen.Iniciar(ctx, ct);
+        // RF-CTA-16: antes de buscar predios, que la RLS oculta a la cuenta sin validar (sería un 404 sin motivo).
+        await tx.ExigirIdentidad(actor, ct);
         // La colonia sale del punto; si la persona eligió otra que no le queda cerca, se le dice cuál es.
         var colonia = s.Colonia;
         if (s.Punto is [var lng, var lat])
@@ -133,7 +135,7 @@ public static class ServicioOrdenes
     /// Se valida de entrada (colindancia, propietarios, adeudo); el expediente sigue igual.
     /// </summary>
     public static async Task<DetalleTramite> SolicitarMovimiento<TTx>(IAlmacen<TTx> almacen, IReloj reloj, Contexto ctx, TipoTramite tipo, IReadOnlyList<Guid> predios, string? causa, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoTramites, IRepoOrdenes
+        where TTx : ITransaccion, IRepoTramites, IRepoOrdenes, IRepoPredios
     {
         ArgumentNullException.ThrowIfNull(almacen);
         ArgumentNullException.ThrowIfNull(reloj);
@@ -153,6 +155,8 @@ public static class ServicioOrdenes
             throw new Validacion("predios", "Elige de 1 a 10 predios");
         }
         await using var tx = await almacen.Iniciar(ctx, ct);
+        // RF-CTA-16: antes de buscar predios, que la RLS oculta a la cuenta sin validar (sería un 404 sin motivo).
+        await tx.ExigirIdentidad(actor, ct);
         var ids = new List<PredioId>();
         PersonaId? titular = null;
         var encontrados = new List<PredioParaTramite>();
@@ -729,7 +733,7 @@ public static class ServicioOrdenes
     /// clave, y el predio no se bloquea hasta que el Gestor valida el documento.
     /// </summary>
     public static async Task<DetalleTramite> SolicitarCambioPropietario<TTx>(IAlmacen<TTx> almacen, IReloj reloj, Contexto ctx, DatosCambio c, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoTramites, IRepoPropiedad
+        where TTx : ITransaccion, IRepoTramites, IRepoPropiedad, IRepoPredios
     {
         ArgumentNullException.ThrowIfNull(almacen);
         ArgumentNullException.ThrowIfNull(reloj);
@@ -747,6 +751,8 @@ public static class ServicioOrdenes
             throw new Validacion("transmite", "Escribe la CURP o el RFC de quien te transmite su parte");
         }
         await using var tx = await almacen.Iniciar(ctx, ct);
+        // RF-CTA-16: antes de buscar predios, que la RLS oculta a la cuenta sin validar (sería un 404 sin motivo).
+        await tx.ExigirIdentidad(actor, ct);
         // #641: nadie se transmite a sí mismo. Se compara con sus propios datos, así que no revela nada del predio.
         if (transmite is not null && await tx.EsDeQuienPide(transmite, ct))
         {

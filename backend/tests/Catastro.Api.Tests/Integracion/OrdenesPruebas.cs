@@ -9,6 +9,7 @@ using Catastro.Api.Infra;
 using Catastro.Api.Infra.Postgres;
 using Catastro.Core;
 using Catastro.Core.Pagos;
+using Catastro.Core.Predios;
 using Catastro.Core.Puertos;
 using Catastro.Core.Valores;
 using Dapper;
@@ -936,6 +937,42 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await Escenario.AsignarClave(vendidoId);
         var clave = await Escalar<string>("SELECT clave_catastral::text FROM cartografia.predio WHERE predio_id = @vendidoId", new { vendidoId });
         UnoYElRestoConflicto(await AlMismoTiempo(4, () => Pedir(compradorHttp, "POST", "/api/v1/tramites/cambio-propietario", new { clave })));
+    }
+
+    /// <summary>
+    /// #913 (RF-CTA-16): sin la identidad validada, el ciudadano y la persona moral no inician ningún trámite: cédula,
+    /// constancia, alta, movimiento, cambio de propietario ni pago de predial. Todos responden 403 con el motivo (no un
+    /// 404 por el predio que la RLS oculta) y no queda nada. Validada, la misma cédula procede.
+    /// </summary>
+    [Theory]
+    [InlineData(Rol.Ciudadano)]
+    [InlineData(Rol.Moral)]
+    public async Task Rf_Cta_16_SinIdentidadNoSeIniciaNingunTramite(Rol rol)
+    {
+        var (cc, usuario, persona) = await Con(api, rol);
+        var (predioId, predio) = await Escenario.Predio(persona);
+        await Escenario.AsignarClave(predioId);
+        var clave = await Escalar<string>("SELECT clave_catastral::text FROM cartografia.predio WHERE predio_id = @predioId", new { predioId });
+        await Escenario.Sql("UPDATE seguridad.usuario SET identidad_probada = false WHERE usuario_id = @u", new { u = usuario.Valor });
+        async Task<long> Tramites() => await Escalar<long>("SELECT count(*) FROM tramites.tramite WHERE solicitante_id = @u", new { u = usuario.Valor });
+
+        foreach (var (ruta, cuerpo) in new (string, object)[]
+        {
+            ("/api/v1/tramites", new { tipo = "cedula", predio }),
+            ("/api/v1/tramites", new { tipo = "no_adeudo", predio }),
+            ("/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "123", colonia_id = await Colonia(), domicilio = "Calle Prueba 12" }),
+            ("/api/v1/tramites/movimiento", new { tipo = "baja", predios = new[] { predio }, causa = "duplicado" }),
+            ("/api/v1/tramites/cambio-propietario", new { clave }),
+            ($"/api/v1/predios/{predio}/predial/pago", new { cuantos = 1 }),
+        })
+        {
+            var (e, p) = await Pedir(cc, "POST", ruta, cuerpo);
+            Assert.True(e == HttpStatusCode.Forbidden && p.GetProperty("detail").GetString() == IdentidadPrimero.Motivo, $"{ruta}: {e} {p}");
+        }
+        Assert.Equal(0L, await Tramites());
+
+        await Escenario.Sql("UPDATE seguridad.usuario SET identidad_probada = true WHERE usuario_id = @u", new { u = usuario.Valor });
+        Assert.Equal(HttpStatusCode.Created, (await Pedir(cc, "POST", "/api/v1/tramites", new { tipo = "cedula", predio })).Estado);
     }
 
     /// <summary>
