@@ -30,6 +30,25 @@ public sealed partial class PgTx
             new { u = u.Valor },
             ct));
 
+    /// <summary>#919: nombre, CURP, RFC, correo y celular de la cuenta, con lo declarado si aún no se prueba.</summary>
+    public Task<DatosCuenta> DatosCuenta(UsuarioId u, CancellationToken ct = default) =>
+        Conexion.QuerySingleAsync<DatosCuenta>(Cmd(
+            $"""
+            SELECT {NombreDe("p")} AS nombre,
+                   CASE WHEN p.tipo_persona = 'moral' THEN coalesce(rep.curp, rep.curp_declarada)
+                        ELSE coalesce(p.curp, p.curp_declarada) END::text AS curp,
+                   coalesce(p.rfc, p.rfc_declarado)::text AS rfc,
+                   CASE WHEN p.tipo_persona = 'moral' THEN nullif({NombreDe("rep")}, '') END AS representante,
+                   u.correo::text AS correo, u.correo_verificado_en IS NOT NULL AS correo_verificado,
+                   u.celular::text AS celular, u.celular_verificado_en IS NOT NULL AS celular_verificado
+              FROM seguridad.usuario u
+              JOIN padron.persona p USING (persona_id)
+              LEFT JOIN padron.persona rep ON rep.persona_id = p.representante_id
+             WHERE u.usuario_id = @u
+            """,
+            new { u = u.Valor },
+            ct));
+
     private sealed record FilaDocIdentidad(string Clave, DateTime SubidoEn);
 
     public async Task<IReadOnlyDictionary<string, DateTimeOffset>> DocumentosIdentidad(UsuarioId u, CancellationToken ct = default) =>

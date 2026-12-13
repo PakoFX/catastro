@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { sinBrincos } from './sinBrincos'
+import { datosMoral } from './datos-cuenta'
 
 // Pantallas de los flujos corregidos (ADR-0007/0008): casos, identidad, predial, valores y cédula. API simulada.
 const sesion = (page: Page, rol: string, permisos: string[], revisiones: object[] = []) => {
@@ -101,6 +102,7 @@ test('RF-MOR-02 · la persona moral ve qué documentos le faltan', async ({ page
           { clave: 'PODER', nombre: 'Poder del representante', subido_en: '2026-11-13T09:23:35Z' },
           { clave: 'INE', nombre: 'Identificación oficial', subido_en: null },
         ],
+        datos: datosMoral,
       },
     }),
   )
@@ -118,7 +120,7 @@ test('RF-MOR-02 · la persona moral corrige un documento observado y vuelve a re
   ]
   await page.route('**/api/v1/cuentas/identidad', (r) =>
     r.fulfill({
-      json: { probada: false, tipo_persona: 'moral', estado: 'observada', motivo: 'El poder no se lee', documentos: documentos('2026-11-13T09:23:35Z') },
+      json: { probada: false, tipo_persona: 'moral', estado: 'observada', motivo: 'El poder no se lee', documentos: documentos('2026-11-13T09:23:35Z'), datos: datosMoral },
     }),
   )
   let enviado = ''
@@ -126,7 +128,7 @@ test('RF-MOR-02 · la persona moral corrige un documento observado y vuelve a re
     enviado = r.request().postData() ?? ''
     // Con todos los documentos, la API la regresa a revisión y quita el motivo.
     return r.fulfill({
-      json: { probada: false, tipo_persona: 'moral', estado: 'por_revisar', motivo: null, documentos: documentos('2026-12-10T10:00:00Z') },
+      json: { probada: false, tipo_persona: 'moral', estado: 'por_revisar', motivo: null, documentos: documentos('2026-12-10T10:00:00Z'), datos: datosMoral },
     })
   })
   await page.goto('/identidad')

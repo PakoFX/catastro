@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { datosCuenta } from './datos-cuenta'
 
 // #914: en «Mi identidad» el ciudadano ya no elimina su cuenta: solicita la baja con motivo y contraseña, y ve en
 // qué va su solicitud. API simulada.
@@ -10,7 +11,7 @@ const ciudadano = {
   tiene_efirma: false,
   permisos: ['predio:ver:propios', 'tramite:solicitar:propios'],
 }
-const identidad = { probada: true, tipo_persona: 'fisica', estado: 'validada', motivo: null, documentos: [] }
+const identidad = { probada: true, tipo_persona: 'fisica', estado: 'validada', motivo: null, documentos: [], datos: datosCuenta }
 const problema = (status: number, detail: string, campos?: Record<string, string>) => ({
   status,
   contentType: 'application/problem+json',

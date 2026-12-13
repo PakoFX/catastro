@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { sinBrincos } from './sinBrincos'
+import { datosCuenta } from './datos-cuenta'
 
 const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['predio:ver:propios', 'tramite:solicitar:propios'] }
 const mio = (uuid: string, clave: string) => ({
@@ -40,7 +41,7 @@ test('RF-MOV-03 · el rechazo de la fusión aparece sin mover el diálogo', asyn
   const respuesta = new Promise<void>((r) => (soltar = r))
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: ciudadano }))
   await page.route('**/api/v1/cuentas/identidad', (r) =>
-    r.fulfill({ json: { probada: true, tipo_persona: 'fisica', estado: 'validada', documentos: [] } }),
+    r.fulfill({ json: { probada: true, tipo_persona: 'fisica', estado: 'validada', documentos: [], datos: datosCuenta } }),
   )
   await page.route('**/api/v1/predios/mios', (r) => r.fulfill({ json: [mio(A, '0104000010100100700001'), mio(B, '0104000010100100700002')] }))
   await page.route('**/api/v1/predios/mios/oposiciones', (r) => r.fulfill({ json: [] }))
@@ -79,7 +80,7 @@ test('RF-MOV-03 · el rechazo de la fusión aparece sin mover el diálogo', asyn
 test('#641 · con un movimiento en curso no se ofrece otro', async ({ page }) => {
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: ciudadano }))
   await page.route('**/api/v1/cuentas/identidad', (r) =>
-    r.fulfill({ json: { probada: true, tipo_persona: 'fisica', estado: 'validada', documentos: [] } }),
+    r.fulfill({ json: { probada: true, tipo_persona: 'fisica', estado: 'validada', documentos: [], datos: datosCuenta } }),
   )
   await page.route('**/api/v1/predios/mios', (r) =>
     r.fulfill({ json: [{ ...mio(A, '0104000010100100700001'), movimiento_folio: 'CAT-2026-000044' }] }),
@@ -104,7 +105,7 @@ test('EVE-1 · un predio que no es suyo no ofrece movimientos, y la fusión solo
   const ajeno = (uuid: string, clave: string) => ({ ...mio(uuid, clave), colonia: 'Ajena', propio: false })
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: ciudadano }))
   await page.route('**/api/v1/cuentas/identidad', (r) =>
-    r.fulfill({ json: { probada: true, tipo_persona: 'fisica', estado: 'validada', documentos: [] } }),
+    r.fulfill({ json: { probada: true, tipo_persona: 'fisica', estado: 'validada', documentos: [], datos: datosCuenta } }),
   )
   await page.route('**/api/v1/predios/mios', (r) =>
     r.fulfill({ json: [mio(A, '0104000010100100700001'), ajeno(B, '0104000010100100700002'), mio(C, '0104000010100100700003')] }),
@@ -137,7 +138,7 @@ test('#865 · RF-MOV-05 · la baja sin causa pide la causa en español', async (
   let pedida = false
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: ciudadano }))
   await page.route('**/api/v1/cuentas/identidad', (r) =>
-    r.fulfill({ json: { probada: true, tipo_persona: 'fisica', estado: 'validada', documentos: [] } }),
+    r.fulfill({ json: { probada: true, tipo_persona: 'fisica', estado: 'validada', documentos: [], datos: datosCuenta } }),
   )
   await page.route('**/api/v1/predios/mios', (r) => r.fulfill({ json: [mio(A, '0104000010100100700001')] }))
   await page.route('**/api/v1/predios/mios/oposiciones', (r) => r.fulfill({ json: [] }))

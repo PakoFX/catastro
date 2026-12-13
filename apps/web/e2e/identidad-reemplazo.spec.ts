@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { datosMoral } from './datos-cuenta'
 
 // #679 · RF-CTA-13: en revisión, «Mi identidad» deja cambiar un archivo sin perder el lugar en la fila, la INE se sube
 // por los dos lados y un archivo rechazado dice por qué. API simulada (page.route), sin base.
@@ -20,6 +21,7 @@ const enRevision = {
     { clave: 'ACTA_CONSTITUTIVA', nombre: 'Acta constitutiva', subido_en: '2026-12-10T10:00:00Z' },
     { clave: 'INE', nombre: 'Identificación oficial', subido_en: '2026-12-10T10:00:00Z' },
   ],
+  datos: datosMoral,
 }
 
 async function simular(page: Page) {

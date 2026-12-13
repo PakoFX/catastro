@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { datosCuenta } from './datos-cuenta'
 
 // #687 · RF-CTA-13: la validación de identidad es un estado de la cuenta, no un trámite. En el inicio salen los pasos (#913),
 // «Mi identidad» está en el menú y tiene «Regresar». RF-CTA-16: sin validar, Mis predios, Mis trámites y Mis recibos
@@ -18,6 +19,7 @@ const enRevision = {
   estado: 'por_revisar',
   motivo: null,
   documentos: [{ clave: 'INE', nombre: 'Identificación oficial', subido_en: '2026-12-10T10:00:00Z' }],
+  datos: datosCuenta,
 }
 const tramite = (n: number) => ({
   asignado: null,
@@ -35,7 +37,7 @@ const tramite = (n: number) => ({
   titular: 'DEMO CIU',
 })
 
-const validada = { probada: true, tipo_persona: 'fisica', estado: 'validada', motivo: null, documentos: [] }
+const validada = { probada: true, tipo_persona: 'fisica', estado: 'validada', motivo: null, documentos: [], datos: datosCuenta }
 
 async function simular(page: Page, sesion: object = ciudadano, identidad: object = enRevision) {
   const pedidas: string[] = []

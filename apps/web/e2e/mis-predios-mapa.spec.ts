@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { sinBrincos } from './sinBrincos'
+import { datosCuenta } from './datos-cuenta'
 
 // Mis predios con el mapa a pantalla completa: el mapa llena todo bajo el encabezado y el panel (lista, ficha y
 // acciones) flota encima; a la izquierda en escritorio, abajo en el teléfono. API simulada (page.route).
@@ -491,7 +492,7 @@ test('EVE-8 · el diálogo recuerda la última solicitud por nombre y su motivo 
 test('RF-CTA-16 · sin validar la identidad, «Mis predios» no ofrece vincular: pide validarla primero', async ({ page }) => {
   await simularApi(page)
   await page.route('**/api/v1/cuentas/identidad', (r) =>
-    r.fulfill({ json: { estado: 'sin_enviar', probada: false, tipo_persona: 'fisica', motivo: null, documentos: [] } }),
+    r.fulfill({ json: { estado: 'sin_enviar', probada: false, tipo_persona: 'fisica', motivo: null, documentos: [], datos: datosCuenta } }),
   )
   await page.goto('/mis-predios')
   await expect(page.getByRole('heading', { name: 'Antes valida tu identidad' })).toBeVisible({ timeout: 15_000 })
@@ -519,7 +520,7 @@ test('#638 · RF-VIN-01 · con los datos de otra persona se espera a que el due�
 test('#855 · RF-VIN-02 · con la identidad validada, vincular habla solo del predio de otra persona', async ({ page }) => {
   await simularApi(page)
   await page.route('**/api/v1/cuentas/identidad', (r) =>
-    r.fulfill({ json: { probada: true, tipo_persona: 'fisica', estado: 'validada', documentos: [] } }),
+    r.fulfill({ json: { probada: true, tipo_persona: 'fisica', estado: 'validada', documentos: [], datos: datosCuenta } }),
   )
   await page.goto('/mis-predios')
   await page.getByText('Agregar predios', { exact: true }).click()

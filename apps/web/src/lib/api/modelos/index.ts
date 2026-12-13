@@ -90,6 +90,7 @@ export * from './cuerpoRequisito.zod';
 export * from './cuerpoTipoDocumento.zod';
 export * from './darDeBajaBody.zod';
 export * from './datosCaptura.zod';
+export * from './datosCuenta.zod';
 export * from './decidirClasificacionBody.zod';
 export * from './decidirCobrosBody.zod';
 export * from './decidirIdentidadBody.zod';
