@@ -44,7 +44,8 @@ public sealed record CasoTramite(
 /// <param name="Recibido"><c>true</c>: se lo asignaron; <c>false</c>: pasó a otro Gestor.</param>
 /// <param name="Por">Quién lo decidió; <c>null</c> si fue el reparto.</param>
 /// <param name="Lleva">Quién lo lleva ahora; <c>null</c> si está libre.</param>
-public sealed record AvisoCaso(string Folio, TipoTramite Tipo, bool Recibido, string? Por, string? Lleva, string? Motivo, DateTimeOffset CreadoEn, bool DocumentosCorregidos);
+/// <param name="Nuevo">#916: un trámite que acaba de llegar: libre en la bandeja (24 h) o que el reparto le dio por primera vez.</param>
+public sealed record AvisoCaso(string Folio, TipoTramite Tipo, bool Recibido, string? Por, string? Lleva, string? Motivo, DateTimeOffset CreadoEn, bool DocumentosCorregidos, bool Nuevo = false);
 
 /// <summary>Un paso del historial del caso (RF-CAS-01, RF-CAS-05, RF-CAS-06).</summary>
 /// <param name="Tipo"><c>tomar</c>, <c>soltar</c>, <c>reparto</c>, <c>reasignar</c>, <c>liberar</c>, <c>devolver</c> (el Director devuelve el caso, con motivo) o <c>reenviar</c> (vuelve a esperar al Director).</param>
