@@ -143,3 +143,23 @@ test('#687 · una página fuera de rango en «Mis trámites» lleva a la última
   await expect(page.getByText('Página 1 de 1')).toBeVisible()
   await expect(page.getByText('Aún no has solicitado trámites.')).toHaveCount(0)
 })
+
+test('#919 · «Mi identidad» muestra nombre, CURP, RFC, correo y celular, y al final la baja de la cuenta', async ({ page }) => {
+  await simular(page, ciudadano, { ...validada, datos: { ...datosCuenta, celular_verificado: false } })
+  await page.route('**/api/v1/cuentas/actual/solicitud-baja', (r) => r.fulfill({ json: { solicitud: null } }))
+  await page.goto('/identidad')
+  const datos = page.getByRole('region', { name: 'Demo Ciudadano' })
+  await expect(datos.getByRole('definition').first()).toHaveText('XAXA000101HVZXXX00')
+  // Sin RFC registrado se dice, en vez de dejar el hueco.
+  await expect(datos.getByText('Sin registrar')).toBeVisible()
+  const contacto = page.getByRole('region', { name: 'Número de celular y correo electrónico' })
+  await expect(contacto.getByText('+52 2290000000')).toBeVisible()
+  await expect(contacto.getByText('ciu@demo.catastro.example')).toBeVisible()
+  await expect(contacto.getByText('Verificado', { exact: true })).toHaveCount(1)
+  await expect(contacto.getByText('Sin verificar')).toBeVisible()
+  // La solicitud de baja va hasta abajo, después de los documentos.
+  const baja = page.getByRole('button', { name: 'Solicitar la baja' })
+  await expect(baja).toBeVisible()
+  const [y1, y2] = await Promise.all([contacto.boundingBox(), baja.boundingBox()])
+  expect(y2!.y).toBeGreaterThan(y1!.y)
+})

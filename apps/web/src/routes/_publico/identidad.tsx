@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { toast } from 'sonner'
 
+import { DatosCuenta } from '@/components/acceso/DatosCuenta'
 import { SolicitarBaja } from '@/components/acceso/SolicitarBaja'
 import { Chip } from '@/components/datos/Chip'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
@@ -73,6 +74,8 @@ function MiIdentidad() {
         <Skeleton className="h-64 w-full" />
       ) : (
         <>
+          {/* #919: primero quién es y cómo se le contacta; después sus documentos. */}
+          <DatosCuenta datos={i.datos} moral={i.tipo_persona === 'moral'} />
           {i.motivo && !i.probada && (
             <p role="alert" className="rounded-md border border-warning-fg/30 bg-warning-bg p-4 text-warning-fg">
               {i.motivo}
