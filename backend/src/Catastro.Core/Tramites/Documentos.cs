@@ -61,7 +61,11 @@ public sealed record DocumentoExpediente(
     int Bytes,
     string? MotivoRechazo,
     DateTimeOffset SubidoEn,
-    bool DeMiIdentidad = false);
+    bool DeMiIdentidad = false,
+    RechazoAnterior? Anterior = null);
+
+/// <summary>#858: el documento que este vino a corregir: el último rechazado del mismo requisito, con su motivo.</summary>
+public sealed record RechazoAnterior(string? Motivo, DateTimeOffset SubidoEn);
 
 /// <summary>Una aprobación o rechazo manual del expediente, para el historial de revisión.</summary>
 public sealed record DocumentoRevision(

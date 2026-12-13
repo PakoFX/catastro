@@ -8,7 +8,8 @@ namespace Catastro.Api.Infra.Postgres;
 /// <summary><c>IRepoDocumentos</c>: expediente de un trámite (portado de infra/postgres/documentos.rs). RLS (0014) decide quién ve y revisa.</summary>
 public sealed partial class PgTx : IRepoDocumentos
 {
-    private sealed record FilaDocumento(long DocumentoId, string Clave, string Estado, string Mime, int Bytes, string? MotivoRechazo, DateTime SubidoEn, bool DeMiIdentidad);
+    private sealed record FilaDocumento(long DocumentoId, string Clave, string Estado, string Mime, int Bytes, string? MotivoRechazo, DateTime SubidoEn, bool DeMiIdentidad,
+        bool HayAnterior, string? MotivoAnterior, DateTime? AnteriorSubidoEn);
 
     public async Task<(IReadOnlyList<Requisito> Requisitos, IReadOnlyList<DocumentoExpediente> Vigentes)> Expediente(string folio, CancellationToken ct = default)
     {
@@ -46,17 +47,25 @@ public sealed partial class PgTx : IRepoDocumentos
             """
             SELECT DISTINCT ON (doc.tipo_documento_id)
                    doc.documento_id, td.clave, doc.estado::text AS estado, doc.mime, doc.bytes,
-                   doc.motivo_rechazo, doc.subido_en, doc.de_mi_identidad
+                   doc.motivo_rechazo, doc.subido_en, doc.de_mi_identidad,
+                   -- #858: el rechazado que este archivo vino a corregir.
+                   ant.documento_id IS NOT NULL AS hay_anterior, ant.motivo_rechazo AS motivo_anterior, ant.subido_en AS anterior_subido_en
               FROM tramites.documento doc
               JOIN catalogo.tipo_documento td USING (tipo_documento_id)
               JOIN tramites.tramite t ON t.tramite_id = doc.tramite_id
+              LEFT JOIN LATERAL (
+                   SELECT a.documento_id, a.motivo_rechazo, a.subido_en FROM tramites.documento a
+                    WHERE a.tramite_id = doc.tramite_id AND a.tipo_documento_id = doc.tipo_documento_id
+                      AND a.documento_id < doc.documento_id AND a.estado = 'rechazado'
+                    ORDER BY a.documento_id DESC LIMIT 1) ant ON doc.estado <> 'rechazado'
              WHERE t.folio = @folio
              ORDER BY doc.tipo_documento_id, doc.documento_id DESC
             """,
             new { folio },
             ct)))
             .Select(d => new DocumentoExpediente(
-                new DocumentoId(d.DocumentoId), d.Clave, EnumBd.Parse<EstadoDocumento>(d.Estado), d.Mime, d.Bytes, d.MotivoRechazo, Utc(d.SubidoEn), d.DeMiIdentidad))
+                new DocumentoId(d.DocumentoId), d.Clave, EnumBd.Parse<EstadoDocumento>(d.Estado), d.Mime, d.Bytes, d.MotivoRechazo, Utc(d.SubidoEn), d.DeMiIdentidad,
+                d.HayAnterior ? new RechazoAnterior(d.MotivoAnterior, Utc(d.AnteriorSubidoEn!.Value)) : null))
             .ToList();
         return (requisitos, vigentes);
     }

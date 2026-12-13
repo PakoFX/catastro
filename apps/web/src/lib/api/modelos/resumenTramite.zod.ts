@@ -13,6 +13,7 @@ export const ResumenTramite = zod.object({
   "direccion": zod.string().nullish(),
   "devolucion": zod.string().nullish().describe('RF-CAS-04 (#236) y MIG-9 (#308): motivo de la última devolución del Director (cobros, trazo, cédula, constancia o movimiento) mientras el caso no vuelva a él; solo para el personal.'),
   "mio": zod.boolean().nullish().describe('MIG-11 (#310): el caso lo lleva quien consulta; `null` para quien no es del personal.'),
+  "corregidos": zod.int().nullish().describe('#858: documentos rechazados que el solicitante ya volvió a subir y nadie ha revisado; solo para el personal.'),
   "orden": zod.union([zod.null(),zod.object({
   "id": zod.int(),
   "estado": zod.string().describe('`abierta`, `en_trazo`, `por_autorizar`, `devuelta`, `cerrada` o `cancelada`.'),

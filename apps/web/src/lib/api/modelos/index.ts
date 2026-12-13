@@ -243,6 +243,7 @@ export * from './recaudacionMes.zod';
 export * from './recaudacionMetodo.zod';
 export * from './rechazarOrdenBody.zod';
 export * from './rechazarTramiteBody.zod';
+export * from './rechazoAnterior.zod';
 export * from './reciboDelTramiteDto.zod';
 export * from './reciboOficial.zod';
 export * from './reciboPredial.zod';

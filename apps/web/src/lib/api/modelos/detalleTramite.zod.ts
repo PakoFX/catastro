@@ -13,6 +13,7 @@ export const DetalleTramite = zod.object({
   "direccion": zod.string().nullish(),
   "devolucion": zod.string().nullish().describe('RF-CAS-04 (#236) y MIG-9 (#308): motivo de la última devolución del Director (cobros, trazo, cédula, constancia o movimiento) mientras el caso no vuelva a él; solo para el personal.'),
   "mio": zod.boolean().nullish().describe('MIG-11 (#310): el caso lo lleva quien consulta; `null` para quien no es del personal.'),
+  "corregidos": zod.int().nullish().describe('#858: documentos rechazados que el solicitante ya volvió a subir y nadie ha revisado; solo para el personal.'),
   "orden": zod.union([zod.null(),zod.object({
   "id": zod.int(),
   "estado": zod.string().describe('`abierta`, `en_trazo`, `por_autorizar`, `devuelta`, `cerrada` o `cancelada`.'),
@@ -52,6 +53,10 @@ export const DetalleTramite = zod.object({
   "documento": zod.union([zod.null(),zod.object({
   "bytes": zod.int(),
   "de_mi_identidad": zod.boolean().optional().describe('El expediente reutiliza la INE que el titular adjuntó en Mi identidad.'),
+  "anterior": zod.union([zod.null(),zod.object({
+  "motivo": zod.string().nullish(),
+  "subido_en": zod.iso.datetime({"offset":true})
+}).describe('#858: el documento rechazado que este vino a corregir, con su motivo; `null` si no corrige nada.')]).optional(),
   "estado": zod.string().describe('`en_revision_manual`, `aprobado_manual`, `rechazado`…'),
   "id": zod.int(),
   "mime": zod.string(),

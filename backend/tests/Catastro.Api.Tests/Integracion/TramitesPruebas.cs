@@ -424,6 +424,47 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         Assert.NotEqual("observaciones", Texto(a, "estado"));
     }
 
+    /// <summary>
+    /// #858: cuando el solicitante vuelve a subir un documento rechazado, el Gestor lo sabe: el caso cuenta los
+    /// corregidos sin revisar y el documento nuevo trae el motivo del rechazado. El solicitante no ve la cuenta.
+    /// </summary>
+    [Fact]
+    public async Task Doc_858_ElGestorSabeQueDocumentosSeCorrigieron()
+    {
+        var (ca, folio, t) = await CedulaEnRevision();
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        string R(string s) => $"/api/v1/tramites/{folio}{s}";
+        Assert.Equal(JsonValueKind.Null, Documento(t, "INE").GetProperty("anterior").ValueKind);
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, R($"/documentos/{Documento(t, "INE").GetProperty("id").GetInt64()}/revision"),
+            new { aprobar = false, motivo = "La copia no se lee" })).Item1);
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, R($"/documentos/{Documento(t, "ESCRITURA").GetProperty("id").GetInt64()}/revision"),
+            new { aprobar = true, titular_documento = Texto(t, "titular") })).Item1);
+        var (_, d) = await Get(ges, R(""));
+        Assert.Equal(0, d.GetProperty("corregidos").GetInt32());
+
+        Assert.Equal(HttpStatusCode.OK, (await Subir(ca, folio, "INE", Pdf)).Item1);
+        (_, d) = await Get(ges, R(""));
+        Assert.Equal(1, d.GetProperty("corregidos").GetInt32());
+        var ine = Documento(d, "INE");
+        Assert.NotEqual("rechazado", Texto(ine, "estado"));
+        Assert.Equal("La copia no se lee", Texto(ine.GetProperty("anterior"), "motivo"));
+        var (_, delCiudadano) = await Get(ca, R(""));
+        Assert.Equal(JsonValueKind.Null, delCiudadano.GetProperty("corregidos").ValueKind);
+        // La bandeja trae la misma marca.
+        var curp = await Escenario.Escalar<string>(
+            "SELECT pe.curp FROM tramites.tramite t JOIN padron.persona pe ON pe.persona_id = t.titular_id WHERE t.folio = @folio", new { folio });
+        var (eb, bandeja) = await Get(ges, $"/api/v1/tramites?persona={curp}");
+        Assert.True(eb == HttpStatusCode.OK, bandeja.ToString());
+        var fila = bandeja.GetProperty("elementos").EnumerateArray().Single(x => Texto(x, "folio") == folio);
+        Assert.Equal(1, fila.GetProperty("corregidos").GetInt32());
+
+        // Revisado, ya no cuenta como pendiente; el motivo anterior se sigue viendo.
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, R($"/documentos/{ine.GetProperty("id").GetInt64()}/revision"), new { aprobar = true })).Item1);
+        (_, d) = await Get(ges, R(""));
+        Assert.Equal(0, d.GetProperty("corregidos").GetInt32());
+        Assert.Equal("La copia no se lee", Texto(Documento(d, "INE").GetProperty("anterior"), "motivo"));
+    }
+
     /// <summary>#859: en observaciones el solicitante ya fue avisado; el rechazo ya no se deshace.</summary>
     [Fact]
     public async Task Doc_859_EnObservacionesElRechazoNoSeDeshace()
