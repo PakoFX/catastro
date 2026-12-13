@@ -56,7 +56,18 @@ test('RF-DOC-08 · la INE de Mi identidad cubre el requisito sin subirla otra ve
     alta.requisitos[1],
   ] }))
   await page.goto(`/mis-tramites/${FOLIO}`)
-  await expect(page.getByText(/INE tomada de «Mi identidad»/)).toBeVisible()
+  await expect(page.getByText(/Ya lo entregaste en «Mi identidad»/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Enviar a revisión' })).toBeEnabled()
+})
+
+test('#918 · la escritura aprobada en un trámite anterior del predio ya viene y dice de cuál', async ({ page }) => {
+  await simularApi(page, () => ({ ...alta, tipo: 'cedula', requisitos: [
+    { ...requisito('ESCRITURA', 'Escritura o título de propiedad', true), documento: {
+      id: 2, estado: 'pendiente', mime: 'application/pdf', bytes: 1200, subido_en: '2026-11-02T15:05:00Z', de_mi_identidad: false, tomado_de: 'CAT-2026-000101',
+    } },
+  ] }))
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  await expect(page.getByText('Ya lo entregaste en el trámite CAT-2026-000101. El Gestor lo revisará en este trámite.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Enviar a revisión' })).toBeEnabled()
 })
 
