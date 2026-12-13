@@ -20334,6 +20334,11 @@
             "type": "integer",
             "format": "int32",
             "description": "Casos que lleva y no han terminado."
+          },
+          "recibidos_mes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Casos que recibió en el mes: repartos, tomas y reasignaciones; cada trámite una vez (#917)."
           }
         }
       },
