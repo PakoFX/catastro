@@ -69,6 +69,9 @@ public sealed record NombreEditado(string Nombre, string PrimerApellido, string?
 /// <summary>#592: una persona pidió que se reactive su cuenta dada de baja; la decide el Administrador.</summary>
 public sealed record SolicitudReactivacion(long Id, UsuarioId Usuario, string Nombre, string Correo, string Rol, string Motivo, DateTimeOffset PedidaEn);
 
+/// <summary>#914: una persona pidió dar de baja su cuenta; la decide el Administrador.</summary>
+public sealed record SolicitudBaja(long Id, UsuarioId Usuario, string Nombre, string Correo, string Rol, string Motivo, DateTimeOffset PedidaEn);
+
 /// <summary>#598: un correo que el sistema le mandó a la cuenta. Solo el asunto: nunca el cuerpo, que lleva enlaces y códigos.</summary>
 /// <param name="Estado">Estado del envío en la cola: pendiente, en_curso, terminado, fallido o descartado.</param>
 public sealed record CorreoEnviado(long Id, string Asunto, DateTimeOffset EnviadoEn, string Estado, DateTimeOffset? TerminadoEn, string? Error);
@@ -740,6 +743,15 @@ public interface IRepoAdministracion
 
     /// <summary>#592: solicitudes de reactivación sin decidir, de la más antigua a la más nueva.</summary>
     Task<IReadOnlyList<SolicitudReactivacion>> ReactivacionesPendientes(CancellationToken ct = default);
+
+    /// <summary>#914: solicitudes de baja sin decidir, de la más antigua a la más nueva.</summary>
+    Task<IReadOnlyList<SolicitudBaja>> BajasPendientes(CancellationToken ct = default);
+
+    /// <summary>#914: la solicitud de baja pendiente, bloqueada (<c>FOR UPDATE</c>) para que dos administradores no la decidan a la vez.</summary>
+    Task<SolicitudBaja?> BajaPendiente(long id, CancellationToken ct = default);
+
+    /// <summary>#914: cierra la solicitud de baja pendiente de la cuenta (si la hay) con la decisión de quien está en sesión.</summary>
+    Task CerrarSolicitudBaja(UsuarioId usuario, bool aprobada, string motivo, CancellationToken ct = default);
 
     /// <summary>#598: los últimos correos que se le mandaron a la cuenta, del más nuevo al más viejo.</summary>
     Task<IReadOnlyList<CorreoEnviado>> CorreosDeUsuario(UsuarioId id, int limite, CancellationToken ct = default);

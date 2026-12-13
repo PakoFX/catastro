@@ -48,6 +48,12 @@ public sealed class CuentasModulo : IModulo
         g.MapPost("/cuentas/actual/eliminacion", EliminarCuenta).WithName("eliminar_cuenta")
             .WithSummary("#837: el ciudadano o la persona moral elimina su cuenta con su contraseña (y su segundo factor reciente, si tiene TOTP). Sin trámites abiertos; suelta el correo y la identidad para registrarse otra vez, cierra las sesiones y borra la cookie.")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(409).ProducesProblem(422);
+        g.MapPost("/cuentas/actual/solicitud-baja", SolicitarBaja).WithName("solicitar_baja")
+            .WithSummary("#914 (RF-CTA-14): el ciudadano o la persona moral pide dar de baja su cuenta, con su motivo y su contraseña (y su segundo factor reciente, si tiene TOTP). La cuenta sigue activa hasta que el Administrador la atiende. Sin trámites abiertos ni otra solicitud pendiente.")
+            .Produces<SolicitudBajaDto>(201).ProducesProblem(401).ProducesProblem(403).ProducesProblem(409).ProducesProblem(422);
+        g.MapGet("/cuentas/actual/solicitud-baja", MiSolicitudBaja).WithName("mi_solicitud_baja")
+            .WithSummary("#914: la última solicitud de baja de quien está en sesión (pendiente, aprobada o rechazada con su motivo), o null si nunca pidió una.")
+            .ProducesProblem(401);
         g.MapPost("/cuentas/recuperar", SolicitarRecuperacion).WithName("solicitar_recuperacion")
             .WithSummary("Pide el enlace para restablecer la contraseña. Siempre 202: no revela si la cuenta existe.");
         g.MapPost("/cuentas/reactivacion/enlace", PedirEnlaceReactivacion).WithName("pedir_enlace_reactivacion")
@@ -166,6 +172,27 @@ public sealed class CuentasModulo : IModulo
         await ServicioCuentas.EliminarCuenta(pg, p, s.Ctx, contrasena, s.Elevada, Origen(http), ct);
         Cookie(http, "", 0);
         return TypedResults.NoContent();
+    }
+
+    private static async Task<Created<SolicitudBajaDto>> SolicitarBaja(SolicitudDeBaja c, Sesion s, Pg pg, PuertosCuentas p, HttpContext http, CancellationToken ct)
+    {
+        Contrasena? contrasena;
+        try
+        {
+            contrasena = Contrasena.Nueva(c.Contrasena ?? "");
+        }
+        catch (ErrorValor)
+        {
+            contrasena = null; // una contraseña sin forma también es incorrecta y cuenta como intento
+        }
+        var solicitud = await ServicioCuentas.SolicitarBaja(pg, p, s.Ctx, c.Motivo, contrasena, s.Elevada, Origen(http), ct);
+        return TypedResults.Created("/api/v1/cuentas/actual/solicitud-baja", SolicitudBajaDto.De(solicitud));
+    }
+
+    private static async Task<Ok<MiSolicitudBaja>> MiSolicitudBaja(Sesion s, Pg pg, CancellationToken ct)
+    {
+        var solicitud = await ServicioCuentas.MiSolicitudBaja(pg, s.Ctx, ct);
+        return TypedResults.Ok(new MiSolicitudBaja(solicitud is null ? null : SolicitudBajaDto.De(solicitud)));
     }
 
     private static async Task<NoContent> CerrarSesion(Sesion s, Pg pg, HttpContext http, CancellationToken ct)

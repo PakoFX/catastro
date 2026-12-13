@@ -285,6 +285,35 @@ public static class ReglasReactivacion
     }
 }
 
+/// <summary>#914 (RF-CTA-14): lo que pide la persona al solicitar la baja de su cuenta.</summary>
+public static class ReglasSolicitudBaja
+{
+    public const int MotivoMinimo = 10;
+
+    public const int MotivoMaximo = 1000;
+
+    /// <summary>El motivo de la persona, sin espacios de más.</summary>
+    public static string Motivo(string? texto)
+    {
+        var limpio = string.Join(' ', (texto ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return limpio.Length switch
+        {
+            < MotivoMinimo => throw new Validacion("motivo", $"Cuéntanos por qué quieres dar de baja tu cuenta (al menos {MotivoMinimo} caracteres)"),
+            > MotivoMaximo => throw new Validacion("motivo", $"El motivo admite hasta {MotivoMaximo} caracteres"),
+            _ => limpio,
+        };
+    }
+
+    /// <summary>Lo que se le dice a quien pide la baja con trámites abiertos.</summary>
+    public static string TramitesAbiertos(string folios) =>
+        $"Tienes trámites abiertos ({folios}). Espera a que terminen o cancélalos antes de pedir la baja de tu cuenta.";
+}
+
+/// <summary>#914: la solicitud de baja de una cuenta, tal como la ve su dueño.</summary>
+/// <param name="Estado">pendiente, aprobada o rechazada.</param>
+/// <param name="MotivoDecision">Lo que dijo el Administrador al decidirla.</param>
+public sealed record SolicitudBajaCuenta(long Id, string Motivo, string Estado, DateTimeOffset PedidaEn, DateTimeOffset? DecididaEn, string? MotivoDecision);
+
 /// <summary>Un rol tal como lo necesita el alta de personal.</summary>
 public sealed record RolCuenta(string Clave, string Nombre, Rol Base);
 
@@ -425,6 +454,15 @@ public interface IRepoCuentas
 
     /// <summary>#681: ¿el token ya se usó y el correo de su cuenta está verificado? Solo lo sabe quien tiene el enlace.</summary>
     Task<bool> TokenUsadoConCorreoVerificado(PropositoToken proposito, byte[] tokenHash, CancellationToken ct = default);
+
+    /// <summary>#914: deja la solicitud de baja de la cuenta si no tiene otra pendiente. <c>null</c> si ya había una.</summary>
+    Task<SolicitudBajaCuenta?> PedirBaja(UsuarioId id, string motivo, CancellationToken ct = default);
+
+    /// <summary>#914: la última solicitud de baja de la cuenta, decidida o no.</summary>
+    Task<SolicitudBajaCuenta?> UltimaSolicitudBaja(UsuarioId id, CancellationToken ct = default);
+
+    /// <summary>#914: los folios de los trámites abiertos de la cuenta, separados por coma, o <c>null</c> si no tiene.</summary>
+    Task<string?> FoliosAbiertos(UsuarioId id, CancellationToken ct = default);
 
     /// <summary>#592: ¿la cuenta ya tiene una solicitud de reactivación sin decidir?</summary>
     Task<bool> TieneReactivacionPendiente(UsuarioId id, CancellationToken ct = default);

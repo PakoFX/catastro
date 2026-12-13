@@ -166,6 +166,21 @@ public sealed record CorreoVerificado(bool YaVerificado);
 /// <param name="Correo">Correo, CURP o RFC de la cuenta (RF-CTA-10).</param>
 public sealed record SolicitudSesion(string Correo, string Contrasena);
 
+/// <summary>#914: el motivo de la baja y la contraseña que confirma que quien la pide es el dueño de la cuenta.</summary>
+/// <param name="Motivo">Por qué quiere dar de baja su cuenta (10 a 1000 caracteres).</param>
+public sealed record SolicitudDeBaja(string? Motivo, string? Contrasena);
+
+/// <summary>#914: la solicitud de baja de la cuenta de quien pregunta.</summary>
+/// <param name="Estado">pendiente, aprobada o rechazada.</param>
+/// <param name="MotivoDecision">Lo que respondió el Administrador, si ya la decidió.</param>
+public sealed record SolicitudBajaDto(long Id, string Motivo, string Estado, DateTimeOffset PedidaEn, DateTimeOffset? DecididaEn, string? MotivoDecision)
+{
+    public static SolicitudBajaDto De(SolicitudBajaCuenta s) => new(s.Id, s.Motivo, s.Estado, s.PedidaEn, s.DecididaEn, s.MotivoDecision);
+}
+
+/// <param name="Solicitud">La última solicitud de baja de la cuenta, o <c>null</c> si nunca pidió una.</param>
+public sealed record MiSolicitudBaja(SolicitudBajaDto? Solicitud);
+
 /// <summary>#837: la contraseña confirma que quien elimina la cuenta es su dueño.</summary>
 public sealed record SolicitudEliminarCuenta(string? Contrasena);
 

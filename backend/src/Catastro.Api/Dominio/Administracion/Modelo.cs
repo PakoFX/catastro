@@ -426,6 +426,20 @@ public sealed record EnlaceCuentaFila(string Proposito, DateTimeOffset Expira, D
         new(e.Proposito, e.Expira, e.UsadoEn, e.UsadoEn is not null ? "usado" : e.Expira <= DateTimeOffset.UtcNow ? "vencido" : "vigente");
 }
 
+/// <summary>#914: una persona pidió dar de baja su cuenta.</summary>
+/// <param name="Usuario">Cuenta que quiere darse de baja.</param>
+/// <param name="Rol">Clave de su rol.</param>
+/// <param name="Motivo">Por qué la quiere dar de baja, con sus palabras.</param>
+public sealed record SolicitudBajaFila(long Id, long Usuario, string Nombre, string Correo, string Rol, string Motivo, DateTimeOffset PedidaEn)
+{
+    public static SolicitudBajaFila De(SolicitudBaja s) =>
+        new(s.Id, s.Usuario.Valor, s.Nombre, s.Correo, s.Rol, s.Motivo, s.PedidaEn);
+}
+
+/// <param name="Aprobar"><c>true</c> da de baja la cuenta; <c>false</c> rechaza la solicitud.</param>
+/// <param name="Motivo">Justificación (5 a 500 caracteres); le llega a la persona y queda en la bitácora.</param>
+public sealed record DecisionBaja(bool Aprobar, string Motivo);
+
 /// <param name="Aprobar"><c>true</c> reactiva la cuenta; <c>false</c> rechaza la solicitud.</param>
 /// <param name="Motivo">Justificación (5 a 500 caracteres); le llega a la persona y queda en la bitácora.</param>
 public sealed record DecisionReactivacion(bool Aprobar, string Motivo);

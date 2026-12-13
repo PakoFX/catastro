@@ -1067,6 +1067,106 @@
         }
       }
     },
+    "/api/v1/cuentas/actual/solicitud-baja": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "#914 (RF-CTA-14): el ciudadano o la persona moral pide dar de baja su cuenta, con su motivo y su contraseña (y su segundo factor reciente, si tiene TOTP). La cuenta sigue activa hasta que el Administrador la atiende. Sin trámites abiertos ni otra solicitud pendiente.",
+        "operationId": "solicitar_baja",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudDeBaja"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Solicitud creada; la cuenta sigue activa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SolicitudBajaDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cuenta del personal, o falta confirmar el segundo factor (segundo-factor-reciente)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Tiene trámites abiertos (dice los folios), ya hay una solicitud pendiente o la cuenta ya está dada de baja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Motivo fuera de 10 a 1000 caracteres, o contraseña incorrecta (cuenta como intento fallido)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "#914: la última solicitud de baja de quien está en sesión (pendiente, aprobada o rechazada con su motivo), o null si nunca pidió una.",
+        "operationId": "mi_solicitud_baja",
+        "responses": {
+          "200": {
+            "description": "La última solicitud, o `solicitud: null`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MiSolicitudBaja"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cuentas/actual/eliminacion": {
       "post": {
         "tags": [
@@ -9692,6 +9792,133 @@
         }
       }
     },
+    "/api/v1/usuarios/solicitudes-baja": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "#914: solicitudes de baja de ciudadanos y personas morales, por decidir, de la más antigua a la más nueva. Permiso `usuario:administrar:todos`.",
+        "operationId": "listar_solicitudes_baja",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaSolicitudesBaja"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usuarios/solicitudes-baja/{id}/decision": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "#914: acepta (da de baja la cuenta, que se puede reactivar) o rechaza la solicitud, con motivo; le avisa por correo.\nPermiso `usuario:administrar:todos` con segundo factor reciente.",
+        "operationId": "decidir_solicitud_baja",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id de la solicitud",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionBaja"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Solicitud decidida"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso o sin segundo factor reciente",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La solicitud no existe o ya se decidió",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Para aceptar: la cuenta ya está dada de baja o tiene trámites abiertos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Motivo fuera de 5 a 500 caracteres",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/usuarios/reactivaciones": {
       "get": {
         "tags": [
@@ -18200,6 +18427,86 @@
           }
         }
       },
+      "SolicitudBajaFila": {
+        "type": "object",
+        "required": [
+          "id",
+          "usuario",
+          "nombre",
+          "correo",
+          "rol",
+          "motivo",
+          "pedida_en"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "usuario": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cuenta que quiere darse de baja."
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "correo": {
+            "type": "string"
+          },
+          "rol": {
+            "type": "string",
+            "description": "Clave de su rol.",
+            "example": "CIU"
+          },
+          "motivo": {
+            "type": "string",
+            "description": "Por qué la quiere dar de baja, con sus palabras."
+          },
+          "pedida_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ListaSolicitudesBaja": {
+        "type": "object",
+        "required": [
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "elementos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SolicitudBajaFila"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1
+          }
+        }
+      },
+      "DecisionBaja": {
+        "type": "object",
+        "required": [
+          "aprobar",
+          "motivo"
+        ],
+        "properties": {
+          "aprobar": {
+            "type": "boolean",
+            "description": "`true` da de baja la cuenta; `false` rechaza la solicitud."
+          },
+          "motivo": {
+            "type": "string",
+            "description": "Justificación (5 a 500 caracteres); le llega a la persona y queda en la bitácora.",
+            "example": "La persona no tiene trámites abiertos y pidió su baja"
+          }
+        }
+      },
       "SolicitudBloqueo": {
         "type": "object",
         "required": [
@@ -18538,6 +18845,88 @@
           },
           "token": {
             "type": "string"
+          }
+        }
+      },
+      "SolicitudDeBaja": {
+        "type": "object",
+        "required": [
+          "motivo",
+          "contrasena"
+        ],
+        "properties": {
+          "motivo": {
+            "type": "string",
+            "description": "Por qué quiere dar de baja su cuenta (10 a 1000 caracteres).",
+            "example": "Ya no uso el catastro y quiero cerrar mi cuenta"
+          },
+          "contrasena": {
+            "type": "string",
+            "description": "Contraseña actual de la cuenta."
+          }
+        }
+      },
+      "SolicitudBajaDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "motivo",
+          "estado",
+          "pedida_en"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string",
+            "description": "pendiente, aprobada o rechazada.",
+            "enum": [
+              "pendiente",
+              "aprobada",
+              "rechazada"
+            ]
+          },
+          "pedida_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidida_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "motivo_decision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Lo que respondió el Administrador, si ya la decidió."
+          }
+        }
+      },
+      "MiSolicitudBaja": {
+        "type": "object",
+        "required": [
+          "solicitud"
+        ],
+        "properties": {
+          "solicitud": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SolicitudBajaDto"
+              }
+            ],
+            "description": "La última solicitud de baja de la cuenta, o `null` si nunca pidió una."
           }
         }
       },
