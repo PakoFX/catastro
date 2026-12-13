@@ -16,7 +16,7 @@ export function PiePagina() {
 
   return (
     <footer className="mt-auto border-t-4 border-progress bg-footer-surface text-table-header-foreground">
-      <Contenedor className="grid gap-10 py-12 md:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1.2fr]">
+      <Contenedor className="grid gap-10 pt-12 pb-24 md:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1.2fr]">
         <div className="flex flex-col gap-4">
           <img src={logo} alt="H. Ayuntamiento de Coatzacoalcos" width={1536} height={312} className="h-10 w-fit" />
           <p className="font-serif text-sh1 font-normal">Catastro Municipal de Coatzacoalcos</p>
@@ -40,7 +40,7 @@ export function PiePagina() {
           <Enlace to="/terminos">Términos de uso</Enlace>
           <Enlace to="/accesibilidad">Accesibilidad</Enlace>
         </Columna>
-        <Columna titulo="Atención">
+        <Columna titulo="¿Necesitas ayuda?">
           <Dato icono={<MapPin />}>
             <div className="flex flex-col gap-0.5">
               <span>Palacio Municipal, planta baja. Centro, Coatzacoalcos, Ver.</span>
@@ -64,7 +64,7 @@ export function PiePagina() {
             />
           </li>
           <Dato icono={<Clock />}>Lunes a viernes de 8:00 a 15:00 h</Dato>
-          <Dato icono={<Phone />}>921 000 0000, ext. 1200</Dato>
+          <Dato icono={<Phone />}><a href="tel:9210000000" className="underline">921 000 0000, ext. 1200</a></Dato>
           <Dato icono={<Mail />}>catastro@pakofx.online</Dato>
         </Columna>
       </Contenedor>

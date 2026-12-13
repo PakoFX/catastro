@@ -45,7 +45,7 @@ function VerificarCorreo() {
           <>
             <CircleX className="size-14 text-destructive" aria-hidden />
             <h1 className="font-serif text-h2 font-normal">No pudimos verificar tu correo</h1>
-            <p className="text-muted-foreground">{interpretarError(error).detalle ?? 'El enlace no es válido, ya se usó o venció.'}</p>
+            <p className="text-muted-foreground">{interpretarError(error).detalle ?? 'Este enlace ya no funciona. Abre el último correo que te enviamos o pide otro enlace.'}</p>
             <ReenviarEnlace />
             <Link to="/ingreso" className="font-semibold text-primary underline">
               Ir a iniciar sesión

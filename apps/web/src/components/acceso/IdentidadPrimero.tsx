@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { Link, useMatch } from '@tanstack/react-router'
 import { ShieldAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
 
+import { BotonAyuda } from '@/components/marco/BotonAyuda'
 import { Contenedor } from '@/components/marco/Contenedor'
 import { Button } from '@/components/ui/button'
 import { getMiIdentidadQueryOptions } from '@/lib/api/endpoints/cuentas/cuentas'
@@ -47,6 +48,7 @@ export function ValidaTuIdentidad({ estado, tipoPersona }: { estado: string; tip
  * {@link ValidaTuIdentidad} en lugar de la pantalla; al personal y a quien ya validó, la pantalla.
  */
 export function RequiereIdentidad({ children }: { children: ReactNode }) {
+  const mapa = useMatch({ from: '/_mapa', shouldThrow: false })
   const sesion = useQuery(consultaSesion()).data?.data
   const aplica = !!sesion && !esPersonal(sesion.rol)
   const consulta = useQuery({ ...getMiIdentidadQueryOptions(), enabled: aplica, retry: false })
@@ -54,5 +56,8 @@ export function RequiereIdentidad({ children }: { children: ReactNode }) {
   // tanto, o si la consulta falla, la pantalla sigue: quien bloquea de verdad es la API (403).
   const i = MiIdentidad.safeParse(consulta.data?.data)
   if (!aplica || !i.success || i.data.probada) return children
-  return <ValidaTuIdentidad estado={i.data.estado} tipoPersona={i.data.tipo_persona} />
+  return <>
+    <ValidaTuIdentidad estado={i.data.estado} tipoPersona={i.data.tipo_persona} />
+    {mapa && <BotonAyuda flotante />}
+  </>
 }

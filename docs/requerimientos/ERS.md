@@ -864,6 +864,8 @@ Ninguno ofrece API pública ni sandbox. Los recibos entran por cuatro vías: arc
 
 ### 13.4 Guías de interfaz
 
+El portal externo ofrece «¿Qué necesitas hacer?» antes de las fichas y «¿Te ayudo?» en todas sus pantallas. El asistente usa opciones predefinidas de las fichas y la Ayuda, sin texto libre ni generación de respuestas. Permite regresar y reiniciar con teclado o pantalla táctil. Las fichas y el verificador son públicos. Para tramitar, orienta a crear la cuenta, validar la identidad o abrir el servicio según RF-CTA-16. Solo «Mi caso es otro» ofrece orientación personal, con teléfono y horario si el canal de mensajes no está disponible. Se aplica la [guía de redacción ciudadana](../redaccion-ciudadana.md).
+
 - **Chips de estado con ancho fijo:** 168 × 26 px, o 112 × 22 px en la variante chica; texto centrado y recortado con elipsis. Todos los estados miden lo mismo.
 - **Formularios sin saltos:** cada campo reserva su fila de ayuda o error (mínimo 19 px). El error cambia el color del borde con una sombra interior, sin cambiar el grosor. Mostrar u ocultar un error no mueve el diseño (medido: 0 px).
 - En los formularios de captura y confirmación, Enter en un campo deja el formulario abierto. El envío se activa con un clic en el botón principal o con Enter o Espacio cuando ese botón tiene el foco. En las áreas de texto, Enter inserta un salto de línea. Los filtros de búsqueda se pueden aplicar con Enter.

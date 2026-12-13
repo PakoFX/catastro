@@ -66,7 +66,7 @@ export function DialogoVincular({ probada, onVinculado }: { probada?: boolean; o
           <DialogDescription>
             {probada
               ? 'Para el predio de otra persona: escribe su CURP o RFC y copia el folio de su último recibo predial. Lo verás cuando acepte desde su cuenta.'
-              : 'Escribe la CURP o RFC del propietario y copia el folio del último recibo predial. Luego elige «Vincular».'}
+              : 'Escribe la CURP o el RFC del propietario y copia el folio del último recibo predial. Después elige «Vincular».'}
           </DialogDescription>
         </DialogHeader>
         {probada === false && (
