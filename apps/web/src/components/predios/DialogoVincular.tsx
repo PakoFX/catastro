@@ -38,13 +38,16 @@ const esquema = z.object({
 export function DialogoVincular({
   probada,
   ajenos = false,
+  abiertoAlInicio = false,
   onVinculado,
 }: {
   probada?: boolean
   ajenos?: boolean
+  /** #955: llega abierto desde el asistente. */
+  abiertoAlInicio?: boolean
   onVinculado: (predio: MiPredioOutput) => void
 }) {
-  const [abierto, setAbierto] = useState(false)
+  const [abierto, setAbierto] = useState(abiertoAlInicio)
   const vincular = useVincular()
   const sugerencias = useSugerenciasVinculacion({ query: { enabled: abierto } })
   const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { identificador: '', folio_recibo: '' } })

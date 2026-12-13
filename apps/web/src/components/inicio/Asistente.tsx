@@ -7,6 +7,7 @@ import { getMiIdentidadQueryOptions } from '@/lib/api/endpoints/cuentas/cuentas'
 import { getMisTramitesQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
 import { MiIdentidad } from '@/lib/api/modelos/miIdentidad.zod'
 import { opciones, type Respuesta } from '@/lib/asistente'
+import { FICHAS_SERVICIOS } from '@/lib/fichas-servicios'
 import { PERMISOS_MIS_TRAMITES, puedeAbrirServicio, tieneAlgunPermiso } from '@/lib/roles'
 import { consultaSesion, esPersonal } from '@/lib/sesion'
 import { ESTADOS_CON_GESTOR, TIPOS_TRAMITE } from '@/lib/tramites'
@@ -20,18 +21,31 @@ export function Contacto() {
   )
 }
 
+/** #955: a dónde lleva la respuesta después de entrar (para `?volver=`). Sin destino propio, al inicio de la cuenta. */
+function rutaDe({ destino, tipo, accion }: Respuesta): string | undefined {
+  if (destino === 'pago' || tipo === 'recibos') return '/recibos'
+  if (destino === 'seguimiento') return '/mis-tramites?pagina=1'
+  if (destino === 'predio' && accion) return `/mis-predios?accion=${accion}`
+  if (tipo) return `/mis-predios?tipo=${tipo}`
+  return undefined
+}
+
 function Resultado({ respuesta }: { respuesta: Respuesta }) {
-  const { destino, tipo, texto } = respuesta
+  const { destino, tipo, texto, accion } = respuesta
   const cuenta = useQuery(consultaSesion())
   const sesion = cuenta.data?.data
   const personal = sesion && esPersonal(sesion.rol)
   const identidad = useQuery({ ...getMiIdentidadQueryOptions(), enabled: !!sesion && !personal, retry: false })
   const datos = MiIdentidad.safeParse(identidad.data?.data)
 
-  const puedeGestor = destino === 'otro' && !!sesion && !personal && datos.success && datos.data.probada
-    && tieneAlgunPermiso(sesion, PERMISOS_MIS_TRAMITES)
+  const puedeTramitar = !!sesion && !personal && datos.success && datos.data.probada && tieneAlgunPermiso(sesion, PERMISOS_MIS_TRAMITES)
+  const puedeGestor = destino === 'otro' && puedeTramitar
   // #956: «Hablar con un Gestor» solo con un trámite que ya está en revisión; la API pone la misma regla.
-  const abiertos = useQuery({ ...getMisTramitesQueryOptions({ abiertos: true, por_pagina: 100 }), enabled: puedeGestor })
+  // #955: «¿Cómo va mi trámite?» abre el expediente si solo tiene uno abierto.
+  const abiertos = useQuery({
+    ...getMisTramitesQueryOptions({ abiertos: true, por_pagina: 100 }),
+    enabled: puedeGestor || (destino === 'seguimiento' && puedeTramitar),
+  })
   const enRevision = (abiertos.data?.data.elementos ?? []).filter((t) => ESTADOS_CON_GESTOR.includes(t.estado))
 
   if (destino === 'otro' && (cuenta.isPending || (sesion && !personal && identidad.isPending) || (puedeGestor && abiertos.isPending))) {
@@ -49,12 +63,24 @@ function Resultado({ respuesta }: { respuesta: Respuesta }) {
     if (!sesion) return <Link to="/registro">Crear mi cuenta</Link>
     if (!datos.success || !datos.data.probada) return <Link to="/identidad">Ir a Mi identidad</Link>
     if (tipo && !puedeAbrirServicio(sesion, tipo)) return <Link to="/ayuda">Consultar la Ayuda</Link>
-    if (destino === 'seguimiento') return <Link to="/mis-tramites" search={{ pagina: 1 }}>Ver mis trámites</Link>
-    if (destino === 'pago' || tipo === 'recibos') return <Link to="/recibos" search={{}}>Abrir mis recibos</Link>
-    return <Link to="/mis-predios" search={{ tipo }}>Abrir mis predios</Link>
+    // #955: cada respuesta abre la acción que la persona busca, no la pestaña general.
+    if (destino === 'seguimiento') {
+      if (abiertos.isPending) return null
+      const lista = abiertos.data?.data.elementos ?? []
+      const [solo] = lista
+      if (lista.length === 1 && solo) return <Link to="/mis-tramites/$folio" params={{ folio: solo.folio }}>Ver mi trámite {solo.folio}</Link>
+      return <Link to="/mis-tramites" search={{ pagina: 1 }}>Ver mis trámites</Link>
+    }
+    if (destino === 'pago') return <Link to="/recibos" search={{}}>Pagar mi predial</Link>
+    if (tipo === 'recibos') return <Link to="/recibos" search={{}}>Ver mis pagos</Link>
+    if (accion === 'vincular') return <Link to="/mis-predios" search={{ accion }}>Vincular mi predio</Link>
+    if (accion === 'alta') return <Link to="/mis-predios" search={{ accion }}>Registrar mi predio</Link>
+    if (accion === 'compra') return <Link to="/mis-predios" search={{ accion }}>Cambiar el propietario</Link>
+    return <Link to="/mis-predios" search={{ tipo }}>Pedir {tipo ? (FICHAS_SERVICIOS[tipo]?.titulo ?? 'el trámite').toLowerCase() : 'el trámite'}</Link>
   }
+  const volver = !sesion && !cuenta.isPending ? rutaDe(respuesta) : undefined
 
-  const accion = siguiente()
+  const boton = siguiente()
   return (
     <>
       <p className="max-w-prose text-lg">{conGestor ? respuesta.conGestor ?? texto : texto}</p>
@@ -70,7 +96,8 @@ function Resultado({ respuesta }: { respuesta: Respuesta }) {
         </div>
       )}
       <div className="flex flex-wrap gap-3">
-        {accion ? <Button asChild>{accion}</Button> : !conGestor && <p role="status">Revisando tu cuenta…</p>}
+        {boton ? <Button asChild>{boton}</Button> : !conGestor && <p role="status">Revisando tu cuenta…</p>}
+        {volver && <Button variant="outline" asChild><Link to="/ingreso" search={{ volver }}>Ya tengo cuenta</Link></Button>}
         {tipo && <Button variant="outline" asChild><Link to="/servicios/$tipo" params={{ tipo }}>Ver requisitos</Link></Button>}
       </div>
     </>

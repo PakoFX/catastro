@@ -23,8 +23,15 @@ const esquema = SolicitudCambioPropietario.extend({
 }).refine((d) => d.porcentaje === 100 || !!d.transmite, { path: ['transmite'], message: 'Escribe la CURP o el RFC de quien transmite' })
 
 /** RF-MOV-11: por compra, herencia o sentencia; no muestra nada del predio hasta que se autoriza. */
-export function DialogoCompra({ onSolicitado }: { onSolicitado: (t: DetalleTramiteOutput) => void }) {
-  const [abierto, setAbierto] = useState(false)
+export function DialogoCompra({
+  abiertoAlInicio = false,
+  onSolicitado,
+}: {
+  /** #955: llega abierto desde el asistente. */
+  abiertoAlInicio?: boolean
+  onSolicitado: (t: DetalleTramiteOutput) => void
+}) {
+  const [abierto, setAbierto] = useState(abiertoAlInicio)
   const solicitar = useSolicitarCambioPropietario()
   const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { clave: '', motivo: 'compra' as const, porcentaje: 100, transmite: '' } })
 
