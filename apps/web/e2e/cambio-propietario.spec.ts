@@ -1,12 +1,13 @@
 import { expect, test } from '@playwright/test'
 
 import { sinBrincos } from './sinBrincos'
+import { datosCuenta } from './datos-cuenta'
 
 const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['predio:ver:propios', 'tramite:solicitar:propios'] }
 const sinPredios = async (page: import('@playwright/test').Page) => {
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: ciudadano }))
   await page.route('**/api/v1/cuentas/identidad', (r) =>
-    r.fulfill({ json: { probada: true, tipo_persona: 'fisica', estado: 'validada', documentos: [] } }),
+    r.fulfill({ json: { probada: true, tipo_persona: 'fisica', estado: 'validada', documentos: [], datos: datosCuenta } }),
   )
   await page.route('**/api/v1/predios/mios', (r) => r.fulfill({ json: [] }))
   await page.route('**/api/v1/predios/mios/seguimientos', (r) => r.fulfill({ json: [] }))

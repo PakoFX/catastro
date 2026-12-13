@@ -14,7 +14,22 @@ namespace Catastro.Api.Dominio.Cuentas;
 public sealed record DocumentoIdentidad(string Clave, string Nombre, DateTimeOffset? SubidoEn);
 
 /// <param name="Estado"><c>sin_enviar</c>, <c>por_revisar</c>, <c>observada</c>, <c>validada</c> o <c>rechazada</c>.</param>
-public sealed record MiIdentidad(bool Probada, string TipoPersona, string Estado, string? Motivo, IReadOnlyList<DocumentoIdentidad> Documentos);
+public sealed record MiIdentidad(bool Probada, string TipoPersona, string Estado, string? Motivo, IReadOnlyList<DocumentoIdentidad> Documentos, DatosCuenta Datos);
+
+/// <summary>#919: los datos de la cuenta que se muestran en «Mi identidad».</summary>
+/// <param name="Nombre">Nombre de la persona o razón social de la persona moral.</param>
+/// <param name="Curp">La de la persona o, en la persona moral, la del representante; la declarada si aún no se prueba.</param>
+/// <param name="Rfc">El RFC; la persona física puede no tenerlo.</param>
+/// <param name="Representante">Solo en la persona moral: nombre del representante legal.</param>
+public sealed record DatosCuenta(
+    string Nombre,
+    string? Curp,
+    string? Rfc,
+    string? Representante,
+    string Correo,
+    bool CorreoVerificado,
+    string Celular,
+    bool CelularVerificado);
 
 /// <param name="Decidio">#721: nombre del Gestor de la última decisión (validar, pedir corrección o rechazar); <c>null</c> si nadie ha decidido.</param>
 /// <param name="DecididaEn">Cuándo decidió.</param>
@@ -181,7 +196,7 @@ public sealed class ServicioIdentidad(Pg pg, IArchivos archivos, Configuracion c
     private static async Task<MiIdentidad> VistaMia(PgTx tx, UsuarioId u, CancellationToken ct)
     {
         var f = await tx.Identidad(u, ct) ?? throw new NoEncontrado("cuenta");
-        return new MiIdentidad(f.Probada, f.TipoPersona, f.Estado, f.Motivo, Lista(f.TipoPersona, await tx.DocumentosIdentidad(u, ct)));
+        return new MiIdentidad(f.Probada, f.TipoPersona, f.Estado, f.Motivo, Lista(f.TipoPersona, await tx.DocumentosIdentidad(u, ct)), await tx.DatosCuenta(u, ct));
     }
 
     public async Task<MiIdentidad> Mia(Contexto ctx, CancellationToken ct)

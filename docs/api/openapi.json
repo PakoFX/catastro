@@ -21758,7 +21758,8 @@
           "probada",
           "tipo_persona",
           "estado",
-          "documentos"
+          "documentos",
+          "datos"
         ],
         "type": "object",
         "properties": {
@@ -21783,8 +21784,61 @@
             "items": {
               "$ref": "#/components/schemas/DocumentoIdentidad"
             }
+          },
+          "datos": {
+            "$ref": "#/components/schemas/DatosCuenta"
           }
         }
+      },
+      "DatosCuenta": {
+        "required": [
+          "nombre",
+          "correo",
+          "correo_verificado",
+          "celular",
+          "celular_verificado"
+        ],
+        "type": "object",
+        "properties": {
+          "nombre": {
+            "type": "string",
+            "description": "Nombre de la persona o razón social de la persona moral."
+          },
+          "curp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "La de la persona o, en la persona moral, la del representante; la declarada si aún no se prueba."
+          },
+          "rfc": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El RFC; la persona física puede no tenerlo."
+          },
+          "representante": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Solo en la persona moral: nombre del representante legal."
+          },
+          "correo": {
+            "type": "string"
+          },
+          "correo_verificado": {
+            "type": "boolean"
+          },
+          "celular": {
+            "type": "string"
+          },
+          "celular_verificado": {
+            "type": "boolean"
+          }
+        },
+        "description": "#919: los datos de la cuenta que se muestran en «Mi identidad»."
       },
       "CasoTramite": {
         "required": [

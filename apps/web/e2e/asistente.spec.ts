@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test'
 
 import { opciones } from '../src/lib/asistente'
 import { tipoServicio } from '../src/lib/fichas-servicios'
+import { datosCuenta, datosMoral } from './datos-cuenta'
 
 const caminos = opciones.flatMap((grupo) => 'opciones' in grupo
   ? grupo.opciones.map((fin) => ({ inicio: grupo.opcion, fin }))
@@ -39,7 +40,7 @@ for (const probada of [false, true]) {
       rol: 'CIU', nombre: 'Ana', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['predio:ver:propios', 'tramite:solicitar:propios'],
     } }))
     await page.route('**/api/v1/cuentas/identidad', (r) => r.fulfill({ json: {
-      probada, tipo_persona: 'fisica', estado: probada ? 'validada' : 'por_revisar', motivo: null, documentos: [],
+      probada, tipo_persona: 'fisica', estado: probada ? 'validada' : 'por_revisar', motivo: null, documentos: [], datos: datosCuenta,
     } }))
     await page.goto('/')
     await page.getByRole('button', { name: '¿Te ayudo?' }).press('Enter')
@@ -65,7 +66,7 @@ test('#922 · una empresa validada llega desde el asistente a la consulta genera
     rol: 'MOR', nombre: 'Empresa', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['tramite:solicitar:instrumento'],
   } }))
   await page.route('**/api/v1/cuentas/identidad', (r) => r.fulfill({ json: {
-    probada: true, tipo_persona: 'moral', estado: 'validada', motivo: null, documentos: [],
+    probada: true, tipo_persona: 'moral', estado: 'validada', motivo: null, documentos: [], datos: datosMoral,
   } }))
   await page.route('**/api/v1/consultas**', (r) => r.fulfill({ json: [] }))
   await page.goto('/')
