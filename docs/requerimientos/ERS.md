@@ -256,7 +256,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 
 | ID | Requerimiento | Prioridad | Estado |
 | --- | --- | --- | --- |
-| RF-ADM-01 | CRUD de usuarios, asignación de roles base, creación de roles personalizados (`identidad.rol_personalizado`) con matriz granular de permisos, catálogos y tarifas con vigencia temporal (`daterange`) | M | Implementado |
+| RF-ADM-01 | CRUD de usuarios, asignación de roles base, creación de roles personalizados (`identidad.rol_personalizado`) con matriz granular de permisos, catálogos (los días inhábiles se registran sueltos o por periodo, de lunes a viernes; cambio del 12 dic 2026, #929) y tarifas con vigencia temporal (`daterange`) | M | Implementado |
 | RF-ADM-02 | Bitácora de auditoría inmutable de solo inserción con hash encadenado SHA-256 sobre cédulas, geometrías, pagos y cambios de roles | M | Implementado |
 | RF-ADM-03 | Verificador público descentralizado por código QR: reporte en tiempo real de estado vigente, vencido, sustituido o cancelado sin requerir sesión | M | Implementado |
 
