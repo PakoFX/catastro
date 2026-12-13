@@ -25,6 +25,7 @@ public sealed record TipoDocumentoCaso(string Clave, string Nombre);
 /// <param name="Movimientos">Historial del caso, del más viejo al más nuevo (ADR-0010). Solo para el personal; <c>null</c> para los demás.</param>
 /// <param name="Devolucion">RF-CAS-04 (#236) y MIG-9 (#308): motivo de la última devolución del Director (cobros, trazo, cédula, constancia o movimiento) mientras el caso no vuelva a él; solo para el personal.</param>
 /// <param name="Retirables">#766: lo que pidió el Gestor y el solicitante aún no sube; se puede retirar si se pidió por error. Solo para el personal.</param>
+/// <param name="SoltarPedido">#926: el Gestor que lo lleva pidió soltarlo y el Director aún no decide. Solo para el personal.</param>
 public sealed record CasoTramite(
     string? Asignado,
     bool Mio,
@@ -38,23 +39,38 @@ public sealed record CasoTramite(
     IReadOnlyList<TipoDocumentoCaso> TiposDocumento,
     IReadOnlyList<MovimientoCaso>? Movimientos,
     string? Devolucion = null,
-    IReadOnlyList<TipoDocumentoCaso>? Retirables = null);
+    IReadOnlyList<TipoDocumentoCaso>? Retirables = null,
+    SoltarPedido? SoltarPedido = null);
+
+/// <summary>#926: la solicitud del Gestor para soltar el caso, mientras el Director decide.</summary>
+public sealed record SoltarPedido(string Gestor, string Motivo, DateTimeOffset PedidoEn);
+
+/// <summary>#926: una solicitud para soltar un caso, en la lista del Director.</summary>
+/// <param name="Abiertos">Casos abiertos que lleva ese Gestor.</param>
+public sealed record SolicitudSoltarCaso(string Folio, TipoTramite Tipo, long GestorId, string Gestor, int Abiertos, string Motivo, DateTimeOffset PedidoEn);
+
+/// <summary>#926: el Director decide la solicitud de soltar el caso.</summary>
+/// <param name="Aprobar"><c>true</c>: el caso pasa a otro Gestor; <c>false</c>: se queda con el mismo.</param>
+/// <param name="Gestor">Al aprobar, el Gestor que lo recibe; <c>null</c>: lo elige el sistema (el que menos casos recibió en el mes).</param>
+/// <param name="Motivo">Obligatorio al rechazar; al aprobar, opcional (queda el motivo del Gestor).</param>
+public sealed record DecisionSoltar(bool Aprobar, long? Gestor, string? Motivo);
 
 /// <summary>#683: un caso que le dieron o le quitaron a quien pregunta, en los últimos 3 días.</summary>
 /// <param name="Recibido"><c>true</c>: se lo asignaron; <c>false</c>: pasó a otro Gestor.</param>
 /// <param name="Por">Quién lo decidió; <c>null</c> si fue el reparto.</param>
 /// <param name="Lleva">Quién lo lleva ahora; <c>null</c> si está libre.</param>
 /// <param name="Nuevo">#916: un trámite que acaba de llegar: libre en la bandeja (24 h) o que el reparto le dio por primera vez.</param>
-public sealed record AvisoCaso(string Folio, TipoTramite Tipo, bool Recibido, string? Por, string? Lleva, string? Motivo, DateTimeOffset CreadoEn, bool DocumentosCorregidos, bool Nuevo = false);
+/// <param name="SoltarRechazado">#926: el Director no aprobó que soltara el caso; sigue siendo suyo.</param>
+public sealed record AvisoCaso(string Folio, TipoTramite Tipo, bool Recibido, string? Por, string? Lleva, string? Motivo, DateTimeOffset CreadoEn, bool DocumentosCorregidos, bool Nuevo = false, bool SoltarRechazado = false);
 
 /// <summary>Un paso del historial del caso (RF-CAS-01, RF-CAS-05, RF-CAS-06).</summary>
-/// <param name="Tipo"><c>tomar</c>, <c>soltar</c>, <c>reparto</c>, <c>reasignar</c>, <c>liberar</c>, <c>devolver</c> (el Director devuelve el caso, con motivo) o <c>reenviar</c> (vuelve a esperar al Director).</param>
+/// <param name="Tipo"><c>tomar</c>, <c>soltar</c> (antes de #926), <c>pedir_soltar</c>, <c>rechazar_soltar</c>, <c>reparto</c>, <c>reasignar</c>, <c>liberar</c>, <c>devolver</c> (el Director devuelve el caso, con motivo) o <c>reenviar</c> (vuelve a esperar al Director).</param>
 /// <param name="De">Gestor que lo llevaba.</param>
 /// <param name="A">Gestor que lo recibe.</param>
 /// <param name="Por">Quién lo hizo; <c>null</c> si fue el sistema.</param>
 public sealed record MovimientoCaso(string Tipo, string? De, string? A, string? Por, string? Motivo, DateTimeOffset CreadoEn);
 
-/// <param name="Motivo">Por qué lo suelta; queda en el historial del caso.</param>
+/// <param name="Motivo">Por qué pide soltarlo; lo lee el Director y queda en el historial del caso.</param>
 public sealed record SolicitudSoltar(string Motivo);
 
 /// <param name="Id">Usuario del Gestor.</param>
@@ -118,8 +134,14 @@ public sealed class CasosModulo : IModulo
             .WithSummary("Asignaciones recientes y expedientes corregidos pendientes de revisión del Gestor. Permiso `documento:revisar:todos`.")
             .ProducesProblem(401).ProducesProblem(403);
         g.MapPost("/caso/soltar", Soltar).WithName("soltar_caso")
-            .WithSummary("RF-CAS-01: el Gestor deja libre un trámite suyo, con motivo.")
+            .WithSummary("RF-CAS-01 (#926): el Gestor pide soltar un caso suyo, con motivo; lo sigue llevando hasta que el Director decide.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapPost("/caso/soltar/decision", DecidirSoltar).WithName("decidir_soltar_caso")
+            .WithSummary("RF-CAS-06 (#926): el Director aprueba (y elige otro Gestor o deja que elija el sistema) o rechaza con motivo la solicitud de soltar el caso. Permiso `caso:reasignar:todos`.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        api.MapGet("/casos/solicitudes-soltar", SolicitudesSoltar).WithName("solicitudes_soltar_casos").WithTags("tramites")
+            .WithSummary("RF-CAS-06 (#926): solicitudes de los Gestores para soltar casos, de la más antigua a la más nueva. Permiso `caso:reasignar:todos`.")
+            .ProducesProblem(401).ProducesProblem(403);
         g.MapPost("/caso/reenviar", Reenviar).WithName("reenviar_a_autorizacion")
             .WithSummary("RF-CAS-04: el Gestor reenvía al Director la baja o el cambio de propietario que le devolvió.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
@@ -181,6 +203,19 @@ public sealed class CasosModulo : IModulo
     {
         s.Exigir(Revisar);
         return TypedResults.Ok(await casos.Soltar(s.Ctx, folio, c.Motivo, ct));
+    }
+
+    private static async Task<Ok<CasoTramite>> DecidirSoltar(string folio, DecisionSoltar d, Sesion s, ServicioCasos casos, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(d);
+        s.Exigir(Reasignar);
+        return TypedResults.Ok(await casos.DecidirSoltar(s.Ctx, folio, d.Aprobar, d.Gestor, d.Motivo, ct));
+    }
+
+    private static async Task<Ok<IReadOnlyList<SolicitudSoltarCaso>>> SolicitudesSoltar(Sesion s, ServicioCasos casos, CancellationToken ct)
+    {
+        s.Exigir(Reasignar);
+        return TypedResults.Ok(await casos.SolicitudesSoltar(s.Ctx, ct));
     }
 
     private static async Task<Ok<CasoTramite>> Reenviar(string folio, Sesion s, ServicioCasos casos, CancellationToken ct)
@@ -410,7 +445,7 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
     public Task<CasoTramite> Tomar(Contexto ctx, string folio, CancellationToken ct) =>
         EnCaso(ctx, folio, (_, _, _) => Task.CompletedTask, ct);
 
-    /// <summary>RF-CAS-01: solo quien lleva el caso lo suelta, y con motivo.</summary>
+    /// <summary>RF-CAS-01 (#926): solo quien lleva el caso pide soltarlo, con motivo; lo sigue llevando hasta que el Director decide.</summary>
     public async Task<CasoTramite> Soltar(Contexto ctx, string folio, string motivo, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
@@ -430,10 +465,71 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
         {
             throw await DeOtro(tx, t, ct);
         }
-        await tx.SoltarCaso(t.Id, actor.UsuarioId, m, ct);
+        switch (await tx.PedirSoltar(t.Id, m, ct))
+        {
+            case "ok":
+                break;
+            case "pendiente":
+                throw new Conflicto("Ya pediste soltar este caso; espera la decisión del Director");
+            case "cerrado":
+                throw new Conflicto("El trámite ya terminó");
+            case "libre":
+                throw new Conflicto("El caso ya está libre");
+            case "ajeno":
+                throw await DeOtro(tx, t, ct);
+            default:
+                throw new Prohibido("solo el Gestor que lleva el caso pide soltarlo");
+        }
         var v = await Vista(tx, folio, actor, ct);
         await tx.Confirmar(ct);
         return v;
+    }
+
+    /// <summary>
+    /// #926 (RF-CAS-06): el Director o el Administrador decide la solicitud de soltar el caso. Aprobada, el caso pasa en
+    /// ese momento al Gestor elegido o al que elija el sistema; rechazada (con motivo), sigue con el mismo. Nunca queda libre.
+    /// </summary>
+    public async Task<CasoTramite> DecidirSoltar(Contexto ctx, string folio, bool aprobar, long? gestor, string? motivo, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        // Rechazar exige motivo; al aprobar es opcional y, si viene, se valida igual.
+        var m = aprobar && string.IsNullOrWhiteSpace(motivo) ? null : MotivoCaso.Exigir(motivo ?? "");
+        var actor = ctx.ExigirRol(Rol.Director, Rol.Administrador);
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var id = await tx.TramiteVisible(folio, ct) ?? throw new NoEncontrado("trámite");
+        switch (await tx.DecidirSoltar(id, aprobar, aprobar && gestor is { } g ? new UsuarioId(g) : null, m, ct))
+        {
+            case "ok":
+                break;
+            case "cerrado":
+                throw new Conflicto("El trámite ya terminó");
+            case "sin_solicitud":
+                throw new Conflicto("Ese caso ya no tiene una solicitud para soltarlo pendiente");
+            case "sin_gestor":
+                throw new Conflicto("No hay otro Gestor activo que pueda recibirlo; elige uno o rechaza la solicitud");
+            case "gestor":
+                throw new Validacion("gestor", "Elige un Gestor activo");
+            case "propio":
+                throw new Validacion("gestor", "Ese Gestor pidió el trámite; no puede llevarlo");
+            case "mismo":
+                throw new Validacion("gestor", "Ese Gestor es quien pidió soltarlo; elige otro");
+            default:
+                throw new Prohibido("solo el Director o el Administrador deciden");
+        }
+        var v = await Vista(tx, folio, actor, ct);
+        await tx.Confirmar(ct);
+        return v;
+    }
+
+    /// <summary>#926: las solicitudes pendientes para soltar casos (Director y Administrador).</summary>
+    public async Task<IReadOnlyList<SolicitudSoltarCaso>> SolicitudesSoltar(Contexto ctx, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        ctx.ExigirRol(Rol.Director, Rol.Administrador);
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var r = await tx.SolicitudesSoltar(ct);
+        await tx.Confirmar(ct);
+        return r;
     }
 
     public Task<CasoTramite> PedirDocumento(Contexto ctx, string folio, string clave, string motivo, CancellationToken ct)

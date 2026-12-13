@@ -209,6 +209,7 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
         var (_, id) = await Cedula(cCiu, ciu);
         await Escenario.Sql("UPDATE tramites.tramite SET estado = 'en_revision', asignado_a = NULL WHERE tramite_id = @id", new { id });
+        await Activos(await Escenario.Usuario(Rol.Director)); // a quién avisar, aunque la base esté recién creada
         var asunto = $"Prueba sin Gestores {Guid.CreateVersion7():N}";
         var sistema = new PgSistema(api.Fuente);
         await using (var tx = await sistema.Iniciar(Contexto.Sistema()))
@@ -222,6 +223,85 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         await using (var tx = await sistema.Iniciar(Contexto.Sistema()))
         {
             Assert.Empty((await tx.AvisoSinGestores(asunto)).Correos);
+        }
+    }
+
+    /// <summary>
+    /// #926 (RF-CAS-01, RF-CAS-06): el Gestor pide soltar el caso y lo sigue llevando; el Director rechaza (sigue con él y
+    /// se le avisa) o aprueba (pasa a otro Gestor elegido o al que elija el sistema). En ningún paso queda sin Gestor.
+    /// </summary>
+    [Fact]
+    public async Task SoltarUnCasoLoApruebaElDirectorYNuncaQuedaLibre()
+    {
+        var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (cGes, ges) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (cOtro, otro) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (cDir, _) = await Escenario.ClienteCon(api, Rol.Director);
+        var (cAdm, _) = await Escenario.ClienteCon(api, Rol.Administrador);
+        await Activos(ges, otro);
+        var (folio, id) = await Cedula(cCiu, ciu);
+        await Escenario.Sql(
+            "UPDATE tramites.tramite SET estado = 'en_revision', asignado_a = @g, asignado_en = now() WHERE tramite_id = @id",
+            new { id, g = ges.Valor });
+        string R(string s) => $"/api/v1/tramites/{folio}{s}";
+        Task<long?> Lleva() => Escenario.Escalar<long?>("SELECT asignado_a FROM tramites.tramite WHERE tramite_id = @id", new { id });
+        async Task<bool> Pendiente(HttpClient quien)
+        {
+            var (e, lista) = await Leer(await quien.GetAsync(U("/api/v1/casos/solicitudes-soltar")));
+            Assert.Equal(HttpStatusCode.OK, e);
+            return lista.EnumerateArray().Any(x => x.GetProperty("folio").GetString() == folio);
+        }
+
+        // Sin solicitud no hay nada que decidir; el Gestor no decide ni ve la lista.
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(cDir, R("/caso/soltar/decision"), new { aprobar = true })).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await cGes.GetAsync(U("/api/v1/casos/solicitudes-soltar"))).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await Post(cGes, R("/caso/soltar"), new { motivo = "Tengo demasiados casos" })).Estado);
+        Assert.Equal(ges.Valor, await Lleva());
+        Assert.True(await Pendiente(cDir));
+        Assert.True(await Pendiente(cAdm));
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(cGes, R("/caso/soltar/decision"), new { aprobar = true })).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(cOtro, R("/caso/soltar/decision"), new { aprobar = false, motivo = "No te lo doy" })).Estado);
+
+        // Rechazar exige motivo; rechazada, sigue con él y le llega el aviso.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(cDir, R("/caso/soltar/decision"), new { aprobar = false })).Estado);
+        var (er, rechazo) = await Post(cDir, R("/caso/soltar/decision"), new { aprobar = false, motivo = "Termina este, ya casi está" });
+        Assert.True(er == HttpStatusCode.OK, rechazo.ToString());
+        Assert.Equal(JsonValueKind.Null, rechazo.GetProperty("soltar_pedido").ValueKind);
+        Assert.Equal(ges.Valor, await Lleva());
+        Assert.False(await Pendiente(cDir));
+        var (_, avisos) = await Leer(await cGes.GetAsync(U("/api/v1/casos/avisos")));
+        var aviso = Assert.Single(avisos.EnumerateArray(), x => x.GetProperty("folio").GetString() == folio);
+        Assert.True(aviso.GetProperty("soltar_rechazado").GetBoolean());
+        Assert.Equal("Termina este, ya casi está", aviso.GetProperty("motivo").GetString());
+
+        // Lo pide otra vez; el Director no se lo puede dar al mismo ni a quien pidió el trámite.
+        Assert.Equal(HttpStatusCode.OK, (await Post(cGes, R("/caso/soltar"), new { motivo = "Me voy de vacaciones el lunes" })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(cDir, R("/caso/soltar/decision"), new { aprobar = true, gestor = ges.Valor })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(cDir, R("/caso/soltar/decision"), new { aprobar = true, gestor = ciu.Valor })).Estado);
+        Assert.Equal(ges.Valor, await Lleva());
+
+        // Aprobada sin elegir: el sistema se lo da a otro Gestor (nunca al que lo soltó) en ese momento.
+        var (ea, aprobado) = await Post(cDir, R("/caso/soltar/decision"), new { aprobar = true });
+        Assert.True(ea == HttpStatusCode.OK, aprobado.ToString());
+        var nuevo = await Lleva();
+        Assert.NotNull(nuevo);
+        Assert.NotEqual(ges.Valor, nuevo);
+        var ultimo = aprobado.GetProperty("movimientos").EnumerateArray().Last();
+        Assert.Equal("reasignar", ultimo.GetProperty("tipo").GetString());
+        Assert.Equal("Se aprobó soltar el caso: Me voy de vacaciones el lunes", ultimo.GetProperty("motivo").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(cDir, R("/caso/soltar/decision"), new { aprobar = true })).Estado);
+        Assert.Equal(0L, await Escenario.Escalar<long>(
+            "SELECT count(*) FROM tramites.caso_movimiento WHERE tramite_id = @id AND tipo IN ('soltar', 'liberar')", new { id }));
+
+        // Quien lo recibió lo pide y el Director elige a quién: vuelve con el primero.
+        var cNuevo = nuevo == otro.Valor ? cOtro : null;
+        if (cNuevo is not null)
+        {
+            Assert.Equal(HttpStatusCode.OK, (await Post(cNuevo, R("/caso/soltar"), new { motivo = "No conozco esa colonia" })).Estado);
+            var (eg, elegido) = await Post(cDir, R("/caso/soltar/decision"), new { aprobar = true, gestor = ges.Valor, motivo = "Regresa con quien lo empezó" });
+            Assert.True(eg == HttpStatusCode.OK, elegido.ToString());
+            Assert.Equal(ges.Valor, await Lleva());
         }
     }
 
@@ -575,6 +655,7 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         Assert.True(er == HttpStatusCode.OK, pr.ToString());
         await NoLoToca(cG1, deG1, id1, g2);
         Assert.Equal(HttpStatusCode.OK, (await Post(cG2, $"/api/v1/tramites/{deG1}/caso/soltar", new { motivo = "Lo regreso al reparto" })).Estado);
+        Assert.Equal(g2.Valor, await Escenario.Escalar<long>("SELECT asignado_a FROM tramites.tramite WHERE tramite_id = @id", new { id = id1 })); // #926
     }
 
     [Fact]

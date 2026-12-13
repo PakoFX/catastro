@@ -11560,7 +11560,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "RF-CAS-01: el Gestor deja libre un trámite suyo, con motivo.",
+        "summary": "RF-CAS-01 (#926): el Gestor pide soltar un caso suyo, con motivo; lo sigue llevando hasta que el Director decide.",
         "operationId": "soltar_caso",
         "parameters": [
           {
@@ -11635,6 +11635,141 @@
           },
           "422": {
             "description": "Falta el motivo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/caso/soltar/decision": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "RF-CAS-06 (#926): el Director aprueba (y elige otro Gestor o deja que elija el sistema) o rechaza con motivo la solicitud de soltar el caso. Permiso `caso:reasignar:todos`.",
+        "operationId": "decidir_soltar_caso",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionSoltar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CasoTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso: solo el Director o el Administrador",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Sin solicitud pendiente, trámite cerrado o sin otro Gestor disponible",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta el motivo o el Gestor no es válido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/casos/solicitudes-soltar": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "RF-CAS-06 (#926): solicitudes de los Gestores para soltar casos, de la más antigua a la más nueva. Permiso `caso:reasignar:todos`.",
+        "operationId": "solicitudes_soltar_casos",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SolicitudSoltarCaso"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso: solo el Director o el Administrador",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -20553,6 +20688,17 @@
               "$ref": "#/components/schemas/TipoDocumentoCaso"
             },
             "description": "#766: lo que pidió el Gestor y el solicitante aún no sube; se puede retirar si se pidió por error. Solo para el personal."
+          },
+          "soltar_pedido": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SoltarPedido"
+              }
+            ],
+            "description": "#926: el Gestor que lo lleva pidió soltarlo y el Director aún no decide. Solo para el personal."
           }
         }
       },
@@ -20704,6 +20850,10 @@
           "nuevo": {
             "type": "boolean",
             "description": "Trámite que acaba de llegar: libre en la bandeja (24 h) o que el reparto le dio por primera vez (#916)."
+          },
+          "soltar_rechazado": {
+            "type": "boolean",
+            "description": "#926: el Director no aprobó que soltara el caso; sigue siendo suyo."
           }
         }
       },
@@ -20774,6 +20924,95 @@
             ]
           },
           "creado_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DecisionSoltar": {
+        "type": "object",
+        "description": "#926: el Director decide la solicitud de soltar el caso.",
+        "required": [
+          "aprobar"
+        ],
+        "properties": {
+          "aprobar": {
+            "type": "boolean",
+            "description": "`true`: el caso pasa a otro Gestor; `false`: se queda con el mismo."
+          },
+          "gestor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Al aprobar, el Gestor que lo recibe; `null`: lo elige el sistema (el que menos casos recibió en el mes)."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Obligatorio al rechazar; al aprobar, opcional (queda el motivo del Gestor)."
+          }
+        }
+      },
+      "SoltarPedido": {
+        "type": "object",
+        "description": "#926: la solicitud del Gestor para soltar el caso, mientras el Director decide.",
+        "required": [
+          "gestor",
+          "motivo",
+          "pedido_en"
+        ],
+        "properties": {
+          "gestor": {
+            "type": "string"
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "pedido_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SolicitudSoltarCaso": {
+        "type": "object",
+        "description": "#926: una solicitud para soltar un caso, en la lista del Director.",
+        "required": [
+          "folio",
+          "tipo",
+          "gestor_id",
+          "gestor",
+          "abiertos",
+          "motivo",
+          "pedido_en"
+        ],
+        "properties": {
+          "folio": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string"
+          },
+          "gestor_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "gestor": {
+            "type": "string"
+          },
+          "abiertos": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Casos abiertos que lleva ese Gestor."
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "pedido_en": {
             "type": "string",
             "format": "date-time"
           }
