@@ -57,11 +57,12 @@ async function simular(page: Page, sesion: object = ciudadano, identidad: object
 
 for (const [ruta, nombre] of [['/mis-predios', 'Mis predios'], ['/mis-tramites', 'Mis trámites'], ['/recibos', 'Mis recibos']]) {
   test(`RF-CTA-16 · sin validar, «${nombre}» pide validar la identidad y lleva a «Mi identidad»`, async ({ page }) => {
-    await simular(page, ciudadano, { ...enRevision, estado: 'sin_enviar', documentos: [] })
+    // #958: sin entregar la INE ni siquiera se llega aquí; en revisión, la pantalla pide esperar la validación.
+    await simular(page)
     await page.goto('/')
     await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: nombre }).click()
     await expect(page.getByRole('heading', { name: 'Antes valida tu identidad' })).toBeVisible()
-    await expect(page.getByText('Sube tu INE (frente y reverso).')).toBeVisible()
+    await expect(page.getByText('Ya recibimos tus documentos. Un Gestor los está revisando')).toBeVisible()
     await page.getByRole('link', { name: 'Ir a Mi identidad' }).click()
     await expect(page).toHaveURL(/\/identidad$/)
     await expect(page.getByRole('heading', { name: 'Mi identidad' })).toBeVisible()
