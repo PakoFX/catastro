@@ -26,6 +26,7 @@ async function preparar(page: Page, sesion: object, estado = 'en_revision') {
     r.fulfill({ json: { asignado: s.asignado, mio: s.mio, falta_aceptar: false, visitas: [], tipos_documento: [], movimientos: [], devolucion: null } }),
   )
   await page.route(`${TRAMITE}/documentos/revisiones`, (r) => r.fulfill({ json: [] }))
+  await page.route('**/api/v1/consultas?**', (r) => r.fulfill({ json: [] }))
   return { s, detalle }
 }
 
