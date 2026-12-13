@@ -102,6 +102,7 @@ public sealed class ServicioPredial(Pg pg, IReloj reloj)
         ArgumentNullException.ThrowIfNull(ctx);
         var actor = ctx.ExigirActor();
         await using var tx = await pg.Iniciar(ctx, ct);
+        await tx.ExigirIdentidad(actor, ct); // #913
         var p = await tx.PredioParaTramite(uuid, ct) ?? throw new NoEncontrado("predio");
         // Uno a la vez por predio: dos personas no abren la misma deuda.
         await tx.BloquearPredial(p.PredioId, ct);

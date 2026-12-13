@@ -910,7 +910,10 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(0L, await c.ExecuteScalarAsync<long>("SELECT count(*) FROM padron.persona WHERE curp = @otra", new { otra }));
     }
 
-    /// <summary>RF-CTA-13: quien ya está en el padrón crea su cuenta sin cambiar sus datos y no ve nada hasta probar quién es.</summary>
+    /// <summary>
+    /// RF-CTA-13: quien ya está en el padrón crea su cuenta sin cambiar sus datos y no ve nada hasta probar quién es.
+    /// #913: el folio ya no lo prueba; sin la identidad confirmada no vincula, y confirmada ve sus predios sin folio.
+    /// </summary>
     [Fact]
     public async Task Rf_Cta_13_CuentaDeQuienYaEstaEnElPadron()
     {
@@ -960,19 +963,30 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(2L, await Enlaces());
         Assert.Equal(HttpStatusCode.OK, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) })).Estado);
 
-        // Entra, pero no ve su predio hasta dar el folio de su recibo.
+        // Entra, pero no ve su predio ni lo vincula con el folio: primero confirma su identidad (#913).
         var usuario = new UsuarioId(await c.ExecuteScalarAsync<long>("SELECT usuario_id FROM seguridad.usuario WHERE correo = @correo::citext", new { correo }));
         var cookie = $"catastro_sesion={await Escenario.Sesion(usuario, Rol.Ciudadano)}";
         Assert.Equal(HttpStatusCode.NotFound, (await Pedir("GET", $"/api/v1/predios/{uuid}", cookie)).Estado);
-        Assert.Equal(HttpStatusCode.OK, (await Pedir("POST", "/api/v1/predios/vincular", cookie, new { curp, folio_recibo = folio })).Estado);
+        var (pendiente, problema) = await Pedir("POST", "/api/v1/predios/vincular", cookie, new { curp, folio_recibo = folio });
+        Assert.Equal((HttpStatusCode.Forbidden, "identidad-pendiente"), (pendiente, problema.GetProperty("type").GetString()));
+        Assert.Equal(HttpStatusCode.NotFound, (await Pedir("GET", $"/api/v1/predios/{uuid}", cookie)).Estado);
+        // Un Gestor valida su INE en «Mi identidad»: la cuenta se une a su persona y ve su predio sin folio.
+        var (_, gestor) = await Escenario.ClienteCon(api, Rol.Gestor);
+        await using (var tx = await c.BeginTransactionAsync())
+        {
+            await c.ExecuteAsync("SELECT set_config('app.usuario_id', @g, true), set_config('app.rol', 'GES', true)",
+                new { g = gestor.Valor.ToString(System.Globalization.CultureInfo.InvariantCulture) }, tx);
+            Assert.Null(await c.ExecuteScalarAsync<string?>("SELECT seguridad.probar_identidad(@u)", new { u = usuario.Valor }, tx));
+            await tx.CommitAsync();
+        }
         Assert.Equal(HttpStatusCode.OK, (await Pedir("GET", $"/api/v1/predios/{uuid}", cookie)).Estado);
         Assert.Equal((true, persona), await c.QuerySingleAsync<(bool, long)>("SELECT identidad_probada, persona_id FROM seguridad.usuario WHERE usuario_id = @u", new { u = usuario.Valor }));
 
-        // El que se adelantó, aun con CURP y folio, ya no puede tomar esa identidad ni ve el predio.
+        // El que se adelantó, aun con CURP y folio, no vincula nada (no ha confirmado su identidad) ni ve el predio.
         await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(verificacionAjena) });
         var otro = new UsuarioId(await c.ExecuteScalarAsync<long>("SELECT usuario_id FROM seguridad.usuario WHERE correo = @ajeno::citext", new { ajeno }));
         var cookieAjena = $"catastro_sesion={await Escenario.Sesion(otro, Rol.Ciudadano)}";
-        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", "/api/v1/predios/vincular", cookieAjena, new { curp, folio_recibo = folio })).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", "/api/v1/predios/vincular", cookieAjena, new { curp, folio_recibo = folio })).Estado);
         Assert.Equal(HttpStatusCode.NotFound, (await Pedir("GET", $"/api/v1/predios/{uuid}", cookieAjena)).Estado);
 
         // Con la CURP se entra a la cuenta que la probó.

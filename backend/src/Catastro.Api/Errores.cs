@@ -49,6 +49,8 @@ public static partial class Problemas
         NoEncontrado => new("no-encontrado", "No encontramos lo que buscas", 404),
         NoAutenticado => new("no-autenticado", "Inicia sesión para continuar", 401),
         SegundoFactorVencido v => new("segundo-factor-reciente", "Confirma tu identidad para continuar", 403, v.Message),
+        IdentidadPendiente => new("identidad-pendiente", "Primero confirma tu identidad", 403,
+            "Envía tus documentos en «Mi identidad». Cuando un Gestor los valide, podrás hacer trámites y vincular tus predios."),
         Prohibido p => new("prohibido", "No tienes permiso para esta operación", 403, p.Motivo),
         SeparacionFunciones s => new("prohibido", "No tienes permiso para esta operación", 403, s.Motivo),
         TransicionInvalida t => new("conflicto-estado", "La operación no es posible en el estado actual", 409, t.Message),

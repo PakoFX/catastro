@@ -939,6 +939,42 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     }
 
     /// <summary>
+    /// #913 (RF-CTA-13): sin la identidad confirmada, el ciudadano y la persona moral no inician ningún trámite: cédula,
+    /// constancia, alta, movimiento, cambio de propietario ni pago de predial. Responde 403 identidad-pendiente y no
+    /// queda nada. Confirmada, la misma cédula procede.
+    /// </summary>
+    [Theory]
+    [InlineData(Rol.Ciudadano)]
+    [InlineData(Rol.Moral)]
+    public async Task Rf_Cta_913_SinIdentidadConfirmadaNoHayTramites(Rol rol)
+    {
+        var (cc, usuario, persona) = await Con(api, rol);
+        var (predioId, predio) = await Escenario.Predio(persona);
+        await Escenario.AsignarClave(predioId);
+        var clave = await Escalar<string>("SELECT clave_catastral::text FROM cartografia.predio WHERE predio_id = @predioId", new { predioId });
+        await Escenario.Sql("UPDATE seguridad.usuario SET identidad_probada = false WHERE usuario_id = @u", new { u = usuario.Valor });
+        async Task<long> Tramites() => await Escalar<long>("SELECT count(*) FROM tramites.tramite WHERE solicitante_id = @u", new { u = usuario.Valor });
+
+        foreach (var (ruta, cuerpo) in new (string, object)[]
+        {
+            ("/api/v1/tramites", new { tipo = "cedula", predio }),
+            ("/api/v1/tramites", new { tipo = "no_adeudo", predio }),
+            ("/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "123", colonia_id = await Colonia(), domicilio = "Calle Prueba 12" }),
+            ("/api/v1/tramites/movimiento", new { tipo = "baja", predios = new[] { predio }, causa = "duplicado" }),
+            ("/api/v1/tramites/cambio-propietario", new { clave }),
+            ($"/api/v1/predios/{predio}/predial/pago", new { cuantos = 1 }),
+        })
+        {
+            var (e, p) = await Pedir(cc, "POST", ruta, cuerpo);
+            Assert.True(e == HttpStatusCode.Forbidden && p.GetProperty("type").GetString() == "identidad-pendiente", $"{ruta}: {e} {p}");
+        }
+        Assert.Equal(0L, await Tramites());
+
+        await Escenario.Sql("UPDATE seguridad.usuario SET identidad_probada = true WHERE usuario_id = @u", new { u = usuario.Valor });
+        Assert.Equal(HttpStatusCode.Created, (await Pedir(cc, "POST", "/api/v1/tramites", new { tipo = "cedula", predio })).Estado);
+    }
+
+    /// <summary>
     /// #871: un predio no tiene a la vez un movimiento (baja, fusión o subdivisión) y una cédula o constancia en curso.
     /// Con uno abierto, el otro responde 409; cancelado el primero, el otro procede.
     /// </summary>

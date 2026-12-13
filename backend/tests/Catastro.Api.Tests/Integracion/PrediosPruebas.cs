@@ -1089,7 +1089,8 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 
     /// <summary>
     /// EVE-8 (RF-VIN-05): los predios se sugieren por la CURP o el RFC que declaró la cuenta, con datos mínimos y sin
-    /// dar acceso. No se sugiere lo que ya ve ni lo de un dueño que probó su identidad con otra cuenta.
+    /// dar acceso. No se sugiere lo que ya ve ni lo de un dueño que probó su identidad con otra cuenta. #913: sin la
+    /// identidad confirmada no hay sugerencias (identidad-pendiente).
     /// </summary>
     [Fact]
     public async Task Eve_8_SugerenciasPorCurpYRfc()
@@ -1112,6 +1113,9 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         // Por CURP: se sugiere con colonia, tipo y los últimos 4 dígitos, pero el predio sigue sin verse.
         var (curp, _, uuid) = await PredioVinculable();
         var (sc, cuenta) = await Declara(curp, null);
+        var pendiente = await Get(sc, Ruta);
+        Assert.Equal((HttpStatusCode.Forbidden, "identidad-pendiente"), (pendiente.Estado, pendiente.Json.GetProperty("type").GetString()));
+        await Escenario.Sql("UPDATE seguridad.usuario SET identidad_probada = true WHERE persona_id = @p", new { p = cuenta.Valor });
         var r = await Get(sc, Ruta);
         Assert.Equal(HttpStatusCode.OK, r.Estado);
         Assert.Equal(curp, r.Json.GetProperty("identificador").GetString());
@@ -1133,7 +1137,8 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             "INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, curp, rfc) VALUES ('fisica', 'Dueño', 'Con RFC', @curp, @rfc) RETURNING persona_id",
             new { curp = Escenario.CurpUnica().Valor, rfc = "A" + rfc });
         var (_, uuidRfc) = await PredioActivo(new PersonaId(dueno));
-        var (sr, _) = await Declara(Escenario.CurpUnica().Valor, "A" + rfc);
+        var (sr, cuentaRfc) = await Declara(Escenario.CurpUnica().Valor, "A" + rfc);
+        await Escenario.Sql("UPDATE seguridad.usuario SET identidad_probada = true WHERE persona_id = @p", new { p = cuentaRfc.Valor });
         r = await Get(sr, Ruta);
         Assert.Equal("A" + rfc, r.Json.GetProperty("identificador").GetString());
         Assert.Equal(await TerminaEn(uuidRfc), Assert.Single(r.Json.GetProperty("predios").EnumerateArray()).GetProperty("termina_en").GetString());
@@ -1177,9 +1182,15 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             return (http, persona);
         }
         var (sc, cuenta) = await Cuenta(true);
-        var (homonimo, _) = await Cuenta(true);
-        var (otroNombre, _) = await Cuenta(false);
+        var (homonimo, cuentaHomonimo) = await Cuenta(true);
+        var (otroNombre, cuentaOtro) = await Cuenta(false);
         var (ges, _) = await Con(Rol.Gestor);
+
+        // #913: sin la identidad confirmada no se pide nada; ya confirmada, sigue la regla de EVE-8.
+        var pendiente = await Post(sc, Ruta, new { folio_recibo = folio });
+        Assert.Equal((HttpStatusCode.Forbidden, "identidad-pendiente"), (pendiente.Estado, pendiente.Json.GetProperty("type").GetString()));
+        await Escenario.Sql("UPDATE seguridad.usuario SET identidad_probada = true WHERE persona_id = ANY(@p)",
+            new { p = new[] { cuenta.Valor, cuentaHomonimo.Valor, cuentaOtro.Valor } });
 
         // Folio que no es de un predio a su nombre: 422 y cuenta como intento fallido.
         var mal = await Post(sc, Ruta, new { folio_recibo = "TES-1999-0000000" });
@@ -1239,7 +1250,7 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (curp, folio, uuid) = await PredioVinculable();
         var dueno = await Uno<long>("SELECT persona_id FROM padron.persona WHERE curp = @curp", new { curp });
         var (sc, yo) = await Con(Rol.Ciudadano);
-        // La cuenta declaró esa CURP: es quien dice ser, y con el folio prueba su identidad.
+        // #913: la cuenta que declaró esa CURP pero no ha confirmado su identidad no vincula: el folio ya no la prueba.
         await Escenario.Sql("UPDATE seguridad.usuario SET identidad_probada = false WHERE persona_id = @yo", new { yo = yo.Valor });
         await Escenario.Sql(
             """
@@ -1247,13 +1258,18 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
              WHERE persona_id = @yo
             """,
             new { curp, yo = yo.Valor });
+        var pendiente = await Post(sc, "/api/v1/predios/vincular", new { curp, folio_recibo = folio });
+        Assert.Equal((HttpStatusCode.Forbidden, "identidad-pendiente"), (pendiente.Estado, pendiente.Json.GetProperty("type").GetString()));
+        Assert.Equal(0L, await Uno<long>("SELECT count(*) FROM seguridad.intento_vinculacion WHERE usuario_id = (SELECT usuario_id FROM seguridad.usuario WHERE persona_id = @yo)", new { yo = yo.Valor }));
+        Assert.Equal(HttpStatusCode.NotFound, (await Get(sc, $"/api/v1/predios/{uuid}")).Estado);
 
+        // Ya confirmada (un Gestor validó su INE): la cuenta es esa persona y el folio liga el predio.
+        await Escenario.Sql("UPDATE seguridad.usuario SET persona_id = @dueno, identidad_probada = true WHERE persona_id = @yo", new { dueno, yo = yo.Valor });
         var mal = await Post(sc, "/api/v1/predios/vincular", new { curp, folio_recibo = "TES-1999-0000000" });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, mal.Estado);
         Assert.Equal(JsonValueKind.String, mal.Json.GetProperty("campos").GetProperty("folio_recibo").ValueKind);
         // El folio de un recibo anterior tampoco: solo el del último.
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(sc, "/api/v1/predios/vincular", new { curp, folio_recibo = folio.Replace("2026", "2025", StringComparison.Ordinal) })).Estado);
-        Assert.Equal(HttpStatusCode.NotFound, (await Get(sc, $"/api/v1/predios/{uuid}")).Estado); // sin vincular no se ve
 
         var cuerpo = new { curp, folio_recibo = $"  {folio.ToLowerInvariant()} " }; // #641: en minúsculas también
         var ok = await Post(sc, "/api/v1/predios/vincular", cuerpo);

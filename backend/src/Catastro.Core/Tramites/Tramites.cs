@@ -463,6 +463,9 @@ public sealed record FiltroTramites(EstadoTramite? Estado, TipoTramite? Tipo, bo
 /// <summary>Persistencia de trámites. La implementa la transacción.</summary>
 public interface IRepoTramites
 {
+    /// <summary>#913: la cuenta ya confirmó su identidad en «Mi identidad» (o es del padrón desde antes).</summary>
+    Task<bool> IdentidadProbada(UsuarioId usuario, CancellationToken ct = default);
+
     /// <summary>Inserta trámite + <c>tramite_predio</c> + primer <c>tramite_evento</c> y encola el aviso. Devuelve id y folio.</summary>
     Task<(TramiteId Id, string Folio)> CrearTramite(NuevoTramite nuevo, CancellationToken ct = default);
 
@@ -565,4 +568,19 @@ public interface IRepoAperturaMovimientos
 
     /// <summary>RF-COB-01: los cobros propuestos esperan la decisión del Director; el expediente ya no se reabre.</summary>
     Task<bool> CobrosConElDirector(TramiteId tramite, CancellationToken ct = default);
+}
+
+/// <summary>#913 (RF-CTA-13): sin la identidad confirmada, el ciudadano y la persona moral no inician trámites.</summary>
+public static class ReglasIdentidadCuenta
+{
+    /// <summary>Se llama al inicio de cada solicitud, antes de buscar predios, para responder «identidad pendiente» y no «no encontrado».</summary>
+    public static async Task ExigirIdentidad(this IRepoTramites tx, Actor actor, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(tx);
+        ArgumentNullException.ThrowIfNull(actor);
+        if (actor.Rol is Rol.Ciudadano or Rol.Moral && !await tx.IdentidadProbada(actor.UsuarioId, ct))
+        {
+            throw new IdentidadPendiente();
+        }
+    }
 }

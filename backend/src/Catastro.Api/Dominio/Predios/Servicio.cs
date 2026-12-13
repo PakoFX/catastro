@@ -92,9 +92,9 @@ public static class ServicioPredios
         ArgumentNullException.ThrowIfNull(almacen);
         var actor = ctx.ExigirActor();
         await using var tx = await almacen.Iniciar(ctx, ct);
-        if (actor.Rol == Rol.Moral && !await tx.IdentidadProbada(actor.UsuarioId, ct))
+        if (actor.Rol is Rol.Ciudadano or Rol.Moral && !await tx.IdentidadProbada(actor.UsuarioId, ct))
         {
-            throw new Prohibido("tu cuenta de persona moral aún no está validada");
+            throw new IdentidadPendiente(); // #913
         }
         var r = await tx.PrediosSugeridos(ct);
         await tx.Confirmar(ct);
@@ -116,9 +116,9 @@ public static class ServicioPredios
         ArgumentNullException.ThrowIfNull(folioRecibo);
         var actor = ctx.ExigirActor();
         await using var tx = await almacen.Iniciar(ctx, ct);
-        if (actor.Rol == Rol.Moral && !await tx.IdentidadProbada(actor.UsuarioId, ct))
+        if (actor.Rol is Rol.Ciudadano or Rol.Moral && !await tx.IdentidadProbada(actor.UsuarioId, ct))
         {
-            throw new Prohibido("tu cuenta de persona moral aún no está validada");
+            throw new IdentidadPendiente(); // #913
         }
         // EVE-10: el conteo toma un candado por cuenta; los intentos simultáneos se forman y no pasan del máximo.
         var desde = reloj.Ahora().AddMinutes(-ReglasPredio.VentanaVincularMin);
@@ -132,9 +132,8 @@ public static class ServicioPredios
                 "folio_recibo",
                 "Los datos no coinciden con ningún predio. Revisa la CURP/RFC y el folio del último recibo");
         }
-        // RF-CTA-13: conocer el folio de un recibo propio prueba la identidad de quien ya estaba en el padrón.
-        var declaro = await tx.DeclaroSer(actor.UsuarioId, candidato.PropietarioId, ct);
-        if (declaro is null && !await tx.EsMiPersona(candidato.PropietarioId, ct))
+        // #913: el folio ya no prueba la identidad; para llegar aquí la cuenta ya la confirmó en «Mi identidad».
+        if (!await tx.EsMiPersona(candidato.PropietarioId, ct))
         {
             // Ya lo ve (es copropietario, o el dueño ya aceptó): no hay nada que pedir.
             var visto = await tx.MiPredio(candidato.PredioId, ct);
@@ -155,17 +154,6 @@ public static class ServicioPredios
             return visto;
         }
         await tx.VincularPredio(actor.PersonaId, candidato, ct);
-        if (declaro is var (declarado, padron))
-        {
-            if (!Nombres.Coinciden(declarado, padron))
-            {
-                throw new Conflicto("Tu nombre no coincide con el del padrón; pide al Gestor que valide tu identidad");
-            }
-            if (await tx.ProbarIdentidad(actor.UsuarioId, ct) is { } motivo)
-            {
-                throw new Conflicto(motivo);
-            }
-        }
         await tx.RegistrarIntentoVinculacion(actor.UsuarioId, true, ct);
         var predio = await tx.MiPredio(candidato.PredioId, ct) ?? throw new NoEncontrado("predio");
         await tx.Confirmar(ct);

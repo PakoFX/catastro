@@ -61,6 +61,7 @@ public static class ServicioOrdenes
             throw new Validacion("colonia_id", "Elige la colonia o marca tu terreno en el mapa");
         }
         await using var tx = await almacen.Iniciar(ctx, ct);
+        await tx.ExigirIdentidad(actor, ct);
         // La colonia sale del punto; si la persona eligió otra que no le queda cerca, se le dice cuál es.
         var colonia = s.Colonia;
         if (s.Punto is [var lng, var lat])
@@ -153,6 +154,7 @@ public static class ServicioOrdenes
             throw new Validacion("predios", "Elige de 1 a 10 predios");
         }
         await using var tx = await almacen.Iniciar(ctx, ct);
+        await tx.ExigirIdentidad(actor, ct);
         var ids = new List<PredioId>();
         PersonaId? titular = null;
         var encontrados = new List<PredioParaTramite>();
@@ -747,6 +749,7 @@ public static class ServicioOrdenes
             throw new Validacion("transmite", "Escribe la CURP o el RFC de quien te transmite su parte");
         }
         await using var tx = await almacen.Iniciar(ctx, ct);
+        await tx.ExigirIdentidad(actor, ct);
         // #641: nadie se transmite a sí mismo. Se compara con sus propios datos, así que no revela nada del predio.
         if (transmite is not null && await tx.EsDeQuienPide(transmite, ct))
         {

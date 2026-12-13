@@ -29,6 +29,7 @@ public static class ServicioTramites
             throw new Validacion("tipo", "En línea solo se solicita cédula catastral o constancia de no adeudo");
         }
         await using var tx = await almacen.Iniciar(ctx, ct);
+        await tx.ExigirIdentidad(actor, ct);
         var p = await tx.PredioParaTramite(predio, ct) ?? throw new NoEncontrado("predio");
         await tx.BloquearPredio($"predio:{p.PredioId.Valor}", ct);
         if (await tx.TramiteAbierto(p.PredioId, tipo, ct) is { } folioAbierto)

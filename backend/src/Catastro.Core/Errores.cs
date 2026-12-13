@@ -41,6 +41,12 @@ public sealed class Prohibido(string motivo) : ErrorDominio(motivo)
 /// </summary>
 public sealed class SegundoFactorVencido() : ErrorDominio("confirma otra vez tu segundo factor para esta operación");
 
+/// <summary>
+/// #913 (RF-CTA-13): el ciudadano o la persona moral todavía no confirma su identidad en «Mi identidad». Sin ella no
+/// inicia trámites ni vincula predios. La web lo reconoce por su tipo y lleva a «Mi identidad».
+/// </summary>
+public sealed class IdentidadPendiente() : ErrorDominio("primero confirma tu identidad en «Mi identidad»");
+
 /// <summary>ERS §4.2: quien captura no autoriza, el editor no autoriza sus trazos…</summary>
 public sealed class SeparacionFunciones(string motivo) : ErrorDominio(motivo)
 {
