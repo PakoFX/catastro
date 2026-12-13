@@ -46,7 +46,8 @@ export function Encabezado() {
     <header className="relative z-10 bg-card text-ink dark:text-card-foreground">
       <BarraAccesibilidad />
       <div className="bg-card">
-        {/* #773: en teléfono va como la barra del personal: logotipo y cuenta en un renglón y los enlaces en una tira que se desliza de lado. */}
+        {/* #773, #957: logotipo y cuenta siempre en el mismo renglón, la cuenta pegada a la derecha. Hasta tableta los enlaces van en una tira
+            debajo que se desliza de lado; en escritorio, entre el logotipo y la cuenta, sin empujarla. */}
         <Contenedor className="flex min-h-16 flex-wrap items-center gap-x-2 gap-y-1 py-2 md:gap-x-4">
           <Link to="/" className="flex shrink-0 items-center rounded-md focus-visible:outline-2 focus-visible:outline-brand-wine dark:focus-visible:outline-ring">
             <span className="sr-only">Ir al inicio:</span>
@@ -55,7 +56,7 @@ export function Encabezado() {
           </Link>
           <nav
             aria-label="Principal"
-            className="order-last -mx-1 flex basis-full items-center gap-1 overflow-x-auto px-1 py-0.5 md:order-none md:mx-0 md:ml-auto md:basis-auto md:flex-wrap md:overflow-visible md:p-0"
+            className="order-last -mx-1 flex basis-full items-center gap-1 overflow-x-auto px-1 py-0.5 lg:order-none lg:mx-0 lg:min-w-0 lg:flex-1 lg:basis-0 lg:flex-wrap lg:justify-end lg:overflow-visible lg:p-0"
           >
             {navega && <Link to="/" className={enlace} activeProps={{ className: 'active' }} activeOptions={{ exact: true }}>Inicio</Link>}
             <Link to="/verificar" className={enlace} activeProps={{ className: 'active' }}>Verificar documento</Link>
@@ -66,7 +67,7 @@ export function Encabezado() {
             {personal && !verificando && <Button asChild className="shrink-0"><Link to="/personal">Ir al backoffice</Link></Button>}
           </nav>
           {!(personal && !verificando) && (
-            <div className="ml-auto flex min-w-0 flex-1 items-center justify-end md:ml-0 md:flex-none">
+            <div className="ml-auto flex min-w-0 flex-1 items-center justify-end lg:ml-0 lg:flex-none lg:shrink-0">
               {sesion && verificando ? (
                 <Button onClick={() => cerrar.mutate()} disabled={cerrar.isPending}>
                   Cancelar inicio de sesión
