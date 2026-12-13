@@ -1329,7 +1329,10 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.Forbidden, (await Post(sv, "/api/v1/predios/vincular", new { curp, folio_recibo = folio })).Estado);
     }
 
-    /// <summary>#638 (RF-VIN-01): con la CURP de otra persona no se ve nada hasta que el dueño acepta, y puede retirarlo.</summary>
+    /// <summary>
+    /// #638 (RF-VIN-01): la persona moral, con la CURP de otra persona, no ve nada hasta que el dueño acepta, y él puede
+    /// retirarlo. Al ciudadano eso ya no le aplica (#959).
+    /// </summary>
     [Fact]
     public async Task Rf_Vin_01_ConDatosAjenosElDuenoDebeAceptar()
     {
@@ -1338,7 +1341,7 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var persona = await Uno<long>("SELECT persona_id FROM padron.persona WHERE curp = @curp", new { curp });
         var (dueno, cuentaDueno) = await Con(Rol.Ciudadano);
         await Escenario.Sql("UPDATE seguridad.usuario SET persona_id = @persona WHERE persona_id = @p", new { persona, p = cuentaDueno.Valor });
-        var (otro, _) = await Con(Rol.Ciudadano);
+        var (otro, _) = await Con(Rol.Moral);
         var cuerpo = new { curp, folio_recibo = folio };
 
         // Pedirlo dos veces manda un solo aviso, y no se muestra nada.
@@ -1368,6 +1371,43 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await Decide("rechaza");
         Assert.Equal(HttpStatusCode.Conflict, (await Post(otro, Ruta, cuerpo)).Estado);
         Assert.Equal(HttpStatusCode.NotFound, (await Get(otro, $"/api/v1/predios/{uuid}")).Estado);
+    }
+
+    /// <summary>
+    /// #959: un ciudadano no ve predios de otras personas. Con la CURP y el folio correctos de otro dueño recibe lo mismo
+    /// que con un folio falso (sin revelar que el predio existe), cuenta como intento fallido y al dueño no le llega
+    /// nada. La base tampoco deja que una cuenta ciudadana pida ese permiso.
+    /// </summary>
+    [Fact]
+    public async Task Eve_959_ElCiudadanoNoVinculaPrediosDeOtraPersona()
+    {
+        var (curp, folio, uuid) = await PredioVinculable();
+        var persona = await Uno<long>("SELECT persona_id FROM padron.persona WHERE curp = @curp", new { curp });
+        var (_, cuentaDueno) = await Con(Rol.Ciudadano);
+        await Escenario.Sql("UPDATE seguridad.usuario SET persona_id = @persona WHERE persona_id = @p", new { persona, p = cuentaDueno.Valor });
+        var (otro, yo) = await Con(Rol.Ciudadano);
+
+        var ajeno = await Post(otro, "/api/v1/predios/vincular", new { curp, folio_recibo = folio });
+        var falso = await Post(otro, "/api/v1/predios/vincular", new { curp, folio_recibo = "TES-1999-0000000" });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, ajeno.Estado);
+        Assert.Equal(
+            falso.Json.GetProperty("campos").GetProperty("folio_recibo").GetString(),
+            ajeno.Json.GetProperty("campos").GetProperty("folio_recibo").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await Get(otro, $"/api/v1/predios/{uuid}")).Estado);
+        Assert.Equal(0, (await Get(otro, "/api/v1/predios/mios")).Json.GetArrayLength());
+        var usuario = await Uno<long>("SELECT usuario_id FROM seguridad.usuario WHERE persona_id = @yo", new { yo = yo.Valor });
+        Assert.Equal(0L, await Uno<long>("SELECT count(*) FROM padron.seguimiento WHERE usuario_id = @usuario", new { usuario }));
+        Assert.Equal(2L, await Uno<long>(
+            "SELECT count(*) FROM seguridad.intento_vinculacion WHERE usuario_id = @usuario AND NOT exito", new { usuario }));
+
+        // Aunque el servidor lo dejara pasar, la base rechaza el permiso pedido por una cuenta ciudadana.
+        var error = await Assert.ThrowsAsync<PostgresException>(() => Escenario.Sql(
+            """
+            INSERT INTO padron.seguimiento (usuario_id, clave, predio_id, motivo, propietario_id, medio)
+            SELECT @usuario, p.clave_catastral::text, p.predio_id, 'prueba', @persona, 'curp' FROM cartografia.predio p WHERE p.uuid_publico = @uuid
+            """,
+            new { usuario, persona, uuid }));
+        Assert.Contains("solo vincula predios a su nombre", error.MessageText, StringComparison.Ordinal);
     }
 
     /// <summary>RF-VIN-02: el folio es corto; 5 intentos fallidos en una hora bloquean (429).</summary>
