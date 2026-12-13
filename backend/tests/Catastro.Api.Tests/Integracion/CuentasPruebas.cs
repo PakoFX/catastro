@@ -910,7 +910,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(0L, await c.ExecuteScalarAsync<long>("SELECT count(*) FROM padron.persona WHERE curp = @otra", new { otra }));
     }
 
-    /// <summary>RF-CTA-13: quien ya está en el padrón crea su cuenta sin cambiar sus datos y no ve nada hasta probar quién es.</summary>
+    /// <summary>RF-CTA-13/16: quien ya está en el padrón crea su cuenta sin cambiar sus datos y no ve nada hasta que validan su identidad.</summary>
     [Fact]
     public async Task Rf_Cta_13_CuentaDeQuienYaEstaEnElPadron()
     {
@@ -960,11 +960,13 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(2L, await Enlaces());
         Assert.Equal(HttpStatusCode.OK, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) })).Estado);
 
-        // Entra, pero no ve su predio hasta dar el folio de su recibo.
+        // Entra, pero no ve su predio ni lo vincula con el folio hasta que un Gestor valide su identidad (RF-CTA-16).
         var usuario = new UsuarioId(await c.ExecuteScalarAsync<long>("SELECT usuario_id FROM seguridad.usuario WHERE correo = @correo::citext", new { correo }));
         var cookie = $"catastro_sesion={await Escenario.Sesion(usuario, Rol.Ciudadano)}";
         Assert.Equal(HttpStatusCode.NotFound, (await Pedir("GET", $"/api/v1/predios/{uuid}", cookie)).Estado);
-        Assert.Equal(HttpStatusCode.OK, (await Pedir("POST", "/api/v1/predios/vincular", cookie, new { curp, folio_recibo = folio })).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", "/api/v1/predios/vincular", cookie, new { curp, folio_recibo = folio })).Estado);
+        // Lo que hace la validación del Gestor (seguridad.probar_identidad): la cuenta se une a su persona del padrón.
+        await Escenario.Sql("UPDATE seguridad.usuario SET persona_id = @persona, identidad_probada = true WHERE usuario_id = @u", new { persona, u = usuario.Valor });
         Assert.Equal(HttpStatusCode.OK, (await Pedir("GET", $"/api/v1/predios/{uuid}", cookie)).Estado);
         Assert.Equal((true, persona), await c.QuerySingleAsync<(bool, long)>("SELECT identidad_probada, persona_id FROM seguridad.usuario WHERE usuario_id = @u", new { u = usuario.Valor }));
 
@@ -972,7 +974,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(verificacionAjena) });
         var otro = new UsuarioId(await c.ExecuteScalarAsync<long>("SELECT usuario_id FROM seguridad.usuario WHERE correo = @ajeno::citext", new { ajeno }));
         var cookieAjena = $"catastro_sesion={await Escenario.Sesion(otro, Rol.Ciudadano)}";
-        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", "/api/v1/predios/vincular", cookieAjena, new { curp, folio_recibo = folio })).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", "/api/v1/predios/vincular", cookieAjena, new { curp, folio_recibo = folio })).Estado);
         Assert.Equal(HttpStatusCode.NotFound, (await Pedir("GET", $"/api/v1/predios/{uuid}", cookieAjena)).Estado);
 
         // Con la CURP se entra a la cuenta que la probó.

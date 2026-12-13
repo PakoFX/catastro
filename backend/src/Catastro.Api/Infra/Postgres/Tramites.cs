@@ -1,4 +1,5 @@
 using Catastro.Core;
+using Catastro.Core.Predios;
 using Catastro.Core.Puertos;
 using Catastro.Core.Tramites;
 using Catastro.Core.Valores;
@@ -132,11 +133,11 @@ public sealed partial class PgTx : IRepoTramites
     {
         ArgumentNullException.ThrowIfNull(nuevo);
         if (await Conexion.ExecuteScalarAsync<bool>(Cmd(
-            "SELECT NOT u.identidad_probada AND r.base = 'MOR' FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id) WHERE u.usuario_id = @u",
+            "SELECT NOT u.identidad_probada AND r.base IN ('CIU', 'MOR') FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id) WHERE u.usuario_id = @u",
             new { u = nuevo.SolicitanteId.Valor },
             ct)))
         {
-            throw new Prohibido("tu cuenta de persona moral aún no está validada");
+            throw new Prohibido(IdentidadPrimero.Motivo);
         }
         var (id, folio) = await Conexion.QuerySingleAsync<(long, string)>(Cmd(
             """

@@ -1088,66 +1088,39 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     }
 
     /// <summary>
-    /// EVE-8 (RF-VIN-05): los predios se sugieren por la CURP o el RFC que declaró la cuenta, con datos mínimos y sin
-    /// dar acceso. No se sugiere lo que ya ve ni lo de un dueño que probó su identidad con otra cuenta.
+    /// EVE-8 (RF-VIN-05) y RF-CTA-16: la cuenta que declaró la CURP de alguien del padrón y aún no valida su identidad
+    /// no recibe sugerencias ni ve predios (403); primero valida su identidad. Validada, sus predios aparecen solos y ya
+    /// no hay nada que sugerir. El personal no vincula predios.
     /// </summary>
     [Fact]
     public async Task Eve_8_SugerenciasPorCurpYRfc()
     {
         const string Ruta = "/api/v1/predios/vincular/sugerencias";
-        // Cuenta nueva que declaró la CURP o el RFC de alguien del padrón y aún no prueba su identidad.
-        async Task<(HttpClient Http, PersonaId Persona)> Declara(string curp, string? rfc)
-        {
-            var (http, persona) = await Con(Rol.Ciudadano);
-            await Escenario.Sql(
-                """
-                UPDATE padron.persona SET provisional = true, curp = NULL, rfc = NULL, curp_declarada = @curp, rfc_declarado = @rfc WHERE persona_id = @p;
-                UPDATE seguridad.usuario SET identidad_probada = false WHERE persona_id = @p;
-                """,
-                new { p = persona.Valor, curp, rfc });
-            return (http, persona);
-        }
-        async Task<string> TerminaEn(Guid uuid) => await Uno<string>("SELECT right(clave_catastral, 4) FROM cartografia.predio WHERE uuid_publico = @uuid", new { uuid });
-
-        // Por CURP: se sugiere con colonia, tipo y los últimos 4 dígitos, pero el predio sigue sin verse.
         var (curp, _, uuid) = await PredioVinculable();
-        var (sc, cuenta) = await Declara(curp, null);
-        var r = await Get(sc, Ruta);
-        Assert.Equal(HttpStatusCode.OK, r.Estado);
-        Assert.Equal(curp, r.Json.GetProperty("identificador").GetString());
-        var sugerido = Assert.Single(r.Json.GetProperty("predios").EnumerateArray());
-        Assert.Equal(("urbano", await TerminaEn(uuid)), (sugerido.GetProperty("tipo_predio").GetString(), sugerido.GetProperty("termina_en").GetString()));
-        Assert.False(sugerido.TryGetProperty("uuid", out _));
-        Assert.Equal(HttpStatusCode.NotFound, (await Get(sc, $"/api/v1/predios/{uuid}")).Estado);
-        // Ya vinculado, deja de sugerirse.
-        await Escenario.Sql(
-            "INSERT INTO padron.predio_vinculado (persona_id, predio_id, propietario_id, medio) SELECT @p, predio_id, pp.persona_id, 'curp' FROM cartografia.predio JOIN padron.propietario_predio pp USING (predio_id) WHERE uuid_publico = @uuid",
-            new { p = cuenta.Valor, uuid });
-        r = await Get(sc, Ruta);
-        Assert.Empty(r.Json.GetProperty("predios").EnumerateArray());
-        Assert.Equal(JsonValueKind.Null, r.Json.GetProperty("identificador").ValueKind);
-
-        // Por RFC.
-        var rfc = $"Z{Escenario.RfcMoralUnico()[1..]}";
-        var dueno = await Uno<long>(
-            "INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, curp, rfc) VALUES ('fisica', 'Dueño', 'Con RFC', @curp, @rfc) RETURNING persona_id",
-            new { curp = Escenario.CurpUnica().Valor, rfc = "A" + rfc });
-        var (_, uuidRfc) = await PredioActivo(new PersonaId(dueno));
-        var (sr, _) = await Declara(Escenario.CurpUnica().Valor, "A" + rfc);
-        r = await Get(sr, Ruta);
-        Assert.Equal("A" + rfc, r.Json.GetProperty("identificador").GetString());
-        Assert.Equal(await TerminaEn(uuidRfc), Assert.Single(r.Json.GetProperty("predios").EnumerateArray()).GetProperty("termina_en").GetString());
-
-        // Si el dueño ya probó su identidad con su propia cuenta, quien declara su RFC no ve sugerencias.
-        var (_, otra) = await Con(Rol.Ciudadano);
+        var dueno = await Uno<long>("SELECT persona_id FROM padron.persona WHERE curp = @curp", new { curp });
+        var (sc, cuenta) = await Con(Rol.Ciudadano);
         await Escenario.Sql(
             """
-            UPDATE seguridad.usuario SET persona_id = @dueno, identidad_probada = true WHERE persona_id = @otra;
+            UPDATE padron.persona SET provisional = true, curp = NULL, rfc = NULL, curp_declarada = @curp WHERE persona_id = @p;
+            UPDATE seguridad.usuario SET identidad_probada = false WHERE persona_id = @p;
             """,
-            new { dueno, otra = otra.Valor });
-        Assert.Empty((await Get(sr, Ruta)).Json.GetProperty("predios").EnumerateArray());
+            new { p = cuenta.Valor, curp });
 
-        // El personal no vincula predios.
+        var r = await Get(sc, Ruta);
+        Assert.Equal(HttpStatusCode.Forbidden, r.Estado);
+        Assert.Contains("valida tu identidad", r.Json.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Get(sc, "/api/v1/predios/mios")).Estado);
+        Assert.Equal(HttpStatusCode.NotFound, (await Get(sc, $"/api/v1/predios/{uuid}")).Estado);
+
+        // Un Gestor valida sus documentos: la cuenta se une a su persona del padrón y ve su predio sin vincularlo.
+        await Escenario.Sql(
+            "UPDATE seguridad.usuario SET persona_id = @dueno, identidad_probada = true WHERE persona_id = @p",
+            new { dueno, p = cuenta.Valor });
+        r = await Get(sc, Ruta);
+        Assert.Equal(HttpStatusCode.OK, r.Estado);
+        Assert.Empty(r.Json.GetProperty("predios").EnumerateArray());
+        Assert.Contains((await Get(sc, "/api/v1/predios/mios")).Json.EnumerateArray(), p => p.GetProperty("uuid").GetGuid() == uuid);
+
         var (ges, _) = await Con(Rol.Gestor);
         Assert.Equal(HttpStatusCode.Forbidden, (await Get(ges, Ruta)).Estado);
     }
@@ -1171,7 +1144,6 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
                        nombres = CASE WHEN @mismo THEN lower(d.nombres) ELSE 'Otro' END,
                        apellido_paterno = d.apellido_paterno, apellido_materno = d.apellido_materno
                   FROM padron.persona d WHERE d.curp = @curp AND c.persona_id = @p;
-                UPDATE seguridad.usuario SET identidad_probada = false WHERE persona_id = @p;
                 """,
                 new { p = persona.Valor, curp, otra = Escenario.CurpUnica().Valor, mismo = mismoNombre });
             return (http, persona);
@@ -1180,6 +1152,11 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (homonimo, _) = await Cuenta(true);
         var (otroNombre, _) = await Cuenta(false);
         var (ges, _) = await Con(Rol.Gestor);
+
+        // RF-CTA-16: sin validar su identidad, la cuenta no pide vincular.
+        var (sinValidar, sinValidarId) = await Cuenta(true);
+        await Escenario.Sql("UPDATE seguridad.usuario SET identidad_probada = false WHERE persona_id = @p", new { p = sinValidarId.Valor });
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(sinValidar, Ruta, new { folio_recibo = folio })).Estado);
 
         // Folio que no es de un predio a su nombre: 422 y cuenta como intento fallido.
         var mal = await Post(sc, Ruta, new { folio_recibo = "TES-1999-0000000" });
@@ -1232,14 +1209,14 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             "SELECT count(*) FROM auditoria.bitacora WHERE entidad = 'padron.solicitud_vinculacion' AND entidad_id = @id::text AND accion = 'UPDATE'", new { id }));
     }
 
-    /// <summary>RF-VIN-01/02: vincular exige CURP/RFC del propietario + folio; repetir no duplica.</summary>
+    /// <summary>RF-VIN-01/02: vincular exige CURP/RFC del propietario + folio; repetir no duplica. RF-CTA-16: solo con la identidad validada.</summary>
     [Fact]
     public async Task Rf_Vin_02_VincularConCurpYFolio()
     {
         var (curp, folio, uuid) = await PredioVinculable();
         var dueno = await Uno<long>("SELECT persona_id FROM padron.persona WHERE curp = @curp", new { curp });
         var (sc, yo) = await Con(Rol.Ciudadano);
-        // La cuenta declaró esa CURP: es quien dice ser, y con el folio prueba su identidad.
+        // RF-CTA-16: la cuenta que declaró esa CURP y aún no valida su identidad no vincula, ni con el folio correcto.
         await Escenario.Sql("UPDATE seguridad.usuario SET identidad_probada = false WHERE persona_id = @yo", new { yo = yo.Valor });
         await Escenario.Sql(
             """
@@ -1247,13 +1224,19 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
              WHERE persona_id = @yo
             """,
             new { curp, yo = yo.Valor });
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(sc, "/api/v1/predios/vincular", new { curp, folio_recibo = folio })).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Get(sc, "/api/v1/predios/mios")).Estado);
+        Assert.Equal(0L, await Uno<long>("SELECT count(*) FROM padron.predio_vinculado WHERE persona_id = @yo", new { yo = yo.Valor }));
+        // Un Gestor valida sus documentos: la cuenta se une a su persona del padrón (RF-CTA-13).
+        await Escenario.Sql(
+            "UPDATE seguridad.usuario SET persona_id = @dueno, identidad_probada = true WHERE persona_id = @yo",
+            new { dueno, yo = yo.Valor });
 
         var mal = await Post(sc, "/api/v1/predios/vincular", new { curp, folio_recibo = "TES-1999-0000000" });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, mal.Estado);
         Assert.Equal(JsonValueKind.String, mal.Json.GetProperty("campos").GetProperty("folio_recibo").ValueKind);
         // El folio de un recibo anterior tampoco: solo el del último.
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(sc, "/api/v1/predios/vincular", new { curp, folio_recibo = folio.Replace("2026", "2025", StringComparison.Ordinal) })).Estado);
-        Assert.Equal(HttpStatusCode.NotFound, (await Get(sc, $"/api/v1/predios/{uuid}")).Estado); // sin vincular no se ve
 
         var cuerpo = new { curp, folio_recibo = $"  {folio.ToLowerInvariant()} " }; // #641: en minúsculas también
         var ok = await Post(sc, "/api/v1/predios/vincular", cuerpo);

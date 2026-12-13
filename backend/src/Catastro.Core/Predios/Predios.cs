@@ -380,3 +380,22 @@ public interface IRepoPredios
 
     Task RegistrarIntentoVinculacion(UsuarioId usuarioId, bool exito, CancellationToken ct = default);
 }
+
+/// <summary>
+/// RF-CTA-16: primero se valida la identidad y después se tramita. Una cuenta ciudadana (CIU o MOR) sin validar
+/// entra, ve su estado y sube documentos en «Mi identidad», pero no ve ni inicia predios, recibos ni trámites.
+/// </summary>
+public static class IdentidadPrimero
+{
+    public const string Motivo = "primero valida tu identidad en «Mi identidad»";
+
+    public static async Task ExigirIdentidad(this IRepoPredios tx, Actor actor, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(tx);
+        ArgumentNullException.ThrowIfNull(actor);
+        if (!actor.Rol.EsPersonal() && !await tx.IdentidadProbada(actor.UsuarioId, ct))
+        {
+            throw new Prohibido(Motivo);
+        }
+    }
+}
