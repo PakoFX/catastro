@@ -15156,6 +15156,17 @@
             "type": "boolean",
             "description": "El expediente reutiliza la INE que el titular adjuntó en Mi identidad."
           },
+          "anterior": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RechazoAnterior",
+                "description": "#858: el documento rechazado que este vino a corregir, con su motivo; `null` si no corrige nada."
+              }
+            ]
+          },
           "estado": {
             "type": "string",
             "description": "`en_revision_manual`, `aprobado_manual`, `rechazado`…",
@@ -15179,6 +15190,25 @@
             "format": "date-time"
           }
         }
+      },
+      "RechazoAnterior": {
+        "type": "object",
+        "description": "#858: el documento que otro vino a corregir: el último rechazado del mismo requisito.",
+        "properties": {
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subido_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "subido_en"
+        ]
       },
       "DocumentoRevision": {
         "type": "object",
@@ -17577,6 +17607,14 @@
               "null"
             ],
             "description": "MIG-11 (#310): el caso lo lleva quien consulta; `null` para quien no es del personal."
+          },
+          "corregidos": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "#858: documentos rechazados que el solicitante ya volvió a subir y nadie ha revisado; solo para el personal."
           },
           "orden": {
             "oneOf": [

@@ -30,19 +30,22 @@ public sealed record ResumenTramiteDto(
     int? DiasHabiles,
     string? Devolucion,
     OrdenDelTramite? Orden,
-    bool? Mio)
+    bool? Mio,
+    int? Corregidos)
 {
     public static ResumenTramiteDto De(ResumenTramite r)
     {
         ArgumentNullException.ThrowIfNull(r);
-        return new(r.Folio, r.Tipo.Texto(), r.Estado.Texto(), r.FechaSolicitud, r.FechaLimite, r.Titular, r.PredioUuid, r.Clave, r.Direccion, r.Asignado, r.DiasHabiles, r.Devolucion, r.Orden, r.Mio);
+        return new(r.Folio, r.Tipo.Texto(), r.Estado.Texto(), r.FechaSolicitud, r.FechaLimite, r.Titular, r.PredioUuid, r.Clave, r.Direccion, r.Asignado, r.DiasHabiles, r.Devolucion, r.Orden, r.Mio,
+            r.Corregidos);
     }
 }
 
 /// <param name="Quien">Quién lo hizo: el nombre para el personal; para el ciudadano, el rol, «Solicitante» o «Sistema».</param>
 public sealed record EventoTramiteDto(string? De, string A, string? Motivo, DateTimeOffset CreadoEn, string? Quien);
 
-public sealed record DocumentoTramiteDto(long Id, string Estado, string Mime, int Bytes, string? MotivoRechazo, DateTimeOffset SubidoEn, bool DeMiIdentidad);
+/// <param name="Anterior">#858: el documento rechazado que este vino a corregir, con su motivo; <c>null</c> si no corrige nada.</param>
+public sealed record DocumentoTramiteDto(long Id, string Estado, string Mime, int Bytes, string? MotivoRechazo, DateTimeOffset SubidoEn, bool DeMiIdentidad, RechazoAnterior? Anterior);
 
 /// <summary>Una revisión manual del expediente (RF-DOC-07).</summary>
 /// <param name="Resultado"><c>aprobado_manual</c> o <c>rechazado</c>.</param>
@@ -103,7 +106,8 @@ public sealed record DetalleTramiteDto(
     OrdenDelTramite? Orden,
     bool? Mio,
     bool SinCuenta,
-    AltaDeclarada? Alta = null)
+    AltaDeclarada? Alta = null,
+    int? Corregidos = null)
 {
     public static DetalleTramiteDto De(DetalleTramite d)
     {
@@ -115,7 +119,7 @@ public sealed record DetalleTramiteDto(
             [.. d.Eventos.Select(e => new EventoTramiteDto(e.De?.Texto(), e.A.Texto(), e.Motivo, e.CreadoEn, e.Actor is null ? null : ReglasActores.Quien(e.Actor)))],
             [.. d.Requisitos.Select(q => new RequisitoTramite(q.Clave, q.Nombre, q.Obligatorio, q.Condicion,
                 d.Documentos.FirstOrDefault(x => x.Clave == q.Clave) is { } x
-                    ? new DocumentoTramiteDto(x.Id.Valor, x.Estado.Texto(), x.Mime, x.Bytes, x.MotivoRechazo, x.SubidoEn, x.DeMiIdentidad)
+                    ? new DocumentoTramiteDto(x.Id.Valor, x.Estado.Texto(), x.Mime, x.Bytes, x.MotivoRechazo, x.SubidoEn, x.DeMiIdentidad, x.Anterior)
                     : null))],
             d.Gestor,
             d.Director,
@@ -127,7 +131,8 @@ public sealed record DetalleTramiteDto(
             r.Orden,
             r.Mio,
             d.SinCuenta,
-            d.Alta);
+            d.Alta,
+            r.Corregidos);
     }
 }
 

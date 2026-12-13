@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { Chip } from '@/components/datos/Chip'
 import { getArchivoDocumentoUrl } from '@/lib/api/endpoints/tramites/tramites'
 import type { RequisitoTramiteOutput } from '@/lib/api/modelos'
+import { formatoFecha } from '@/lib/formato'
 import { ESTADOS_DOCUMENTO } from '@/lib/tramites'
 
 /** Expediente del trámite (RF-DOC-01/02). `acciones` pinta lo que cada quien puede hacer por renglón. */
@@ -37,6 +38,13 @@ export function Requisitos({
                 <a href={getArchivoDocumentoUrl(folio, d.id)} target="_blank" rel="noreferrer" className="text-sd font-semibold text-primary underline">
                   Ver archivo<span className="sr-only"> de {r.nombre} (se abre en otra pestaña)</span>
                 </a>
+              )}
+              {/* #858: el archivo nuevo junto al motivo del que vino a corregir. */}
+              {d?.anterior && d.estado !== 'rechazado' && (
+                <p className="text-sd text-muted-foreground">
+                  Subido el {formatoFecha(d.subido_en)}. Corrige el que se subió el {formatoFecha(d.anterior.subido_en)} y se rechazó
+                  {d.anterior.motivo ? <> por: «{d.anterior.motivo}»</> : '.'}
+                </p>
               )}
               {d?.motivo_rechazo && (
                 <p className="text-sd text-destructive">

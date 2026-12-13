@@ -149,6 +149,10 @@ function Bandeja() {
                     <TableCell etiquetaMovil="Estado" className="whitespace-normal">
                       <Chip tono={e.tono} tamano="chico">{e.etiqueta}</Chip>
                       {t.devolucion && <span className="block max-w-80 text-sd text-muted-foreground">Devuelto por el Director: {t.devolucion}</span>}
+                      {/* #858: el solicitante ya respondió al rechazo. */}
+                      {!!t.corregidos && (
+                        <span className="mt-1 block"><Chip tono="info" tamano="chico">{t.corregidos === 1 ? '1 documento corregido' : `${t.corregidos} documentos corregidos`}</Chip></span>
+                      )}
                     </TableCell>
                     <TableCell etiquetaMovil="Lo lleva" className={t.asignado ? 'whitespace-normal' : 'whitespace-normal text-muted-foreground'}>{t.asignado ?? 'Sin asignar'}</TableCell>
                   </TableRow>
