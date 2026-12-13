@@ -12,7 +12,7 @@ export const Route = createFileRoute('/_publico/verificar')({
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
         <h1 className="font-serif text-h1">Verificar documento</h1>
         <p>
-          Escanea el código QR de tu cédula, constancia o recibo. También puedes pegar el enlace. Verás si el documento es auténtico y sigue vigente.
+          Escanea el código QR de tu cédula, constancia o recibo de pago del Catastro. También puedes pegar el enlace. Verás si el documento es auténtico y sigue vigente.
         </p>
         <FormularioVerificar />
       </div>

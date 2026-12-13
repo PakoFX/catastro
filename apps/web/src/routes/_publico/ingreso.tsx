@@ -113,7 +113,7 @@ function Ingreso() {
     <LayoutAcceso>
       <div className="flex flex-col gap-1">
         <h1 className="font-serif text-h2 font-normal">Te damos la bienvenida</h1>
-        <p className="text-muted-foreground">Escribe tu correo, CURP o RFC. Después escribe tu contraseña.</p>
+        <p className="text-muted-foreground">Usa tu correo, CURP o RFC junto con tu contraseña.</p>
       </div>
       <Form {...form}>
         <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
