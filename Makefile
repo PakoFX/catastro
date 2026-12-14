@@ -241,6 +241,8 @@ endif
 	@# Antes de migrar; si el respaldo falla, no se despliega.
 	@$(MAKE) --no-print-directory respaldar
 	$(COMPOSE) up -d --wait --wait-timeout 300 --remove-orphans api web martin
+	@# Martin lee infra/martin/config.yaml solo al arrancar: sin esto, una fuente nueva (p. ej. valores_calle, #1000) no se publica.
+	$(COMPOSE) restart martin
 	docker image prune -f >/dev/null
 	$(COMPOSE) ps
 
