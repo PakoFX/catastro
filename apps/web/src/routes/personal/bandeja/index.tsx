@@ -99,6 +99,7 @@ function Bandeja() {
               etiqueta: `${g.nombre} · ${g.abiertos} ${g.abiertos === 1 ? 'caso abierto' : 'casos abiertos'}`,
             }))}
             onCambiar={(v) => navegar({ search: (s) => ({ ...s, gestor: v ? Number(v) : undefined, pagina: 1 }) })}
+            className="w-full sm:w-72"
           />
         )}
         <SelectorOpciones
