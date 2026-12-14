@@ -264,3 +264,25 @@ test('#718 · las capas fuera de su zoom lo avisan y la leyenda trae las categor
     await expect(page.getByRole('listitem').filter({ hasText: new RegExp(`^${categoria}$`) })).toBeVisible()
   }
 })
+
+test('#1000 · el visor enciende el valor del suelo y los servicios básicos por calle, con su leyenda', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: director }))
+  await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
+  const pedidas: string[] = []
+  await page.route('**/martin/**', (r) => {
+    pedidas.push(new URL(r.request().url()).pathname)
+    return r.fulfill({ status: 204 })
+  })
+  await page.goto('/personal/visor-catastral')
+  const valor = page.getByRole('checkbox', { name: /Valor del suelo por calle/ })
+  const servicios = page.getByRole('checkbox', { name: /Servicios básicos por calle/ })
+  // Apagadas al abrir, para no tapar el plano.
+  await expect(valor).not.toBeChecked()
+  await expect(servicios).not.toBeChecked()
+  await valor.check()
+  await expect(page.getByText(/Valor del suelo: más intenso entre más alto/)).toBeVisible()
+  await servicios.check()
+  await expect(page.getByText(/rojo con 0 o 1, dorado con 2 o 3 y verde con los 4/)).toBeVisible()
+  await expect.poll(() => pedidas.some((r) => r.includes('/valores_calle/'))).toBe(true)
+})

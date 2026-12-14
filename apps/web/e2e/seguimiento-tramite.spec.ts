@@ -78,7 +78,8 @@ async function simularApi(page: Page, sesion: object, respuesta: () => object) {
 test('Tarea 6 · el ciudadano ve quién hizo cada paso por su rol, sin nombres del personal', async ({ page }) => {
   await simularApi(page, ciudadano, () => detalle(comoCiudadano, { gestor: null, director: null }))
   await page.goto(`/mis-tramites/${FOLIO}`)
-  for (const quien of comoCiudadano) await expect(page.getByText(`por ${quien}`, { exact: true })).toBeVisible()
+  // #994: lo que hizo el propio ciudadano dice «por ti».
+  for (const quien of comoCiudadano) await expect(page.getByText(`por ${quien === 'Solicitante' ? 'ti' : quien}`, { exact: true })).toBeVisible()
   await expect(dato(page, 'Gestor')).toHaveCount(0)
   await expect(dato(page, 'Autorizó')).toHaveCount(0)
 })
@@ -134,8 +135,8 @@ test('Tarea 6 · el renglón de quién autorizó está siempre y el Gestor no se
   )
 })
 
-// El personal ve también «Revisión de documentos», entre el expediente y el historial.
-for (const [quien, sesion, ruta, siguiente] of [['el ciudadano', ciudadano, `/mis-tramites/${FOLIO}`, 'Historial'], ['el Director', director, `/personal/bandeja/${FOLIO}`, 'Revisión de documentos']] as const) {
+// #995: las revisiones de documentos del personal ya van dentro del historial, justo bajo el expediente.
+for (const [quien, sesion, ruta, siguiente] of [['el ciudadano', ciudadano, `/mis-tramites/${FOLIO}`, 'Historial'], ['el Director', director, `/personal/bandeja/${FOLIO}`, 'Historial']] as const) {
   test(`#861 · a 1280 px ${quien} ve el historial bajo el expediente y los datos cortos en la columna angosta`, async ({ page }, info) => {
     test.skip(info.project.name === 'telefono', 'En teléfono es una sola columna, sin cambios')
     await page.setViewportSize({ width: 1280, height: 900 })

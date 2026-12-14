@@ -90,8 +90,11 @@ function Bandeja() {
           onCambiar={(v) => navegar({ search: (s) => ({ ...s, tipo: v, pagina: 1 }) })}
         />
         {reasigna && (
-          <FiltroOpciones
+          <SelectorOpciones
             id="gestor"
+            todos="Todos"
+            // #985: «nombre · N casos abiertos» se recorta con «…» dentro de su caja en vez de encimarse con «Ordenar por».
+            triggerClassName="min-w-0 *:data-[slot=select-value]:block *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:truncate"
             etiqueta="Gestor"
             valor={gestor ? String(gestor) : undefined}
             opciones={gestores.map((g) => ({
@@ -99,6 +102,7 @@ function Bandeja() {
               etiqueta: `${g.nombre} · ${g.abiertos} ${g.abiertos === 1 ? 'caso abierto' : 'casos abiertos'}`,
             }))}
             onCambiar={(v) => navegar({ search: (s) => ({ ...s, gestor: v ? Number(v) : undefined, pagina: 1 }) })}
+            className="w-full sm:w-72"
           />
         )}
         <SelectorOpciones

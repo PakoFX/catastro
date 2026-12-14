@@ -59,10 +59,37 @@ export function LineaTiempo({ pasos }: { pasos: PasoHistorial[] }) {
 export const pasosDeEventos = (eventos: EventoTramiteOutput[]): PasoHistorial[] =>
   eventos.map((e, i) => ({ clave: `e-${e.creado_en}-${i}`, titulo: estadoTramite(e.a).etiqueta, fecha: e.creado_en, quien: e.quien ?? null, motivo: e.motivo }))
 
+// Un Director que regresa el caso al Gestor es trabajo interno: el ciudadano no hizo nada ni tiene que hacer nada.
+const devolucionInterna = (e: EventoTramiteOutput) => e.de === 'por_autorizar' && (e.a === 'pagado' || e.a === 'en_revision')
+// Solo estos pasos le dicen al ciudadano por qué; los demás motivos son notas del personal.
+const CON_MOTIVO = ['observaciones', 'rechazado', 'cancelado', 'vencido']
+
 /**
- * Línea de tiempo de estados del trámite, del más viejo al más nuevo, con quién hizo cada paso
- * (`quien`: el nombre para el personal; el rol, «Solicitante» o «Sistema» para los demás).
+ * #994: los pasos que le importan al ciudadano. Sin devoluciones internas del Director, sin repetir el mismo estado
+ * seguido, con el motivo solo cuando le toca corregir algo o el trámite terminó sin documento, y «Tú» en vez de
+ * «Solicitante».
+ */
+export function pasosCiudadano(eventos: EventoTramiteOutput[]): PasoHistorial[] {
+  const pasos: PasoHistorial[] = []
+  let anterior: string | undefined
+  eventos.forEach((e, i) => {
+    if (devolucionInterna(e) || e.a === anterior) return
+    anterior = e.a
+    pasos.push({
+      clave: `e-${e.creado_en}-${i}`,
+      titulo: estadoTramite(e.a).etiqueta,
+      fecha: e.creado_en,
+      quien: e.quien === 'Solicitante' ? 'ti' : e.quien ?? null,
+      motivo: CON_MOTIVO.includes(e.a) ? e.motivo : null,
+    })
+  })
+  return pasos
+}
+
+/**
+ * #994: el historial del ciudadano: solo los estados de su trámite, en lenguaje claro (`pasosCiudadano`). El del
+ * personal, con los movimientos del caso y las revisiones de documentos, es `HistorialConCaso`.
  */
 export function Historial({ eventos }: { eventos: EventoTramiteOutput[] }) {
-  return <LineaTiempo pasos={pasosDeEventos(eventos)} />
+  return <LineaTiempo pasos={pasosCiudadano(eventos)} />
 }

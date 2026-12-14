@@ -95,3 +95,25 @@ test('#826 · la pestaña «Cobros por autorizar» es solo de quien los autoriza
     await expect(page.getByRole('navigation', { name: 'Casos' }).getByRole('link', { name: 'Cobros por autorizar' })).toHaveCount(ve)
   }
 })
+
+for (const ancho of [1024, 1366, 1920]) {
+  test(`#985 · a ${ancho} px los filtros «Gestor» y «Ordenar por» del Director no se enciman`, async ({ page }) => {
+    await page.setViewportSize({ width: ancho, height: 900 })
+    await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: {
+      rol: 'DIR', elevada: true, segundo_factor: true, tiene_efirma: false, permisos: ['tramite:ver:todos', 'caso:reasignar:todos'],
+    } }))
+    await page.route('**/api/v1/casos/gestores**', (r) => r.fulfill({ json: [{ id: 4, nombre: 'Demo Gestor de Pruebas con Nombre Largo', abiertos: 15 }] }))
+    await page.route('**/api/v1/tramites?**', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+    await page.goto('/personal/bandeja?gestor=4&orden=recientes')
+    const gestor = page.locator('#gestor')
+    const orden = page.locator('#orden')
+    await expect(gestor).toContainText('Demo Gestor')
+    const a = (await gestor.boundingBox())!
+    const b = (await orden.boundingBox())!
+    // O van en renglones distintos, o el Gestor termina antes de que empiece «Ordenar por».
+    expect(a.y + a.height <= b.y || a.x + a.width <= b.x).toBe(true)
+    // El texto no se sale de su caja.
+    const valor = gestor.locator('[data-slot=select-value]')
+    expect(await valor.evaluate((e) => e.getBoundingClientRect().right <= e.parentElement!.getBoundingClientRect().right + 0.5)).toBe(true)
+  })
+}

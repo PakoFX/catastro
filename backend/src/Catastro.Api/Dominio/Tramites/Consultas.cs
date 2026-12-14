@@ -135,7 +135,7 @@ public sealed class ServicioConsultas(Pg pg, Configuracion config)
             case "general":
                 throw new Validacion("folio", "Elige el trámite sobre el que tienes la duda");
             case "revision":
-                throw new Conflicto("Podrás escribirle a un Gestor cuando tu trámite esté en revisión; antes, envía tus documentos");
+                throw new Conflicto("Solo puedes escribirle a un Gestor sobre un trámite que ya enviaste y está en revisión. El pago del predial no cuenta");
             case "terminado":
                 throw new Conflicto("Ese trámite ya terminó; para otra duda, llama al 921 000 0000, ext. 1200");
             case "abierta":

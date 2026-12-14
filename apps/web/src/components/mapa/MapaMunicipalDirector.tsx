@@ -5,11 +5,12 @@ import { useEffect, useRef, useState } from 'react'
 
 import { Boton3D } from '@/components/mapa/Boton3D'
 import { plegarCreditos } from '@/components/mapa/creditos'
-import { CENTRO, ESTILO, fuente, fuentePredios, FUENTE_PREDIOS, LIMITES, limitarAlejamiento, pintarCartografia, verFondo, ZOOM, type Base } from '@/components/mapa/estilo'
+import { CENTRO, ESTILO, fuente, fuentePredios, FUENTE_PREDIOS, LIMITES, limitarAlejamiento, martin, pintarCartografia, verFondo, ZOOM, type Base } from '@/components/mapa/estilo'
 import { Simbologia } from '@/components/mapa/Simbologia'
 import { activarVolumen, capasVolumen, colorPorCategoria, pintarVolumen, predioEnPunto } from '@/components/mapa/vista3d'
 import { useGeometria } from '@/lib/api/endpoints/mapa/mapa'
 import { useConsultaMedios } from '@/lib/pantalla'
+import { formatoPesos } from '@/lib/formato'
 import { colorDeToken, useTemaOscuro } from '@/lib/tema'
 import { cn } from '@/lib/utils'
 
@@ -19,9 +20,31 @@ const ESTILO_MUNICIPAL: StyleSpecification = {
   sources: {
     ...ESTILO.sources,
     [FUENTE_PREDIOS]: fuentePredios,
+    // #1000: valor de suelo vigente y servicios básicos de cada tramo de calle.
+    valores_calle: { type: 'vector', tiles: [martin('valores_calle')], minzoom: 13, maxzoom: 20 },
   },
   layers: [
     ...ESTILO.layers.filter((l) => !l.id.startsWith('predios') && l.id !== 'seleccion'),
+    // #1000: apagadas al abrir; el color lo pone `pintar` con los tokens de theme.css.
+    {
+      id: 'calles-valor',
+      type: 'line',
+      source: 'valores_calle',
+      'source-layer': 'valores_calle',
+      minzoom: 13,
+      filter: ['has', 'valor_m2'],
+      layout: { visibility: 'none', 'line-cap': 'round' },
+      paint: { 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 2, 18, 7] },
+    },
+    {
+      id: 'calles-servicios',
+      type: 'line',
+      source: 'valores_calle',
+      'source-layer': 'valores_calle',
+      minzoom: 13,
+      layout: { visibility: 'none', 'line-cap': 'round' },
+      paint: { 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 2, 18, 7] },
+    },
     {
       id: 'lotes-relleno',
       type: 'fill',
@@ -70,7 +93,37 @@ const CAPAS = {
   manzanas: { texto: 'Manzanas', capas: ['manzanas', 'manzanas-numero'], desde: ZOOM.manzanasDesde, hasta: Infinity },
   calles: { texto: 'Nombres de calles', capas: ['calles'], desde: 15, hasta: Infinity },
   lotes: { texto: 'Lotes / Casas', capas: ['lotes-relleno', 'lotes-linea', 'lotes-numero', 'lote-seleccionado'], desde: ZOOM.lotesDesde, hasta: Infinity },
+  valores: { texto: 'Valor del suelo por calle', capas: ['calles-valor'], desde: 13, hasta: Infinity },
+  servicios: { texto: 'Servicios básicos por calle', capas: ['calles-servicios'], desde: 13, hasta: Infinity },
 } as const
+
+// #1000: rangos de valor por m² (del más bajo al más alto) y cómo se nombra cada servicio.
+const CORTES_VALOR = [1200, 1500, 1800, 2100]
+const BASICOS = ['agua_potable', 'drenaje_sanitario', 'energia_electrica', 'pavimento']
+const SERVICIO: Record<string, string> = {
+  agua_potable: 'Agua potable', drenaje_sanitario: 'Drenaje', energia_electrica: 'Energía eléctrica', pavimento: 'Pavimento',
+  alumbrado_publico: 'Alumbrado público', banquetas_guarniciones: 'Banquetas', recoleccion_residuos: 'Recolección de basura',
+  transporte_publico: 'Transporte público', internet_telefonia: 'Internet y teléfono',
+}
+const pesosM2 = (n: number) => `${formatoPesos(n.toFixed(2))} por m²`
+
+/** #1000: lo que dice el globo al tocar una calle con las capas de valor o servicios encendidas. */
+function detalleCalle(p: Record<string, unknown>) {
+  const div = document.createElement('div')
+  div.className = 'flex flex-col gap-1 text-sd'
+  const renglon = (texto: string, fuerte = false) => {
+    const r = document.createElement('p')
+    r.textContent = texto
+    if (fuerte) r.className = 'font-semibold'
+    div.append(r)
+  }
+  const servicios = String(p.servicios ?? '').split(',').filter(Boolean)
+  renglon(`${String(p.nombre ?? 'Calle sin nombre')}${p.colonia ? `, ${String(p.colonia)}` : ''}`, true)
+  renglon(typeof p.valor_m2 === 'number' ? `Valor del suelo: ${pesosM2(p.valor_m2)}` : 'Sin valor de suelo vigente')
+  renglon(`Servicios básicos: ${BASICOS.filter((s) => servicios.includes(s)).length} de ${BASICOS.length}`)
+  renglon(servicios.length ? `Tiene: ${servicios.map((s) => SERVICIO[s] ?? s).join(', ')}` : 'Sin servicios registrados')
+  return div
+}
 type Capa = keyof typeof CAPAS
 
 const SIN_MARGEN: PaddingOptions = { top: 0, right: 0, bottom: 0, left: 0 }
@@ -104,7 +157,11 @@ export function MapaMunicipalDirector({
     manzanas: true,
     calles: true,
     lotes: true,
+    valores: false,
+    servicios: false,
   })
+  const capasActuales = useRef(capas)
+  capasActuales.current = capas
   const oscuro = useTemaOscuro()
   const alSeleccionar = useRef(onSeleccionarPredio)
   alSeleccionar.current = onSeleccionarPredio
@@ -126,6 +183,13 @@ export function MapaMunicipalDirector({
 
     // El edificio en 3D gana al lote plano que queda detrás de él (predioEnPunto).
     m.on('click', (e) => {
+      // #1000: con valor o servicios encendidos, tocar una calle dice su valor y sus servicios.
+      const lineas = (['valores', 'servicios'] as const).filter((c) => capasActuales.current[c]).flatMap((c) => CAPAS[c].capas)
+      const calle = lineas.length ? m.queryRenderedFeatures([[e.point.x - 5, e.point.y - 5], [e.point.x + 5, e.point.y + 5]], { layers: lineas })[0] : undefined
+      if (calle) {
+        new maplibregl.Popup({ maxWidth: '280px' }).setLngLat(e.lngLat).setDOMContent(detalleCalle(calle.properties)).addTo(m)
+        return
+      }
       // #716: antes de z16.5 no hay lotes que elegir; el clic acerca a ese punto en vez de no hacer nada.
       if (m.getZoom() < ZOOM.lotesDesde) {
         m.easeTo({ center: e.lngLat, zoom: ZOOM.lotesDesde + 0.5 })
@@ -162,6 +226,10 @@ export function MapaMunicipalDirector({
     mapa.setPaintProperty('lotes-relleno', 'fill-color', colorPorCategoria(colorDeToken('--mapa-baldio')))
     mapa.setPaintProperty('lotes-linea', 'line-color', colorDeToken(base === 'plano' ? '--primary' : '--snd-neutro-100'))
     mapa.setPaintProperty('lote-seleccionado', 'line-color', colorDeToken('--progress'))
+    // #1000: el valor, más intenso entre más alto; los servicios, rojo con 0 o 1 básicos, dorado con 2 o 3 y verde con 4.
+    mapa.setPaintProperty('calles-valor', 'line-color', colorDeToken('--chart-1'))
+    mapa.setPaintProperty('calles-valor', 'line-opacity', ['step', ['get', 'valor_m2'], 0.25, ...CORTES_VALOR.flatMap((c, i) => [c, 0.4 + i * 0.2])])
+    mapa.setPaintProperty('calles-servicios', 'line-color', ['step', ['get', 'basicos'], colorDeToken('--error-fg'), 2, colorDeToken('--progress'), 4, colorDeToken('--chart-2')])
     pintarVolumen(mapa)
   }, [mapa, base, capas, oscuro])
 
@@ -254,6 +322,17 @@ export function MapaMunicipalDirector({
                 )
               })}
             </fieldset>
+            {/* #1000: qué significa cada color de las capas de calles. */}
+            {capas.valores && (
+              <p className="mt-1 max-w-56 text-xs text-muted-foreground">
+                Valor del suelo: más intenso entre más alto, de menos de {pesosM2(CORTES_VALOR[0]!)} a más de {pesosM2(CORTES_VALOR.at(-1)!)}. Toca una calle para ver su valor.
+              </p>
+            )}
+            {capas.servicios && (
+              <p className="mt-1 max-w-56 text-xs text-muted-foreground">
+                Servicios básicos (agua, drenaje, luz y pavimento): rojo con 0 o 1, dorado con 2 o 3 y verde con los 4.
+              </p>
+            )}
           </details>
         </div>
 

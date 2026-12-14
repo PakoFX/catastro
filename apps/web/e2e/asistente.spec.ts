@@ -88,8 +88,8 @@ for (const probada of [false, true]) {
   })
 }
 
-const tramiteDe = (folio: string, estado: string) => ({
-  folio, tipo: 'cedula', estado, titular: 'EMPRESA', fecha_solicitud: '2026-12-09T15:00:00Z', fecha_limite: '2027-01-12',
+const tramiteDe = (folio: string, estado: string, tipo = 'cedula') => ({
+  folio, tipo, estado, titular: 'EMPRESA', fecha_solicitud: '2026-12-09T15:00:00Z', fecha_limite: '2027-01-12',
 })
 
 async function comoEmpresa(page: import('@playwright/test').Page, tramites: object[]) {
@@ -114,8 +114,18 @@ test('#956 · sin trámite en revisión (solo uno recibido) no se ofrece hablar 
   await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Hablar con un Gestor' })).toHaveCount(0)
 })
 
+test('#975 · el pago del predial por pagar no cuenta como trámite en revisión', async ({ page }) => {
+  const zona = await comoEmpresa(page, [tramiteDe('CAT-2026-000104', 'por_pagar', 'predial')])
+  await expect(zona.locator('a[href^="tel:"]')).toBeVisible()
+  await expect(zona.getByRole('link', { name: 'Hablar con un Gestor' })).toHaveCount(0)
+})
+
 test('#956 · con un trámite en revisión, el asistente lleva a escribirle a su Gestor', async ({ page }) => {
   const zona = await comoEmpresa(page, [tramiteDe('CAT-2026-000101', 'recibido'), tramiteDe('CAT-2026-000102', 'en_revision')])
+  await page.route('**/api/v1/tramites/CAT-2026-000102', (r) => r.fulfill({ json: {
+    ...tramiteDe('CAT-2026-000102', 'en_revision'), clave: null, direccion: null, eventos: [], requisitos: [],
+    cancelacion: { puede: false, hasta: null, motivo: null },
+  } }))
   await zona.getByRole('link', { name: 'Hablar con un Gestor' }).click()
   await expect(page).toHaveURL('/mis-consultas?folio=CAT-2026-000102')
   await expect(page.getByText('Tu duda sobre CAT-2026-000102', { exact: true })).toBeVisible()

@@ -18,7 +18,6 @@ import { RevisarDocumento } from '@/components/tramites/RevisarDocumento'
 import { HistorialConCaso } from '@/components/tramites/HistorialCaso'
 import { DecidirSoltarCaso } from '@/components/tramites/DecidirSoltarCaso'
 import { ReasignarCaso } from '@/components/tramites/ReasignarCaso'
-import { RevisionesDocumento } from '@/components/tramites/RevisionesDocumento'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   getBandejaQueryKey,
@@ -104,9 +103,8 @@ function TramiteBandeja() {
           tramite={t}
           ayuda={t.estado !== 'pagado' || !['alta', 'fusion', 'subdivision'].includes(t.tipo) ? AYUDA_PERSONAL[t.estado] : deOficio ? 'Sin cobro: falta trazar el predio y enviarlo a Dirección.' : 'El pago fue confirmado: falta trazar el predio y enviarlo a Dirección.'}
           audiencia="personal"
-          revisionesDocumento={puedeVerTodo ? <RevisionesDocumento folio={folio} /> : undefined}
           responsables={<Responsables gestor={CERRADOS.includes(t.estado) ? t.gestor : undefined} director={t.director} />}
-          historial={<HistorialConCaso folio={folio} eventos={t.eventos} />}
+          historial={<HistorialConCaso folio={folio} eventos={t.eventos} conRevisiones={puedeVerTodo} />}
           barra={
             // #685: las acciones del caso van arriba, justo debajo del estado. Ya no se quedan fijas al bajar: el panel
             // flotaba encima del expediente y del historial y tapaba lo que se estaba leyendo.

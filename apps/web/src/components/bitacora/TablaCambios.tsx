@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { interpretarError } from '@/lib/api/cliente'
 import { getListarBitacoraQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
 import type { ListarBitacoraParams } from '@/lib/api/modelos'
+import { nombreTabla } from '@/lib/bitacora'
 import { formatoFecha } from '@/lib/formato'
 
 const POR_PAGINA = 25
@@ -50,7 +51,7 @@ export function TablaCambios({ filtros, onPagina }: { filtros: ListarBitacoraPar
                   )}
                 </TableCell>
                 <TableCell className="font-mono">{e.accion}</TableCell>
-                <TableCell className="font-mono">{e.entidad}</TableCell>
+                <TableCell title={e.entidad}>{nombreTabla(e.entidad)}</TableCell>
                 <TableCell className="font-mono">{e.entidad_id}</TableCell>
                 <TableCell className="whitespace-normal">
                   {e.cambios.length === 0 ? (

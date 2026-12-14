@@ -27,8 +27,13 @@ export const ESTADOS_TRAMITE: Record<string, { etiqueta: string; tono: Tono; ayu
   cancelado: { etiqueta: 'Cancelado', tono: 'neutro', ayuda: 'Lo cancelaste.' },
 }
 
-/** #956: «Hablar con un Gestor» solo con un trámite ya en revisión y sin terminar (la API pone la misma regla). */
-export const ESTADOS_CON_GESTOR = ['en_revision', 'observaciones', 'por_pagar', 'pagado', 'por_autorizar']
+const ESTADOS_CON_GESTOR = ['en_revision', 'observaciones', 'por_pagar', 'pagado', 'por_autorizar']
+
+/**
+ * #956, #975: «Hablar con un Gestor» solo sobre un trámite con expediente, ya enviado y en revisión o después, sin
+ * terminar. El pago del predial nunca se revisa, así que no cuenta. La base exige además que haya pasado por revisión.
+ */
+export const puedeHablarConGestor = (t: { tipo: string; estado: string }) => t.tipo !== 'predial' && ESTADOS_CON_GESTOR.includes(t.estado)
 
 /** RF-CAS-01: desde cuántos días hábiles restantes se avisa en rojo que el plazo de 15 vence pronto. */
 export const DIAS_AVISO_PLAZO = 3
