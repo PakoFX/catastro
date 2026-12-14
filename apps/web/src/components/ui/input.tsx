@@ -6,8 +6,12 @@ const TIPOS_CON_ENVIO_IMPLICITO = new Set([
   "date", "datetime-local", "month", "week", "time",
 ])
 
-function Input({ className, type, onKeyDown, ...props }: React.ComponentProps<"input">) {
-  return (
+function Input({ className, type, onKeyDown, prefijo, sufijo, ...props }: React.ComponentProps<"input"> & {
+  /** Símbolos visuales cortos. Indica la unidad en la etiqueta del campo. */
+  prefijo?: string
+  sufijo?: string
+}) {
+  const campo = (
     <input
       type={type}
       data-slot="input"
@@ -16,6 +20,8 @@ function Input({ className, type, onKeyDown, ...props }: React.ComponentProps<"i
         "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
         // Sin brincos: el error cambia el color y suma una sombra interior, nunca el grosor del borde.
         "aria-invalid:border-destructive aria-invalid:shadow-[inset_0_0_0_1px_var(--destructive)]",
+        prefijo && "ps-8",
+        sufijo && "pe-11",
         className
       )}
       {...props}
@@ -30,6 +36,16 @@ function Input({ className, type, onKeyDown, ...props }: React.ComponentProps<"i
         }
       }}
     />
+  )
+  if (!prefijo && !sufijo) return campo
+
+  const simbolo = "pointer-events-none absolute inset-y-0 flex items-center text-b1 text-muted-foreground"
+  return (
+    <div className="relative min-w-0">
+      {prefijo && <span aria-hidden="true" className={cn(simbolo, "start-3")}>{prefijo}</span>}
+      {campo}
+      {sufijo && <span aria-hidden="true" className={cn(simbolo, "end-3")}>{sufijo}</span>}
+    </div>
   )
 }
 

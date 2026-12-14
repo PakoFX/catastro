@@ -268,6 +268,7 @@ function CampoNumero({ id, campo, etiqueta, valor, fijo, intentado, onCambiar }:
         id={id}
         type="text"
         inputMode={campo === 'area_m2' ? 'decimal' : 'numeric'}
+        sufijo={campo === 'area_m2' ? 'm²' : undefined}
         autoComplete="off"
         className="disabled:cursor-default disabled:opacity-100"
         value={mostrado}

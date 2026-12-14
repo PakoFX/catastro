@@ -16,6 +16,7 @@ export type CampoDialogo = {
   nombre: string
   etiqueta: string
   ayuda?: string
+  sufijo?: string
   /** `area` = varios renglones; `opciones` = lista; `buscable` = lista con buscador; lo demás, tipos de `<input>`. */
   tipo?: 'text' | 'area' | 'opciones' | 'buscable' | 'number' | 'date' | 'datetime-local'
   opciones?: { valor: string; etiqueta: string }[]
@@ -96,6 +97,7 @@ export function DialogoFormulario({
                   name={c.nombre}
                   etiqueta={c.etiqueta}
                   ayuda={c.ayuda}
+                  sufijo={c.sufijo}
                   opcional={c.opcional}
                   type={c.tipo === 'area' ? undefined : c.tipo}
                   step={c.tipo === 'number' ? 'any' : undefined}

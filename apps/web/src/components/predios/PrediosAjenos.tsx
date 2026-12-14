@@ -129,7 +129,7 @@ const PREDIO: CampoDialogo[] = [
     ],
     inicial: 'urbano',
   },
-  { nombre: 'superficie_m2', etiqueta: 'Superficie en m²' },
+  { nombre: 'superficie_m2', etiqueta: 'Superficie en m²', sufijo: 'm²' },
   { nombre: 'domicilio', etiqueta: 'Calle y número' },
 ]
 const persona = (quien: string): CampoDialogo[] => [

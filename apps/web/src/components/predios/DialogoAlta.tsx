@@ -272,10 +272,10 @@ export function DialogoAlta({
               )}
               <div className="grid gap-2 sm:grid-cols-2">
                 <div className="flex flex-col gap-2">
-                  {!sinNumero && <Campo control={form.control} name="numero" etiqueta="Número exterior" autoComplete="off" />}
+                  {!sinNumero && <Campo control={form.control} name="numero" etiqueta="Número exterior" prefijo="#" autoComplete="off" />}
                   <CampoCasilla control={form.control} name="sin_numero" etiqueta="Sin número" />
                 </div>
-                <Campo control={form.control} name="interior" etiqueta="Número interior" opcional autoComplete="off" />
+                <Campo control={form.control} name="interior" etiqueta="Número interior" prefijo="#" opcional autoComplete="off" />
               </div>
             </fieldset>
 
@@ -291,7 +291,7 @@ export function DialogoAlta({
                   { valor: 'rural', etiqueta: 'Rural' },
                 ]}
               />
-              <Campo control={form.control} name="superficie_m2" etiqueta="Superficie según la escritura (m²)" inputMode="decimal" autoComplete="off" />
+              <Campo control={form.control} name="superficie_m2" etiqueta="Superficie según la escritura (m²)" sufijo="m²" inputMode="decimal" autoComplete="off" />
               <FormField
                 control={form.control}
                 name="terreno"

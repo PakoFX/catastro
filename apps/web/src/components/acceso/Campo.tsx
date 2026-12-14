@@ -12,6 +12,8 @@ export function Campo<T extends FieldValues>({
   ayuda,
   opcional,
   children,
+  prefijo,
+  sufijo,
   ...input
 }: {
   control: Control<T>
@@ -21,7 +23,7 @@ export function Campo<T extends FieldValues>({
   opcional?: boolean
   /** Reemplaza el `Input` (p. ej. `CampoContrasena`); recibe las props del campo vía FormControl. */
   children?: (campo: ComponentProps<'input'>) => ReactNode
-} & Omit<ComponentProps<'input'>, 'name' | 'children'>) {
+} & Omit<ComponentProps<typeof Input>, 'name' | 'children'>) {
   return (
     <FormField
       control={control}
@@ -34,7 +36,7 @@ export function Campo<T extends FieldValues>({
               {etiqueta}
               {opcional && <span className="font-normal text-muted-foreground"> (opcional)</span>}
             </FormLabel>
-            <FormControl>{children ? children(props) : <Input {...props} />}</FormControl>
+            <FormControl>{children ? children(props) : <Input {...props} prefijo={prefijo} sufijo={sufijo} />}</FormControl>
             {ayuda && <FormDescription>{ayuda}</FormDescription>}
             <FormMessage />
           </FormItem>
