@@ -10,7 +10,7 @@ import { opciones, type Respuesta } from '@/lib/asistente'
 import { FICHAS_SERVICIOS } from '@/lib/fichas-servicios'
 import { PERMISOS_MIS_TRAMITES, puedeAbrirServicio, tieneAlgunPermiso } from '@/lib/roles'
 import { consultaSesion, esPersonal } from '@/lib/sesion'
-import { ESTADOS_CON_GESTOR, TIPOS_TRAMITE } from '@/lib/tramites'
+import { puedeHablarConGestor, TIPOS_TRAMITE } from '@/lib/tramites'
 
 export function Contacto() {
   return (
@@ -46,7 +46,7 @@ function Resultado({ respuesta }: { respuesta: Respuesta }) {
     ...getMisTramitesQueryOptions({ abiertos: true, por_pagina: 100 }),
     enabled: puedeGestor || (destino === 'seguimiento' && puedeTramitar),
   })
-  const enRevision = (abiertos.data?.data.elementos ?? []).filter((t) => ESTADOS_CON_GESTOR.includes(t.estado))
+  const enRevision = (abiertos.data?.data.elementos ?? []).filter(puedeHablarConGestor)
 
   if (destino === 'otro' && (cuenta.isPending || (sesion && !personal && identidad.isPending) || (puedeGestor && abiertos.isPending))) {
     return <p role="status">Revisando tu cuenta…</p>

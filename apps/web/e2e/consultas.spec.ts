@@ -139,3 +139,13 @@ test('#923 · el Gestor ve la consulta atrasada en su lista y en la campana, con
   await expect(page.getByRole('button', { name: 'Cerrar consulta' })).toHaveCount(0)
   await expect(page.getByText('Cerrada', { exact: true })).toBeVisible()
 })
+
+test('#975 · con el trámite todavía en recibido, la consulta no muestra el formulario y dice por qué', async ({ page }) => {
+  await comoCiudadano(page)
+  await page.unroute(`**/api/v1/tramites/${FOLIO}`)
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: { ...tramite, estado: 'recibido' } }))
+  await page.route('**/api/v1/consultas', (r) => r.fulfill({ json: [] }))
+  await page.goto(`/mis-consultas?folio=${FOLIO}`)
+  await expect(page.getByRole('status').filter({ hasText: 'Todavía no puedes escribirle a un Gestor' })).toBeVisible()
+  await expect(page.getByLabel('Tu duda')).toHaveCount(0)
+})
