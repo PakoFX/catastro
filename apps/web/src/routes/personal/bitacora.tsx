@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { getEntidadesBitacoraQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
+import { nombreTabla } from '@/lib/bitacora'
 import { exigirPermiso } from '@/lib/sesion-guardia'
 
 const fecha = z.iso.date().optional().catch(undefined)
@@ -71,7 +72,7 @@ function Bitacora() {
                 id="f-entidad"
                 etiqueta="Tabla"
                 valor={b.entidad}
-                opciones={(entidades.data?.data.elementos ?? []).map((e) => ({ valor: e, etiqueta: e }))}
+                opciones={(entidades.data?.data.elementos ?? []).map((e) => ({ valor: e, etiqueta: nombreTabla(e) })).sort((a, b) => a.etiqueta.localeCompare(b.etiqueta, 'es'))}
                 onCambiar={(entidad) => filtrar({ entidad })}
               />
             ) : b.vista === 'accesos' ? (
