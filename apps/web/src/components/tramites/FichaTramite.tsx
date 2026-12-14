@@ -32,7 +32,6 @@ export function FichaTramite({
   ayuda,
   accionesDocumento,
   envioExpediente,
-  revisionesDocumento,
   responsables,
   trabajo,
   barra,
@@ -45,7 +44,6 @@ export function FichaTramite({
   ayuda?: string
   accionesDocumento?: (r: RequisitoTramiteOutput) => ReactNode
   envioExpediente?: ReactNode
-  revisionesDocumento?: ReactNode
   responsables?: ReactNode
   trabajo?: ReactNode
   barra?: ReactNode
@@ -119,7 +117,6 @@ export function FichaTramite({
           ) : (
             expediente
           )}
-          {revisionesDocumento}
           <Panel titulo="Historial">
             {historial ?? <Historial eventos={t.eventos} />}
           </Panel>
