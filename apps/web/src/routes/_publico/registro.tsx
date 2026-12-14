@@ -1,8 +1,8 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { AlertTriangle, Building2, CircleCheck, CircleX, FileCheck2, MailCheck, User } from 'lucide-react'
-import { useId, useState } from 'react'
+import { AlertTriangle, ArrowRight, Building2, CircleCheck, CircleX, FileCheck2, MailCheck, User } from 'lucide-react'
+import { useEffect, useId, useState } from 'react'
 import { useForm, useWatch, type Control } from 'react-hook-form'
 import { z } from 'zod'
 
@@ -22,6 +22,7 @@ import { saltarSiHaySesion } from '@/lib/sesion-guardia'
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/_publico/registro')({
+  validateSearch: z.object({ tipo: z.enum(['fisica', 'moral']).optional().catch(undefined) }),
   // Con sesión abierta no se crea otra cuenta: se va al inicio del rol.
   beforeLoad: ({ context }) => saltarSiHaySesion(context.queryClient),
   head: () => ({ meta: [{ title: 'Crear cuenta · Catastro Coatzacoalcos' }] }),
@@ -161,6 +162,7 @@ const leerEnviado = () => {
 }
 
 export function Registro() {
+  const { tipo } = Route.useSearch()
   const [enviadoAntes, setEnviadoAntes] = useState(leerEnviado)
   // #966: si la INE no se pudo guardar, la cuenta ya existe y la sube en «Mi identidad» al iniciar sesión.
   const [ineGuardada, setIneGuardada] = useState<boolean>()
@@ -180,7 +182,7 @@ export function Registro() {
     resolver: zodResolver(esquema),
     mode: 'onTouched',
     defaultValues: {
-      tipo_persona: 'fisica',
+      tipo_persona: tipo ?? 'fisica',
       razon_social: '',
       curp: '',
       nombre: '',
@@ -194,6 +196,13 @@ export function Registro() {
       aviso: true,
     },
   })
+
+  useEffect(() => {
+    if (tipo && form.getValues('tipo_persona') !== tipo) {
+      form.setValue('tipo_persona', tipo)
+      form.clearErrors()
+    }
+  }, [form, tipo])
 
   useRevalidarConfirmacion(form, 'contrasena', 'confirmar_contrasena')
   const tipoPersona = form.watch('tipo_persona')
@@ -487,8 +496,9 @@ export function Registro() {
               />
 
               <p className="text-sd text-muted-foreground">Comprueba tu nombre y tu correo antes de crear la cuenta.</p>
-              <Button type="submit" className="mt-2 w-full h-12 text-cta font-semibold" disabled={form.formState.isSubmitting}>
+              <Button type="submit" className="mt-2 h-auto min-h-12 w-full justify-between px-4 text-left whitespace-normal transition-colors motion-reduce:transition-none" disabled={form.formState.isSubmitting}>
                 {form.formState.isSubmitting ? 'Completando registro…' : 'Completar Registro Catastral'}
+                <ArrowRight className="size-5" aria-hidden />
               </Button>
               <ErrorFormulario className="min-h-0 empty:hidden" mensaje={form.formState.errors.root?.message} />
             </form>

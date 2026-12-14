@@ -77,7 +77,30 @@ test('con sesión · la portada ofrece «Ir a mis predios» en lugar de «Crear 
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'BIENVENIDO, Ana Pérez', level: 1 })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Ir a mis predios' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Crear mi cuenta' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Crear mi cuenta', exact: true })).toHaveCount(0)
+})
+
+test('#972 · el botón de crear cuenta abre la elección de persona y lleva al formulario correcto', async ({ page }, info) => {
+  await page.setViewportSize({ width: info.project.name === 'telefono' ? 390 : 1280, height: 780 })
+  await simularApi(page, { conSesion: false })
+  await page.goto('/')
+  const panel = page.getByRole('dialog', { name: '¿Para quién es la cuenta?' })
+  const crear = page.getByRole('button', { name: 'Crear mi cuenta', exact: true })
+  await crear.press('Enter')
+  await expect(panel).toBeVisible()
+  await expect(panel).not.toHaveAttribute('aria-modal', 'true')
+  await expect(page.getByRole('link', { name: 'Explorar trámites' })).toBeVisible()
+  await panel.getByRole('link', { name: /Persona moral/ }).click()
+  await expect(page).toHaveURL('/registro?tipo=moral')
+  await expect(page.getByRole('tab', { name: /Persona Moral/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByLabel('Razón Social')).toBeVisible()
+  await expect(panel).toHaveCount(0)
+
+  await page.goto('/ingreso')
+  await page.getByRole('button', { name: 'Crear cuenta', exact: true }).click()
+  await panel.getByRole('link', { name: /Persona física/ }).click()
+  await expect(page).toHaveURL('/registro?tipo=fisica')
+  await expect(page.getByRole('tab', { name: /Persona Física/ })).toHaveAttribute('aria-selected', 'true')
 })
 
 test('al iniciar sesión desde Inicio · se queda en la portada y saluda con el nombre de la cuenta', async ({ page }) => {
@@ -127,7 +150,7 @@ test('sin sesión · /ingreso y /registro siguen mostrando su formulario', async
   await expect(page.getByRole('heading', { name: 'Te damos la bienvenida' })).toBeVisible()
   await page.goto('/registro')
   await expect(page.getByRole('heading', { name: 'Registro de Contribuyente' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Crear mi cuenta' })).toHaveCount(0) // no hay portada aquí
+  await expect(page.getByRole('button', { name: 'Crear mi cuenta', exact: true })).toHaveCount(0)
 })
 
 test('cada ficha de documento lleva a «Trámites del predio» con su trámite', async ({ page }) => {
