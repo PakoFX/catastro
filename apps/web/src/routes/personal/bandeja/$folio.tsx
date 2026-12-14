@@ -69,8 +69,9 @@ function TramiteBandeja() {
   const autoriza = permisos.includes('cobro:autorizar:todos')
   const reasigna = permisos.includes('caso:reasignar:todos')
   const t = detalle.data?.data
-  // RF-MOV-10: el alta que abre el Gestor (bien municipal, ejido o institución) es la única que pide este documento.
-  const deOficio = !!t?.requisitos.some((r) => r.clave === 'DOCUMENTO_EXENTO')
+  // RF-MOV-10: el alta que abre el Gestor (bien municipal, ejido o institución). No basta con que pida el documento de
+  // exento: el Gestor también puede pedirlo aparte en un alta ciudadana, y esa sí lleva cobros.
+  const deOficio = !!t?.de_oficio
   // #685: la captura de la cédula va en su propia pestaña, junto al expediente.
   const capturaCedula = !!t && (edita || puedeFirmar) && t.tipo === 'cedula' && !['recibido', 'observaciones', 'cancelado', 'vencido'].includes(t.estado)
 

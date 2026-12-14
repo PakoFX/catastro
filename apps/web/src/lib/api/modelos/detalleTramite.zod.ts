@@ -42,6 +42,7 @@ export const DetalleTramite = zod.object({
   "con_punto": zod.boolean().describe('Marcó su terreno en el mapa.')
 }).describe('#774 (RF-MOV-01): lo que declaró quien pidió el alta. Lo oficial lo fijan el Gestor y el Director.')]).optional().describe('#774: en un alta, lo que declaró el solicitante; `null` en los demás trámites o si no se ve el predio.'),
   "sin_cuenta": zod.boolean().optional().describe('El expediente de ventanilla no tiene una cuenta solicitante asociada.'),
+  "de_oficio": zod.boolean().optional().describe('RF-MOV-10: lo abrió el Gestor (bien municipal, ejido o institución); no lleva cobros.'),
   "eventos": zod.array(zod.object({
   "a": zod.string(),
   "creado_en": zod.iso.datetime({"offset":true}),
