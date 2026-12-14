@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { FileKey2, KeyRound, ShieldCheck, Smartphone } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 
@@ -79,6 +79,10 @@ function SegundoFactor() {
   const [errorEfirma, setErrorEfirma] = useState<string>()
   const sesion = useQuery(consultaSesion()).data?.data
   const puedeUsarEfirma = sesion?.tiene_efirma || sesion?.segundo_factor
+  // #979: `codigos_recuperacion` es null solo si la cuenta no tiene app autenticadora. Así se sabe antes de pedir un código.
+  const sinTotp = !!sesion && sesion.codigos_recuperacion == null && !totpActivo
+  const conTotp = totpActivo || (!!sesion && sesion.codigos_recuperacion != null)
+  const vinculacionIniciada = useRef(false)
   const form = useForm<Datos>({
     resolver: (valores, contexto, opciones) => zodResolver(recuperacion ? esquemaRecuperacion : esquema)(valores, contexto, opciones),
     mode: 'onTouched',
@@ -212,6 +216,14 @@ function SegundoFactor() {
     await despuesDeVerificar(false)
   }
 
+  // #979: sin app autenticadora no hay código que pedir; se abre la vinculación (QR y código de confirmación). Con
+  // e.firma registrada puede entrar con ella, así que solo se le ofrece vincularla.
+  useEffect(() => {
+    if (!sinTotp || sesion?.tiene_efirma || alta || vinculacionIniciada.current) return
+    vinculacionIniciada.current = true
+    void configurar()
+  })
+
   async function enviar({ codigo }: Datos) {
     let activada: unknown
     try {
@@ -306,12 +318,22 @@ function SegundoFactor() {
             <>
               {!alta && (
                 <p role="status" className="text-sd text-muted-foreground">
-                  {recuperacion
-                    ? 'Escribe uno de los códigos de recuperación que guardaste al activar tu app autenticadora. Cada uno sirve una sola vez.'
-                    : totpActivo
-                      ? 'Tu app autenticadora ya está configurada. Abre la app e ingresa el código actual de seis dígitos.'
-                      : 'Ingresa el código de seis dígitos de tu app autenticadora.'}
+                  {sinTotp
+                    ? 'Aún no vinculas una app autenticadora. Vincúlala para continuar: escaneas un QR y escribes el código que te muestre.'
+                    : recuperacion
+                      ? 'Escribe uno de los códigos de recuperación que guardaste al activar tu app autenticadora. Cada uno sirve una sola vez.'
+                      : totpActivo
+                        ? 'Tu app autenticadora ya está configurada. Abre la app e ingresa el código actual de seis dígitos.'
+                        : 'Ingresa el código de seis dígitos de tu app autenticadora.'}
                 </p>
+              )}
+              {!alta && sinTotp && (
+                <>
+                  <Button type="button" onClick={configurar} disabled={iniciarTotp.isPending}>
+                    {iniciarTotp.isPending ? 'Preparando el QR…' : 'Vincular app autenticadora'}
+                  </Button>
+                  <ErrorFormulario className="min-h-0 empty:hidden" mensaje={form.formState.errors.root?.message} />
+                </>
               )}
               {alta && (
                 <ol className="flex list-decimal flex-col gap-2 rounded-lg bg-secondary p-4 pl-9 text-sd text-secondary-foreground">
@@ -335,7 +357,7 @@ function SegundoFactor() {
                   <li>Escribe abajo el código que te muestre.</li>
                 </ol>
               )}
-              <Form {...form}>
+              {(alta || !sinTotp) && <Form {...form}>
                 <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
                   <FormField
                     control={form.control}
@@ -365,7 +387,7 @@ function SegundoFactor() {
                   <Button type="submit" className="w-full" disabled={form.formState.isSubmitting || iniciarTotp.isPending}>
                     {alta ? 'Activar y entrar' : 'Verificar'}
                   </Button>
-                  {!alta && !totpActivo && !recuperacion && (
+                  {!alta && !conTotp && !recuperacion && (
                     <Button type="button" variant="outline" onClick={configurar} disabled={form.formState.isSubmitting || iniciarTotp.isPending}>
                       Configurar app autenticadora
                     </Button>
@@ -378,7 +400,7 @@ function SegundoFactor() {
                   )}
                   <ErrorFormulario className="min-h-0 empty:hidden" mensaje={form.formState.errors.root?.message} />
                 </form>
-              </Form>
+              </Form>}
             </>
           )}
 
