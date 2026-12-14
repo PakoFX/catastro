@@ -31,10 +31,12 @@ for (const ruta of ['/privacidad', '/terminos', '/accesibilidad']) {
     await page.setViewportSize({ width: 360, height: 800 })
     await page.route('**/api/v1/sesiones/actual', (peticion) => peticion.fulfill({ status: 401 }))
     await page.goto(ruta)
+    await page.getByRole('button', { name: 'Accesibilidad', exact: true }).click()
     const agrandar = page.getByRole('button', { name: 'Agrandar texto' })
     await agrandar.click()
     await agrandar.click()
     await expect(agrandar).toBeDisabled()
+    await page.keyboard.press('Escape')
     const comprobarAncho = async () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
     }

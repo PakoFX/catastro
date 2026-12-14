@@ -20,7 +20,7 @@ function Accesibilidad() {
       </header>
       <SeccionInformativa titulo="Qué puedes hacer en este sitio">
         <ul className="flex list-disc flex-col gap-2 pl-6">
-          <li>Agrandar el texto hasta 125 % desde la barra superior, o hasta 200 % con el zoom del navegador, sin perder contenido.</li>
+          <li>Agrandar el texto hasta 125 % desde el botón flotante «Accesibilidad», o hasta 200 % con el zoom del navegador, sin perder contenido.</li>
           <li>Cambiar a tema oscuro; ambos temas cumplen un contraste mínimo de 4.5:1.</li>
           <li>Navegar todo con teclado: el foco siempre es visible y el enlace «Saltar al contenido» es lo primero.</li>
           <li>Usar lector de pantalla: cada campo tiene etiqueta y los errores se anuncian junto al campo.</li>

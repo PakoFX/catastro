@@ -3,8 +3,8 @@ import { Link, useMatch } from '@tanstack/react-router'
 import { ShieldAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
 
-import { BotonAyuda } from '@/components/marco/BotonAyuda'
 import { Contenedor } from '@/components/marco/Contenedor'
+import { ControlesAsistencia } from '@/components/marco/ControlesAsistencia'
 import { Button } from '@/components/ui/button'
 import { getMiIdentidadQueryOptions } from '@/lib/api/endpoints/cuentas/cuentas'
 import { MiIdentidad } from '@/lib/api/modelos/miIdentidad.zod'
@@ -58,6 +58,6 @@ export function RequiereIdentidad({ children }: { children: ReactNode }) {
   if (!aplica || !i.success || i.data.probada) return children
   return <>
     <ValidaTuIdentidad estado={i.data.estado} tipoPersona={i.data.tipo_persona} />
-    {mapa && <BotonAyuda flotante />}
+    {mapa && <ControlesAsistencia />}
   </>
 }
