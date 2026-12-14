@@ -208,7 +208,7 @@ for (const [rol, nombre] of [
     })
     await page.route('**/api/v1/sesiones/actual', (r) =>
       autenticado
-        ? r.fulfill({ json: { rol, nombre, elevada: segundoFactor, segundo_factor: segundoFactor, tiene_efirma: false, permisos: [] } })
+        ? r.fulfill({ json: { rol, nombre, elevada: segundoFactor, segundo_factor: segundoFactor, tiene_efirma: false, permisos: [], codigos_recuperacion: 10 } })
         : r.fulfill({ status: 401, contentType: 'application/problem+json', json: sinSesion }),
     )
     await page.route('**/api/v1/sesiones/actual/segundo-factor', (r) => {
