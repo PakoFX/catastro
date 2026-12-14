@@ -89,7 +89,7 @@ function MiTramite() {
       ) : (
         <FichaTramite
           tramite={t}
-          envioExpediente={puedeSubir && recibeDocumentos && (
+          envioExpediente={puedeSubir && recibeDocumentos && t.tipo !== 'predial' && (
             <EnviarARevision
               folio={folio}
               completo={completo}
@@ -99,7 +99,7 @@ function MiTramite() {
               onEnviado={actualizar}
             />
           )}
-          ayuda={puedeSubir && recibeDocumentos && completo && !porAceptar ? `${corrige ? 'Ya están tus correcciones, pero falta enviarlas' : 'Ya está completo, pero falta enviarlo'}: pulsa «Enviar a revisión».` : t.estado === 'pagado' && ['alta', 'fusion', 'subdivision'].includes(t.tipo) ? 'Pago confirmado; sigue el trazo del predio y la autorización de Dirección.' : undefined}
+          ayuda={t.estado === 'pagado' && ['alta', 'fusion', 'subdivision'].includes(t.tipo) ? 'Pago confirmado; sigue el trazo del predio y la autorización de Dirección.' : undefined}
           accionesDocumento={(r) => {
             const estado = r.documento?.estado
             // #635: antes de enviarlo, lo que espera en «pendiente» se cambia o se quita.
