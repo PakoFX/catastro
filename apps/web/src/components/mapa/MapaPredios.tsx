@@ -3,7 +3,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import maplibregl, { type GeoJSONSource, type GeoJSONSourceSpecification, type LngLatBoundsLike, type PaddingOptions } from 'maplibre-gl'
 import { useEffect, useRef, useState } from 'react'
 
-import { BotonAyuda } from '@/components/marco/BotonAyuda'
+import { ControlesAsistencia } from '@/components/marco/ControlesAsistencia'
 import type { ColeccionPrediosOutput } from '@/lib/api/modelos'
 import { colorDeToken, useTemaOscuro } from '@/lib/tema'
 
@@ -143,7 +143,7 @@ export function MapaPredios({
               ))}
             </fieldset>
           </details>
-          <BotonAyuda />
+          <ControlesAsistencia className="static" />
         </div>
       </div>
       <Simbologia base={base} vista="propios" />

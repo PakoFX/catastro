@@ -94,6 +94,7 @@ test('#649 · en teléfono Ayuda es un círculo de 48 px y deja ver lo último d
   await page.setViewportSize({ width: 360, height: 740 })
   await abrirEditor(page)
   const ayuda = page.getByRole('link', { name: 'Ayuda', exact: true })
+  const acceso = page.getByRole('button', { name: 'Accesibilidad', exact: true })
   const boton = await caja(ayuda)
   expect(Math.round(boton.width)).toBe(48)
   expect(Math.round(boton.height)).toBe(48)
@@ -103,6 +104,8 @@ test('#649 · en teléfono Ayuda es un círculo de 48 px y deja ver lo último d
   expect(seEncima(await caja(ultimo), await caja(ayuda))).toBe(false)
   const pie = page.getByText('PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL')
   expect(seEncima(await caja(pie), await caja(ayuda))).toBe(false)
+  expect(seEncima(await caja(ultimo), await caja(acceso))).toBe(false)
+  expect(seEncima(await caja(pie), await caja(acceso))).toBe(false)
 })
 
 test('#649 · desde 640 px Ayuda conserva su texto fuera del backoffice', async ({ page }) => {

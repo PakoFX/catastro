@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 
 import { useSinIdentidad } from '@/lib/useSinIdentidad'
 
-import { BotonAyuda } from './BotonAyuda'
+import { ControlesAsistencia } from './ControlesAsistencia'
 import { Encabezado } from './Encabezado'
 import { PiePagina } from './PiePagina'
 import { SaltarAlContenido } from './SaltarAlContenido'
@@ -19,7 +19,7 @@ export function Marco({ children }: { children: ReactNode }) {
         {children}
       </main>
       <PiePagina sinIdentidad={sinIdentidad} />
-      {!sinIdentidad && <BotonAyuda flotante />}
+      <ControlesAsistencia mostrarAyuda={!sinIdentidad} />
     </div>
   )
 }
