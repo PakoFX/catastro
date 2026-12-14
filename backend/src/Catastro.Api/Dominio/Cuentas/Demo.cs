@@ -26,6 +26,7 @@ public static class Demo
         await salida.WriteLineAsync(contrasena == ContrasenaPublica
             ? $"Contraseña de todos: {ContrasenaPublica}  (el personal enrola su TOTP al entrar)"
             : "Contraseña de todos: la de DEMO_CONTRASENA  (el personal enrola su TOTP al entrar)");
+        var porValidar = new List<UsuarioId>();
         foreach (var rol in Enum.GetValues<Rol>())
         {
             var correo = Correo.Nuevo($"{rol.Clave().ToLowerInvariant()}@demo.catastro.example");
@@ -50,7 +51,55 @@ public static class Demo
             var id = await tx.CrearCuenta(new NuevaCuenta(persona, correo, Celular.Nuevo("2290000000"), hash, rol.Clave()));
             await tx.MarcarCorreoVerificado(id);
             await tx.Confirmar();
+            if (rol is Rol.Ciudadano or Rol.Moral)
+            {
+                porValidar.Add(id);
+            }
             await salida.WriteLineAsync($"  {correo.Valor,-32} {rol.Clave(),-4} creado");
         }
+        await ValidarIdentidad(pg, porValidar);
+        await SinIdentidad(pg, hash, salida);
+    }
+
+    /// <summary>#973: ciu@ y mor@ entran con su identidad validada por el Gestor de la demo, como cualquier cuenta.</summary>
+    private static async Task ValidarIdentidad(PgSistema pg, List<UsuarioId> cuentas)
+    {
+        if (cuentas.Count == 0)
+        {
+            return;
+        }
+        Usuario? gestor;
+        await using (var tx = await pg.Iniciar(new Contexto(null, Guid.CreateVersion7())))
+        {
+            gestor = await tx.UsuarioPorCorreo(Correo.Nuevo("ges@demo.catastro.example"));
+        }
+        if (gestor is null)
+        {
+            return;
+        }
+        await using var gtx = await pg.Iniciar(new Contexto(new Actor(gestor.Id, gestor.PersonaId, Rol.Gestor), Guid.CreateVersion7()));
+        foreach (var id in cuentas)
+        {
+            await gtx.GuardarDecisionIdentidad(id, "validada", null, gestor.Id);
+        }
+        await gtx.Confirmar();
+    }
+
+    /// <summary>#973: una cuenta ciudadana que aún no entrega su INE, para probar que solo ve «Mi identidad».</summary>
+    private static async Task SinIdentidad(PgSistema pg, string hash, TextWriter salida)
+    {
+        var correo = Correo.Nuevo("sinine@demo.catastro.example");
+        await using var tx = await pg.Iniciar(new Contexto(null, Guid.CreateVersion7()));
+        if (await tx.ExisteCorreo(correo))
+        {
+            await salida.WriteLineAsync($"  {correo.Valor,-32} CIU  ya existía (sin INE)");
+            return;
+        }
+        // XAXL: letra que no usa ninguna otra cuenta de la demo.
+        var persona = NuevaPersonaFisica.Nueva("DEMO", "SIN INE", null, Curp.Completar("XAXL000101HVZXXX0"), null);
+        var id = await tx.CrearCuentaProvisional(new NuevaCuenta(persona, correo, Celular.Nuevo("2290000000"), hash, Rol.Ciudadano.Clave()));
+        await tx.MarcarCorreoVerificado(id);
+        await tx.Confirmar();
+        await salida.WriteLineAsync($"  {correo.Valor,-32} CIU  creado (sin INE)");
     }
 }

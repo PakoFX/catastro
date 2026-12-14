@@ -42,6 +42,7 @@ La contraseña de todas es `demo-catastro-2026`. Es pública a propósito: **sol
 | Gestor de casos | `ges@demo.catastro.example` | Sí |
 | Director | `dir@demo.catastro.example` | Sí |
 | Administrador | `adm@demo.catastro.example` | Sí |
+| Ciudadano que aún no entrega su INE: solo ve «Mi identidad» (#973) | `sinine@demo.catastro.example` | No |
 
 **Segundo factor (TOTP):** la primera vez, la página muestra un QR. Escanéalo con una app autenticadora o copia el secreto, y guárdalo: se pide en cada sesión. Con `make` (necesita `python3`), `make totp CLAVE="EL SECRETO"` da el código sin la app. Si lo pierdes, el Administrador lo reinicia en Usuarios.
 
