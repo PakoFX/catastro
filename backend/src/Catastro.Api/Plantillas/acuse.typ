@@ -26,7 +26,8 @@
 ))
 
 #seccion("Documentos del expediente", tabla(
-  (1fr, auto),
+  // Ancho repartido: con «auto», una condición larga aplasta los nombres y las letras se enciman (#992).
+  (2fr, 3fr),
   ("Documento", "Se pide"),
   d.requisitos.map(r => (r.nombre, r.se_pide)),
 ))
