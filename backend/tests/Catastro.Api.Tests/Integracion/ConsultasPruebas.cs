@@ -58,8 +58,15 @@ public sealed class ConsultasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueb
         await Escenario.Sql(
             "UPDATE tramites.tramite SET estado = 'en_revision', asignado_a = @g, asignado_en = now() WHERE folio = @folio",
             new { folio, g = gestor.Valor });
+        await PasoPorRevision(folio);
         return folio;
     }
+
+    /// <summary>#975: el evento recibido → en_revision que deja la app al enviar el trámite.</summary>
+    private static Task PasoPorRevision(string folio) =>
+        Escenario.Sql(
+            "INSERT INTO tramites.tramite_evento (tramite_id, de_estado, a_estado) SELECT tramite_id, 'recibido', 'en_revision' FROM tramites.tramite WHERE folio = @folio",
+            new { folio });
 
     private static Task<int> Correos(string asunto) =>
         Escenario.Escalar<int>(
@@ -171,8 +178,15 @@ public sealed class ConsultasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueb
         var folio = t.GetProperty("folio").GetString()!;
         Assert.Equal(HttpStatusCode.Conflict, (await Post(cCiu, "/api/v1/consultas", new { folio, texto = "¿Qué me falta?" })).Estado);
 
+        // #975: un estado posterior sin haber pasado por revisión no basta, ni el pago del predial aunque haya pasado.
+        await Escenario.Sql("UPDATE tramites.tramite SET estado = 'por_pagar' WHERE folio = @folio", new { folio });
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(cCiu, "/api/v1/consultas", new { folio, texto = "¿Qué me falta?" })).Estado);
+        await PasoPorRevision(folio);
+        await Escenario.Sql("UPDATE tramites.tramite SET tipo = 'predial' WHERE folio = @folio", new { folio });
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(cCiu, "/api/v1/consultas", new { folio, texto = "¿Qué me falta?" })).Estado);
+
         // En revisión y sin Gestor en el caso: se reparte.
-        await Escenario.Sql("UPDATE tramites.tramite SET estado = 'en_revision' WHERE folio = @folio", new { folio });
+        await Escenario.Sql("UPDATE tramites.tramite SET estado = 'en_revision', tipo = 'cedula' WHERE folio = @folio", new { folio });
         var (e, c) = await Post(cCiu, "/api/v1/consultas", new { folio, texto = "¿Qué me falta?" });
         Assert.True(e == HttpStatusCode.Created, c.ToString());
         var id = c.GetProperty("id").GetInt64();
