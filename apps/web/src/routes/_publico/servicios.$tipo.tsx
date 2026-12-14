@@ -62,8 +62,8 @@ function DetalleServicio() {
               <MapPin aria-hidden className="size-5 shrink-0" /> Cómo hacerlo en línea
             </h2>
             <ol className="mt-4 list-decimal space-y-2 pl-5 text-b1">
-              <li>Inicia sesión y elige el predio en el mapa o en la lista de Mis predios.</li>
-              <li>Presiona «{ficha.boton}» en la pestaña Trámites del predio.</li>
+              <li>Inicia sesión y elige el predio en la página «Trámites del predio».</li>
+              <li>Presiona «{ficha.boton}».</li>
               <li>{consulta ? 'Elige el año para consultar o descargar el historial.' : 'Completa la solicitud, adjunta los documentos que pida el expediente y sigue el trámite desde Mis trámites.'}</li>
             </ol>
           </section>
@@ -86,7 +86,7 @@ function DetalleServicio() {
           </dl>
           {puedeIniciar && (
             <Button asChild className="w-full">
-              <Link to="/mis-predios" search={{ tipo }}>
+              <Link to="/mis-predios/tramites" search={{ tipo }}>
                 {consulta ? 'Consultar recibos' : 'Solicitar trámite'} <ArrowRight aria-hidden />
               </Link>
             </Button>

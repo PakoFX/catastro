@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 
 import { sinBrincos } from './sinBrincos'
@@ -326,7 +327,74 @@ test('#523 · el mapa del alta abre con los créditos plegados y se ven con la �
   await expect(creditos.getByText(/INEGI/)).toBeVisible()
 })
 
-test('RF-TRA · Mis predios muestra solo el trámite elegido y lo conserva al cambiar de predio', async ({ page }) => {
+for (const ancho of [360, 768, 1280]) {
+  test(`#990 · los trámites abren en una página completa a ${ancho} px`, async ({ page }) => {
+    await page.setViewportSize({ width: ancho, height: 900 })
+    await simularApi(page)
+    await page.goto('/mis-predios')
+    await page.getByRole('combobox', { name: 'Predio', exact: true }).click()
+    await page.getByRole('option', { name: /Juárez 12/ }).click()
+    await page.getByRole('link', { name: 'Trámites del predio' }).click()
+
+    await expect(page).toHaveURL((url) => url.pathname === '/mis-predios/tramites' && url.searchParams.get('predio') === B)
+    await expect(page.getByRole('heading', { name: 'Trámites del predio', level: 1 })).toBeVisible()
+    await expect(mapa(page)).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'Predio seleccionado' }).getByRole('combobox')).toContainText('Juárez 12')
+    const acciones = page.getByRole('region', { name: 'Acciones del predio seleccionado' })
+    for (const titulo of ['Documentos catastrales', 'Impuesto predial', 'Movimientos del predio']) {
+      await expect(acciones.getByRole('heading', { name: titulo })).toBeVisible()
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(ancho)
+    for (const boton of await acciones.getByRole('button').all()) {
+      await boton.click({ trial: true })
+      await expect(boton).toBeInViewport({ ratio: 1 })
+    }
+    if (ancho === 360) {
+      const { violations } = await new AxeBuilder({ page }).include('main').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+      expect(violations.map(({ id, nodes }) => [id, nodes.map(({ target }) => target)])).toEqual([])
+    }
+    await page.getByRole('link', { name: 'Volver a Mis predios' }).click()
+    await expect(page).toHaveURL((url) => url.pathname === '/mis-predios' && url.searchParams.get('predio') === B)
+    await expect(page.getByRole('heading', { name: 'Juárez 12', level: 2 })).toBeVisible()
+  })
+}
+
+test('#990 · un predio que no aparece en la cuenta no muestra acciones', async ({ page }) => {
+  await simularApi(page)
+  await page.goto('/mis-predios/tramites?predio=01a1d405-582f-7a5c-aa4b-0cc1dec0070c')
+  await expect(page.getByText('No encontramos ese predio en tu cuenta.')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Acciones del predio seleccionado' })).toHaveCount(0)
+  await page.getByRole('combobox', { name: 'Predio', exact: true }).click()
+  await page.getByRole('option', { name: /Hidalgo 12/ }).click()
+  await expect(page.getByRole('button', { name: 'Solicitar cédula catastral' })).toBeEnabled()
+})
+
+test('#990 · el asistente conserva el predio elegido y la solicitud abre su expediente', async ({ page }) => {
+  await simularApi(page)
+  await page.route('**/api/v1/cuentas/identidad', (r) =>
+    r.fulfill({ json: { probada: true, tipo_persona: 'fisica', estado: 'validada', documentos: [], datos: datosCuenta } }))
+  const t = {
+    folio: 'CAT-2026-000391', tipo: 'cedula', estado: 'recibido', titular: 'DEMO CIU',
+    fecha_limite: '2026-12-31', fecha_solicitud: '2026-12-10T10:00:00-06:00', eventos: [], requisitos: [],
+  }
+  await page.route('**/api/v1/tramites', (r) => r.fulfill({ status: 201, json: t }))
+  await page.route(`**/api/v1/tramites/${t.folio}`, (r) => r.fulfill({ json: t }))
+  await page.goto(`/mis-predios?predio=${B}`)
+  await page.getByRole('button', { name: '¿Te ayudo?' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Orientación de Catastro' })
+  await dialogo.getByRole('button', { name: 'Necesito un documento de mi predio' }).click()
+  await dialogo.getByRole('button', { name: 'Los datos de mi predio' }).click()
+  await dialogo.getByRole('link', { name: 'Pedir cédula catastral' }).click()
+  await expect(page).toHaveURL((url) => url.pathname === '/mis-predios/tramites'
+    && url.searchParams.get('predio') === B && url.searchParams.get('tipo') === 'cedula')
+
+  const solicitud = page.waitForRequest((r) => r.url().endsWith('/api/v1/tramites') && r.method() === 'POST')
+  await page.getByRole('button', { name: 'Solicitar cédula catastral' }).click()
+  expect((await solicitud).postDataJSON()).toEqual({ tipo: 'cedula', predio: B })
+  await expect(page).toHaveURL(`/mis-tramites/${t.folio}`)
+})
+
+test('RF-TRA · la página muestra el trámite elegido y lo conserva al cambiar de predio', async ({ page }) => {
   await simularApi(page)
   const cedula = page.getByRole('button', { name: 'Solicitar cédula catastral' })
   const constancia = page.getByRole('button', { name: 'Constancia de no adeudo' })
@@ -336,12 +404,13 @@ test('RF-TRA · Mis predios muestra solo el trámite elegido y lo conserva al ca
   await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
   await expect(page.getByText(/Servicio elegido/)).toHaveCount(0)
   await expect(cedula).toBeHidden()
-  await page.getByRole('tab', { name: 'Trámites' }).click()
+  await page.getByRole('link', { name: 'Trámites del predio' }).click()
   await expect(cedula).toHaveAttribute('data-variant', 'default')
   await expect(constancia).toHaveAttribute('data-variant', 'outline')
 
   // Desde la ficha de constancia, solo se puede continuar con esa solicitud.
   await page.goto('/mis-predios?tipo=no_adeudo')
+  await expect(page).toHaveURL(/\/mis-predios\/tramites\?tipo=no_adeudo$/)
   await expect(page.getByRole('status').filter({ hasText: 'Servicio elegido: Constancia de no adeudo' })).toBeVisible()
   await expect(constancia).toBeHidden()
   const selector = page.getByRole('combobox', { name: 'Predio', exact: true })
@@ -352,7 +421,7 @@ test('RF-TRA · Mis predios muestra solo el trámite elegido y lo conserva al ca
   await expect(cedula).toHaveCount(0)
   const acciones = page.getByRole('region', { name: 'Acciones del predio seleccionado' })
   await expect(acciones.getByRole('button')).toHaveCount(1)
-  await expect(acciones.getByRole('link')).toHaveCount(0)
+  await expect(acciones.getByRole('link', { name: 'Ver requisitos de Constancia de no adeudo' })).toHaveAttribute('href', '/servicios/no_adeudo')
 
   // Elegir otro predio conserva el trámite elegido.
   await selector.click()

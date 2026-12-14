@@ -92,7 +92,7 @@ test('#650 · un doble clic en «Solicitar cédula catastral» pide un solo trá
 
   await page.goto('/mis-predios')
   await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
-  await page.getByRole('tab', { name: 'Trámites' }).click()
+  await page.getByRole('link', { name: 'Trámites del predio' }).click()
   const cedula = page.getByRole('button', { name: 'Solicitar cédula catastral' })
   await cedula.dblclick()
   await expect(cedula).toBeDisabled()
