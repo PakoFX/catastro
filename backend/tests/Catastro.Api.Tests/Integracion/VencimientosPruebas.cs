@@ -120,9 +120,10 @@ public sealed class VencimientosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
             new { id = tramite.Valor }));
         Assert.True(await Encolado("vencer_observaciones", "tramite_id", tramite.Valor));
 
-        // Reemplaza la INE: vuelve a revisión.
+        // Reemplaza la INE y la envía: vuelve a revisión.
         t = await Subir(ca, folio, "INE");
-        Assert.Equal("en_revision", t.GetProperty("estado").GetString());
+        Assert.Equal("observaciones", t.GetProperty("estado").GetString());
+        t = await Escenario.EnviarARevision(ca, folio);
 
         // 3. Ventanilla aprueba lo demás, rechaza la escritura y el solicitante ya no responde.
         foreach (var clave in new[] { "INE", "PLANO_TOPOGRAFICO" })

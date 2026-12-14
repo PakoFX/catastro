@@ -515,7 +515,7 @@ stateDiagram-v2
     [*] --> recibido
     recibido --> en_revision : ciudadano envía, con los obligatorios completos
     en_revision --> observaciones : faltan o rechazados
-    observaciones --> en_revision : ciudadano corrige
+    observaciones --> en_revision : ciudadano corrige y lo envía
     en_revision --> por_pagar : expediente aprobado
     en_revision --> por_autorizar : exento
     por_pagar --> pagado : webhook confirmado
@@ -549,7 +549,9 @@ Se agregaron dos estados al PDF: `por_pagar` (expediente listo, falta el pago) y
 - Subir el último documento obligatorio no cambia el estado: el solicitante pulsa «Enviar a revisión». Hasta entonces el trámite sigue en `recibido` y puede subir opcionales (por ejemplo, el plano topográfico del alta) o cancelar.
 - La constancia, además, tiene que estar aceptada con su código (RF-TRA-12).
 - El reparto de casos (RF-CAS-05) ocurre al enviar. La fecha límite (RF-TRA-04) sigue contando desde la solicitud, como dice el acuse.
-- Avanzan sin ese paso la corrección de observaciones y los bienes exentos que abre el Gestor (RF-MOV-10).
+- En `observaciones` es igual (#993; cambio del 14 dic 2026): lo corregido espera, se puede cambiar o quitar, y el trámite vuelve a `en_revision` cuando el solicitante pulsa «Enviar a revisión». Lo vencido se reemplaza antes de enviar. El plazo de 15 días hábiles corre hasta el envío.
+- Si el Gestor retira lo que pidió y no queda nada por corregir, el trámite vuelve solo a `en_revision`, salvo que haya correcciones sin enviar.
+- Avanzan sin ese paso los bienes exentos que abre el Gestor (RF-MOV-10).
 
 **Cancelación por el solicitante (DIO-12; cambio del 9 dic 2026).**
 - En `recibido`, siempre.

@@ -82,7 +82,7 @@ public sealed class TramitesModulo : IModulo
             .WithSummary("Antes de enviar el expediente a revisión, el solicitante quita un documento que subió (#635). Para cambiarlo basta con subir otro del mismo tipo.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapPost("/{folio}/enviar-revision", EnviarARevision).WithName("enviar_a_revision")
-            .WithSummary("El solicitante manda a revisión un trámite en «recibido» con los documentos obligatorios completos.")
+            .WithSummary("El solicitante manda a revisión un trámite en «recibido» o «observaciones» con los documentos obligatorios completos.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapPost("/{folio}/documentos/{id:long}/revision", RevisarDocumento).WithName("revisar_documento")
             .WithSummary("Ventanilla aprueba o rechaza (con motivo) un documento en revisión manual.")

@@ -552,6 +552,9 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
 
         Assert.Equal(HttpStatusCode.OK, (await Subir(ca, folio, "INE", Pdf)).Item1);
         (_, d) = await Get(ges, R(""));
+        Assert.Equal(0, d.GetProperty("corregidos").GetInt32()); // #993: todavía no lo envía
+        await Escenario.EnviarARevision(ca, folio);
+        (_, d) = await Get(ges, R(""));
         Assert.Equal(1, d.GetProperty("corregidos").GetInt32());
         var ine = Documento(d, "INE");
         Assert.NotEqual("rechazado", Texto(ine, "estado"));
@@ -619,6 +622,93 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         Assert.Equal(HttpStatusCode.OK, (await Post(ges, R("/documentos-solicitados"), new { clave = "PLANO_TOPOGRAFICO", motivo = "Ahora sí falta el plano" })).Item1);
         Assert.Equal(HttpStatusCode.OK, (await Subir(ca, folio, "PLANO_TOPOGRAFICO", Pdf)).Item1);
         Assert.Equal(HttpStatusCode.Conflict, (await Retirar(ges, "PLANO_TOPOGRAFICO")).StatusCode);
+    }
+
+    /// <summary>
+    /// #993 (RF-DOC-01, RF-CAS-02): en observaciones, lo corregido espera en «pendiente»: se cambia o se quita, y el
+    /// trámite vuelve a revisión solo cuando el solicitante lo envía.
+    /// </summary>
+    [Fact]
+    public async Task Doc_993_LoCorregidoEsperaHastaQueElSolicitanteLoEnvia()
+    {
+        var (ca, folio, t) = await CedulaEnRevision();
+        var (cb, _) = await Ciudadano();
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        string R(string s) => $"/api/v1/tramites/{folio}{s}";
+        static long Id(JsonElement d, string clave) => Documento(d, clave).GetProperty("id").GetInt64();
+        static string? Estado(JsonElement d, string clave) => Texto(Documento(d, clave), "estado");
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, R($"/documentos/{Id(t, "INE")}/revision"), new { aprobar = false, motivo = "La copia no se lee" })).Item1);
+        (_, t) = await Post(ges, R($"/documentos/{Id(t, "ESCRITURA")}/revision"), new { aprobar = false, motivo = "Falta la última hoja" });
+        Assert.Equal("observaciones", Texto(t, "estado"));
+        var rechazada = Id(t, "INE");
+
+        // Corrige uno de los dos: no se puede enviar y dice cuál falta.
+        (_, t) = await Subir(ca, folio, "INE", Pdf);
+        Assert.Equal(("observaciones", "pendiente"), (Texto(t, "estado"), Estado(t, "INE")));
+        var (e, p) = await Post(ca, R("/enviar-revision"));
+        Assert.Equal(HttpStatusCode.Conflict, e);
+        Assert.Contains("Escritura", Texto(p, "detail"), StringComparison.Ordinal);
+        Assert.DoesNotContain("INE", Texto(p, "detail"), StringComparison.Ordinal);
+
+        // Lo cambia por otro y lo quita: regresa el rechazado, que no se borra.
+        var primero = Id(t, "INE");
+        (_, t) = await Subir(ca, folio, "INE", Pdf);
+        Assert.NotEqual(primero, Id(t, "INE"));
+        (e, t) = await Leer(await ca.DeleteAsync(U(R($"/documentos/{Id(t, "INE")}"))));
+        Assert.True(e == HttpStatusCode.OK, t.ToString());
+        Assert.Equal((rechazada, "rechazado"), (Id(t, "INE"), Estado(t, "INE")));
+        Assert.Equal(HttpStatusCode.Conflict, (await ca.DeleteAsync(U(R($"/documentos/{rechazada}")))).StatusCode);
+
+        // Completo, sigue en observaciones y el Gestor no lo revisa hasta que lo envía quien lo pidió.
+        await Subir(ca, folio, "INE", Pdf);
+        (_, t) = await Subir(ca, folio, "ESCRITURA", Pdf);
+        Assert.Equal("observaciones", Texto(t, "estado"));
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(ges, R($"/documentos/{Id(t, "INE")}/revision"), new { aprobar = true })).Item1);
+        Assert.Equal(HttpStatusCode.NotFound, (await Post(cb, R("/enviar-revision"))).Item1);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(ges, R("/enviar-revision"))).Item1);
+        t = await Escenario.EnviarARevision(ca, folio);
+        Assert.Equal(("en_revision_manual", "en_revision_manual"), (Estado(t, "INE"), Estado(t, "ESCRITURA")));
+        var ultimo = t.GetProperty("eventos").EnumerateArray().Last();
+        Assert.Equal(("observaciones", "en_revision"), (Texto(ultimo, "de"), Texto(ultimo, "a")));
+        Assert.Equal(HttpStatusCode.Conflict, (await ca.DeleteAsync(U(R($"/documentos/{Id(t, "INE")}")))).StatusCode);
+    }
+
+    /// <summary>#993 (#766): si el Gestor retira lo que pidió y hay una corrección sin enviar, el trámite espera a que el solicitante la mande.</summary>
+    [Fact]
+    public async Task Doc_993_RetirarLaPeticionNoEnviaLoQueElSolicitanteTieneSinEnviar()
+    {
+        var (ca, folio, _) = await CedulaEnRevision();
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        string R(string s) => $"/api/v1/tramites/{folio}{s}";
+        foreach (var clave in new[] { "PLANO_TOPOGRAFICO", "CROQUIS" })
+        {
+            await Escenario.AgregarOpcional(folio, clave);
+            Assert.Equal(HttpStatusCode.OK, (await Post(ges, R("/documentos-solicitados"), new { clave, motivo = "Hace falta para revisar" })).Item1);
+        }
+        Assert.Equal(HttpStatusCode.OK, (await Subir(ca, folio, "PLANO_TOPOGRAFICO", Pdf)).Item1);
+        Assert.Equal(HttpStatusCode.OK, (await ges.DeleteAsync(U(R("/documentos-solicitados/CROQUIS")))).StatusCode);
+        var (_, t) = await Get(ca, R(""));
+        Assert.Equal(("observaciones", "pendiente"), (Texto(t, "estado"), Texto(Documento(t, "PLANO_TOPOGRAFICO"), "estado")));
+        t = await Escenario.EnviarARevision(ca, folio);
+        Assert.Equal("en_revision_manual", Texto(Documento(t, "PLANO_TOPOGRAFICO"), "estado"));
+    }
+
+    /// <summary>#993 (DIO-5): un opcional vencido también se reemplaza antes de enviar las correcciones.</summary>
+    [Fact]
+    public async Task Doc_993_LoVencidoSeReemplazaAntesDeEnviar()
+    {
+        var (ca, folio, _) = await CedulaEnRevision();
+        await Escenario.AgregarOpcional(folio, "PLANO_TOPOGRAFICO");
+        await Escenario.Sql("UPDATE tramites.tramite SET estado = 'observaciones' WHERE folio = @folio", new { folio });
+        Assert.Equal(HttpStatusCode.OK, (await Subir(ca, folio, "PLANO_TOPOGRAFICO", Pdf)).Item1);
+        await Escenario.Sql(
+            "UPDATE tramites.documento d SET estado = 'vencido' FROM tramites.tramite t WHERE t.tramite_id = d.tramite_id AND t.folio = @folio AND d.estado = 'pendiente'",
+            new { folio });
+        var (e, p) = await Post(ca, $"/api/v1/tramites/{folio}/enviar-revision");
+        Assert.Equal(HttpStatusCode.Conflict, e);
+        Assert.Contains("Plano topográfico", Texto(p, "detail"), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, (await Subir(ca, folio, "PLANO_TOPOGRAFICO", Pdf)).Item1);
+        await Escenario.EnviarARevision(ca, folio);
     }
 
     /// <summary>#636: un archivo vacío o de más de 15 MB dice qué tiene, no «formato no válido» ni «no se pudo leer».</summary>
@@ -838,9 +928,11 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         }
         Assert.False(await HayCorreccion(ven));
 
-        // Corrige: vuelve a revisión y, aprobado, queda por pagar.
+        // Corrige y lo envía: vuelve a revisión y, aprobado, queda por pagar. Mientras no lo envíe, el Gestor no recibe aviso (#993).
         (_, t) = await Subir(ca, folio, "ESCRITURA", Pdf);
-        Assert.Equal("en_revision", t.GetProperty("estado").GetString());
+        Assert.Equal("observaciones", t.GetProperty("estado").GetString());
+        Assert.False(await HayCorreccion(ven));
+        t = await Escenario.EnviarARevision(ca, folio);
         Assert.True(await HayCorreccion(ven));
         var (otroGestor, _) = await Escenario.ClienteCon(api, Rol.Gestor);
         Assert.False(await HayCorreccion(otroGestor));
@@ -1065,8 +1157,9 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         Assert.Contains("PLANO_TOPOGRAFICO", caso.GetProperty("tipos_documento").EnumerateArray().Select(d => Texto(d, "clave")));
         Assert.Equal(HttpStatusCode.OK,
             (await Post(ges, $"/api/v1/tramites/{folio}/documentos-solicitados", new { clave = "PLANO_TOPOGRAFICO", motivo = "Para trazar el predio" })).Item1);
-        (e, t) = await Subir(ca, folio, "PLANO_TOPOGRAFICO", Pdf);
+        (e, _) = await Subir(ca, folio, "PLANO_TOPOGRAFICO", Pdf);
         Assert.Equal(HttpStatusCode.OK, e);
+        t = await Escenario.EnviarARevision(ca, folio);
         (e, t) = await Post(ges, $"/api/v1/tramites/{folio}/documentos/{Documento(t, "PLANO_TOPOGRAFICO").GetProperty("id").GetInt64()}/revision", new { aprobar = true });
         Assert.Equal((HttpStatusCode.OK, "aprobado_manual"), (e, Texto(Documento(t, "PLANO_TOPOGRAFICO"), "estado")));
 
@@ -1153,7 +1246,8 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         Assert.Equal("La escritura está ilegible", revisiones[1].GetProperty("motivo").GetString());
 
         // Corrige el documento; el segundo Gestor cierra la revisión y el trámite avanza.
-        (_, t) = await Subir(ca, folio, "ESCRITURA", Pdf);
+        await Subir(ca, folio, "ESCRITURA", Pdf);
+        t = await Escenario.EnviarARevision(ca, folio);
         var nuevo = Documento(t, "ESCRITURA").GetProperty("id").GetInt64();
         var (ef, final) = await Post(ges2, Revision(nuevo), new { aprobar = true, titular_documento = Texto(t, "titular") });
         Assert.Equal((HttpStatusCode.OK, "por_pagar"), (ef, final.GetProperty("estado").GetString()));

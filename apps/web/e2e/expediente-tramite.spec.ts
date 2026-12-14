@@ -332,3 +332,49 @@ test('#635 · RF-DOC-01 · antes de enviarlo, lo subido se cambia o se quita; ya
   await expect(page.getByRole('button', { name: /^Quitar/ })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Cambiar archivo Identificación oficial' })).toHaveCount(0)
 })
+
+test('#993 · RF-CAS-02 · en observaciones lo corregido no se envía solo: se cambia, se quita o se manda con el botón', async ({ page }) => {
+  const documento = (id: number, estado: string) => ({
+    id, estado, mime: 'application/pdf', bytes: 1200, subido_en: '2026-12-09T15:05:00Z',
+    motivo_rechazo: estado === 'rechazado' ? 'La identificación está borrosa.' : null,
+  })
+  let estado = 'observaciones'
+  let ine = documento(1, 'rechazado')
+  const actual = () => ({ ...alta, estado, requisitos: [{ ...alta.requisitos[0], documento: ine }] })
+  await simularApi(page, actual)
+  await page.route(`**/api/v1/tramites/${FOLIO}/documentos`, (r) => {
+    ine = documento(2, 'pendiente')
+    return r.fulfill({ json: actual() })
+  })
+  await page.route(`**/api/v1/tramites/${FOLIO}/documentos/2`, (r) => {
+    ine = documento(1, 'rechazado')
+    return r.fulfill({ json: actual() })
+  })
+  await page.route(`**/api/v1/tramites/${FOLIO}/enviar-revision`, (r) => {
+    estado = 'en_revision'
+    ine = documento(2, 'en_revision_manual')
+    return r.fulfill({ json: actual() })
+  })
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  const enviar = page.getByRole('button', { name: 'Enviar a revisión' })
+  const aviso = page.locator('p[role="status"]')
+  await expect(enviar).toBeDisabled()
+  await expect(page.getByText('Corrige los documentos que se indican para poder enviarlos.')).toBeVisible()
+
+  const corregir = async () => {
+    await page.getByRole('button', { name: 'Subir versión corregida Identificación oficial' }).click()
+    await page.getByRole('dialog').locator('input[accept*="pdf"]').setInputFiles({ name: 'ine.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') })
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+  await corregir()
+  await expect(enviar).toBeEnabled()
+  await expect(aviso).toContainText('Ya están tus correcciones, pero falta enviarlas: pulsa «Enviar a revisión».')
+  await expect(page.getByRole('button', { name: 'Cambiar archivo Identificación oficial' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Quitar Identificación oficial' }).click()
+  await expect(enviar).toBeDisabled()
+  await corregir()
+  await enviar.click()
+  await expect(page.getByText(`Trámite ${FOLIO} enviado a revisión`)).toBeVisible()
+  await expect(enviar).toHaveCount(0)
+})

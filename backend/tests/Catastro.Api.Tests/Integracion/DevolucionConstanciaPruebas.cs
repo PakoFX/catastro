@@ -94,14 +94,15 @@ public sealed class DevolucionConstanciaPruebas(ApiDePrueba api) : IClassFixture
             """,
             new { folio })); // la reapertura queda a nombre del Director en el historial de revisiones
 
-        // El solicitante corrige: solo ese documento se puede volver a subir, y el trámite vuelve a revisión.
+        // El solicitante corrige: solo ese documento se puede volver a subir, y el trámite vuelve a revisión cuando lo envía (#993).
         foreach (var aprobado in obligatorios.Skip(1))
         {
             Assert.Equal(HttpStatusCode.Conflict, (await Subir(cCiu, folio, aprobado)).Estado);
         }
         var (e3, corregida) = await Subir(cCiu, folio, clave);
         Assert.True(e3 == HttpStatusCode.OK, corregida.ToString());
-        Assert.Equal("en_revision", corregida.GetProperty("estado").GetString());
+        Assert.Equal("observaciones", corregida.GetProperty("estado").GetString());
+        corregida = await Escenario.EnviarARevision(cCiu, folio);
 
         // El Gestor aprueba lo nuevo y la constancia vuelve a firma, sin otra orden de pago.
         var nuevo = Requisito(corregida, clave).GetProperty("documento").GetProperty("id").GetInt64();
