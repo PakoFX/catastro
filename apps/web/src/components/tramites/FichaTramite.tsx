@@ -6,6 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { DetalleTramiteOutput, RequisitoTramiteOutput } from '@/lib/api/modelos'
 import { formatoClave, formatoDia, formatoFecha } from '@/lib/formato'
 import { TIPOS_TRAMITE, estadoTramite } from '@/lib/tramites'
+import { cn } from '@/lib/utils'
 
 import { AcuseRecibo } from './AcuseRecibo'
 import { AltaDeclarada } from './AltaDeclarada'
@@ -20,7 +21,7 @@ const TIPOS_CON_ACUSE = new Set(['cedula', 'no_adeudo', 'alta', 'cambio_propieta
 /**
  * Detalle de un trámite. `children` = acciones del trámite según quien lo ve (cancelar…);
  * `accionesDocumento` = lo que puede hacer en cada renglón del expediente (subir, revisar);
- * `envioExpediente` = acción del solicitante al pie de los documentos;
+ * `envioExpediente` = acción del solicitante junto al aviso de estado;
  * `ayuda` = texto del aviso de arriba cuando el del estado no basta;
  * `responsables` = renglones extra de la ficha que solo ve el personal (quién autorizó).
  * #685, para el personal: `barra` = estado, plazo, responsable y acciones del caso, fija arriba; `historial` = una sola
@@ -61,7 +62,6 @@ export function FichaTramite({
       <Requisitos folio={t.folio} requisitos={t.requisitos} acciones={accionesDocumento} />
       <PredialConsultado predial={t.predial} />
       <p className="mt-3 text-sd text-muted-foreground">PDF, JPG o PNG de hasta 15 MB.</p>
-      {envioExpediente}
     </Panel>
   )
   return (
@@ -79,13 +79,16 @@ export function FichaTramite({
         <Chip tono={estado.tono}>{estado.etiqueta}</Chip>
       </header>
 
-      {/* El texto cambia con el estado: en teléfono se reservan 3 renglones (el más largo). */}
-      <p role="status" className="min-h-[calc(3lh+2rem)] rounded-md bg-card p-4 text-b1 inset-ring inset-ring-border sm:min-h-0">
-        {estado.ayuda} Fecha límite de atención: <strong>{formatoDia(t.fecha_limite)}</strong>.
-        <span className="mt-1 block text-sd text-muted-foreground">
-          El plazo cuenta solo días hábiles: no cuenta sábados, domingos ni días inhábiles.
-        </span>
-      </p>
+      <div className={cn('rounded-md bg-card p-4 inset-ring inset-ring-border', envioExpediente && 'grid items-center gap-3 md:grid-cols-2')}>
+        <p role={envioExpediente ? undefined : 'status'} className={cn('text-b1', !envioExpediente && 'min-h-[3lh] sm:min-h-0')}>
+          {!envioExpediente && `${estado.ayuda} `}
+          Fecha límite de atención: <strong>{formatoDia(t.fecha_limite)}</strong>.
+          <span className="mt-1 block text-sd text-muted-foreground">
+            El plazo cuenta solo días hábiles: no cuenta sábados, domingos ni días inhábiles.
+          </span>
+        </p>
+        {envioExpediente}
+      </div>
 
       {barra}
 

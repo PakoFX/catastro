@@ -71,6 +71,25 @@ test('#918 · la escritura aprobada en un trámite anterior del predio ya viene 
   await expect(page.getByRole('button', { name: 'Enviar a revisión' })).toBeEnabled()
 })
 
+test('#991 · RF-DOC-01 · la cédula completa se puede enviar sin bajar al expediente', async ({ page }, testInfo) => {
+  await page.setViewportSize(testInfo.project.name === 'telefono' ? { width: 360, height: 640 } : { width: 1280, height: 720 })
+  const documento = { estado: 'pendiente', mime: 'application/pdf', bytes: 1200, subido_en: '2026-12-09T15:05:00Z' }
+  await simularApi(page, () => ({
+    ...alta,
+    tipo: 'cedula',
+    requisitos: [
+      { ...alta.requisitos[0], documento: { ...documento, id: 1 } },
+      { ...requisito('ESCRITURA', 'Escritura o título de propiedad', true), documento: { ...documento, id: 2 } },
+    ],
+  }))
+
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  const enviar = page.getByRole('button', { name: 'Enviar a revisión' })
+  await expect(enviar).toBeEnabled()
+  await expect(enviar).toBeInViewport({ ratio: 1 })
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+})
+
 test('La notificación ciudadana de observaciones abre el motivo del rechazo', async ({ page }) => {
   const rechazado = {
     id: 1, estado: 'rechazado', mime: 'application/pdf', bytes: 1200,
@@ -144,15 +163,14 @@ test('DIO-11 · RF-DOC-01 · con lo obligatorio completo sube la carta poder y l
   const pdf = { name: 'doc.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') }
   await expect(enviar).toBeDisabled()
   await expect(page.getByText('Movimiento anterior 20')).toBeVisible()
-  await expect(expediente.locator('..').getByRole('button', { name: 'Enviar a revisión' })).toBeVisible()
-  expect((await enviar.boundingBox())!.y).toBeLessThan((await page.getByText('Movimiento anterior 20').boundingBox())!.y)
+  expect((await enviar.boundingBox())!.y).toBeLessThan((await expediente.boundingBox())!.y)
 
   // Completar lo obligatorio activa el botón y cambia el aviso sin mover nada de la columna ni sacar el trámite de «Recibido».
   await sinBrincos(page, { aviso, expediente }, async () => {
     await subirInePdf(page, pdf)
     await expect(enviar).toBeEnabled()
   })
-  await expect(aviso).toContainText('Ya está completo, pero falta enviarlo: pulsa «Enviar a revisión».')
+  await expect(aviso).toContainText('Tu expediente está listo para enviar.')
   await expect(cancelar).toBeVisible()
   const acuse = page.getByRole('button', { name: /Preparando acuse/ })
   const bordeCancelar = (await cancelar.boundingBox())!
@@ -368,7 +386,7 @@ test('#993 · RF-CAS-02 · en observaciones lo corregido no se envía solo: se c
   }
   await corregir()
   await expect(enviar).toBeEnabled()
-  await expect(aviso).toContainText('Ya están tus correcciones, pero falta enviarlas: pulsa «Enviar a revisión».')
+  await expect(aviso).toContainText('Tus correcciones están listas para enviar.')
   await expect(page.getByRole('button', { name: 'Cambiar archivo Identificación oficial' })).toBeVisible()
 
   await page.getByRole('button', { name: 'Quitar Identificación oficial' }).click()
