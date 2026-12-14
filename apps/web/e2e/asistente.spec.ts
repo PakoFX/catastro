@@ -8,7 +8,7 @@ import { datosCuenta, datosMoral } from './datos-cuenta'
 /** #955: el asistente ya no está en la portada; se abre con «¿Te ayudo?». */
 async function abrirAsistente(page: import('@playwright/test').Page) {
   await page.getByRole('button', { name: '¿Te ayudo?' }).click()
-  const dialogo = page.getByRole('dialog')
+  const dialogo = page.getByRole('dialog', { name: 'Orientación de Catastro' })
   await expect(dialogo).toBeVisible()
   return dialogo
 }
@@ -31,11 +31,16 @@ test('Las seis fichas del predio se abren en tres toques y cada salida pública 
     if (inicio) await zona.getByRole('button', { name: inicio }).click()
     await zona.getByRole('button', { name: fin.opcion, exact: true }).click()
     if (fin.destino === 'otro') await expect(zona.locator('a[href^="tel:"]')).toBeVisible()
-    const ruta = fin.destino === 'otro' ? '/ayuda' : fin.destino === 'verificar' ? '/verificar' : '/registro'
-    await expect(zona.locator('a[href^="/"]').first()).toHaveAttribute('href', ruta)
-    // #955: sin cuenta, «Ya tengo cuenta» entra y regresa a la acción elegida.
-    if (!['otro', 'verificar'].includes(fin.destino)) {
+    if (fin.destino === 'otro' || fin.destino === 'verificar') {
+      const ruta = fin.destino === 'otro' ? '/ayuda' : '/verificar'
+      await expect(zona.locator('a[href^="/"]').first()).toHaveAttribute('href', ruta)
+    } else {
+      await zona.getByText('Crear mi cuenta', { exact: true }).click()
+      await expect(zona.getByRole('link', { name: /Persona física/ })).toHaveAttribute('href', '/registro?tipo=fisica')
+      await expect(zona.getByRole('link', { name: /Persona moral/ })).toHaveAttribute('href', '/registro?tipo=moral')
+      // #955: sin cuenta, «Ya tengo cuenta» entra y regresa a la acción elegida.
       await expect(zona.getByRole('link', { name: 'Ya tengo cuenta' })).toHaveAttribute('href', /^\/ingreso\?volver=/)
+      await zona.getByText('Crear mi cuenta', { exact: true }).click()
     }
     if (fin.tipo) {
       fichas.push(fin.tipo)
@@ -49,6 +54,53 @@ test('Las seis fichas del predio se abren en tres toques y cada salida pública 
     }
   }
   expect(fichas.sort()).toEqual([...servicioDelPredio.options].sort())
+})
+
+test('#972 · Ayuda se despliega sin bloquear la página y las opciones no se desplazan al pasar el ratón', async ({ page }, info) => {
+  await page.setViewportSize({ width: info.project.name === 'telefono' ? 390 : 1280, height: 720 })
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
+  await page.goto('/')
+  const boton = page.getByRole('button', { name: '¿Te ayudo?' })
+  const panel = await abrirAsistente(page)
+  await expect(boton).toHaveAttribute('aria-expanded', 'true')
+  await expect(panel).not.toHaveAttribute('aria-modal', 'true')
+  await expect(panel).toHaveCSS('scrollbar-gutter', 'stable')
+  await expect(page.getByRole('link', { name: 'Iniciar sesión' })).toBeVisible()
+
+  const opciones = panel.getByRole('button').filter({ hasNotText: /^Cerrar$/ })
+  const primera = panel.getByRole('button', { name: 'Necesito un documento de mi predio' })
+  const segunda = panel.getByRole('button', { name: 'Quiero pagar mi predial' })
+  await expect(primera).toHaveCSS('transition-property', /color/)
+  await expect(primera).not.toHaveCSS('transition-property', 'all')
+  if (info.project.name === 'escritorio') {
+    const antes = (await primera.boundingBox())!
+    const siguiente = (await segunda.boundingBox())!
+    await page.mouse.move(antes.x + 24, antes.y + antes.height / 2)
+    await page.mouse.move(siguiente.x + 24, siguiente.y + siguiente.height / 2, { steps: 12 })
+    expect(await primera.boundingBox()).toEqual(antes)
+    expect(await segunda.boundingBox()).toEqual(siguiente)
+    for (const opcion of await opciones.all()) await opcion.hover()
+  }
+  await segunda.click()
+  await panel.getByRole('link', { name: 'Ya tengo cuenta' }).click()
+  await expect(page).toHaveURL((u) => u.pathname === '/ingreso' && u.searchParams.get('volver') === '/recibos')
+  await expect(panel).toHaveCount(0)
+})
+
+test('#972 · Escape devuelve el foco y el clic fuera cierra Ayuda', async ({ page }) => {
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
+  await page.goto('/')
+  const boton = page.getByRole('button', { name: '¿Te ayudo?' })
+  const panel = await abrirAsistente(page)
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  await expect(boton).toBeFocused()
+  await boton.press('Enter')
+  await expect(panel).toBeVisible()
+  await expect(panel.locator(':focus')).toHaveCount(1)
+  await page.mouse.click(4, 4)
+  await expect(panel).toHaveCount(0)
+  await expect(boton).toHaveAttribute('aria-expanded', 'false')
 })
 
 for (const probada of [false, true]) {
