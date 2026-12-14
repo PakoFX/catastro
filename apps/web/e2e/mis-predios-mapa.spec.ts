@@ -327,7 +327,7 @@ test('#523 · el mapa del alta abre con los créditos plegados y se ven con la �
   await expect(creditos.getByText(/INEGI/)).toBeVisible()
 })
 
-for (const ancho of [360, 768, 1280]) {
+for (const ancho of [360, 768, 1280, 1920]) {
   test(`#990 · los trámites abren en una página completa a ${ancho} px`, async ({ page }) => {
     await page.setViewportSize({ width: ancho, height: 900 })
     await simularApi(page)
@@ -339,13 +339,20 @@ for (const ancho of [360, 768, 1280]) {
     await expect(page).toHaveURL((url) => url.pathname === '/mis-predios/tramites' && url.searchParams.get('predio') === B)
     await expect(page.getByRole('heading', { name: 'Trámites del predio', level: 1 })).toBeVisible()
     await expect(mapa(page)).toHaveCount(0)
-    await expect(page.getByRole('region', { name: 'Predio seleccionado' }).getByRole('combobox')).toContainText('Juárez 12')
+    const resumen = page.getByRole('region', { name: 'Predio seleccionado', exact: true })
+    await expect(resumen.getByRole('combobox')).toContainText('Juárez 12')
     const acciones = page.getByRole('region', { name: 'Acciones del predio seleccionado' })
     for (const titulo of ['Documentos catastrales', 'Impuesto predial', 'Movimientos del predio']) {
       await expect(acciones.getByRole('heading', { name: titulo })).toBeVisible()
     }
+    const cajaResumen = (await resumen.boundingBox())!
+    const cajaAcciones = (await acciones.boundingBox())!
+    expect(cajaAcciones.width).toBeGreaterThanOrEqual(ancho * 0.88)
+    expect(cajaAcciones.x).toBeCloseTo(cajaResumen.x)
+    expect(cajaAcciones.y).toBeGreaterThanOrEqual(cajaResumen.y + cajaResumen.height + 16)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(ancho)
     for (const boton of await acciones.getByRole('button').all()) {
+      await boton.evaluate((elemento) => elemento.scrollIntoView({ block: 'center' }))
       await boton.click({ trial: true })
       await expect(boton).toBeInViewport({ ratio: 1 })
     }
