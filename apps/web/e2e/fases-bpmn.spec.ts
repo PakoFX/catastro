@@ -444,6 +444,7 @@ test('RF-TRA-11 · los números de la captura no aceptan letras ni signos y no s
   await page.goto(`/personal/bandeja/${FOLIO}`)
   const [anio, area, niveles] = [page.locator('#anio-0'), page.locator('#area-0'), page.locator('#niv-0')]
   const guardar = page.getByRole('button', { name: 'Guardar captura' })
+  await expect(area.locator('..').getByText('m²', { exact: true })).toBeVisible()
   await expect(area).toHaveValue('307.57')
 
   await area.fill('')

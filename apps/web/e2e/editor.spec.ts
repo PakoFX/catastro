@@ -475,6 +475,7 @@ test('KAT-13: el alta exenta permite llegar al final del dialogo en un telefono'
   await page.goto('/personal/ordenes')
   await page.getByRole('button', { name: /Bien municipal, ejido/ }).click()
   const dialogo = page.getByRole('dialog', { name: 'Alta sin cobro' })
+  await expect(dialogo.getByLabel('Superficie en m²', { exact: true }).locator('..').getByText('m²', { exact: true })).toBeVisible()
   await expect(dialogo.getByRole('button', { name: 'Cerrar', exact: true })).toBeVisible()
   const confirmar = dialogo.getByRole('button', { name: 'Abrir alta' })
   await confirmar.scrollIntoViewIfNeeded()
