@@ -58,6 +58,15 @@ postgres:
       geometry_type: LINESTRING
       id_column: tramo_id
       properties: { nombre: text, tipo_vialidad: text }
+    # #1000: valor de suelo vigente y servicios básicos de cada tramo, para el visor del personal.
+    valores_calle:
+      schema: cartografia
+      table: v_tramo_valor_servicios
+      srid: 4326
+      geometry_column: geom
+      geometry_type: LINESTRING
+      id_column: tramo_id
+      properties: { nombre: text, colonia: text, valor_m2: float8, basicos: int4, servicios: text }
     tramos_calle:
       schema: cartografia
       table: tramo_calle
