@@ -1147,8 +1147,8 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal("rechazado", Texto(doc, "estado"));
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(gestor, "POST", $"/api/v1/tramites/{folio}/caso/reenviar")).Estado); // espera al solicitante
 
-        t = await Subir(solicitante, folio, clave);
-        Assert.True(Texto(t, "estado") == "en_revision", t.ToString());
+        await Subir(solicitante, folio, clave);
+        t = await Escenario.EnviarARevision(solicitante, folio);
         (e, t) = await Pedir(gestor, "POST", $"/api/v1/tramites/{folio}/documentos/{DocumentoDe(t, clave)}/revision", new { aprobar = true });
         Assert.True(e == HttpStatusCode.OK, t.ToString());
         Assert.True(Texto(t, "estado") == "en_revision", $"espera el reenvío del Gestor: {t}");
@@ -2465,7 +2465,8 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         (_, t) = await Pedir(cc, "GET", R(""));
         Assert.Equal("observaciones", Texto(t, "estado"));
         Assert.Contains("Para ubicar la colindancia", t.GetProperty("requisitos").ToString(), StringComparison.Ordinal);
-        Assert.Equal("en_revision", Texto(await Subir(cc, folio, "PLANO_TOPOGRAFICO"), "estado"));
+        Assert.Equal("observaciones", Texto(await Subir(cc, folio, "PLANO_TOPOGRAFICO"), "estado")); // #993: no se envía solo
+        await Escenario.EnviarARevision(cc, folio);
 
         // RF-CAS-03
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "POST", R("/visitas"), new { fecha = DateTimeOffset.UtcNow.AddDays(-1) })).Estado);

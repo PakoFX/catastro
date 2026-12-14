@@ -2285,7 +2285,7 @@ export const getQuitarDocumentoUrl = (folio: string,
 
 /**
  * @summary El solicitante quita un documento que subió, antes de enviar el expediente a revisión (#635).
-Solo lo que espera en «pendiente» de un trámite en «recibido»; para cambiarlo basta con subir otro del mismo tipo.
+Solo lo que espera en «pendiente» de un trámite en «recibido» u «observaciones» (#993); para cambiarlo basta con subir otro del mismo tipo.
 Permiso `documento:subir:propios`.
  */
 export const quitarDocumento = async (folio: string,
@@ -2355,7 +2355,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     /**
  * @summary El solicitante quita un documento que subió, antes de enviar el expediente a revisión (#635).
-Solo lo que espera en «pendiente» de un trámite en «recibido»; para cambiarlo basta con subir otro del mismo tipo.
+Solo lo que espera en «pendiente» de un trámite en «recibido» u «observaciones» (#993); para cambiarlo basta con subir otro del mismo tipo.
 Permiso `documento:subir:propios`.
  */
 export const useQuitarDocumento = <TError = globalThis.Error & { info?: Problema; status?: number },
@@ -3378,7 +3378,7 @@ export const getEnviarARevisionUrl = (folio: string,) => {
 }
 
 /**
- * @summary El solicitante manda su expediente a revisión (DIO-11): pasa de «recibido» a «en revisión».
+ * @summary El solicitante manda su expediente a revisión (DIO-11): pasa de «recibido» u «observaciones» (#993) a «en revisión».
 Solo con los documentos obligatorios completos y, en la constancia, con la solicitud aceptada.
 Hasta entonces puede subir opcionales y cancelar. Permiso `documento:subir:propios`.
  */
@@ -3447,7 +3447,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type EnviarARevisionMutationVariables = {folio: string}
 
     /**
- * @summary El solicitante manda su expediente a revisión (DIO-11): pasa de «recibido» a «en revisión».
+ * @summary El solicitante manda su expediente a revisión (DIO-11): pasa de «recibido» u «observaciones» (#993) a «en revisión».
 Solo con los documentos obligatorios completos y, en la constancia, con la solicitud aceptada.
 Hasta entonces puede subir opcionales y cancelar. Permiso `documento:subir:propios`.
  */

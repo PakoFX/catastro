@@ -583,7 +583,8 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
 
     /// <summary>
     /// #766: retira un documento que el Gestor pidió por error, mientras el solicitante no haya subido nada de ese tipo.
-    /// Si el trámite quedó en observaciones por esa petición y ya no falta ni hay rechazado nada, vuelve a revisión.
+    /// Si el trámite quedó en observaciones por esa petición y ya no falta ni hay rechazado nada, vuelve a revisión; con
+    /// correcciones que el solicitante todavía no envía, espera a que él las mande (#993).
     /// </summary>
     public Task<CasoTramite> RetirarDocumento(Contexto ctx, string folio, string clave, CancellationToken ct)
     {
@@ -608,7 +609,7 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
                 return;
             }
             var (requisitos, vigentes) = await tx.Expediente(folio, ct);
-            if (Documentos.Situacion(requisitos, vigentes).Completo)
+            if (Documentos.Situacion(requisitos, vigentes).Completo && vigentes.All(v => v.Estado != EstadoDocumento.Pendiente))
             {
                 await Guardar(tx, t, t.Transicionar(EventoTramite.RetirarPeticion, actor, "El Gestor retiró el documento que pidió por error"), ct);
             }

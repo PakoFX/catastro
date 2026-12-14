@@ -70,9 +70,11 @@ function MiTramite() {
     await queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(getMisTramitesQueryKey()[0]) })
   }
 
-  const completo = !!t && expedienteCompleto(t.requisitos)
+  const corrige = t?.estado === 'observaciones'
+  // #993: al corregir, lo vencido se reemplaza aunque sea opcional (la API lo exige igual).
+  const completo = !!t && expedienteCompleto(t.requisitos) && !(corrige && t.requisitos.some((r) => r.documento?.estado === 'vencido'))
   const porAceptar = t?.tipo === 'no_adeudo' && caso?.falta_aceptar !== false
-  const recibeDocumentos = t?.estado === 'recibido' || t?.estado === 'observaciones'
+  const recibeDocumentos = t?.estado === 'recibido' || corrige
   // Si las tarifas no cargan, se muestra el recuadro como antes: no se le esconde el pago a quien sí debe pagar.
   const cobrable = (tipo: string) => tarifas.isError || seCobra(tipo, tarifas.data?.data.elementos ?? [])
 
@@ -87,20 +89,21 @@ function MiTramite() {
       ) : (
         <FichaTramite
           tramite={t}
-          envioExpediente={puedeSubir && t.estado === 'recibido' && (
+          envioExpediente={puedeSubir && recibeDocumentos && (
             <EnviarARevision
               folio={folio}
               completo={completo}
               porAceptar={porAceptar}
+              corrige={corrige}
               faltanOpcionales={t.requisitos.some((r) => !r.obligatorio && !r.documento)}
               onEnviado={actualizar}
             />
           )}
-          ayuda={puedeSubir && t.estado === 'recibido' && completo && !porAceptar ? 'Ya está completo, pero falta enviarlo: pulsa «Enviar a revisión».' : t.estado === 'pagado' && ['alta', 'fusion', 'subdivision'].includes(t.tipo) ? 'Pago confirmado; sigue el trazo del predio y la autorización de Dirección.' : undefined}
+          ayuda={puedeSubir && recibeDocumentos && completo && !porAceptar ? `${corrige ? 'Ya están tus correcciones, pero falta enviarlas' : 'Ya está completo, pero falta enviarlo'}: pulsa «Enviar a revisión».` : t.estado === 'pagado' && ['alta', 'fusion', 'subdivision'].includes(t.tipo) ? 'Pago confirmado; sigue el trazo del predio y la autorización de Dirección.' : undefined}
           accionesDocumento={(r) => {
             const estado = r.documento?.estado
             // #635: antes de enviarlo, lo que espera en «pendiente» se cambia o se quita.
-            const sinEnviar = t.estado === 'recibido' && estado === 'pendiente'
+            const sinEnviar = recibeDocumentos && estado === 'pendiente'
             if (!puedeSubir || !recibeDocumentos || (estado && !sinEnviar && estado !== 'rechazado' && estado !== 'vencido')) return null
             const Subir = r.clave === 'INE' ? SubirIne : SubirDocumento
             return (

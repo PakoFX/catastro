@@ -8134,7 +8134,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "El solicitante quita un documento que subió, antes de enviar el expediente a revisión (#635).\nSolo lo que espera en «pendiente» de un trámite en «recibido»; para cambiarlo basta con subir otro del mismo tipo.\nPermiso `documento:subir:propios`.",
+        "summary": "El solicitante quita un documento que subió, antes de enviar el expediente a revisión (#635).\nSolo lo que espera en «pendiente» de un trámite en «recibido» u «observaciones» (#993); para cambiarlo basta con subir otro del mismo tipo.\nPermiso `documento:subir:propios`.",
         "operationId": "quitar_documento",
         "parameters": [
           {
@@ -8769,7 +8769,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "El solicitante manda su expediente a revisión (DIO-11): pasa de «recibido» a «en revisión».\nSolo con los documentos obligatorios completos y, en la constancia, con la solicitud aceptada.\nHasta entonces puede subir opcionales y cancelar. Permiso `documento:subir:propios`.",
+        "summary": "El solicitante manda su expediente a revisión (DIO-11): pasa de «recibido» u «observaciones» (#993) a «en revisión».\nSolo con los documentos obligatorios completos y, en la constancia, con la solicitud aceptada.\nHasta entonces puede subir opcionales y cancelar. Permiso `documento:subir:propios`.",
         "operationId": "enviar_a_revision",
         "parameters": [
           {
@@ -8824,7 +8824,7 @@
             }
           },
           "409": {
-            "description": "Faltan documentos obligatorios, falta aceptar la constancia o ya no está en «recibido»",
+            "description": "Faltan documentos obligatorios, falta aceptar la constancia o ya no está en «recibido» ni en «observaciones»",
             "content": {
               "application/problem+json": {
                 "schema": {
