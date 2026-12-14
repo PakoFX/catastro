@@ -120,8 +120,9 @@ test('DIO-11 · RF-DOC-01 · con lo obligatorio completo sube la carta poder y l
   const documento = (id: number) => ({ id, estado: 'en_revision_manual', mime: 'application/pdf', bytes: 1200, motivo_rechazo: null, subido_en: '2026-12-09T15:05:00Z' })
   const subidos = new Set<string>()
   let estado = 'recibido'
+  // #994: el ciudadano ve el motivo de las observaciones y no repite el mismo estado seguido; se alternan.
   const eventos = Array.from({ length: 20 }, (_, i) => ({
-    ...alta.eventos[0], motivo: `Movimiento anterior ${i + 1}`,
+    ...alta.eventos[0], a: i % 2 ? 'observaciones' : 'en_revision', motivo: `Movimiento anterior ${i + 1}`,
   }))
   const actual = () => ({ ...alta, estado, eventos, requisitos: alta.requisitos.map((r, i) => ({ ...r, documento: subidos.has(r.clave) ? documento(i + 1) : null })) })
   await simularApi(page, actual)

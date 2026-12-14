@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 
-import { getCasoTramiteQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
-import type { EventoTramiteOutput, MovimientoCasoOutput } from '@/lib/api/modelos'
+import { getCasoTramiteQueryOptions, getRevisionesDocumentosQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
+import type { EventoTramiteOutput, MovimientoCasoOutput, DocumentoRevisionOutput } from '@/lib/api/modelos'
+import { ESTADOS_DOCUMENTO } from '@/lib/tramites'
 
 import { LineaTiempo, pasosDeEventos } from './Historial'
 
@@ -34,17 +35,29 @@ function frase(m: MovimientoCasoOutput) {
   }
 }
 
+/** RF-DOC-07, #995: un documento aprobado, rechazado o con el rechazo deshecho (#859), en una frase. */
+function fraseRevision(r: DocumentoRevisionOutput) {
+  const resultado = r.resultado === 'en_revision_manual' ? 'rechazo deshecho' : (ESTADOS_DOCUMENTO[r.resultado]?.etiqueta ?? r.resultado).toLowerCase()
+  return `${r.nombre}: ${resultado}.`
+}
+
 /**
  * RF-CAS-01, RF-CAS-05 y RF-CAS-06 (ADR-0010): quién tomó, soltó, recibió o reasignó el caso, y por qué.
  * MIG-9 (#308): también cuándo el Director lo devolvió (con su motivo) y cuándo volvió a esperarlo.
  * #685: va en la misma línea del tiempo que los estados del trámite, ordenado por fecha (antes eran dos historiales).
  * Solo el personal recibe los movimientos (la API manda `movimientos: null` a los demás).
+ * #995: con `conRevisiones` (quien ve todo), cada documento aprobado o rechazado entra a la misma línea, con quién,
+ * cuándo y el motivo; ya no va en un recuadro aparte.
  */
-export function HistorialConCaso({ folio, eventos }: { folio: string; eventos: EventoTramiteOutput[] }) {
+export function HistorialConCaso({ folio, eventos, conRevisiones = false }: { folio: string; eventos: EventoTramiteOutput[]; conRevisiones?: boolean }) {
   const movimientos = useQuery(getCasoTramiteQueryOptions(folio)).data?.data.movimientos ?? []
+  const revisiones = useQuery({ ...getRevisionesDocumentosQueryOptions(folio), enabled: conRevisiones }).data?.data ?? []
   const pasos = [
     ...pasosDeEventos(eventos),
     ...movimientos.map((m, i) => ({ clave: `m-${m.creado_en}-${i}`, titulo: frase(m), fecha: m.creado_en, quien: null, motivo: m.motivo && `Motivo: ${m.motivo}` })),
+    ...(conRevisiones ? revisiones : []).map((r, i) => ({
+      clave: `r-${r.documento_id}-${r.revisado_en}-${i}`, titulo: fraseRevision(r), fecha: r.revisado_en, quien: r.revisor, motivo: r.motivo && `Motivo: ${r.motivo}`,
+    })),
   ].sort((a, b) => Date.parse(a.fecha) - Date.parse(b.fecha))
   return <LineaTiempo pasos={pasos} />
 }
