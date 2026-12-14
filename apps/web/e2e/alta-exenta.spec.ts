@@ -21,6 +21,7 @@ const tramite = (estado: string, cancelacion: object) => ({
   eventos: [{ de: null, a: 'recibido', creado_en: '2026-12-10T09:00:00Z', motivo: null, quien: 'Solicitante' }],
   requisitos: [{ clave: 'DOCUMENTO_EXENTO', nombre: 'Documento que acredita el bien', obligatorio: true, condicion: null, documento: null }],
   cancelacion,
+  de_oficio: true,
 })
 const caso = { asignado: null, mio: false, motivo_cambio: null, porcentaje: null, transmite: null, clave_solicitada: null, causa_baja: null, falta_aceptar: false, visitas: [], tipos_documento: [], movimientos: [] }
 const captura = {

@@ -117,7 +117,8 @@ public sealed record DetalleTramiteDto(
     int? Corregidos = null,
     int? DiasTranscurridos = null,
     int? DocumentoEsperando = null,
-    string? Prioridad = null)
+    string? Prioridad = null,
+    bool DeOficio = false)
 {
     public static DetalleTramiteDto De(DetalleTramite d)
     {
@@ -145,7 +146,8 @@ public sealed record DetalleTramiteDto(
             r.Corregidos,
             r.DiasTranscurridos,
             r.DocumentoEsperando,
-            r.Prioridad?.Texto());
+            r.Prioridad?.Texto(),
+            d.DeOficio);
     }
 }
 
