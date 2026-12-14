@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { DialogoAlta } from '@/components/predios/DialogoAlta'
 import { DialogoCompra } from '@/components/predios/DialogoCompra'
@@ -26,11 +26,16 @@ export function AccionesMisPredios({
   onSolicitado: (t: DetalleTramiteOutput) => void
   onVinculado: (p: MiPredioOutput) => void
 }) {
-  // Se guarda al llegar y se quita de la URL: recargar o regresar no la vuelve a abrir.
-  const [inicial] = useState(abrir)
+  // Se guarda y se quita de la URL: recargar o regresar no la vuelve a abrir. Cada pedido lleva su número para
+  // abrir el diálogo también cuando la persona ya estaba en «Mis predios» (el asistente solo cambia la URL).
+  const [pedida, setPedida] = useState(abrir ? { accion: abrir, n: 1 } : undefined)
+  const montado = useRef(false)
   useEffect(() => {
+    if (abrir && montado.current) setPedida((p) => ({ accion: abrir, n: (p?.n ?? 0) + 1 }))
+    montado.current = true
     if (abrir) onAbierta?.()
   }, [abrir, onAbierta])
+  const abre = (accion: AccionPredio) => ({ key: pedida?.accion === accion ? pedida.n : 0, abiertoAlInicio: pedida?.accion === accion })
   const puedeAlta = permisos.includes('tramite:solicitar:propios')
   const puedeVincular = permisos.includes('predio:vincular:propios')
   // #855: con la identidad probada, los predios del padrón a su nombre ya aparecen solos; vincular es para los de otra persona.
@@ -54,14 +59,14 @@ export function AccionesMisPredios({
               ? 'Tus predios del padrón ya aparecen solos porque validaste tu identidad. Vincula aquí solo el predio de otra persona: le pediremos que lo acepte desde su cuenta.'
               : 'Si ya está a tu nombre en el padrón, valida tu identidad en «Mi identidad» y aparecerá solo. Si tienes el último recibo predial, vincúlalo ahora con la CURP o RFC del propietario y el folio.'}
           </p>
-          <DialogoVincular probada={probada} ajenos={rol === 'MOR'} abiertoAlInicio={inicial === 'vincular'} onVinculado={onVinculado} />
+          <DialogoVincular probada={probada} ajenos={rol === 'MOR'} {...abre('vincular')} onVinculado={onVinculado} />
         </>}
         {puedeAlta && (
           <>
             <p className="mt-1 text-sd text-muted-foreground">Si aún no está en el padrón, prepara el domicilio, la ubicación y la superficie de la escritura para solicitar el alta.</p>
-            <DialogoAlta abiertoAlInicio={inicial === 'alta'} onSolicitado={onSolicitado} />
+            <DialogoAlta {...abre('alta')} onSolicitado={onSolicitado} />
             <p className="mt-1 text-sd text-muted-foreground">Si está registrado a nombre de otra persona y lo adquiriste por compra, donación, herencia o sentencia, ten a la mano la clave catastral de 22 dígitos.</p>
-            <DialogoCompra abiertoAlInicio={inicial === 'compra'} onSolicitado={onSolicitado} />
+            <DialogoCompra {...abre('compra')} onSolicitado={onSolicitado} />
             {rol === 'MOR' && <>
               <p className="mt-1 text-sd text-muted-foreground">Si representas a otra persona y su predio aún no está registrado, prepara sus datos y el instrumento público o la carta poder notariada.</p>
               <DialogoAltaDeOtro onSolicitado={onSolicitado} />

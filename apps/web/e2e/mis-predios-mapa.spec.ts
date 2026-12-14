@@ -562,3 +562,33 @@ for (const [accion, titulo] of [['vincular', 'Vincular un predio'], ['alta', 'Da
     await expect(page.getByRole('dialog')).toHaveCount(0)
   })
 }
+
+// #955: estando ya en «Mis predios», el asistente solo cambia la URL; el diálogo tiene que abrirse igual, cada vez.
+const caminoAsistente = {
+  vincular: ['Mi predio no aparece', 'Sí, quiero vincularlo', 'Vincular mi predio', 'Vincular un predio'],
+  alta: ['Mi predio no aparece', 'No, quiero registrarlo', 'Registrar mi predio', 'Dar de alta un predio'],
+  compra: [null, 'Vendí o compré un predio', 'Cambiar el propietario', 'Cambio de propietario'],
+} as const
+for (const [accion, [grupo, opcion, boton, titulo]] of Object.entries(caminoAsistente)) {
+  test(`#955 · desde «Mis predios», «¿Te ayudo?» abre «${titulo}» (${accion}) cada vez`, async ({ page }) => {
+    await simularApi(page)
+    await page.route('**/api/v1/cuentas/identidad', (r) => r.fulfill({ json: {
+      probada: true, tipo_persona: 'fisica', estado: 'validada', motivo: null, documentos: [], datos: datosCuenta,
+    } }))
+    await page.route('**/api/v1/predios/vincular/sugerencias', (r) => r.fulfill({ json: { identificador: null, predios: [] } }))
+    await page.goto('/mis-predios')
+    await expect(page.getByRole('heading', { name: 'Mis predios', level: 1 })).toBeVisible({ timeout: 15_000 })
+    for (let vez = 0; vez < 2; vez++) {
+      await page.getByRole('button', { name: '¿Te ayudo?' }).click()
+      const ayuda = page.getByRole('dialog', { name: 'Orientación de Catastro' })
+      if (grupo) await ayuda.getByRole('button', { name: grupo }).click()
+      await ayuda.getByRole('button', { name: opcion, exact: true }).click()
+      await ayuda.getByRole('link', { name: boton }).click()
+      const dialogo = page.getByRole('dialog', { name: titulo })
+      await expect(dialogo).toBeVisible()
+      await expect(page).not.toHaveURL(/accion=/)
+      await page.keyboard.press('Escape')
+      await expect(dialogo).toHaveCount(0)
+    }
+  })
+}
