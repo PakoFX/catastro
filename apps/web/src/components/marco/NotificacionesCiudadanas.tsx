@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import { Popover } from 'radix-ui'
 
 import { CampanaNotificaciones } from '@/components/marco/CampanaNotificaciones'
 import { Button } from '@/components/ui/button'
-import { DialogClose } from '@/components/ui/dialog'
 import { getMisTramitesQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
 
@@ -27,19 +27,19 @@ export function NotificacionesCiudadanas({ puedeConsultar }: { puedeConsultar: b
           <ul className="divide-y divide-border">
             {lista.map((tramite) => (
               <li key={tramite.folio}>
-                <DialogClose asChild>
+                <Popover.Close asChild>
                   <Link to="/mis-tramites/$folio" params={{ folio: tramite.folio }}
                     className="flex flex-col gap-1 rounded-sm p-3 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
                     <span className="font-semibold">Hay observaciones · {tramite.folio}</span>
                     <span className="text-sd text-muted-foreground">{TIPOS_TRAMITE[tramite.tipo] ?? tramite.tipo}. Abre el expediente para ver qué te pidieron corregir y por qué.</span>
                   </Link>
-                </DialogClose>
+                </Popover.Close>
               </li>
             ))}
           </ul>
         )}
       {datos && datos.total > lista.length && (
-        <DialogClose asChild><Link to="/mis-tramites" search={{ pagina: 1 }} className="font-semibold text-primary underline">Ver mis trámites</Link></DialogClose>
+        <Popover.Close asChild><Link to="/mis-tramites" search={{ pagina: 1 }} className="font-semibold text-primary underline">Ver mis trámites</Link></Popover.Close>
       )}
     </CampanaNotificaciones>
   )

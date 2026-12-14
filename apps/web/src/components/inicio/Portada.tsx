@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 
 import foto from '@/assets/coatzacoalcos-aereo.webp'
+import { CrearCuenta } from '@/components/acceso/CrearCuenta'
 import { inicioTramite, PERMISOS_MIS_PREDIOS, tieneAlgunPermiso } from '@/lib/roles'
 import { consultaSesion } from '@/lib/sesion'
 import { cn } from '@/lib/utils'
@@ -34,7 +35,7 @@ export function Portada() {
             Explorar trámites
           </a>
           {destino === 'ingreso' ? (
-            <Link to="/registro" className="inline-flex h-12 items-center gap-2 rounded-lg border border-white/80 px-6 text-cta font-semibold text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Crear mi cuenta</Link>
+            <CrearCuenta className="border border-white/80 bg-white/10 text-white hover:bg-white hover:text-brand-wine active:bg-white active:text-brand-wine focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white" />
           ) : destino === 'personal' ? (
             <Link to="/personal" className="inline-flex h-12 items-center gap-2 rounded-lg border border-white/80 px-6 text-cta font-semibold text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Ir al backoffice</Link>
           ) : sesion && tieneAlgunPermiso(sesion, PERMISOS_MIS_PREDIOS) && (

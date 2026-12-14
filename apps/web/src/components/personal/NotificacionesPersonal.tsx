@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import { Popover } from 'radix-ui'
 
 import { CampanaNotificaciones } from '@/components/marco/CampanaNotificaciones'
 import { Button } from '@/components/ui/button'
-import { DialogClose } from '@/components/ui/dialog'
 import { getAvisosCasosQueryOptions, getConsultasQueryOptions, getSolicitudesSoltarCasosQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
 import { formatoDia, formatoFecha } from '@/lib/formato'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
@@ -45,29 +45,29 @@ export function NotificacionesPersonal({ permisos }: { permisos: string[] }) {
           <ul className="divide-y divide-border">
             {porContestar.map((c) => (
               <li key={`consulta-${c.id}`}>
-                <DialogClose asChild>
+                <Popover.Close asChild>
                   <Link to="/personal/consultas/$id" params={{ id: c.id }} className={enlace}>
                     <span className="font-semibold">{c.atrasada ? 'Consulta atrasada' : 'Consulta nueva'} · {c.folio ?? 'general'}</span>
                     <span className="text-sd text-muted-foreground">{c.solicitante ?? 'Un ciudadano'} espera tu respuesta{c.gestor ? '' : '; está libre y la toma quien conteste'}.</span>
                     <span className="text-sd text-muted-foreground">{formatoFecha(c.ultimo_en)}</span>
                   </Link>
-                </DialogClose>
+                </Popover.Close>
               </li>
             ))}
             {pedidos.map((s) => (
               <li key={`soltar-${s.folio}`}>
-                <DialogClose asChild>
+                <Popover.Close asChild>
                   <Link to="/personal/bandeja/$folio" params={{ folio: s.folio }} className={enlace}>
                     <span className="font-semibold">Solicitud para soltar · {s.folio}</span>
                     <span className="text-sd text-muted-foreground">{s.gestor}: {s.motivo}</span>
                     <span className="text-sd text-muted-foreground">{formatoFecha(s.pedido_en)}</span>
                   </Link>
-                </DialogClose>
+                </Popover.Close>
               </li>
             ))}
             {lista.map((aviso) => (
               <li key={`${aviso.folio}-${aviso.documentos_corregidos ?? false}-${aviso.nuevo ?? false}-${aviso.urgente ?? false}`}>
-                <DialogClose asChild>
+                <Popover.Close asChild>
                   <Link to="/personal/bandeja/$folio" params={{ folio: aviso.folio }} className={enlace}>
                     <span className="font-semibold">
                       {aviso.documentos_corregidos ? 'Documentos corregidos' : aviso.urgente ? 'Caso urgente' : aviso.nuevo ? 'Trámite nuevo'
@@ -84,7 +84,7 @@ export function NotificacionesPersonal({ permisos }: { permisos: string[] }) {
                     </span>
                     {!aviso.urgente && <span className="text-sd text-muted-foreground">{formatoFecha(aviso.creado_en)}</span>}
                   </Link>
-                </DialogClose>
+                </Popover.Close>
               </li>
             ))}
           </ul>
