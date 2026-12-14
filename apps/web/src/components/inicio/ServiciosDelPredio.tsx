@@ -21,7 +21,7 @@ export function ServiciosDelPredio() {
         const { titulo, descripcion } = FICHAS_SERVICIOS[tipo]
         return (
           <FichaServicio key={tipo} icono={icono} titulo={titulo} descripcion={descripcion}
-            enlace={<Link to="/servicios/$tipo" params={{ tipo }}>ver más...<span className="sr-only"> sobre {titulo}</span></Link>} />
+            enlace={<Link to="/servicios/$tipo" params={{ tipo }}>Ver más<span className="sr-only"> sobre {titulo}</span></Link>} />
         )
       })}
     </div>

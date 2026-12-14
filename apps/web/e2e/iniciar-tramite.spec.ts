@@ -51,7 +51,7 @@ async function seQuedaEn(page: Page, ruta: string) {
 test('sin sesión · la ficha de cédula pide entrar y después lleva a «Trámites del predio»', async ({ page }) => {
   await simularApi(page, { conSesion: false })
   await page.goto('/')
-  await page.getByRole('link', { name: 'ver más... sobre Cédula catastral' }).click()
+  await page.getByRole('link', { name: 'Ver más sobre Cédula catastral' }).click()
   await page.getByRole('link', { name: 'Solicitar trámite' }).click()
   await expect(page).toHaveURL((u) => u.pathname === '/ingreso' && u.searchParams.get('volver') === '/mis-predios/tramites?tipo=cedula')
   await page.getByLabel('Correo, CURP o RFC').fill('ana@correo.mx')
@@ -64,7 +64,7 @@ test('sin sesión · la ficha de cédula pide entrar y después lleva a «Trámi
 test('con sesión · la ficha de cédula va directo a «Trámites del predio»', async ({ page }) => {
   await simularApi(page, { conSesion: true })
   await page.goto('/')
-  const iniciar = page.getByRole('link', { name: 'ver más... sobre Cédula catastral' })
+  const iniciar = page.getByRole('link', { name: 'Ver más sobre Cédula catastral' })
   await expect(iniciar).toHaveAttribute('href', '/servicios/cedula')
   await iniciar.click()
   await page.getByRole('link', { name: 'Solicitar trámite' }).click()
@@ -133,9 +133,9 @@ test('sin sesión · /ingreso y /registro siguen mostrando su formulario', async
 test('cada ficha de documento lleva a «Trámites del predio» con su trámite', async ({ page }) => {
   await simularApi(page, { conSesion: true })
   await page.goto('/')
-  const iniciar = page.getByRole('link', { name: 'ver más... sobre Cédula catastral' })
+  const iniciar = page.getByRole('link', { name: 'Ver más sobre Cédula catastral' })
   await expect(iniciar).toHaveAttribute('href', '/servicios/cedula')
-  await page.getByRole('link', { name: 'ver más... sobre Constancia de no adeudo' }).click()
+  await page.getByRole('link', { name: 'Ver más sobre Constancia de no adeudo' }).click()
   await page.getByRole('link', { name: 'Solicitar trámite' }).click()
   await expect(tramitesDelPredio(page)).toBeVisible({ timeout: 15_000 })
   await expect(page).toHaveURL((u) => u.pathname === '/mis-predios/tramites' && u.searchParams.get('tipo') === 'no_adeudo')
@@ -145,7 +145,7 @@ test('cada ficha de documento lleva a «Trámites del predio» con su trámite',
 test('punto 3 del profe · sin sesión, el trámite elegido sobrevive al ingreso', async ({ page }) => {
   await simularApi(page, { conSesion: false })
   await page.goto('/')
-  await page.getByRole('link', { name: 'ver más... sobre Constancia de no adeudo' }).click()
+  await page.getByRole('link', { name: 'Ver más sobre Constancia de no adeudo' }).click()
   await page.getByRole('link', { name: 'Solicitar trámite' }).click()
   await expect(page).toHaveURL((u) => u.pathname === '/ingreso' && u.searchParams.get('volver') === '/mis-predios/tramites?tipo=no_adeudo')
   await page.getByLabel('Correo, CURP o RFC').fill('ana@correo.mx')

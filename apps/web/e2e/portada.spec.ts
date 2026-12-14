@@ -80,13 +80,13 @@ test('las seis fichas de servicios se leen y enlazan desde la portada', async ({
     ['Subdivisión de predio', 'subdivision'],
     ['Baja de predio', 'baja'],
   ]) {
-    await expect(fichas.getByRole('link', { name: `ver más... sobre ${nombre}` })).toHaveAttribute('href', `/servicios/${destino}`)
+    await expect(fichas.getByRole('link', { name: `Ver más sobre ${nombre}`, exact: true })).toHaveAttribute('href', `/servicios/${destino}`)
   }
-  await expect(fichas.getByRole('link', { name: /^ver más/ })).toHaveCount(6)
+  await expect(fichas.getByRole('link', { name: /^Ver más sobre / })).toHaveCount(6)
   await expect(fichas.getByRole('radio')).toHaveCount(0)
   await expect(fichas.getByRole('link', { name: /Iniciar trámite/i })).toHaveCount(0)
   expect(await fichas.evaluate((elemento) => elemento.scrollWidth <= elemento.clientWidth)).toBe(true)
-  await fichas.getByRole('link', { name: 'ver más... sobre Fusión de predios' }).click()
+  await fichas.getByRole('link', { name: 'Ver más sobre Fusión de predios' }).click()
   await expect(page.getByRole('heading', { name: 'Fusión de predios', level: 1 })).toBeVisible()
   await expect(page.getByRole('listitem').filter({ hasText: 'Croquis' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Solicitar trámite' })).toHaveAttribute('href', '/mis-predios/tramites?tipo=fusion')
