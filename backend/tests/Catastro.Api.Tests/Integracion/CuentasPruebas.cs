@@ -949,7 +949,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal("JOSÉ", await c.ExecuteScalarAsync<string>("SELECT nombres FROM padron.persona WHERE persona_id = @persona", new { persona }));
         // Otro enlace: hay espera entre dos, y después sí llega uno nuevo. Siempre 202.
         async Task<long> Enlaces() => await c.ExecuteScalarAsync<long>(
-            "SELECT count(*) FROM seguridad.token_un_uso t JOIN seguridad.usuario u USING (usuario_id) WHERE u.correo = @correo::citext", new { correo });
+            "SELECT count(*) FROM seguridad.token_un_uso t JOIN seguridad.usuario u USING (usuario_id) WHERE u.correo = @correo::citext AND t.proposito = 'verificar_correo'", new { correo });
         foreach (var x in new[] { correo, "nadie@correo.mx", "mal" })
         {
             Assert.Equal(HttpStatusCode.Accepted, (await Pedir("POST", "/api/v1/cuentas/reenviar-verificacion", null, new { correo = x })).Estado);
@@ -1887,5 +1887,98 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 
         Assert.Equal(Rol.Director, (await tx.RolPorClave("DIR"))!.Base);
         Assert.Null(await tx.RolPorClave("XYZ"));
+    }
+
+    private async Task<(HttpStatusCode Estado, JsonElement Cuerpo)> SubirIneRegistro(string token, byte[] archivo)
+    {
+        using var http = Cliente(null);
+        using var form = new MultipartFormDataContent { { new StringContent(token), "token" }, { new ByteArrayContent(archivo), "archivo", "ine.pdf" } };
+        var r = await http.PostAsync(U("/api/v1/cuentas/registro/ine"), form);
+        var texto = await r.Content.ReadAsStringAsync();
+        return (r.StatusCode, texto.Length > 0 ? JsonElement.Parse(texto) : default);
+    }
+
+    /// <summary>#966: el registro devuelve un token para subir la INE; la persona física queda en revisión con el Gestor.</summary>
+    [Fact]
+    public async Task Rf_Cta_01_ElRegistroSubeLaIneYQuedaEnRevision()
+    {
+        var correo = $"{Guid.CreateVersion7():N}@correo.mx";
+        var (estado, r) = await Pedir("POST", "/api/v1/cuentas", null, new
+        {
+            nombre = "ana",
+            primer_apellido = "pérez",
+            curp = Escenario.CurpUnica().Valor,
+            correo,
+            celular = Escenario.CelularUnico(),
+            contrasena = Clave,
+        });
+        Assert.Equal(HttpStatusCode.Created, estado);
+        var token = r.GetProperty("token_identidad").GetString()!;
+
+        // Un archivo que no es PDF, JPG ni PNG no gasta el token.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await SubirIneRegistro(token, "hola"u8.ToArray())).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await SubirIneRegistro(token, "%PDF-1.4 ine"u8.ToArray())).Estado);
+        Assert.Equal("por_revisar", await Escalar<string>(
+            "SELECT v.estado FROM seguridad.validacion_identidad v JOIN seguridad.usuario u USING (usuario_id) WHERE u.correo = @correo::citext", correo));
+        Assert.Equal("INE", await Escalar<string>(
+            "SELECT d.clave FROM seguridad.documento_identidad d JOIN seguridad.usuario u USING (usuario_id) WHERE u.correo = @correo::citext", correo));
+
+        // Un solo uso, y un token inventado no sirve.
+        var (otraVez, problema) = await SubirIneRegistro(token, "%PDF-1.4 otra"u8.ToArray());
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, otraVez);
+        Assert.True(problema.GetProperty("campos").TryGetProperty("token", out _));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await SubirIneRegistro("inventado", "%PDF-1.4 x"u8.ToArray())).Estado);
+    }
+
+    /// <summary>#966: la persona moral sube en el registro la INE del representante; los otros 3 documentos siguen pendientes.</summary>
+    [Fact]
+    public async Task Rf_Cta_01_LaPersonaMoralSubeLaIneYSigueSinEnviar()
+    {
+        var correo = $"{Guid.CreateVersion7():N}@correo.mx";
+        var (estado, r) = await Pedir("POST", "/api/v1/cuentas", null, new
+        {
+            tipo_persona = "moral",
+            razon_social = "Registro Con INE SA de CV",
+            nombre = "luis",
+            primer_apellido = "mora",
+            curp = Escenario.CurpUnica().Valor,
+            rfc = $"YY{(char)('A' + Random.Shared.Next(26))}990101{Random.Shared.Next(1000):D3}",
+            correo,
+            celular = Escenario.CelularUnico(),
+            contrasena = Clave,
+        });
+        Assert.Equal(HttpStatusCode.Created, estado);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await SubirIneRegistro(r.GetProperty("token_identidad").GetString()!, "%PDF-1.4 ine"u8.ToArray())).Estado);
+        Assert.Equal(0L, await Escalar<long>(
+            "SELECT count(*) FROM seguridad.validacion_identidad v JOIN seguridad.usuario u USING (usuario_id) WHERE u.correo = @correo::citext", correo));
+        Assert.Equal("INE", await Escalar<string>(
+            "SELECT d.clave FROM seguridad.documento_identidad d JOIN seguridad.usuario u USING (usuario_id) WHERE u.correo = @correo::citext", correo));
+    }
+
+    /// <summary>#966: el token vence a los 60 minutos.</summary>
+    [Fact]
+    public async Task Rf_Cta_01_ElTokenDeLaIneVence()
+    {
+        var correo = $"{Guid.CreateVersion7():N}@correo.mx";
+        var (_, r) = await Pedir("POST", "/api/v1/cuentas", null, new
+        {
+            nombre = "ana",
+            primer_apellido = "pérez",
+            curp = Escenario.CurpUnica().Valor,
+            correo,
+            celular = Escenario.CelularUnico(),
+            contrasena = Clave,
+        });
+        await using (var c = await Dueno())
+        {
+            await c.ExecuteAsync(
+                """
+                UPDATE seguridad.token_un_uso SET expira = now() - interval '1 minute'
+                 WHERE proposito = 'subir_identidad' AND usuario_id = (SELECT usuario_id FROM seguridad.usuario WHERE correo = @correo::citext)
+                """,
+                new { correo });
+        }
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await SubirIneRegistro(r.GetProperty("token_identidad").GetString()!, "%PDF-1.4 x"u8.ToArray())).Estado);
     }
 }

@@ -3,14 +3,15 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.2.0
+ * OpenAPI spec version: 1.3.0
  */
 import * as zod from 'zod';
 
 export const CuentaCreada = zod.object({
   "estado": zod.string(),
   "mensaje": zod.string(),
-  "curp_en_otra_cuenta": zod.boolean().describe('#606: otra cuenta declaró esa CURP sin probarla. No detiene el registro; la pantalla lo avisa.')
+  "curp_en_otra_cuenta": zod.boolean().describe('#606: otra cuenta declaró esa CURP sin probarla. No detiene el registro; la pantalla lo avisa.'),
+  "token_identidad": zod.string().describe('#966: de un solo uso y por 60 minutos; con él se sube la INE en `POST /cuentas/registro/ine`.')
 })
 
 export type CuentaCreada = zod.input<typeof CuentaCreada>;

@@ -102,8 +102,10 @@ public static class ServicioPredios
     /// <summary>
     /// RF-VIN-01/02: vincula por CURP/RFC del propietario + folio del último recibo predial. Cada intento queda
     /// registrado; 5 fallidos en una hora bloquean. El intento fallido se confirma (cuenta para el bloqueo)
-    /// aunque la respuesta sea error. #638: si los datos son de otra persona, se le pide permiso al dueño y regresa
-    /// <c>null</c>; como al seguir un predio ajeno (RF-MOR-03), no se muestra nada hasta que acepte.
+    /// aunque la respuesta sea error. #638: si los datos son de otra persona, a la persona moral se le pide permiso al
+    /// dueño y regresa <c>null</c>; como al seguir un predio ajeno (RF-MOR-03), no se muestra nada hasta que acepte.
+    /// #959: un ciudadano no ve predios de otras personas: con datos ajenos recibe la misma respuesta que con un folio
+    /// que no coincide, y cuenta como intento fallido.
     /// </summary>
     public static async Task<PredioMio?> Vincular<TTx>(IAlmacen<TTx> almacen, IReloj reloj, string urlPublica, Contexto ctx, IdPropietario propietario, string folioRecibo, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoPredios, IColaTrabajo
@@ -121,11 +123,8 @@ public static class ServicioPredios
 
         if (await tx.PredioParaVincular(propietario, folioRecibo.Trim(), ct) is not { } candidato)
         {
-            await tx.RegistrarIntentoVinculacion(actor.UsuarioId, false, ct);
-            await tx.Confirmar(ct);
-            throw new Validacion(
-                "folio_recibo",
-                "Los datos no coinciden con ningún predio. Revisa la CURP/RFC y el folio del último recibo");
+            await NoCoincide(tx, actor, ct);
+            throw new Validacion("folio_recibo", NoCoincideMensaje);
         }
         // RF-CTA-13: conocer el folio de un recibo propio prueba la identidad de quien ya estaba en el padrón.
         var declaro = await tx.DeclaroSer(actor.UsuarioId, candidato.PropietarioId, ct);
@@ -133,6 +132,12 @@ public static class ServicioPredios
         {
             // Ya lo ve (es copropietario, o el dueño ya aceptó): no hay nada que pedir.
             var visto = await tx.MiPredio(candidato.PredioId, ct);
+            if (visto is null && actor.Rol == Rol.Ciudadano)
+            {
+                // #959: sin revelar que el predio existe.
+                await NoCoincide(tx, actor, ct);
+                throw new Validacion("folio_recibo", NoCoincideMensaje);
+            }
             if (visto is null)
             {
                 var (no, avisos) = await tx.PedirVinculo(propietario, folioRecibo.Trim(), ct);
@@ -165,5 +170,15 @@ public static class ServicioPredios
         var predio = await tx.MiPredio(candidato.PredioId, ct) ?? throw new NoEncontrado("predio");
         await tx.Confirmar(ct);
         return predio;
+    }
+
+    private const string NoCoincideMensaje = "Los datos no coinciden con ningún predio. Revisa la CURP/RFC y el folio del último recibo";
+
+    /// <summary>El intento fallido se confirma aunque la respuesta sea error: cuenta para el bloqueo.</summary>
+    private static async Task NoCoincide<TTx>(TTx tx, Actor actor, CancellationToken ct)
+        where TTx : ITransaccion, IRepoPredios
+    {
+        await tx.RegistrarIntentoVinculacion(actor.UsuarioId, false, ct);
+        await tx.Confirmar(ct);
     }
 }

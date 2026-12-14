@@ -1,4 +1,4 @@
-import { Link, createFileRoute } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import {
   Clock,
   CreditCard,
@@ -14,310 +14,22 @@ import {
   Search,
   Sparkles,
 } from 'lucide-react'
-import { Children, isValidElement, useId, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
+import { z } from 'zod'
 
 import escollera from '@/assets/banner-ayuda-escollera.webp'
 import { PreguntaFrecuente } from '@/components/ayuda/PreguntaFrecuente'
+import { preguntas } from '@/components/ayuda/preguntas'
 import { BannerMunicipal } from '@/components/marco/BannerMunicipal'
-import { DocumentosDelCatalogo } from '@/components/servicios/DocumentosDelCatalogo'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { FICHAS_SERVICIOS } from '@/lib/fichas-servicios'
 
 export const Route = createFileRoute('/_publico/ayuda')({
   head: () => ({ meta: [{ title: 'Preguntas Frecuentes · Catastro Coatzacoalcos' }] }),
+  validateSearch: z.object({ pregunta: z.string().max(80).optional().catch(undefined) }),
   component: PaginaAyuda,
 })
 
-interface Pregunta {
-  id: string
-  categoria: 'tramites' | 'pagos' | 'validacion' | 'cuentas' | 'atencion'
-  pregunta: string
-  respuesta: string | React.ReactNode
-  destacada?: boolean
-}
-
-const PREGUNTAS: Pregunta[] = [
-  // Trámites Catastrales
-  {
-    id: 'que-es-cedula',
-    categoria: 'tramites',
-    pregunta: '¿Qué es la cédula catastral y para qué sirve?',
-    destacada: true,
-    respuesta: (
-      <div className="space-y-2">
-        <p>
-          La cédula catastral es el documento oficial expedido por la Dirección de Catastro Municipal que identifica de forma única a un bien inmueble dentro de la circunscripción territorial de Coatzacoalcos.
-        </p>
-        <p>
-          En ella se certifican los datos físicos, jurídicos y económicos del predio: su <strong>clave catastral oficial de 22 dígitos</strong>, nombre del propietario o poseedor, superficie de terreno y construcción, medidas, linderos y colindancias, así como su valor catastral vigente. Es indispensable para trámites de escrituración notarial, contratos de compraventa, hipotecas, donaciones y regularizaciones.
-        </p>
-      </div>
-    ),
-  },
-  {
-    id: 'vigencia-cedula',
-    categoria: 'tramites',
-    pregunta: '¿Cuál es la vigencia de la cédula y la constancia de no adeudo?',
-    destacada: true,
-    respuesta: (
-      <p>
-        La cédula catastral tiene una vigencia de <strong>{FICHAS_SERVICIOS.cedula.vigencia}</strong> y la
-        constancia de no adeudo de <strong>{FICHAS_SERVICIOS.no_adeudo.vigencia}</strong>. La emisión de un
-        documento nuevo sustituye al anterior.
-      </p>
-    ),
-  },
-  {
-    id: 'requisitos-cedula',
-    categoria: 'tramites',
-    pregunta: '¿Cuáles son los requisitos para solicitar la cédula catastral?',
-    respuesta: (
-      <div className="space-y-2">
-        <p>Se suben en línea, en el expediente del trámite:</p>
-        {/* #636: los mismos documentos que pide el catálogo (y la ficha del servicio). */}
-        <DocumentosDelCatalogo tipo="cedula" extra={FICHAS_SERVICIOS.cedula.requisitos} className="list-disc pl-5 space-y-1" />
-        <p className="text-sd text-muted-foreground mt-2">
-          No necesitas el recibo del predial: el sistema ya consulta lo que pagaste y lo que se debe.
-        </p>
-      </div>
-    ),
-  },
-  {
-    id: 'certificado-valor',
-    categoria: 'tramites',
-    pregunta: '¿Qué es el Certificado de Valor Catastral y cómo se solicita?',
-    respuesta: (
-      <div className="space-y-2">
-        <p>
-          Es la constancia oficial que acredita el avalúo catastral del inmueble conforme a las tablas de valores unitarios de suelo y construcción aprobadas por el Congreso del Estado.
-        </p>
-        <p>
-          Para traslados de dominio o trámites notariales, se debe presentar en seis tantos el formato <strong>DC-016</strong> firmado y sellado por Notario Público (mismo que puede solicitarse vía correo electrónico a{' '}
-          <a href="mailto:certificado.valor@coatzacoalcos.gob.mx" className="text-primary underline">
-            certificado.valor@coatzacoalcos.gob.mx
-          </a>
-          ), junto con los antecedentes de escrituras, predial y fotografías.
-        </p>
-      </div>
-    ),
-  },
-  {
-    id: 'subdivision-fusion',
-    categoria: 'tramites',
-    pregunta: '¿Qué requiero si mi predio se dividió o se fusionó con otro?',
-    respuesta: (
-      <p>
-        Toda división (subdivisión o fraccionamiento) o fusión de predios requiere acompañar el <strong>proyecto técnico autorizado previamente por la Dirección de Desarrollo Urbano Municipal</strong>, incluyendo el croquis detallado con las poligonales resultantes, superficies de cada fracción, colindancias y servidumbres de paso si las hubiere.
-      </p>
-    ),
-  },
-
-  // Pagos en Línea y Openpay
-  {
-    id: 'metodos-pago',
-    categoria: 'pagos',
-    pregunta: '¿Qué métodos de pago acepta la plataforma?',
-    destacada: true,
-    respuesta: (
-      <div className="space-y-2">
-        <p>El portal cuenta con 3 modalidades de pago electrónico y presencial:</p>
-        <ol className="list-decimal pl-5 space-y-1">
-          <li>
-            <strong>Tarjetas bancarias de crédito y débito:</strong> Visa, MasterCard y American Express, con acreditación instantánea.
-          </li>
-          <li>
-            <strong>Transferencia bancaria SPEI:</strong> Se genera una cuenta CLABE interbancaria única por trámite, la cual puedes liquidar desde la app de tu banco con acreditación en minutos.
-          </li>
-          <li>
-            <strong>Pago en efectivo (Red Paynet):</strong> Línea de captura con código de barras para liquidar en tiendas de conveniencia afiliadas (7-Eleven, Farmacias del Ahorro, Circle K, Extra, etc.).
-          </li>
-        </ol>
-      </div>
-    ),
-  },
-  {
-    id: 'seguridad-openpay',
-    categoria: 'pagos',
-    pregunta: '¿Es seguro ingresar los datos de mi tarjeta en este portal?',
-    destacada: true,
-    respuesta: (
-      <div className="space-y-2">
-        <p>
-          <strong>Totalmente seguro.</strong> El H. Ayuntamiento de Coatzacoalcos <strong>nunca guarda ni tiene acceso a los datos de tu tarjeta bancaria ni a tu código CVV</strong>.
-        </p>
-        <p>
-          Las transacciones son procesadas directamente por la pasarela financiera <strong>Openpay (Grupo Financiero BBVA)</strong> mediante un canal cifrado de extremo a extremo, bajo el estándar internacional de máxima seguridad <strong>PCI-DSS Nivel 1</strong>. Asimismo, se cuenta con validación reforzada <strong>3D Secure</strong> para autorizar el cargo con tu banco emisor.
-        </p>
-      </div>
-    ),
-  },
-  {
-    id: 'comprobante-pago',
-    categoria: 'pagos',
-    pregunta: '¿Dónde obtengo mi comprobante de pago oficial?',
-    respuesta: (
-      <p>
-        Una vez confirmado el pago por la entidad financiera, el sistema genera de manera inmediata el <strong>Recibo Oficial de Ingresos</strong> con folio institucional, sello digital y código QR. Podrás descargarlo en formato PDF en cualquier momento desde tu panel de usuario o recibirlo en tu correo electrónico registrado.
-      </p>
-    ),
-  },
-  {
-    id: 'cargos-duplicados',
-    categoria: 'pagos',
-    pregunta: '¿Qué hago si se realizó un cargo doble o no se reflejó mi pago?',
-    respuesta: (
-      <p>
-        En caso de una intermitencia bancaria donde veas reflejado el cargo en tu estado de cuenta pero el trámite no cambie a estado pagado, o si se duplicó el cobro, comunícate inmediatamente a{' '}
-        <a href="mailto:catastro@pakofx.online" className="text-primary underline font-medium">
-          catastro@pakofx.online
-        </a>{' '}
-        o acude a la Tesorería Municipal con tu comprobante bancario (número de autorización o clave de rastreo SPEI) dentro de los 30 días naturales posteriores para realizar la conciliación bancaria.
-      </p>
-    ),
-  },
-
-  // Validación y Verificación
-  {
-    id: 'validez-oficial',
-    categoria: 'validacion',
-    pregunta: '¿Los documentos descargados tienen validez oficial?',
-    destacada: true,
-    respuesta: (
-      <p>
-        <strong>No.</strong> Este portal es un <strong>prototipo académico con datos ficticios</strong>: las cédulas y constancias llevan firma electrónica y un código QR que puedes verificar aquí, pero no tienen validez oficial ni sustituyen a los documentos que expide el Ayuntamiento.
-      </p>
-    ),
-  },
-  {
-    id: 'como-verificar',
-    categoria: 'validacion',
-    pregunta: '¿Cómo puedo verificar la autenticidad de un documento catastral?',
-    respuesta: (
-      <div className="space-y-2">
-        <p>Cualquier ciudadano, notaría o institución financiera puede verificar un documento mediante dos vías:</p>
-        <ol className="list-decimal pl-5 space-y-1">
-          <li>
-            <strong>Escaneando el código QR</strong> impreso en el documento con la cámara de su teléfono móvil, lo que abrirá directamente el validador oficial del Ayuntamiento.
-          </li>
-          <li>
-            Ingresando al apartado <Link to="/verificar" className="text-primary underline font-medium">Verificar documento</Link> de este portal y pegando el enlace o ingresando el código de verificación del QR.
-          </li>
-        </ol>
-      </div>
-    ),
-  },
-  {
-    id: 'clave-catastral-explicacion',
-    categoria: 'validacion',
-    pregunta: '¿Cómo se compone y dónde encuentro mi clave catastral?',
-    respuesta: (
-      <div className="space-y-2">
-        <p>
-          La clave catastral en el Estado de Veracruz consta de <strong>22 dígitos numéricos</strong> que identifican geográficamente la ubicación del predio:
-        </p>
-        <p className="font-mono text-sd bg-muted px-2.5 py-1.5 rounded border border-border w-fit">
-          30 (Estado) - 040 (Municipio) - Zona - Manzana - Lote - Nivel - Condominio
-        </p>
-        <p>
-          Puedes localizarla en la parte superior izquierda de tu recibo del impuesto predial o en el texto de tu escritura de propiedad.
-        </p>
-      </div>
-    ),
-  },
-
-  // Cuentas y Seguridad
-  {
-    id: 'segundo-factor',
-    categoria: 'cuentas',
-    pregunta: '¿Qué es el segundo factor de autenticación (TOTP) y por qué se solicita?',
-    respuesta: (
-      <p>
-        Es una medida de seguridad reforzada recomendada por el Sistema Nacional de Diseño para proteger la información patrimonial del contribuyente. Al activar el segundo factor, además de tu contraseña se solicita un código temporal de 6 dígitos generado por una aplicación autenticadora (como Google Authenticator, Microsoft Authenticator o Authy), evitando accesos no autorizados a tus predios aun si tu contraseña fuera vulnerada.
-      </p>
-    ),
-  },
-  {
-    id: 'olvide-contrasena',
-    categoria: 'cuentas',
-    pregunta: '¿Qué hago si olvidé mi contraseña de acceso?',
-    respuesta: (
-      <p>
-        En la pantalla de acceso da clic en <Link to="/recuperar" className="text-primary underline font-medium">¿Olvidaste tu contraseña?</Link>, ingresa tu correo electrónico registrado y te enviaremos de inmediato un enlace seguro con vigencia de 30 minutos para que puedas crear una nueva clave.
-      </p>
-    ),
-  },
-  {
-    id: 'notarios-acceso',
-    categoria: 'cuentas',
-    pregunta: '¿Cómo puede usar el portal una notaría?',
-    respuesta: 'Una notaría usa una cuenta de persona moral. Para consultar un predio ajeno necesita la autorización de su propietario o acreditar su representación mediante el instrumento correspondiente.',
-  },
-
-  // Atención y Horarios
-  {
-    id: 'donde-acudo',
-    categoria: 'atencion',
-    pregunta: '¿Dónde están ubicadas las oficinas para atención presencial?',
-    destacada: true,
-    respuesta: (
-      <div className="space-y-2">
-        <p>
-          Las oficinas de la Dirección de Catastro Municipal se encuentran en la <strong>Planta Baja del Palacio Municipal</strong> de Coatzacoalcos:
-        </p>
-        <p className="text-sd">
-          <strong>Dirección:</strong> Av. Ignacio Zaragoza No. 404, Colonia Centro, C.P. 96400, Coatzacoalcos, Veracruz.
-        </p>
-        <p className="text-sd">
-          <strong>Horario de ventanilla:</strong> Lunes a viernes de 8:00 a 15:00 horas (días hábiles).
-        </p>
-      </div>
-    ),
-  },
-  {
-    id: 'contacto-soporte',
-    categoria: 'atencion',
-    pregunta: '¿Cuáles son los canales de atención telefónica y soporte técnico?',
-    respuesta: (
-      <ul className="list-disc pl-5 space-y-1">
-        <li>
-          <strong>Conmutador:</strong> 921 000 0000, extensión 1200.
-        </li>
-        <li>
-          <strong>Correo de trámites generales:</strong>{' '}
-          <a href="mailto:catastro@pakofx.online" className="text-primary underline">
-            catastro@pakofx.online
-          </a>
-        </li>
-        <li>
-          <strong>Mesa de avalúos y valor catastral:</strong>{' '}
-          <a href="mailto:certificado.valor@coatzacoalcos.gob.mx" className="text-primary underline">
-            certificado.valor@coatzacoalcos.gob.mx
-          </a>
-        </li>
-        <li>
-          <strong>Unidad de Transparencia:</strong> 921 211 0800, ext. 1454 (
-          <a href="mailto:transparencia@coatzacoalcos.gob.mx" className="text-primary underline">
-            transparencia@coatzacoalcos.gob.mx
-          </a>
-          ).
-        </li>
-      </ul>
-    ),
-  },
-]
-
-function textoDe(nodo: ReactNode): string {
-  return Children.toArray(nodo).map((hijo) => {
-    if (isValidElement<{ children?: ReactNode }>(hijo)) return textoDe(hijo.props.children)
-    return typeof hijo === 'string' || typeof hijo === 'number' ? String(hijo) : ''
-  }).join(' ')
-}
-
-const preguntas = PREGUNTAS.map((item) => ({
-  ...item,
-  textoBusqueda: `${item.pregunta} ${textoDe(item.respuesta)}`.toLocaleLowerCase('es-MX'),
-}))
 
 const CATEGORIAS = [
   { id: 'todas', etiqueta: 'Todas las preguntas', icono: Sparkles },
@@ -332,6 +44,15 @@ function PaginaAyuda() {
   const [categoriaSeleccionada, setCategoriaSeleccionada] = useState<string>('todas')
   const [busqueda, setBusqueda] = useState<string>('')
   const inputId = useId()
+  const { pregunta } = Route.useSearch()
+
+  useEffect(() => {
+    if (!pregunta) return
+    const el = document.getElementById('pregunta-' + pregunta)
+    if (!el) return
+    ;(el as HTMLDetailsElement).open = true
+    el.scrollIntoView({ block: 'start' })
+  }, [pregunta])
 
   const preguntasFiltradas = useMemo(() => {
     const q = busqueda.trim().toLowerCase()
@@ -429,7 +150,7 @@ function PaginaAyuda() {
         ) : (
           <div className="flex flex-col gap-3">
             {preguntasFiltradas.map((item) => (
-              <PreguntaFrecuente key={item.id} pregunta={item.pregunta} categoria={item.categoria}>
+              <PreguntaFrecuente key={item.id} id={item.id} pregunta={item.pregunta} categoria={item.categoria}>
                 {item.respuesta}
               </PreguntaFrecuente>
             ))}

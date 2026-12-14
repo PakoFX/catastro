@@ -52,7 +52,7 @@ public sealed class ConsultasModulo : IModulo
             .WithSummary("RF-CAS-07 (#923): el ciudadano ve sus consultas; el Gestor, las que atiende y las libres; el Director y el Administrador, todas. Abiertas primero.")
             .ProducesProblem(401).ProducesProblem(403);
         g.MapPost("", Abrir).WithName("abrir_consulta")
-            .WithSummary("RF-CAS-07 (#923): el ciudadano con la identidad probada abre una consulta, de un trámite suyo o general.")
+            .WithSummary("RF-CAS-07 (#923): el ciudadano con la identidad probada abre una consulta sobre un trámite suyo que ya está en revisión (#956: ya no hay consultas generales).")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapGet("/{id:long}", Ver).WithName("consulta")
             .WithSummary("RF-CAS-07 (#923): la consulta con su conversación.")
@@ -132,12 +132,14 @@ public sealed class ServicioConsultas(Pg pg, Configuracion config)
                 throw new Prohibido(Core.Predios.IdentidadPrimero.Motivo);
             case "tramite":
                 throw new NoEncontrado("trámite");
+            case "general":
+                throw new Validacion("folio", "Elige el trámite sobre el que tienes la duda");
+            case "revision":
+                throw new Conflicto("Podrás escribirle a un Gestor cuando tu trámite esté en revisión; antes, envía tus documentos");
             case "terminado":
-                throw new Conflicto("Ese trámite ya terminó; si tienes otra duda, abre una consulta general");
+                throw new Conflicto("Ese trámite ya terminó; para otra duda, llama al 921 000 0000, ext. 1200");
             case "abierta":
-                throw new Conflicto(f is null
-                    ? "Ya tienes una consulta general abierta; sigue en ella"
-                    : "Ese trámite ya tiene una consulta abierta; sigue en ella");
+                throw new Conflicto("Ese trámite ya tiene una consulta abierta; sigue en ella");
             default:
                 throw new Prohibido("solo el ciudadano abre consultas");
         }

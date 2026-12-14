@@ -70,7 +70,7 @@ test('#773 · a 360 px el encabezado del ciudadano ocupa dos renglones y conserv
   await page.goto('/')
   const encabezado = page.getByRole('banner')
   const menu = encabezado.getByRole('navigation', { name: 'Principal' })
-  await expect(menu.getByRole('link')).toHaveText(['Inicio', 'Verificar documento', 'Mis predios', 'Mis trámites', 'Hablar con un Gestor', 'Mis recibos', 'Mi identidad'])
+  await expect(menu.getByRole('link')).toHaveText(['Inicio', 'Verificar documento', 'Mis predios', 'Mis trámites', 'Mis recibos', 'Mi identidad'])
   const cerrar = encabezado.getByRole('button', { name: 'Cerrar sesión' })
   await expect(cerrar).toBeVisible()
   await expect(encabezado.getByText(moral.nombre, { exact: true })).toBeVisible()
@@ -106,3 +106,27 @@ test('#773 · «Verificar» vacío en la portada muestra el mensaje propio y no 
   expect(await campo.evaluate((c: HTMLInputElement) => c.validationMessage)).toBe('')
   await expect(page).toHaveURL((url) => url.pathname === '/')
 })
+
+for (const ancho of [360, 768, 1280, 1920]) {
+  for (const conSesion of [true, false]) {
+    test(`#957 · a ${ancho} px ${conSesion ? 'con' : 'sin'} sesión la cuenta queda a la derecha, en el renglón del logotipo`, async ({ page }) => {
+      await page.setViewportSize({ width: ancho, height: 900 })
+      if (conSesion) await simularApi(page)
+      else await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
+      await page.goto('/')
+      const encabezado = page.getByRole('banner')
+      const inicio = encabezado.getByRole('link', { name: /Ir al inicio/ })
+      const cuenta = conSesion ? encabezado.getByRole('button', { name: 'Cerrar sesión' }) : encabezado.getByRole('link', { name: 'Iniciar sesión' })
+      await expect(cuenta).toBeVisible()
+      const logo = (await inicio.boundingBox())!
+      const caja = (await cuenta.boundingBox())!
+      const derecha = await inicio.evaluate((e) => {
+        const c = e.parentElement!
+        return c.getBoundingClientRect().right - parseFloat(getComputedStyle(c).paddingRight)
+      })
+      expect(Math.abs(caja.x + caja.width - derecha)).toBeLessThan(2)
+      expect(Math.abs(logo.y + logo.height / 2 - (caja.y + caja.height / 2))).toBeLessThan(8)
+      expect(await sinDesbordeHorizontal(page)).toBe(true)
+    })
+  }
+}

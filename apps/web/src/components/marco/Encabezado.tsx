@@ -6,12 +6,14 @@ import logo from '@/assets/logo-institucional-coatzacoalcos.png'
 import logoOscuro from '@/assets/logo-coatzacoalcos.webp'
 import { Button } from '@/components/ui/button'
 import { interpretarError } from '@/lib/api/cliente'
-import { useCerrarSesion } from '@/lib/api/endpoints/cuentas/cuentas'
+import { getMiIdentidadQueryOptions, useCerrarSesion } from '@/lib/api/endpoints/cuentas/cuentas'
+import { faltaEntregarIdentidad } from '@/lib/identidad-abierta'
 import { PERMISOS_MIS_PREDIOS, PERMISOS_MIS_TRAMITES, tieneAlgunPermiso } from '@/lib/roles'
 import { consultaSesion, esPersonal } from '@/lib/sesion'
 
 import { Contenedor } from './Contenedor'
 import { BarraAccesibilidad } from './BarraAccesibilidad'
+import { Buscador } from './Buscador'
 import { CuentaEncabezado } from './CuentaEncabezado'
 import { NotificacionesCiudadanas } from './NotificacionesCiudadanas'
 
@@ -21,8 +23,12 @@ export function Encabezado() {
   const { data } = useQuery(consultaSesion())
   const sesion = data?.data
   const personal = sesion ? esPersonal(sesion.rol) : false
+  // #958: sin entregar la INE solo quedan «Verificar documento» y «Mi identidad».
+  const identidad = useQuery(getMiIdentidadQueryOptions({ query: { enabled: !!sesion && !personal, retry: false } }))
+  const sinIdentidad = faltaEntregarIdentidad(sesion, identidad.data?.data)
   const vePredios = sesion && tieneAlgunPermiso(sesion, PERMISOS_MIS_PREDIOS)
   const veTramites = sesion && tieneAlgunPermiso(sesion, PERMISOS_MIS_TRAMITES)
+  const navega = !sinIdentidad
   const verificando = !!useMatch({ from: '/_publico/segundo-factor', shouldThrow: false })
   const navegar = useNavigate()
   const cerrar = useCerrarSesion({
@@ -41,7 +47,8 @@ export function Encabezado() {
     <header className="relative z-10 bg-card text-ink dark:text-card-foreground">
       <BarraAccesibilidad />
       <div className="bg-card">
-        {/* #773: en teléfono va como la barra del personal: logotipo y cuenta en un renglón y los enlaces en una tira que se desliza de lado. */}
+        {/* #773, #957: logotipo y cuenta siempre en el mismo renglón, la cuenta pegada a la derecha. Hasta tableta los enlaces van en una tira
+            debajo que se desliza de lado; en escritorio, entre el logotipo y la cuenta, sin empujarla. */}
         <Contenedor className="flex min-h-16 flex-wrap items-center gap-x-2 gap-y-1 py-2 md:gap-x-4">
           <Link to="/" className="flex shrink-0 items-center rounded-md focus-visible:outline-2 focus-visible:outline-brand-wine dark:focus-visible:outline-ring">
             <span className="sr-only">Ir al inicio:</span>
@@ -50,26 +57,26 @@ export function Encabezado() {
           </Link>
           <nav
             aria-label="Principal"
-            className="order-last -mx-1 flex basis-full items-center gap-1 overflow-x-auto px-1 py-0.5 md:order-none md:mx-0 md:ml-auto md:basis-auto md:flex-wrap md:overflow-visible md:p-0"
+            className="order-last -mx-1 flex basis-full items-center gap-1 overflow-x-auto px-1 py-0.5 lg:order-none lg:mx-0 lg:min-w-0 lg:flex-1 lg:basis-0 lg:flex-wrap lg:justify-end lg:overflow-visible lg:p-0"
           >
-            <Link to="/" className={enlace} activeProps={{ className: 'active' }} activeOptions={{ exact: true }}>Inicio</Link>
+            {navega && <Link to="/" className={enlace} activeProps={{ className: 'active' }} activeOptions={{ exact: true }}>Inicio</Link>}
             <Link to="/verificar" className={enlace} activeProps={{ className: 'active' }}>Verificar documento</Link>
-            {vePredios && <Link to="/mis-predios" search={{}} className={enlace} activeProps={{ className: 'active' }}>Mis predios</Link>}
-            {veTramites && <Link to="/mis-tramites" search={{ pagina: 1 }} className={enlace} activeProps={{ className: 'active' }}>Mis trámites</Link>}
-            {veTramites && !personal && <Link to="/mis-consultas" className={enlace} activeProps={{ className: 'active' }}>Hablar con un Gestor</Link>}
-            {vePredios && <Link to="/recibos" search={{}} className={enlace} activeProps={{ className: 'active' }}>Mis recibos</Link>}
+            {vePredios && navega && <Link to="/mis-predios" search={{}} className={enlace} activeProps={{ className: 'active' }}>Mis predios</Link>}
+            {veTramites && navega && <Link to="/mis-tramites" search={{ pagina: 1 }} className={enlace} activeProps={{ className: 'active' }}>Mis trámites</Link>}
+            {vePredios && navega && <Link to="/recibos" search={{}} className={enlace} activeProps={{ className: 'active' }}>Mis recibos</Link>}
             {vePredios && !personal && <Link to="/identidad" className={enlace} activeProps={{ className: 'active' }}>Mi identidad</Link>}
             {personal && !verificando && <Button asChild className="shrink-0"><Link to="/personal">Ir al backoffice</Link></Button>}
           </nav>
           {!(personal && !verificando) && (
-            <div className="ml-auto flex min-w-0 flex-1 items-center justify-end md:ml-0 md:flex-none">
+            <div className="ml-auto flex min-w-0 flex-1 items-center justify-end lg:ml-0 lg:flex-none lg:shrink-0">
+              {!verificando && <Buscador />}
               {sesion && verificando ? (
                 <Button onClick={() => cerrar.mutate()} disabled={cerrar.isPending}>
                   Cancelar inicio de sesión
                 </Button>
               ) : sesion ? (
                 <>
-                  {!personal && <NotificacionesCiudadanas puedeConsultar={!!veTramites} />}
+                  {!personal && <NotificacionesCiudadanas puedeConsultar={!!veTramites && navega} />}
                   <CuentaEncabezado nombre={sesion.nombre?.trim() || 'Mi cuenta'} cerrando={cerrar.isPending} cerrar={() => cerrar.mutate()} />
                 </>
               ) : <Button asChild><Link to="/ingreso">Iniciar sesión</Link></Button>}

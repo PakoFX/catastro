@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { cuentaCreada, elegirIne, simularIne } from './registro-ine'
 
 // #606: el registro dice en su pantalla si el correo, la CURP, el celular o el RFC ya tienen cuenta. API simulada.
 
@@ -13,6 +14,8 @@ async function llenar(page: Page) {
   await page.getByLabel('Celular (10 dígitos)').fill('2291234567')
   await page.getByLabel('Contraseña (Mínimo 12 caracteres)').fill('Catastro2026!')
   await page.getByLabel('Confirmar contraseña').fill('Catastro2026!')
+  await elegirIne(page)
+  await simularIne(page)
 }
 
 test('#606 · el correo y la CURP que ya tienen cuenta se dicen en su campo', async ({ page }) => {
@@ -58,7 +61,7 @@ test('#606 · el celular y el RFC que ya tienen cuenta no dejan seguir; al cambi
           },
         },
       })
-    return r.fulfill({ status: 201, json: { estado: 'pendiente', mensaje: 'Te enviamos un enlace', curp_en_otra_cuenta: false } })
+    return r.fulfill({ status: 201, json: cuentaCreada() })
   })
   await llenar(page)
   await page.getByLabel('RFC (13 caracteres) (opcional)').fill('PEPA900101AB1')
@@ -77,7 +80,7 @@ test('#606 · el celular y el RFC que ya tienen cuenta no dejan seguir; al cambi
 
 test('#606 · la CURP solo declarada en otra cuenta se señala al terminar el registro', async ({ page }) => {
   await page.route('**/api/v1/cuentas', (r) =>
-    r.fulfill({ status: 201, json: { estado: 'pendiente', mensaje: 'Te enviamos un enlace', curp_en_otra_cuenta: true } }),
+    r.fulfill({ status: 201, json: cuentaCreada(true) }),
   )
   await llenar(page)
   await page.getByRole('button', { name: 'Completar Registro Catastral' }).click()
@@ -90,7 +93,7 @@ test('#606 · la CURP solo declarada en otra cuenta se señala al terminar el re
 
 test('#606 · sin nada repetido no aparece ningún aviso', async ({ page }) => {
   await page.route('**/api/v1/cuentas', (r) =>
-    r.fulfill({ status: 201, json: { estado: 'pendiente', mensaje: 'Te enviamos un enlace', curp_en_otra_cuenta: false } }),
+    r.fulfill({ status: 201, json: cuentaCreada() }),
   )
   await llenar(page)
   await page.getByRole('button', { name: 'Completar Registro Catastral' }).click()

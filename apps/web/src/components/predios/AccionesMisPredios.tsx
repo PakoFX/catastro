@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
 
 import { DialogoAlta } from '@/components/predios/DialogoAlta'
 import { DialogoCompra } from '@/components/predios/DialogoCompra'
@@ -6,19 +7,30 @@ import { DialogoVincular } from '@/components/predios/DialogoVincular'
 import { DialogoAltaDeOtro } from '@/components/predios/PrediosAjenos'
 import { getMiIdentidadQueryOptions } from '@/lib/api/endpoints/cuentas/cuentas'
 import type { DetalleTramiteOutput, MiPredioOutput } from '@/lib/api/modelos'
+import type { AccionPredio } from '@/lib/asistente'
 
 /** Acciones generales de «Mis predios»: dar de alta, comprar y vincular. Cada botón aparece según el permiso. */
 export function AccionesMisPredios({
   rol,
   permisos,
+  abrir,
+  onAbierta,
   onSolicitado,
   onVinculado,
 }: {
   rol: string
   permisos: string[]
+  /** #955: la acción que llega del asistente y se abre sola, una vez. */
+  abrir?: AccionPredio
+  onAbierta?: () => void
   onSolicitado: (t: DetalleTramiteOutput) => void
   onVinculado: (p: MiPredioOutput) => void
 }) {
+  // Se guarda al llegar y se quita de la URL: recargar o regresar no la vuelve a abrir.
+  const [inicial] = useState(abrir)
+  useEffect(() => {
+    if (abrir) onAbierta?.()
+  }, [abrir, onAbierta])
   const puedeAlta = permisos.includes('tramite:solicitar:propios')
   const puedeVincular = permisos.includes('predio:vincular:propios')
   // #855: con la identidad probada, los predios del padrón a su nombre ya aparecen solos; vincular es para los de otra persona.
@@ -35,18 +47,21 @@ export function AccionesMisPredios({
       <div className="absolute top-full left-0 mt-2 grid max-h-[calc(100dvh-13rem)] w-96 max-w-[calc(100vw-1.5rem)] gap-2 overflow-y-auto rounded-lg border bg-card p-3 shadow-md lg:inset-auto lg:right-0 lg:bottom-full lg:mb-2 [&>button]:h-auto [&>button]:min-h-12 [&>button]:justify-start [&>button]:px-4 [&>button]:py-2 [&>button]:text-left [&>button]:whitespace-normal">
         {puedeVincular && <>
           <p className="text-sd text-muted-foreground">
-            {probada
+            {probada && rol !== 'MOR'
+              ? // #959: un ciudadano solo vincula predios a su nombre.
+                'Tus predios del padrón ya aparecen solos porque validaste tu identidad. Si falta uno a tu nombre, vincúlalo con tu CURP o RFC y el folio de su último recibo predial.'
+              : probada
               ? 'Tus predios del padrón ya aparecen solos porque validaste tu identidad. Vincula aquí solo el predio de otra persona: le pediremos que lo acepte desde su cuenta.'
               : 'Si ya está a tu nombre en el padrón, valida tu identidad en «Mi identidad» y aparecerá solo. Si tienes el último recibo predial, vincúlalo ahora con la CURP o RFC del propietario y el folio.'}
           </p>
-          <DialogoVincular probada={probada} onVinculado={onVinculado} />
+          <DialogoVincular probada={probada} ajenos={rol === 'MOR'} abiertoAlInicio={inicial === 'vincular'} onVinculado={onVinculado} />
         </>}
         {puedeAlta && (
           <>
             <p className="mt-1 text-sd text-muted-foreground">Si aún no está en el padrón, prepara el domicilio, la ubicación y la superficie de la escritura para solicitar el alta.</p>
-            <DialogoAlta onSolicitado={onSolicitado} />
+            <DialogoAlta abiertoAlInicio={inicial === 'alta'} onSolicitado={onSolicitado} />
             <p className="mt-1 text-sd text-muted-foreground">Si está registrado a nombre de otra persona y lo adquiriste por compra, donación, herencia o sentencia, ten a la mano la clave catastral de 22 dígitos.</p>
-            <DialogoCompra onSolicitado={onSolicitado} />
+            <DialogoCompra abiertoAlInicio={inicial === 'compra'} onSolicitado={onSolicitado} />
             {rol === 'MOR' && <>
               <p className="mt-1 text-sd text-muted-foreground">Si representas a otra persona y su predio aún no está registrado, prepara sus datos y el instrumento público o la carta poder notariada.</p>
               <DialogoAltaDeOtro onSolicitado={onSolicitado} />

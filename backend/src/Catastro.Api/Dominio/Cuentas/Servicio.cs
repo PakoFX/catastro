@@ -106,8 +106,11 @@ public static class ServicioCuentas
         await tx.Encolar(Correos.Verificacion(r.Correo, $"{p.UrlPublica}/verificar-correo?token={token}"), null, ct);
         // RF-CTA-05: la CURP declarada (la de la persona o la del representante) se confirma con RENAPO desde la cola.
         await tx.Encolar(new ConsultarCurp(id.Valor), null, ct);
+        // #966: la INE se sube enseguida con este token; la cuenta aún no tiene sesión.
+        var tokenIdentidad = p.Azar.Token();
+        await tx.CrearToken(id, PropositoToken.SubirIdentidad, Hash.Sha256(tokenIdentidad), p.Reloj.Ahora() + PropositoToken.SubirIdentidad.Vigencia(), ct);
         await tx.Confirmar(ct);
-        return new ResultadoRegistro(curpRepetida);
+        return new ResultadoRegistro(curpRepetida, tokenIdentidad);
     }
 
     /// <summary>

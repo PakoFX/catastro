@@ -2,11 +2,12 @@ import { ChevronDown } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 /** Una pregunta que se abre con su respuesta (`<details>`): la usan la Ayuda del ciudadano y la del personal. */
-export function PreguntaFrecuente({ pregunta, categoria, children }: { pregunta: string; categoria?: string; children: ReactNode }) {
+export function PreguntaFrecuente({ id, pregunta, categoria, children }: { id?: string; pregunta: string; categoria?: string; children: ReactNode }) {
   return (
     <details
+      id={id ? 'pregunta-' + id : undefined}
       data-categoria={categoria}
-      className="group rounded-lg border border-border bg-card shadow-sm transition-colors open:bg-card/95 open:ring-1 open:ring-border"
+      className="group scroll-mt-24 rounded-lg border border-border bg-card shadow-sm transition-colors open:bg-card/95 open:ring-1 open:ring-border"
     >
       <summary className="grid cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3 rounded-lg p-4 font-medium text-foreground transition-colors hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-5">
         <span aria-hidden className="flex size-7 items-center justify-center rounded-full bg-secondary text-sd font-bold text-secondary-foreground">

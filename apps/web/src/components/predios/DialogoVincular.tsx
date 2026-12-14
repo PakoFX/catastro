@@ -28,14 +28,26 @@ const esquema = z.object({
 
 /**
  * RF-VIN-01/02: vincula un predio con la CURP o RFC del propietario y el folio del último recibo predial. Si los datos
- * son de otra persona, se le pide permiso al dueño.
+ * son de otra persona, a la persona moral (`ajenos`) se le pide permiso al dueño; el ciudadano solo vincula predios a
+ * su nombre (#959).
  * RF-VIN-05: debajo sugiere los predios que están a la CURP o RFC de la cuenta; elegir uno llena el dato. Si el predio
  * solo coincide por nombre, con el mismo folio se pide que lo revise un Gestor.
  * #855: el folio es un atajo, no un requisito. Con la identidad probada los predios propios aparecen solos y el diálogo
  * habla del predio de otra persona; sin probarla, primero ofrece validar la identidad.
  */
-export function DialogoVincular({ probada, onVinculado }: { probada?: boolean; onVinculado: (predio: MiPredioOutput) => void }) {
-  const [abierto, setAbierto] = useState(false)
+export function DialogoVincular({
+  probada,
+  ajenos = false,
+  abiertoAlInicio = false,
+  onVinculado,
+}: {
+  probada?: boolean
+  ajenos?: boolean
+  /** #955: llega abierto desde el asistente. */
+  abiertoAlInicio?: boolean
+  onVinculado: (predio: MiPredioOutput) => void
+}) {
+  const [abierto, setAbierto] = useState(abiertoAlInicio)
   const vincular = useVincular()
   const sugerencias = useSugerenciasVinculacion({ query: { enabled: abierto } })
   const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { identificador: '', folio_recibo: '' } })
@@ -64,7 +76,9 @@ export function DialogoVincular({ probada, onVinculado }: { probada?: boolean; o
         <DialogHeader>
           <DialogTitle>Vincular un predio</DialogTitle>
           <DialogDescription>
-            {probada
+            {!ajenos
+              ? 'Escribe tu CURP o RFC y copia el folio del último recibo predial de ese predio. Solo puedes vincular predios a tu nombre.'
+              : probada
               ? 'Para el predio de otra persona: escribe su CURP o RFC y copia el folio de su último recibo predial. Lo verás cuando acepte desde su cuenta.'
               : 'Escribe la CURP o el RFC del propietario y copia el folio del último recibo predial. Después elige «Vincular».'}
           </DialogDescription>
@@ -81,7 +95,7 @@ export function DialogoVincular({ probada, onVinculado }: { probada?: boolean; o
         <Form {...form}>
           <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
             <ErrorFormulario mensaje={form.formState.errors.root?.message} />
-            <Campo control={form.control} name="identificador" etiqueta="CURP o RFC del propietario" autoComplete="off" className="uppercase" />
+            <Campo control={form.control} name="identificador" etiqueta={ajenos ? 'CURP o RFC del propietario' : 'Tu CURP o RFC'} autoComplete="off" className="uppercase" />
             <Campo
               control={form.control}
               name="folio_recibo"

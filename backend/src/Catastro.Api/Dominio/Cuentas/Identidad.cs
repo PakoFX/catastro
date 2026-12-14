@@ -7,6 +7,7 @@ using Catastro.Core.Puertos;
 using Catastro.Core.Tramites;
 using Catastro.Core.Valores;
 using Microsoft.AspNetCore.Http.HttpResults;
+using PropositoToken = Catastro.Core.Cuentas.PropositoToken;
 
 namespace Catastro.Api.Dominio.Cuentas;
 
@@ -86,6 +87,10 @@ public sealed class IdentidadModulo : IModulo
             .WithSummary("Sube un documento de identidad (multipart: tipo y archivo). Con todos, pasa a revisión.")
             .Accepts<IFormFile>("multipart/form-data").DisableAntiforgery()
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(409).ProducesProblem(422);
+        g.MapPost("/cuentas/registro/ine", SubirEnRegistro).WithName("subir_ine_registro")
+            .WithSummary("#966: la INE de la cuenta recién creada (multipart: token y archivo), sin sesión. El token lo devuelve el registro, sirve una vez y dura 60 minutos. PDF, JPG o PNG, como en «Mi identidad». La persona física pasa a revisión; la moral sigue con sus otros documentos en «Mi identidad».")
+            .Accepts<IFormFile>("multipart/form-data").DisableAntiforgery()
+            .Produces(204).ProducesProblem(409).ProducesProblem(422).ProducesProblem(429).RequireRateLimiting(LimitePorIp.Registro);
         g.MapGet("/identidades", Listar).WithName("identidades")
             .WithSummary("Cuentas por validar; `buscar` encuentra por correo, CURP o RFC exactos. Permiso `identidad:validar:todos`.")
             .ProducesProblem(401).ProducesProblem(403);
@@ -114,6 +119,18 @@ public sealed class IdentidadModulo : IModulo
         Solicitante(s);
         var (tipo, datos) = await Subida.Leer(req, ct);
         return TypedResults.Ok(await servicio.Subir(s.Ctx, tipo, datos, ct));
+    }
+
+    private static async Task<NoContent> SubirEnRegistro(Anonimo anonimo, ServicioIdentidad servicio, HttpRequest req, CancellationToken ct)
+    {
+        var form = await Subida.Formulario(req, ct);
+        var token = form["token"].ToString();
+        if (token.Length == 0)
+        {
+            throw new Validacion("token", "Falta el token del registro");
+        }
+        await servicio.SubirEnRegistro(anonimo.Ctx, token, await Subida.Archivo(form, ct), ct);
+        return TypedResults.NoContent();
     }
 
     private static async Task<Ok<IReadOnlyList<IdentidadResumen>>> Listar(string? buscar, Sesion s, ServicioIdentidad servicio, CancellationToken ct)
@@ -150,11 +167,32 @@ public static class Subida
 {
     public static async Task<(string Tipo, byte[] Datos)> Leer(HttpRequest req, CancellationToken ct)
     {
+        var form = await Formulario(req, ct);
+        var tipo = form["tipo"].ToString();
+        if (tipo.Length == 0)
+        {
+            throw new Validacion("tipo", "Elige el tipo de documento");
+        }
+        return (tipo, await Archivo(form, ct));
+    }
+
+    /// <summary>El campo <c>archivo</c> del envío.</summary>
+    public static async Task<byte[]> Archivo(IFormCollection form, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(form);
+        var archivo = form.Files.GetFile("archivo") ?? throw new Validacion("archivo", "Adjunta el archivo");
+        using var m = new MemoryStream();
+        await archivo.CopyToAsync(m, ct);
+        return m.ToArray();
+    }
+
+    /// <summary>Lee el envío multipart completo.</summary>
+    public static async Task<IFormCollection> Formulario(HttpRequest req, CancellationToken ct)
+    {
         ArgumentNullException.ThrowIfNull(req);
-        IFormCollection form;
         try
         {
-            form = await req.ReadFormAsync(ct);
+            return await req.ReadFormAsync(ct);
         }
         // #636: un envío de más de 16 MB lo corta Kestrel (413): es un archivo grande, no un envío roto.
         catch (BadHttpRequestException e) when (e.StatusCode == StatusCodes.Status413PayloadTooLarge)
@@ -165,15 +203,6 @@ public static class Subida
         {
             throw new Validacion("archivo", "No se pudo leer el envío");
         }
-        var tipo = form["tipo"].ToString();
-        if (tipo.Length == 0)
-        {
-            throw new Validacion("tipo", "Elige el tipo de documento");
-        }
-        var archivo = form.Files.GetFile("archivo") ?? throw new Validacion("archivo", "Adjunta el archivo");
-        using var m = new MemoryStream();
-        await archivo.CopyToAsync(m, ct);
-        return (tipo, m.ToArray());
     }
 }
 
@@ -270,6 +299,33 @@ public sealed class ServicioIdentidad(Pg pg, IArchivos archivos, Configuracion c
             await BorrarSinFallar(llave);
             throw;
         }
+    }
+
+    /// <summary>
+    /// #966: la INE que se sube al registrarse, con el token que devolvió el registro y sin sesión. Acepta lo mismo que
+    /// «Mi identidad»: un PDF o la foto con los dos lados. El token se gasta antes de guardar: si la carga falla, la
+    /// persona la sube en «Mi identidad» al iniciar sesión (#958).
+    /// </summary>
+    public async Task SubirEnRegistro(Contexto anonimo, string token, byte[] datos, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(anonimo);
+        ArgumentNullException.ThrowIfNull(datos);
+        // Un archivo que no sirve se rechaza antes de gastar el token.
+        Core.Tramites.Documentos.TipoArchivo(datos);
+        Actor actor;
+        await using (var tx = await pg.Iniciar(anonimo, ct))
+        {
+            var u = await tx.ConsumirToken(PropositoToken.SubirIdentidad, Hash.Sha256((token ?? "").Trim()), reloj.Ahora(), ct) is { } id
+                ? await tx.UsuarioPorId(id, ct)
+                : null;
+            if (u is null || u.Rol.EsPersonal())
+            {
+                throw new Validacion("token", "Ya no se puede subir la INE desde el registro; súbela en «Mi identidad» al iniciar sesión");
+            }
+            actor = new Actor(u.Id, u.PersonaId, u.Rol);
+            await tx.Confirmar(ct);
+        }
+        await Subir(anonimo with { Actor = actor }, "INE", datos, ct);
     }
 
     /// <summary>Cuánto espera <c>limpiar_archivo</c>: más que cualquier carga, para no correr antes de que termine.</summary>
