@@ -6,10 +6,10 @@ import logo from '@/assets/logo-institucional-coatzacoalcos.png'
 import logoOscuro from '@/assets/logo-coatzacoalcos.webp'
 import { Button } from '@/components/ui/button'
 import { interpretarError } from '@/lib/api/cliente'
-import { getMiIdentidadQueryOptions, useCerrarSesion } from '@/lib/api/endpoints/cuentas/cuentas'
-import { faltaEntregarIdentidad } from '@/lib/identidad-abierta'
+import { useCerrarSesion } from '@/lib/api/endpoints/cuentas/cuentas'
 import { PERMISOS_MIS_PREDIOS, PERMISOS_MIS_TRAMITES, tieneAlgunPermiso } from '@/lib/roles'
 import { consultaSesion, esPersonal } from '@/lib/sesion'
+import { useSinIdentidad } from '@/lib/useSinIdentidad'
 
 import { Contenedor } from './Contenedor'
 import { BarraAccesibilidad } from './BarraAccesibilidad'
@@ -23,9 +23,8 @@ export function Encabezado() {
   const { data } = useQuery(consultaSesion())
   const sesion = data?.data
   const personal = sesion ? esPersonal(sesion.rol) : false
-  // #958: sin entregar la INE solo quedan «Verificar documento» y «Mi identidad».
-  const identidad = useQuery(getMiIdentidadQueryOptions({ query: { enabled: !!sesion && !personal, retry: false } }))
-  const sinIdentidad = faltaEntregarIdentidad(sesion, identidad.data?.data)
+  // #958, #973: sin entregar la INE solo quedan el logotipo (sin enlace), «Mi identidad» y la cuenta.
+  const sinIdentidad = useSinIdentidad()
   const vePredios = sesion && tieneAlgunPermiso(sesion, PERMISOS_MIS_PREDIOS)
   const veTramites = sesion && tieneAlgunPermiso(sesion, PERMISOS_MIS_TRAMITES)
   const navega = !sinIdentidad
@@ -50,33 +49,36 @@ export function Encabezado() {
         {/* #773, #957: logotipo y cuenta siempre en el mismo renglón, la cuenta pegada a la derecha. Hasta tableta los enlaces van en una tira
             debajo que se desliza de lado; en escritorio, entre el logotipo y la cuenta, sin empujarla. */}
         <Contenedor className="flex min-h-16 flex-wrap items-center gap-x-2 gap-y-1 py-2 md:gap-x-4">
-          <Link to="/" className="flex shrink-0 items-center rounded-md focus-visible:outline-2 focus-visible:outline-brand-wine dark:focus-visible:outline-ring">
-            <span className="sr-only">Ir al inicio:</span>
-            <img src={logo} alt="Gobierno de Coatzacoalcos" width={360} height={79} className="h-8 w-auto md:h-auto md:w-[min(68vw,280px)] dark:hidden" />
-            <img src={logoOscuro} alt="Gobierno de Coatzacoalcos" width={1536} height={312} className="hidden h-8 w-auto md:h-auto md:w-[min(68vw,280px)] dark:block" />
-          </Link>
+          {navega ? (
+            <Link to="/" className="flex shrink-0 items-center rounded-md focus-visible:outline-2 focus-visible:outline-brand-wine dark:focus-visible:outline-ring">
+              <span className="sr-only">Ir al inicio:</span>
+              <Logotipo />
+            </Link>
+          ) : (
+            <div className="flex shrink-0 items-center"><Logotipo /></div>
+          )}
           <nav
             aria-label="Principal"
             className="order-last -mx-1 flex basis-full items-center gap-1 overflow-x-auto px-1 py-0.5 lg:order-none lg:mx-0 lg:min-w-0 lg:flex-1 lg:basis-0 lg:flex-wrap lg:justify-end lg:overflow-visible lg:p-0"
           >
             {navega && <Link to="/" className={enlace} activeProps={{ className: 'active' }} activeOptions={{ exact: true }}>Inicio</Link>}
-            <Link to="/verificar" className={enlace} activeProps={{ className: 'active' }}>Verificar documento</Link>
+            {navega && <Link to="/verificar" className={enlace} activeProps={{ className: 'active' }}>Verificar documento</Link>}
             {vePredios && navega && <Link to="/mis-predios" search={{}} className={enlace} activeProps={{ className: 'active' }}>Mis predios</Link>}
             {veTramites && navega && <Link to="/mis-tramites" search={{ pagina: 1 }} className={enlace} activeProps={{ className: 'active' }}>Mis trámites</Link>}
             {vePredios && navega && <Link to="/recibos" search={{}} className={enlace} activeProps={{ className: 'active' }}>Mis recibos</Link>}
-            {vePredios && !personal && <Link to="/identidad" className={enlace} activeProps={{ className: 'active' }}>Mi identidad</Link>}
+            {(vePredios || sinIdentidad) && !personal && <Link to="/identidad" className={enlace} activeProps={{ className: 'active' }}>Mi identidad</Link>}
             {personal && !verificando && <Button asChild className="shrink-0"><Link to="/personal">Ir al backoffice</Link></Button>}
           </nav>
           {!(personal && !verificando) && (
             <div className="ml-auto flex min-w-0 flex-1 items-center justify-end lg:ml-0 lg:flex-none lg:shrink-0">
-              {!verificando && <Buscador />}
+              {!verificando && navega && <Buscador />}
               {sesion && verificando ? (
                 <Button onClick={() => cerrar.mutate()} disabled={cerrar.isPending}>
                   Cancelar inicio de sesión
                 </Button>
               ) : sesion ? (
                 <>
-                  {!personal && <NotificacionesCiudadanas puedeConsultar={!!veTramites && navega} />}
+                  {!personal && navega && <NotificacionesCiudadanas puedeConsultar={!!veTramites && navega} />}
                   <CuentaEncabezado nombre={sesion.nombre?.trim() || 'Mi cuenta'} cerrando={cerrar.isPending} cerrar={() => cerrar.mutate()} />
                 </>
               ) : <Button asChild><Link to="/ingreso">Iniciar sesión</Link></Button>}
@@ -88,4 +90,11 @@ export function Encabezado() {
       <div aria-hidden className="h-0.5 bg-progress" />
     </header>
   )
+}
+
+function Logotipo() {
+  return <>
+    <img src={logo} alt="Gobierno de Coatzacoalcos" width={360} height={79} className="h-8 w-auto md:h-auto md:w-[min(68vw,280px)] dark:hidden" />
+    <img src={logoOscuro} alt="Gobierno de Coatzacoalcos" width={1536} height={312} className="hidden h-8 w-auto md:h-auto md:w-[min(68vw,280px)] dark:block" />
+  </>
 }
