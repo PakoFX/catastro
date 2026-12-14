@@ -158,9 +158,12 @@ test('DIO-11 · RF-DOC-01 · con lo obligatorio completo sube la carta poder y l
   const bordeCancelar = (await cancelar.boundingBox())!
   expect((await acuse.boundingBox())!.y - (bordeCancelar.y + bordeCancelar.height)).toBeLessThanOrEqual(28)
 
-  // El opcional todavía se puede subir.
+  // El opcional todavía se puede subir; entregado, ya no se menciona (#989: ni se habla de la carta poder).
+  const opcional = page.getByText('Si necesitas un opcional, súbelo antes', { exact: false })
+  await expect(opcional).toBeVisible()
   await page.locator('input[type="file"]').first().setInputFiles(pdf)
   await expect(page.getByRole('link', { name: 'Ver archivo de Carta poder' })).toBeVisible()
+  await expect(opcional).toHaveCount(0)
   await expect(enviar).toBeEnabled()
 
   await enviar.click()

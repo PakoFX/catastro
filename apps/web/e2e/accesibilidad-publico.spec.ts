@@ -98,11 +98,11 @@ for (const tema of ['claro', 'oscuro'] as const) {
     await simularApi(page)
     // #636: los documentos de la respuesta salen del catálogo.
     await page.route('**/api/v1/tramites/requisitos?*', (r) =>
-      r.fulfill({ json: [{ nombre: 'Instrumento público o carta poder notariada', obligatorio: false, condicion: 'Solo si el predio es de otra persona', para: null }] }))
+      r.fulfill({ json: [{ nombre: 'Instrumento público o carta poder notariada', obligatorio: false, condicion: 'Solo si el predio es de otra persona', para: 'moral' }] }))
     await page.goto('/ayuda')
     await expect(page.getByRole('heading', { name: 'Preguntas Frecuentes', level: 1 })).toBeVisible({ timeout: 15_000 })
     await page.getByText('¿Cuáles son los requisitos para solicitar la cédula catastral?').click()
-    await expect(page.getByText('Instrumento público o carta poder notariada (opcional).', { exact: true })).toBeVisible()
+    await expect(page.getByText('Instrumento público o carta poder notariada, para personas morales (opcional).', { exact: true })).toBeVisible()
     await revisar(page)
   })
 

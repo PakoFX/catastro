@@ -88,7 +88,13 @@ function MiTramite() {
         <FichaTramite
           tramite={t}
           envioExpediente={puedeSubir && t.estado === 'recibido' && (
-            <EnviarARevision folio={folio} completo={completo} porAceptar={porAceptar} onEnviado={actualizar} />
+            <EnviarARevision
+              folio={folio}
+              completo={completo}
+              porAceptar={porAceptar}
+              faltanOpcionales={t.requisitos.some((r) => !r.obligatorio && !r.documento)}
+              onEnviado={actualizar}
+            />
           )}
           ayuda={puedeSubir && t.estado === 'recibido' && completo && !porAceptar ? 'Ya está completo, pero falta enviarlo: pulsa «Enviar a revisión».' : t.estado === 'pagado' && ['alta', 'fusion', 'subdivision'].includes(t.tipo) ? 'Pago confirmado; sigue el trazo del predio y la autorización de Dirección.' : undefined}
           accionesDocumento={(r) => {

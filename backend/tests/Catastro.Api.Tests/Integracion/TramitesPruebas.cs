@@ -596,28 +596,29 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
     {
         var (ca, folio, t) = await CedulaEnRevision();
         var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        await Escenario.AgregarOpcional(folio, "PLANO_TOPOGRAFICO");
         string R(string s) => $"/api/v1/tramites/{folio}{s}";
         Task<HttpResponseMessage> Retirar(HttpClient h, string clave) => h.DeleteAsync(U(R($"/documentos-solicitados/{clave}")));
 
         Assert.Equal(HttpStatusCode.OK, (await Post(ges, R($"/documentos/{Documento(t, "INE").GetProperty("id").GetInt64()}/revision"), new { aprobar = true })).Item1);
-        var (ep, caso) = await Post(ges, R("/documentos-solicitados"), new { clave = "CARTA_PODER", motivo = "Falta la carta poder" });
+        var (ep, caso) = await Post(ges, R("/documentos-solicitados"), new { clave = "PLANO_TOPOGRAFICO", motivo = "Falta el plano" });
         Assert.True(ep == HttpStatusCode.OK, caso.ToString());
-        Assert.Equal("CARTA_PODER", Texto(Assert.Single(caso.GetProperty("retirables").EnumerateArray()), "clave"));
+        Assert.Equal("PLANO_TOPOGRAFICO", Texto(Assert.Single(caso.GetProperty("retirables").EnumerateArray()), "clave"));
         Assert.Equal("observaciones", Texto((await Get(ges, R(""))).Item2, "estado"));
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await Retirar(ca, "CARTA_PODER")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Retirar(ca, "PLANO_TOPOGRAFICO")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await Retirar(ges, "CROQUIS")).StatusCode);
-        var (er, r) = await Leer(await Retirar(ges, "carta_poder"));
+        var (er, r) = await Leer(await Retirar(ges, "plano_topografico"));
         Assert.True(er == HttpStatusCode.OK, r.ToString());
         Assert.Empty(r.GetProperty("retirables").EnumerateArray());
         var (_, d) = await Get(ges, R(""));
         Assert.Equal("en_revision", Texto(d, "estado"));
-        Assert.DoesNotContain(d.GetProperty("requisitos").EnumerateArray(), x => Texto(x, "condicion") == "Falta la carta poder");
+        Assert.DoesNotContain(d.GetProperty("requisitos").EnumerateArray(), x => Texto(x, "condicion") == "Falta el plano");
 
         // Lo que el solicitante ya subió no se retira: si no sirve, se rechaza.
-        Assert.Equal(HttpStatusCode.OK, (await Post(ges, R("/documentos-solicitados"), new { clave = "CARTA_PODER", motivo = "Ahora sí falta la carta" })).Item1);
-        Assert.Equal(HttpStatusCode.OK, (await Subir(ca, folio, "CARTA_PODER", Pdf)).Item1);
-        Assert.Equal(HttpStatusCode.Conflict, (await Retirar(ges, "CARTA_PODER")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, R("/documentos-solicitados"), new { clave = "PLANO_TOPOGRAFICO", motivo = "Ahora sí falta el plano" })).Item1);
+        Assert.Equal(HttpStatusCode.OK, (await Subir(ca, folio, "PLANO_TOPOGRAFICO", Pdf)).Item1);
+        Assert.Equal(HttpStatusCode.Conflict, (await Retirar(ges, "PLANO_TOPOGRAFICO")).StatusCode);
     }
 
     /// <summary>#636: un archivo vacío o de más de 15 MB dice qué tiene, no «formato no válido» ni «no se pudo leer».</summary>
@@ -637,6 +638,49 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         var (e2, r2) = await Subir(ca, folio, "INE", grande);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, e2);
         Assert.Equal("El archivo debe pesar hasta 15 MB", r2.GetProperty("campos").GetProperty("archivo").GetString());
+    }
+
+    /// <summary>
+    /// #989 (RF-DOC-01, RF-MOR-04 y 05): la carta poder es solo de la persona moral que tramita. La persona física no la ve
+    /// ni se la pueden pedir. Para un predio ajeno de la moral: <c>Rf_Mor_03_SeguirConPermisoDelDueno</c>.
+    /// </summary>
+    [Fact]
+    public async Task Doc_989_LaCartaPoderSoloEsDeLaPersonaMoral()
+    {
+        static bool Lleva(JsonElement t) => t.GetProperty("requisitos").EnumerateArray().Any(r => Texto(r, "clave") == "CARTA_PODER");
+        var (ca, a) = await Ciudadano();
+        var (mor, m) = await Escenario.ClienteCon(api, Rol.Moral);
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (_, predioA) = await Escenario.Predio(a);
+        var (_, predioM) = await Escenario.Predio(await Escenario.PersonaDe(m));
+        string fisica = "", moral = "";
+        foreach (var tipo in new[] { "no_adeudo", "cedula" })
+        {
+            var (ef, deFisica) = await Post(ca, "/api/v1/tramites", new { tipo, predio = predioA });
+            Assert.True(ef == HttpStatusCode.Created && !Lleva(deFisica), deFisica.ToString());
+            var (em, deMoral) = await Post(mor, "/api/v1/tramites", new { tipo, predio = predioM });
+            Assert.True(em == HttpStatusCode.Created && Lleva(deMoral), deMoral.ToString());
+            (fisica, moral) = (Texto(deFisica, "folio")!, Texto(deMoral, "folio")!);
+        }
+
+        // El Gestor se la puede pedir a la moral, no a la persona física.
+        await Escenario.Sql("UPDATE tramites.tramite SET estado = 'en_revision' WHERE folio = ANY(@folios)", new { folios = new[] { fisica, moral } });
+        var pedido = new { clave = "CARTA_PODER", motivo = "Acredita la representación" };
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(ges, $"/api/v1/tramites/{fisica}/documentos-solicitados", pedido)).Item1);
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, $"/api/v1/tramites/{moral}/documentos-solicitados", pedido)).Item1);
+
+        // Un trámite de antes del cambio conserva el requisito con el que se creó.
+        await Escenario.Sql(
+            "UPDATE tramites.requisito_del_tramite r SET tipo_persona = NULL FROM tramites.tramite t WHERE t.tramite_id = r.tramite_id AND t.folio = @folio",
+            new { folio = fisica });
+        Assert.True(Lleva((await Get(ca, $"/api/v1/tramites/{fisica}")).Item2));
+
+        // Las fichas públicas dicen para quién es.
+        foreach (var tipo in new[] { "cedula", "no_adeudo", "alta" })
+        {
+            var (_, ficha) = await Get(ca, $"/api/v1/tramites/requisitos?tipo={tipo}");
+            Assert.Equal("moral", Texto(ficha.EnumerateArray().Single(r => Texto(r, "nombre") == "Instrumento público o carta poder notariada"), "para"));
+        }
     }
 
     /// <summary>#636 (RF-DOC-01): las fichas públicas leen del catálogo lo que pide cada trámite, sin sesión.</summary>
@@ -809,7 +853,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
     }
 
     /// <summary>
-    /// DIO-11 (RF-DOC-01, RF-MOR-04): subir lo obligatorio deja el trámite en «recibido»; se puede subir la carta poder
+    /// DIO-11 (RF-DOC-01): subir lo obligatorio deja el trámite en «recibido»; se puede subir un opcional
     /// y el solicitante es quien lo manda a revisión.
     /// </summary>
     [Fact]
@@ -824,6 +868,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         var (_, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio });
         var folio = t.GetProperty("folio").GetString()!;
         var enviar = $"/api/v1/tramites/{folio}/enviar-revision";
+        await Escenario.AgregarOpcional(folio, "PLANO_TOPOGRAFICO");
 
         // Con faltantes: 409 que dice cuáles, y sigue en «recibido».
         (_, t) = await Subir(ca, folio, "INE", Pdf);
@@ -835,7 +880,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         // Lo obligatorio completo no lo mueve; el opcional todavía entra.
         (e, t) = await Subir(ca, folio, "ESCRITURA", Pdf);
         Assert.Equal((HttpStatusCode.OK, "recibido"), (e, Texto(t, "estado")));
-        (e, t) = await Subir(ca, folio, "CARTA_PODER", Pdf);
+        (e, t) = await Subir(ca, folio, "PLANO_TOPOGRAFICO", Pdf);
         Assert.Equal((HttpStatusCode.OK, "recibido"), (e, Texto(t, "estado")));
 
         // Solo quien lo solicitó: otro ciudadano u otra moral no lo ven (404); el personal no tiene el permiso (403).
@@ -970,10 +1015,10 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
             await Subir(ca, folio, d, Pdf);
         }
         await Escenario.EnviarARevision(ca, folio);
+        await Escenario.AgregarOpcional(folio, "PLANO_TOPOGRAFICO");
         (_, var caso) = await Post(ges, $"/api/v1/tramites/{folio}/caso/tomar");
         var pedibles = caso.GetProperty("tipos_documento").EnumerateArray().Select(d => Texto(d, "clave")).ToList();
-        Assert.Contains("CARTA_PODER", pedibles); // MIG-10: solo requisitos de la cédula que faltan
-        Assert.DoesNotContain("PREDIAL", pedibles);
+        Assert.Equal(["PLANO_TOPOGRAFICO"], pedibles); // MIG-10: solo requisitos del trámite que faltan
         Assert.Equal(HttpStatusCode.UnprocessableEntity,
             (await Post(ges, $"/api/v1/tramites/{folio}/documentos-solicitados", new { clave = "PREDIAL", motivo = "Trae tu recibo" })).Item1);
 
