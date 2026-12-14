@@ -162,3 +162,14 @@ test('KAT-23: las cantidades empiezan vacias, muestran subtotales y piden confir
   await expect(page.getByText('En espera del Director', { exact: false })).toBeVisible()
   expect(envios).toEqual([{ renglones: [{ tarifa_id: 11, cantidad: 20 }] }])
 })
+
+test('RF-COB-01 · un alta ciudadana a la que el Gestor pidió el documento de exento sí lleva cobros', async ({ page }) => {
+  await simular(page, 'GES', ['cobro:proponer:todos'], { listo: true, tarifas, avisos: [], propuesta: null })
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: {
+    ...detalle,
+    de_oficio: false,
+    requisitos: [{ clave: 'DOCUMENTO_EXENTO', nombre: 'Documento que acredita el bien', obligatorio: true, condicion: 'Pedido por el Gestor', documento: null }],
+  } }))
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await expect(page.getByRole('button', { name: 'Proponer cobros' })).toBeVisible()
+})

@@ -431,7 +431,8 @@ public sealed record DetalleTramite(
     Cancelacion? Cancelacion = null,
     SituacionPredial? Predial = null,
     bool SinCuenta = false,
-    AltaDeclarada? Alta = null);
+    AltaDeclarada? Alta = null,
+    bool DeOficio = false);
 
 /// <summary>
 /// #774 (RF-MOV-01): lo que declaró quien pidió el alta, para que lo revise después de enviarlo. Lo oficial (trazo,

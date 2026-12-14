@@ -541,7 +541,7 @@ public sealed partial class PgTx : IRepoTramites
             : Cancelacion.Evaluar(resumen.Estado, eventos, f.Tomado, f.ConCobros, Utc(f.Ahora));
         var alta = resumen.Tipo == TipoTramite.Alta ? await AltaDeclarada(f.TramiteId, ct) : null;
         return new DetalleTramite(resumen, f.Observaciones, eventos, requisitos, documentos, responsables?.Gestor, responsables?.Director, cancelacion,
-            f.Predial is { } predial ? EnumBd.Parse<SituacionPredial>(predial) : null, f.SinCuenta, alta);
+            f.Predial is { } predial ? EnumBd.Parse<SituacionPredial>(predial) : null, f.SinCuenta, alta, f.DeOficio);
     }
 
     // Clase y no record posicional: Dapper no empata el text[] con un constructor.

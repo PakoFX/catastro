@@ -16634,6 +16634,10 @@
                 "type": "boolean",
                 "description": "El expediente de ventanilla no tiene una cuenta solicitante asociada."
               },
+              "de_oficio": {
+                "type": "boolean",
+                "description": "RF-MOV-10: lo abrió el Gestor (bien municipal, ejido o institución); no lleva cobros."
+              },
               "eventos": {
                 "type": "array",
                 "items": {
