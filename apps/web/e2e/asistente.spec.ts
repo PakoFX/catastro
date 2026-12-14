@@ -77,7 +77,7 @@ for (const probada of [false, true]) {
         otro: '/ayuda',
         pago: '/recibos',
         seguimiento: '/mis-tramites\\?pagina=1',
-        ficha: fin.tipo === 'recibos' ? '/recibos' : `/mis-predios\\?tipo=${fin.tipo}`,
+        ficha: fin.tipo === 'recibos' ? '/recibos' : `/mis-predios/tramites\\?tipo=${fin.tipo}`,
         predio: `/mis-predios\\?accion=${fin.accion}`,
       }
       const ruta = probada || ['verificar', 'otro'].includes(fin.destino) ? rutas[fin.destino] : '/identidad'

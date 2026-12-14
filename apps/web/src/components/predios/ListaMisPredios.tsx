@@ -4,17 +4,20 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { MiPredioOutput } from '@/lib/api/modelos'
 import { formatoClave, formatoDireccion } from '@/lib/formato'
+import { cn } from '@/lib/utils'
 
 /** Lista seleccionable de predios; es la vía de teclado y lector de pantalla equivalente al mapa. */
 export function ListaMisPredios({
   predios,
   seleccionado,
   puedeAgregar,
+  claseEtiqueta,
   onSeleccionar,
 }: {
   predios?: MiPredioOutput[]
   seleccionado?: string
   puedeAgregar: boolean
+  claseEtiqueta?: string
   onSeleccionar: (uuid: string) => void
 }) {
   const id = useId()
@@ -30,7 +33,7 @@ export function ListaMisPredios({
   const actual = predios.find((p) => p.uuid === seleccionado)
   return (
     <div className="grid min-w-0 gap-1.5">
-      <label htmlFor={id} className="text-sm font-semibold">Predio</label>
+      <label htmlFor={id} className={cn('text-sm font-semibold', claseEtiqueta)}>Predio</label>
       <Select value={actual?.uuid ?? ''} onValueChange={onSeleccionar}>
         <SelectTrigger id={id} className="w-full min-w-0 text-sm">
           <SelectValue placeholder="Selecciona un predio">

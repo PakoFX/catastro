@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { Link, useSearch } from '@tanstack/react-router'
 import { useLayoutEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -26,12 +26,13 @@ function rutaDe({ destino, tipo, accion }: Respuesta): string | undefined {
   if (destino === 'pago' || tipo === 'recibos') return '/recibos'
   if (destino === 'seguimiento') return '/mis-tramites?pagina=1'
   if (destino === 'predio' && accion) return `/mis-predios?accion=${accion}`
-  if (tipo) return `/mis-predios?tipo=${tipo}`
+  if (tipo) return `/mis-predios/tramites?tipo=${tipo}`
   return undefined
 }
 
 function Resultado({ respuesta }: { respuesta: Respuesta }) {
   const { destino, tipo, texto, accion } = respuesta
+  const predio = useSearch({ strict: false, select: (search) => search.predio || undefined })
   const cuenta = useQuery(consultaSesion())
   const sesion = cuenta.data?.data
   const personal = sesion && esPersonal(sesion.rol)
@@ -76,7 +77,7 @@ function Resultado({ respuesta }: { respuesta: Respuesta }) {
     if (accion === 'vincular') return <Link to="/mis-predios" search={{ accion }}>Vincular mi predio</Link>
     if (accion === 'alta') return <Link to="/mis-predios" search={{ accion }}>Registrar mi predio</Link>
     if (accion === 'compra') return <Link to="/mis-predios" search={{ accion }}>Cambiar el propietario</Link>
-    return <Link to="/mis-predios" search={{ tipo }}>Pedir {tipo ? (FICHAS_SERVICIOS[tipo]?.titulo ?? 'el trámite').toLowerCase() : 'el trámite'}</Link>
+    return <Link to="/mis-predios/tramites" search={{ predio, tipo }}>Pedir {tipo ? (FICHAS_SERVICIOS[tipo]?.titulo ?? 'el trámite').toLowerCase() : 'el trámite'}</Link>
   }
   const volver = !sesion && !cuenta.isPending ? rutaDe(respuesta) : undefined
 

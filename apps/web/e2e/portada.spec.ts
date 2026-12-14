@@ -89,7 +89,7 @@ test('las seis fichas de servicios se leen y enlazan desde la portada', async ({
   await fichas.getByRole('link', { name: 'ver más... sobre Fusión de predios' }).click()
   await expect(page.getByRole('heading', { name: 'Fusión de predios', level: 1 })).toBeVisible()
   await expect(page.getByRole('listitem').filter({ hasText: 'Croquis' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Solicitar trámite' })).toHaveAttribute('href', '/mis-predios?tipo=fusion')
+  await expect(page.getByRole('link', { name: 'Solicitar trámite' })).toHaveAttribute('href', '/mis-predios/tramites?tipo=fusion')
 })
 
 test('Inicio abre directamente en la portada sin fecha ni clima', async ({ page }) => {
