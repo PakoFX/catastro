@@ -8,7 +8,7 @@ Aplica al portal ciudadano, las cuentas de empresas y los correos. Antes de abri
 - Usa el título para nombrar la tarea y la descripción para explicar qué hacer. Muestra cada aviso una sola vez.
 - Di qué pasó y cómo seguir, sin culpar. «No pudimos leer la foto. Tómala con más luz».
 - Escribe fechas y montos completos, por ejemplo «15 de enero de 2027» y «$1,250.00».
-- Mantén visible «Agrandar texto». Usa texto de al menos 1 rem para las instrucciones y botones con palabras y un área de 48 px. Incluye teléfono y horario en «¿Necesitas ayuda?».
+- Mantén «Agrandar texto» al alcance desde el botón flotante «Accesibilidad». Usa texto de al menos 1 rem para las instrucciones y botones con palabras y un área de 48 px. Incluye teléfono y horario en «¿Necesitas ayuda?».
 - En correos indica el trámite, qué cambió y el siguiente paso. Evita pedir datos personales por correo.
 
 ## Prueba con una persona mayor

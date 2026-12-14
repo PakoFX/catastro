@@ -89,6 +89,10 @@ test('RF-MAP-04 · el mapa llena la pantalla bajo el encabezado, sin pie de pág
   expect(caja.y + caja.height).toBeCloseTo(ventana.height, 0)
   await expect(page.getByRole('contentinfo')).toHaveCount(0)
   const ayuda = page.getByRole('button', { name: '¿Te ayudo?' })
+  const acceso = page.getByRole('button', { name: 'Accesibilidad', exact: true })
+  const cajaAcceso = (await acceso.boundingBox())!
+  expect(cajaAcceso.y + cajaAcceso.height).toBeLessThan((await ayuda.boundingBox())!.y)
+  await acceso.click({ trial: true })
   await ayuda.click({ trial: true })
   await page.getByRole('button', { name: 'Plano', exact: true }).click({ trial: true })
 

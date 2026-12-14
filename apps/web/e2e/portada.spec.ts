@@ -22,7 +22,7 @@ test('Ayuda está en un botón fijo fuera del encabezado', async ({ page }) => {
 
   const ayuda = page.getByRole('button', { name: '¿Te ayudo?' })
   await expect(page.getByRole('banner').getByRole('link', { name: 'Ayuda', exact: true })).toHaveCount(0)
-  await expect(ayuda).toHaveCSS('position', 'fixed')
+  await expect(ayuda.locator('..')).toHaveCSS('position', 'fixed')
   await ayuda.click()
   await page.getByRole('dialog').getByRole('link', { name: 'Preguntas frecuentes' }).click()
   await expect(page).toHaveURL((url) => url.pathname === '/ayuda')
@@ -42,6 +42,56 @@ test('Ayuda está en un botón fijo fuera del encabezado', async ({ page }) => {
   expect((await correo.boundingBox())?.width).toBe((await telefono.boundingBox())?.width)
 })
 
+test('#982 · Accesibilidad flota sobre Ayuda, abre con teclado y conserva las preferencias', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: testInfo.project.name === 'telefono' ? 360 : 1280, height: 800 })
+  await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({ status: 401 }))
+  await page.goto('/')
+
+  const acceso = page.getByRole('button', { name: 'Accesibilidad', exact: true })
+  const ayuda = page.getByRole('button', { name: '¿Te ayudo?' })
+  const opciones = page.getByRole('dialog', { name: 'Accesibilidad' })
+  const html = page.locator('html')
+  await expect(page.getByRole('banner').getByRole('button', { name: /Accesibilidad|Agrandar texto|Tema oscuro/ })).toHaveCount(0)
+  await expect(acceso).toBeInViewport({ ratio: 1 })
+  const caja = (await acceso.boundingBox())!
+  const cajaAyuda = (await ayuda.boundingBox())!
+  expect(caja.y + caja.height).toBeLessThan(cajaAyuda.y)
+  expect(caja.x + caja.width).toBeCloseTo(cajaAyuda.x + cajaAyuda.width)
+
+  await acceso.press('Enter')
+  await expect(acceso).toHaveAttribute('aria-expanded', 'true')
+  const agrandar = opciones.getByRole('button', { name: 'Agrandar texto' })
+  const reducir = opciones.getByRole('button', { name: 'Reducir texto' })
+  const normal = opciones.getByRole('button', { name: 'Texto normal' })
+  const tema = opciones.getByRole('button', { name: 'Tema oscuro' })
+  await expect(agrandar).toBeFocused()
+  await expect(reducir).toBeDisabled()
+  await agrandar.press('Enter')
+  await expect(html).toHaveCSS('font-size', '18px')
+  await agrandar.click()
+  await expect(html).toHaveCSS('font-size', '20px')
+  await reducir.click()
+  await expect(html).toHaveCSS('font-size', '18px')
+  await tema.click()
+  await expect(tema).toHaveAttribute('aria-pressed', 'true')
+  await expect(html).toHaveClass(/dark/)
+  const { violations } = await new AxeBuilder({ page }).include('[role="dialog"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  expect(violations.map(({ id, nodes }) => [id, nodes.map(({ target }) => target)])).toEqual([])
+  await page.keyboard.press('Escape')
+  await expect(opciones).toHaveCount(0)
+  await expect(acceso).toBeFocused()
+
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(html).toHaveCSS('font-size', '18px')
+  await expect(html).toHaveClass(/dark/)
+  await acceso.click()
+  await normal.click()
+  await expect(html).toHaveCSS('font-size', '16px')
+  await opciones.getByRole('link', { name: 'Declaración de accesibilidad' }).click()
+  await expect(page).toHaveURL(/\/accesibilidad$/)
+  await expect(opciones).toHaveCount(0)
+})
+
 test('las fichas de Inicio son tarjetas legibles en tema claro y oscuro, en una cuadrícula de tres columnas', async ({ page }) => {
   await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({ status: 401 }))
   await page.setViewportSize({ width: 1280, height: 900 })
@@ -56,8 +106,10 @@ test('las fichas de Inicio son tarjetas legibles en tema claro y oscuro, en una 
   expect(new Set(arriba).size).toBe(1)
   const revisarContraste = () => new AxeBuilder({ page }).include('article').withRules(['color-contrast']).analyze()
   expect((await revisarContraste()).violations).toEqual([])
+  await page.getByRole('button', { name: 'Accesibilidad', exact: true }).click()
   await page.getByRole('button', { name: 'Tema oscuro' }).click()
   await expect(page.locator('html')).toHaveClass(/dark/)
+  await page.keyboard.press('Escape')
   expect((await revisarContraste()).violations).toEqual([])
 })
 
@@ -133,8 +185,10 @@ test('KAT-2: Ayuda busca en el texto de las respuestas', async ({ page }) => {
   await expect(page.locator('details:not([data-categoria="pagos"])')).toHaveCount(0)
   const revisar = () => new AxeBuilder({ page }).include('main').withTags(['wcag2a', 'wcag2aa']).analyze()
   expect((await revisar()).violations).toEqual([])
+  await page.getByRole('button', { name: 'Accesibilidad', exact: true }).click()
   await page.getByRole('button', { name: 'Tema oscuro' }).click()
   await expect(page.locator('html')).toHaveClass(/dark/)
+  await page.keyboard.press('Escape')
   await page.evaluate(async () => {
     await new Promise<void>((resolver) => requestAnimationFrame(() => resolver()))
     await Promise.allSettled(document.getAnimations().filter((animacion) =>
@@ -157,6 +211,7 @@ test('KAT-15 · el pie lleva a las fichas sin recargar y el tema dice si está a
   await expect(page).toHaveURL((url) => url.pathname === '/servicios/no_adeudo')
   expect(await page.evaluate(() => (window as unknown as { sinRecargar?: boolean }).sinRecargar)).toBe(true)
 
+  await page.getByRole('button', { name: 'Accesibilidad', exact: true }).click()
   const tema = page.getByRole('button', { name: 'Tema oscuro' })
   await expect(tema).toHaveAttribute('aria-pressed', 'false')
   await tema.click()

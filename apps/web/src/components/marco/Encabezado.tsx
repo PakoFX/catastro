@@ -12,7 +12,6 @@ import { PERMISOS_MIS_PREDIOS, PERMISOS_MIS_TRAMITES, tieneAlgunPermiso } from '
 import { consultaSesion, esPersonal } from '@/lib/sesion'
 
 import { Contenedor } from './Contenedor'
-import { BarraAccesibilidad } from './BarraAccesibilidad'
 import { Buscador } from './Buscador'
 import { CuentaEncabezado } from './CuentaEncabezado'
 import { NotificacionesCiudadanas } from './NotificacionesCiudadanas'
@@ -45,7 +44,6 @@ export function Encabezado() {
 
   return (
     <header className="relative z-10 bg-card text-ink dark:text-card-foreground">
-      <BarraAccesibilidad />
       <div className="bg-card">
         {/* #773, #957: logotipo y cuenta siempre en el mismo renglón, la cuenta pegada a la derecha. Hasta tableta los enlaces van en una tira
             debajo que se desliza de lado; en escritorio, entre el logotipo y la cuenta, sin empujarla. */}
