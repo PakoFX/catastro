@@ -35,8 +35,7 @@ export function ListaOpciones({
       }}
       disabled={disabled}
     >
-      {/* #985: un texto largo se recorta con «…» dentro de su caja en vez de salirse y encimarse con el filtro de al lado. */}
-      <SelectTrigger id={id} className={cn('w-full min-w-0 *:data-[slot=select-value]:block *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:truncate', triggerClassName)}>
+      <SelectTrigger id={id} className={cn('w-full', triggerClassName)}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
