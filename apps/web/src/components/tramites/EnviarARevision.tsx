@@ -15,6 +15,7 @@ export function EnviarARevision({
   folio,
   completo,
   porAceptar,
+  faltanOpcionales,
   onEnviado,
 }: {
   folio: string
@@ -22,6 +23,8 @@ export function EnviarARevision({
   completo: boolean
   /** RF-TRA-12: la constancia todavía no se acepta con su código. */
   porAceptar: boolean
+  /** Hay opcionales sin subir: después de enviarlo ya no se puede. */
+  faltanOpcionales: boolean
   onEnviado: (t: DetalleTramiteOutput) => Promise<void>
 }) {
   const enviar = useEnviarARevision()
@@ -46,7 +49,7 @@ export function EnviarARevision({
           ? 'Sube los documentos obligatorios para poder enviarlo.'
           : porAceptar
             ? 'Ya está lo obligatorio. Acepta tu solicitud con el código de tu correo para poder enviarla.'
-            : 'Ya está lo obligatorio, pero falta enviarlo: hasta que pulses «Enviar a revisión», nadie lo revisa. Si necesitas un opcional, como la carta poder, súbelo antes: después ya no se puede.'}
+            : `Ya está lo obligatorio, pero falta enviarlo: hasta que pulses «Enviar a revisión», nadie lo revisa.${faltanOpcionales ? ' Si necesitas un opcional, súbelo antes: después ya no se puede.' : ''}`}
       </p>
       <Button className="w-full sm:w-auto sm:self-end" disabled={!completo || porAceptar || enviar.isPending} onClick={() => void alEnviar()}>
         <Send aria-hidden /> {enviar.isPending ? 'Enviando…' : 'Enviar a revisión'}

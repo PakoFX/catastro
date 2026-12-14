@@ -199,7 +199,8 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
             Reenviar a autorización
           </Button>
         )}
-        {trabajable && (['en_revision', 'observaciones'].includes(t.estado) || (devuelto && t.estado === 'pagado')) && (
+        {/* #989: sin nada que pedir (una cédula con todo entregado) no se ofrece una lista vacía. */}
+        {trabajable && c.tipos_documento.length > 0 && (['en_revision', 'observaciones'].includes(t.estado) || (devuelto && t.estado === 'pagado')) && (
           <DialogoFormulario
             disparador={<Button variant="outline">Pedir documento</Button>}
             titulo="Pedir un documento"

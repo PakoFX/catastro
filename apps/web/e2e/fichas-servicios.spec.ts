@@ -9,7 +9,7 @@ const catalogo = [
     nombre: 'Instrumento público o carta poder notariada',
     obligatorio: false,
     condicion: 'Solo si el predio es de otra persona: instrumento público o carta poder notariada',
-    para: null,
+    para: 'moral',
   },
 ]
 
@@ -28,7 +28,7 @@ test('#636 · RF-DOC-01 · la ficha de la constancia lista lo que pide el catál
   await expect(requisitos).toContainText('Identificación oficial (INE), para personas físicas.')
   await expect(requisitos).toContainText('Acta constitutiva, para personas morales.')
   // KAT-368: la representación de un predio ajeno, ahora desde el catálogo.
-  await expect(requisitos).toContainText('Instrumento público o carta poder notariada (opcional).')
+  await expect(requisitos).toContainText('Instrumento público o carta poder notariada, para personas morales (opcional).')
   await expect(requisitos).toContainText('Solo si el predio es de otra persona')
   // Lo que no es documento sigue en la ficha; el predial lo consulta el sistema.
   await expect(requisitos).toContainText('El predio debe estar al corriente en el impuesto predial.')

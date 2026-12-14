@@ -202,6 +202,15 @@ public static class Escenario
         return Catastro.Api.Infra.LlaveLocal.DesdeArchivo(ruta, kid);
     }
 
+    /// <summary>Agrega un requisito opcional solo a ese trámite (#989: la cédula de una persona física no trae ninguno).</summary>
+    public static Task AgregarOpcional(string folio, string clave) => Sql(
+        """
+        INSERT INTO tramites.requisito_del_tramite (tramite_id, tipo_documento_id, obligatorio)
+        SELECT t.tramite_id, d.tipo_documento_id, false FROM tramites.tramite t, catalogo.tipo_documento d
+         WHERE t.folio = @folio AND d.clave = @clave
+        """,
+        new { folio, clave });
+
     /// <summary>DIO-11: el solicitante manda su expediente a revisión; devuelve el trámite ya «en revisión».</summary>
     public static async Task<JsonElement> EnviarARevision(HttpClient solicitante, string folio)
     {

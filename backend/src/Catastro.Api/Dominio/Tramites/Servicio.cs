@@ -320,7 +320,7 @@ public static class ServicioTramites
 
     /// <summary>
     /// DIO-11 (RF-DOC-01, RF-MOR-04): el solicitante manda su expediente a revisión cuando ya subió lo obligatorio y
-    /// los opcionales que necesite (por ejemplo, la carta poder). Hasta entonces sigue en «recibido» y puede cancelar.
+    /// los opcionales que necesite (por ejemplo, el plano topográfico del alta). Hasta entonces sigue en «recibido» y puede cancelar.
     /// El reparto de casos (RF-CAS-05) cuenta desde este envío, que es el último evento del trámite.
     /// </summary>
     public static async Task<DetalleTramite> EnviarARevision<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, CancellationToken ct = default)

@@ -323,10 +323,13 @@ public sealed partial class PgTx : IRepoDevolucion
               JOIN tramites.requisito_del_tramite r ON r.tramite_id = t.tramite_id
               JOIN catalogo.tipo_documento d ON d.tipo_documento_id = r.tipo_documento_id
               LEFT JOIN seguridad.usuario u ON u.usuario_id = t.solicitante_id
+              LEFT JOIN seguridad.rol ro ON ro.rol_id = u.rol_id
               LEFT JOIN padron.persona p ON p.persona_id = u.persona_id
              WHERE t.tramite_id = @id
                AND NOT d.consulta_sistema
-               AND (p.tipo_persona IS NULL OR (r.tipo_persona IS NULL OR r.tipo_persona = p.tipo_persona)
+               -- #989: la carta poder es de la cuenta moral; una notaría puede ser persona física.
+               AND (p.tipo_persona IS NULL OR (r.tipo_persona IS NULL OR r.tipo_persona::text = CASE WHEN d.clave <> 'CARTA_PODER' THEN p.tipo_persona::text
+                                                                                                     WHEN ro.base = 'MOR' THEN 'moral' ELSE 'fisica' END)
                                               AND (d.aplica_a = 'ambas' OR d.aplica_a::text = p.tipo_persona::text))
                AND NOT EXISTS (SELECT 1 FROM tramites.documento_solicitado s
                                 WHERE s.tramite_id = t.tramite_id AND s.tipo_documento_id = d.tipo_documento_id)

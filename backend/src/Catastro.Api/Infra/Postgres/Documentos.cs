@@ -30,7 +30,10 @@ public sealed partial class PgTx : IRepoDocumentos
                                   r.condicion, 1 AS orden
                              FROM tramites.requisito_del_tramite r
                              JOIN catalogo.tipo_documento d0 USING (tipo_documento_id)
-                            WHERE r.tramite_id = t.tramite_id AND (r.tipo_persona IS NULL OR r.tipo_persona::text = pe.tipo_persona::text)
+                            WHERE r.tramite_id = t.tramite_id
+                              -- #989: la carta poder depende de quien tramita (persona moral o notaría), no del titular del predio.
+                              AND (r.tipo_persona IS NULL OR r.tipo_persona::text = CASE WHEN d0.clave <> 'CARTA_PODER' THEN pe.tipo_persona::text
+                                                                                         WHEN sr.base = 'MOR' THEN 'moral' ELSE 'fisica' END)
                               AND CASE WHEN t.de_oficio THEN 'exento' = ANY (r.motivos)
                                        ELSE r.motivos IS NULL OR coalesce(t.motivo_cambio, 'compra') = ANY (r.motivos) END
                            UNION ALL
