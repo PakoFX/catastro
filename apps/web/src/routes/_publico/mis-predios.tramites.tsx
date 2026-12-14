@@ -48,31 +48,37 @@ function PaginaTramites() {
   }
 
   return (
-    <div className="mx-auto grid max-w-7xl gap-4 px-5 py-5 sm:gap-8 sm:px-8 sm:py-10">
-      <Link to="/mis-predios" search={{ predio: actual?.uuid }}
-        className="inline-flex min-h-12 w-fit items-center gap-2 rounded-md text-b1 font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-        <ArrowLeft className="size-5" aria-hidden /> Volver a Mis predios
-      </Link>
-      <header className="relative isolate overflow-hidden rounded-2xl border-b-4 border-progress bg-brand-wine px-5 py-5 text-white sm:px-10 sm:py-11">
-        <img src={foto} alt="" className="absolute inset-y-0 right-0 -z-20 size-full object-cover object-center opacity-45 sm:w-2/3 sm:opacity-80" />
-        <div aria-hidden className="absolute inset-0 -z-10 bg-brand-wine/75 sm:bg-transparent sm:bg-linear-to-r sm:from-brand-wine sm:via-brand-wine sm:to-brand-wine/35" />
-        <h1 className="font-serif text-3xl leading-tight font-bold sm:text-h0">Trámites del predio</h1>
-        <p className="mt-2 max-w-xl text-b1 sm:mt-3">Solicita documentos, consulta recibos o pide un cambio en tu predio.</p>
-      </header>
+    <div className="mx-auto grid w-full max-w-[1800px] gap-5 px-4 pt-4 pb-9 sm:gap-8 sm:px-6 sm:pt-5 sm:pb-12 2xl:px-8">
+      <div className="grid min-w-0 gap-2 sm:gap-3">
+        <Link to="/mis-predios" search={{ predio: actual?.uuid }}
+          className="inline-flex min-h-12 w-fit items-center gap-2 rounded-md text-b1 font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          <ArrowLeft className="size-5" aria-hidden /> Volver a Mis predios
+        </Link>
+        <header className="relative isolate overflow-hidden rounded-2xl border-b-4 border-progress bg-brand-wine px-5 py-5 text-white sm:px-8 sm:py-8 lg:px-10">
+          <img src={foto} alt="" className="absolute inset-y-0 right-0 -z-20 size-full object-cover object-center opacity-45 sm:w-2/3 sm:opacity-80" />
+          <div aria-hidden className="absolute inset-0 -z-10 bg-brand-wine/75 sm:bg-transparent sm:bg-linear-to-r sm:from-brand-wine sm:via-brand-wine sm:to-brand-wine/35" />
+          <h1 className="font-serif text-3xl leading-tight font-bold sm:text-h0">Trámites del predio</h1>
+          <p className="mt-2 max-w-xl text-b1 sm:mt-3">Solicita documentos, consulta recibos o pide un cambio en tu predio.</p>
+        </header>
+      </div>
 
       {consulta.isError ? <ErrorConsulta consulta={consulta} /> : (
-        <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[19rem_minmax(0,1fr)] lg:gap-8 xl:grid-cols-[21rem_minmax(0,1fr)]">
+        <div className="grid min-w-0 gap-6 sm:gap-9">
           {consulta.isPending ? (
             <>
-              <Skeleton className="h-56 rounded-2xl" />
+              <Skeleton className="h-52 rounded-2xl md:h-36" />
               <Skeleton className="h-64 rounded-2xl" />
             </>
           ) : (
             <>
-              <section aria-labelledby="resumen-predio" className="grid min-w-0 gap-3 rounded-2xl border border-border bg-card p-4 shadow-sm sm:gap-4 sm:p-6">
-                <h2 id="resumen-predio" className="text-sh1 text-primary">{actual ? 'Predio seleccionado' : 'Elige un predio'}</h2>
-                {predio !== undefined && !actual && <p role="status" className="text-b1 text-muted-foreground">No encontramos ese predio en tu cuenta.</p>}
-                {actual ? <ResumenPredio predio={actual} selector={predios.length > 1 ? selector : undefined} /> : selector}
+              <section aria-labelledby="resumen-predio" className="grid min-w-0 gap-4 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6 lg:px-7">
+                {actual ? <ResumenPredio predio={actual} selector={predios.length > 1 ? selector : undefined} /> : (
+                  <>
+                    <h2 id="resumen-predio" className="text-sh1 text-primary">Elige un predio</h2>
+                    {predio !== undefined && <p role="status" className="text-b1 text-muted-foreground">No encontramos ese predio en tu cuenta.</p>}
+                    <div className="w-full max-w-md">{selector}</div>
+                  </>
+                )}
               </section>
               <div className="grid min-w-0 gap-5">
                 {elegido && (
@@ -99,18 +105,21 @@ function PaginaTramites() {
 
 function ResumenPredio({ predio, selector }: { predio: MiPredioOutput; selector?: ReactNode }) {
   return (
-    <>
-      <div className="flex min-w-0 items-start gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
-          <MapPin className="size-5" aria-hidden />
-        </span>
-        <div className="min-w-0 flex-1 wrap-anywhere">
-          {selector ?? <p className="font-semibold">{formatoDireccion(predio, { incluirColonia: false })}</p>}
-          {predio.colonia && <p className="mt-1 text-sd text-muted-foreground">{predio.colonia}</p>}
+    <div className="grid min-w-0 items-center gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] md:gap-6 lg:gap-8">
+      <div className="grid min-w-0 gap-3">
+        <h2 id="resumen-predio" className="text-sh1 text-primary">Predio seleccionado</h2>
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+            <MapPin className="size-5" aria-hidden />
+          </span>
+          <div className="min-w-0 flex-1 wrap-anywhere">
+            {selector ?? <p className="font-semibold">{formatoDireccion(predio, { incluirColonia: false })}</p>}
+            {predio.colonia && <p className="mt-1 text-sd text-muted-foreground">{predio.colonia}</p>}
+          </div>
         </div>
       </div>
-      <dl className="flex flex-wrap items-end justify-between gap-3 border-t border-border pt-3 text-sd">
-        <div className="min-w-0 basis-full">
+      <dl className="grid grid-cols-2 items-start gap-3 border-t border-border pt-4 text-sd md:border-t-0 md:border-l md:pt-0 md:pl-6 lg:pl-8 xl:flex xl:flex-wrap xl:justify-between xl:gap-x-6">
+        <div className="col-span-2 min-w-0">
           <dt className="text-muted-foreground">Clave catastral</dt>
           <dd className="font-mono font-semibold wrap-anywhere">{predio.clave ? formatoClave(predio.clave) : 'Sin clave asignada'}</dd>
         </div>
@@ -123,6 +132,6 @@ function ResumenPredio({ predio, selector }: { predio: MiPredioOutput; selector?
           <dd><Chip tamano="chico" tono={predio.al_corriente ? 'exito' : 'aviso'}>{predio.al_corriente ? 'Al corriente' : 'Con adeudo'}</Chip></dd>
         </div>
       </dl>
-    </>
+    </div>
   )
 }
