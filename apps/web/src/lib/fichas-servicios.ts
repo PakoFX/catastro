@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { formatoPesos } from '@/lib/formato'
+
 export const gruposTramites = [
   { nombre: 'Documentos y pagos', tipos: ['cedula', 'no_adeudo', 'predial'] },
   { nombre: 'Registro y propiedad', tipos: ['alta', 'cambio_propietario'] },
@@ -94,6 +96,15 @@ export function accesoServicio(tipo: TipoServicio) {
   return tipo === 'alta' || tipo === 'cambio_propietario'
     ? 'Necesitas una cuenta con identidad confirmada.'
     : 'Necesitas una cuenta con identidad confirmada y un predio vinculado.'
+}
+
+/** #1073 (ADR-0007): la baja no se cobra; no tiene tarifa y antes decía «Importe no disponible». */
+export const SIN_COSTO: readonly TipoServicio[] = ['baja']
+
+/** El importe de una ficha: la tarifa vigente, «Sin costo» o por qué no se muestra. */
+export function textoImporte(tipo: TipoServicio, monto: string | null | undefined, consultando: boolean) {
+  if (SIN_COSTO.includes(tipo)) return 'Sin costo'
+  return monto != null ? formatoPesos(monto) : consultando ? 'Consultando tarifa…' : 'Importe no disponible'
 }
 
 export function plazoTramite(tipo: TipoServicio) {
