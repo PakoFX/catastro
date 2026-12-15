@@ -18259,7 +18259,21 @@
               "string",
               "null"
             ],
-            "description": "Folio de la fusión, subdivisión o baja en curso; mientras siga abierta no se pide otra."
+            "description": "Folio de la fusión, subdivisión, baja o cambio de propietario en curso: mientras siga abierto no se pide cédula ni constancia, y si es fusión, subdivisión o baja tampoco otro movimiento."
+          },
+          "movimiento_tipo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "fusion",
+              "subdivision",
+              "baja",
+              "cambio_propietario",
+              null
+            ],
+            "description": "Tipo del movimiento en curso de `movimiento_folio`; `null` si no hay."
           },
           "numero_postal": {
             "type": [

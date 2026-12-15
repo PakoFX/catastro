@@ -1002,6 +1002,9 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await Escenario.AsignarClave(aId);
         var (e1, m) = await PedirMovimiento(a);
         Assert.True(e1 == HttpStatusCode.Created, m.ToString());
+        // #1072: «Mis predios» dice qué movimiento lo frena, para avisarlo antes de que el ciudadano pida el documento.
+        var mio = (await Pedir(cc, "GET", "/api/v1/predios/mios")).Cuerpo.EnumerateArray().Single(x => x.GetProperty("uuid").GetGuid() == a);
+        Assert.Equal((Texto(m, "folio"), movimiento), (Texto(mio, "movimiento_folio"), Texto(mio, "movimiento_tipo")));
         var (e2, p2) = await PedirDocumento(a);
         Assert.True(e2 == HttpStatusCode.Conflict, p2.ToString());
         Assert.Contains(Texto(m, "folio"), p2.ToString(), StringComparison.Ordinal);

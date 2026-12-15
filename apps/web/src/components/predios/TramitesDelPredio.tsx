@@ -1,8 +1,9 @@
 import { Link } from '@tanstack/react-router'
-import { ArrowRight, Clock3, FileCheck2, FileText, Layers, MapPinOff, PanelsTopLeft, ReceiptText } from 'lucide-react'
+import { ArrowRight, FileCheck2, FileText, Layers, MapPinOff, PanelsTopLeft, ReceiptText } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
 
+import { AvisoMovimientoEnCurso } from '@/components/predios/AvisoMovimientoEnCurso'
 import { DialogoMovimiento } from '@/components/predios/DialogoMovimiento'
 import { Button } from '@/components/ui/button'
 import { interpretarError } from '@/lib/api/cliente'
@@ -19,7 +20,7 @@ const boton = 'h-auto min-h-12 max-w-full justify-start px-4 text-left whitespac
 
 /** Trámites y movimientos que se pueden iniciar sobre el predio elegido. */
 export function TramitesDelPredio({
-  predio: { uuid: predio, propio, movimiento_folio: enCurso },
+  predio: { uuid: predio, propio, movimiento_folio: enCurso, movimiento_tipo: tipoEnCurso },
   predios,
   permisos,
   onSolicitado,
@@ -39,6 +40,8 @@ export function TramitesDelPredio({
     : []
   const movimientos = puedeMover ? (['fusion', 'subdivision', 'baja'] as const).filter((tipo) => !elegido || elegido === tipo) : []
   const recibos = !elegido || elegido === 'recibos'
+  // #641: una fusión, subdivisión o baja abierta frena otro movimiento; el cambio de propietario lo revisa el servidor.
+  const movimientoAbierto = enCurso && tipoEnCurso !== 'cambio_propietario' ? enCurso : undefined
 
   const unaVez = useEnvioUnico()
 
@@ -62,8 +65,14 @@ export function TramitesDelPredio({
           <div className={cuadricula}>
             {documentos.map((tipo) => (
               <TarjetaTramite key={tipo} tipo={tipo}>
+                {/* #871, #1072: con un movimiento en curso el servidor no la emite; se dice desde el inicio, no al dar clic. */}
+                {enCurso && (
+                  <AvisoMovimientoEnCurso id={`en-curso-${tipo}`} folio={enCurso} tipo={tipoEnCurso} className="w-full"
+                    para={tipo === 'cedula' ? 'la cédula catastral' : 'la constancia de no adeudo'} />
+                )}
                 <Button className={boton} variant={tipo === (elegido ?? 'cedula') ? 'default' : 'outline'}
-                  onClick={() => pedir(tipo)} disabled={solicitar.isPending}>
+                  onClick={() => pedir(tipo)} disabled={solicitar.isPending || !!enCurso}
+                  aria-describedby={enCurso ? `en-curso-${tipo}` : undefined}>
                   {FICHAS_SERVICIOS[tipo].boton}
                 </Button>
               </TarjetaTramite>
@@ -88,14 +97,10 @@ export function TramitesDelPredio({
             <p className="rounded-xl border border-border bg-card p-5 text-b1 text-muted-foreground">
               Solo el dueño del predio puede pedir fusión, subdivisión o baja.
             </p>
-          ) : enCurso ? (
+          ) : movimientoAbierto ? (
             // #641: con un movimiento abierto el servidor rechaza otro.
-            <div className="flex items-start gap-3 rounded-xl border border-border bg-card p-5 text-b1">
-              <Clock3 className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
-              <p>Ya hay un movimiento en curso:{' '}
-                <Link to="/mis-tramites/$folio" params={{ folio: enCurso }} className="font-semibold text-primary underline underline-offset-4">{enCurso}</Link>.
-              </p>
-            </div>
+            <AvisoMovimientoEnCurso folio={movimientoAbierto} tipo={tipoEnCurso} para="otro movimiento"
+              className="rounded-xl border border-border bg-card p-5" />
           ) : (
             <div className={cn(cuadricula, 'xl:grid-cols-3')}>
               {movimientos.map((tipo) => (

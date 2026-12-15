@@ -144,6 +144,8 @@ public sealed record PredioSugerido(string? Colonia, string TipoPredio, string? 
 
 /// <summary>Fila de «mis predios» (<c>cartografia.v_mis_predios</c>).</summary>
 /// <param name="Propio">Quien consulta es dueño vigente; si no, lo ve por seguimiento, instrumento o vínculo (EVE-1).</param>
+/// <param name="MovimientoFolio">Folio de la fusión, subdivisión, baja o cambio de propietario en curso (#641, #1072).</param>
+/// <param name="MovimientoTipo">Tipo de ese movimiento (<c>fusion</c>, <c>subdivision</c>, <c>baja</c> o <c>cambio_propietario</c>).</param>
 public sealed record PredioMio(
     Guid Uuid,
     ClaveCatastral? Clave,
@@ -156,7 +158,8 @@ public sealed record PredioMio(
     string? CedulaFolio,
     DateOnly? CedulaVence,
     bool Propio,
-    string? MovimientoFolio);
+    string? MovimientoFolio,
+    string? MovimientoTipo);
 
 /// <summary>Tesela vectorial y la versión del mapa con la que se armó (llave de la caché de teselas).</summary>
 public sealed record TeselaMvt(long Version, byte[] Mvt);
