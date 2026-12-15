@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 
 import { sinBrincos } from './sinBrincos'
@@ -66,8 +67,8 @@ test('Una cuenta sin predios puede identificar cómo agregar uno', async ({ page
   await expect(page.getByText(/Si ya está a tu nombre en el padrón/)).toBeVisible()
   await expect(page.getByText(/Si aún no está en el padrón/)).toBeVisible()
   await expect(page.getByText(/Si está registrado a nombre de otra persona/)).toBeVisible()
-  await page.getByRole('button', { name: 'Vincular predio', exact: true }).click()
-  await expect(page.getByRole('dialog').getByText(/copia el folio del último recibo predial/)).toBeVisible()
+  await page.getByRole('link', { name: 'Vincular predio', exact: true }).click()
+  await expect(page.getByRole('main').getByText(/copia el folio del último recibo predial/)).toBeVisible()
 })
 
 test('RF-MAP-04 · el mapa llena la pantalla bajo el encabezado, sin pie de página, y el panel flota encima', async ({ page }) => {
@@ -89,6 +90,10 @@ test('RF-MAP-04 · el mapa llena la pantalla bajo el encabezado, sin pie de pág
   expect(caja.y + caja.height).toBeCloseTo(ventana.height, 0)
   await expect(page.getByRole('contentinfo')).toHaveCount(0)
   const ayuda = page.getByRole('button', { name: '¿Te ayudo?' })
+  const acceso = page.getByRole('button', { name: 'Accesibilidad', exact: true })
+  const cajaAcceso = (await acceso.boundingBox())!
+  expect(cajaAcceso.x + cajaAcceso.width).toBeLessThan((await ayuda.boundingBox())!.x)
+  await acceso.click({ trial: true })
   await ayuda.click({ trial: true })
   await page.getByRole('button', { name: 'Plano', exact: true }).click({ trial: true })
 
@@ -101,9 +106,9 @@ test('RF-MAP-04 · el mapa llena la pantalla bajo el encabezado, sin pie de pág
   await expect(mapa(page)).toBeVisible()
   await page.getByRole('button', { name: 'Mostrar panel de Mis predios' }).click()
   await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Vincular predio' })).toBeHidden()
+  await expect(page.getByRole('link', { name: 'Vincular predio' })).toBeHidden()
   await page.getByText('Agregar predios', { exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Vincular predio' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Vincular predio' })).toBeVisible()
 })
 
 test('RF-MAP-04 · elegir otro predio cambia la ficha sin mover el mapa ni el panel', async ({ page }) => {
@@ -165,9 +170,11 @@ test('RF-MOV-01 · el alta envía la colonia, el punto, la calle del mapa y la d
 
   await page.goto('/mis-predios')
   await page.getByText('Agregar predios', { exact: true }).click()
-  await page.getByRole('button', { name: 'Agregar solicitud de predio', exact: true }).click()
-  const dialogo = page.getByRole('dialog', { name: 'Dar de alta un predio' })
-  await dialogo.getByLabel(/Superficie según la escritura/).fill('120')
+  await page.getByRole('link', { name: 'Agregar solicitud de predio', exact: true }).click()
+  const dialogo = page.getByRole('region', { name: 'Dar de alta un predio' })
+  const superficie = dialogo.getByLabel('Superficie según la escritura (m²)', { exact: true })
+  await expect(superficie.locator('..').getByText('m²', { exact: true })).toBeVisible()
+  await superficie.fill('120')
   const colonia = dialogo.getByRole('textbox', { name: 'Colonia' })
   const selector = dialogo.getByRole('region', { name: 'Mapa para marcar tu terreno' })
   await colonia.fill('MARIA')
@@ -194,13 +201,24 @@ test('RF-MOV-01 · el alta envía la colonia, el punto, la calle del mapa y la d
   await expect(dialogo.getByText('Según el mapa, tu terreno está en Centro.')).toBeVisible()
   // #506: con el punto, la calle sale del catálogo del mapa (o se escribe) y se eligen las «entre calles».
   const calle = dialogo.getByRole('combobox', { name: 'Tu calle' })
-  await expect(calle).toHaveText('No aparece: la escribo')
+  // #987: se eligen solas la más cercana y las dos siguientes, sin repetir la calle de otro tramo.
+  await expect(calle).toHaveText('Miguel Hidalgo · a 8 m')
+  await expect(dialogo.getByRole('combobox', { name: 'Entre la calle (opcional)' })).toHaveText('Ignacio Zaragoza · a 45 m')
+  await expect(dialogo.getByRole('combobox', { name: 'Y la calle (opcional)' })).toHaveText('Avenida Benito Juárez · a 60 m')
+  await expect(dialogo.getByText('Pusimos las calles más cercanas al punto que marcaste. Puedes cambiarlas.')).toBeVisible()
+  await calle.click()
+  await page.getByRole('option', { name: 'No aparece: la escribo' }).click()
   await expect(dialogo.getByLabel('Nombre de tu calle')).toBeVisible()
   await calle.click()
   await page.getByRole('option', { name: 'Miguel Hidalgo · a 8 m' }).click()
   // Elegida del mapa, ya no se escribe: solo el número.
   await expect(dialogo.getByLabel('Nombre de tu calle')).toHaveCount(0)
-  await dialogo.getByLabel('Número exterior').fill('12')
+  const exterior = dialogo.getByLabel('Número exterior', { exact: true })
+  const interior = dialogo.getByLabel('Interior o depto. (opcional)', { exact: true })
+  await expect(exterior.locator('..').getByText('#', { exact: true })).toBeVisible()
+  await expect(interior.locator('..').getByText('#', { exact: true })).toBeVisible()
+  await exterior.fill('12')
+  await interior.fill('B')
   // Las «entre calles» no ofrecen la calle del predio ni la que ya se eligió en la otra.
   const entre1 = dialogo.getByRole('combobox', { name: 'Entre la calle (opcional)' })
   const entre2 = dialogo.getByRole('combobox', { name: 'Y la calle (opcional)' })
@@ -229,18 +247,129 @@ test('RF-MOV-01 · el alta envía la colonia, el punto, la calle del mapa y la d
   // #595: la solicitud ya es válida, pero Enter en un campo no dispara el envío.
   const formulario = dialogo.locator('form')
   await formulario.evaluate((elemento) => elemento.addEventListener('submit', () => elemento.setAttribute('data-envio', 'si')))
-  await dialogo.getByLabel('Número exterior').press('Enter')
+  await exterior.press('Enter')
   await expect(formulario).not.toHaveAttribute('data-envio', 'si')
   await expect(dialogo).toBeVisible()
 
   const solicitud = page.waitForRequest((r) => r.url().endsWith('/api/v1/tramites/alta') && r.method() === 'POST')
   await dialogo.getByRole('button', { name: 'Solicitar alta' }).press('Enter')
   const cuerpo = (await solicitud).postDataJSON()
-  expect(cuerpo).toMatchObject({ colonia_id: 12, domicilio: 'Miguel Hidalgo 12', terreno: 'casa_2', calle_id: 7, entre_calles: [9, 11], punto: [expect.any(Number), expect.any(Number)] })
+  expect(cuerpo).toMatchObject({ colonia_id: 12, domicilio: 'Miguel Hidalgo 12 int. B', superficie_m2: '120', terreno: 'casa_2', calle_id: 7, entre_calles: [9, 11], punto: [expect.any(Number), expect.any(Number)] })
   expect(cuerpo).not.toHaveProperty('entre_1')
   expect(cuerpo.punto[0]).toBeCloseTo(-94.46, 1)
   expect(cuerpo.punto[1]).toBeCloseTo(18.14, 1)
   await expect(page).toHaveURL(/mis-tramites\/CAT-2026-000315$/)
+})
+
+test('el alta llena sola la manzana del punto y respeta la que la persona escribe', async ({ page }) => {
+  await simularApi(page)
+  await page.route('**/api/v1/colonias', (r) => r.fulfill({ json: [{ id: 12, nombre: 'Centro', codigo_postal: '96400', bbox: [-94.47, 18.13, -94.45, 18.15] }] }))
+  await page.route('**/api/v1/colonias/en-punto?**', (r) => r.fulfill({ json: { id: 12, nombre: 'Centro', codigo_postal: '96400', bbox: [-94.47, 18.13, -94.45, 18.15] } }))
+  await page.route('**/api/v1/calles/cercanas?**', (r) => r.fulfill({ json: [
+    { id: 7, nombre: 'Miguel Hidalgo', tipo_vialidad: 'Calle', distancia_m: 8 },
+    // Un nombre largo no se sale de su columna.
+    { id: 9, nombre: 'Francisco Florentino Domínguez Ramírez', tipo_vialidad: 'Calle', distancia_m: 40 },
+    { id: 11, nombre: 'Privada Framboyanes', tipo_vialidad: 'Privada', distancia_m: 55 },
+  ] }))
+  // Cada punto cae en otra manzana; el tercero, en ninguna.
+  let llamada = 0
+  await page.route('**/api/v1/manzanas/en-punto?**', (r) => {
+    llamada++
+    return llamada === 1 ? r.fulfill({ json: { numero: '025' } })
+      : llamada === 2 ? r.fulfill({ json: { numero: '028' } })
+      : r.fulfill({ status: 404, contentType: 'application/problem+json', json: { type: 'about:blank', title: 'No encontrado', status: 404 } })
+  })
+
+  await page.goto('/mis-predios/alta')
+  const alta = page.getByRole('region', { name: 'Dar de alta un predio' })
+  const canvas = alta.getByRole('region', { name: 'Mapa para marcar tu terreno' }).locator('canvas')
+  const manzana = alta.getByLabel('Manzana (opcional)')
+  await canvas.click({ position: { x: 100, y: 100 } })
+  await expect(manzana).toHaveValue('025')
+  await expect(alta.getByText('Tomada del mapa; cámbiala si no es.')).toBeVisible()
+  const entre1 = alta.getByRole('combobox', { name: 'Entre la calle (opcional)' })
+  await expect(entre1).toHaveText(/Francisco Florentino/)
+  const columna = (await entre1.locator('xpath=..').boundingBox())!
+  const caja = (await entre1.boundingBox())!
+  expect(caja.x + caja.width).toBeLessThanOrEqual(columna.x + columna.width + 1)
+
+  // El fondo satelital se elige sin marcar otro punto.
+  const satelital = alta.getByRole('group', { name: 'Fondo del mapa' }).getByRole('button', { name: 'Satelital' })
+  await satelital.click()
+  await expect(satelital).toHaveAttribute('aria-pressed', 'true')
+  expect(llamada).toBe(1)
+  await expect(manzana).toHaveValue('025')
+
+  // Otro punto: cambia con él.
+  await canvas.click({ position: { x: 140, y: 120 } })
+  await expect(manzana).toHaveValue('028')
+  // Escrita a mano, ya no se toca aunque se mueva el punto.
+  await manzana.fill('7')
+  await canvas.click({ position: { x: 180, y: 140 } })
+  await expect.poll(() => llamada).toBe(3)
+  await expect(manzana).toHaveValue('7')
+})
+
+test('#987 · al mover el punto se respeta la calle elegida a mano y se avisa si ya no está cerca', async ({ page }) => {
+  await simularApi(page)
+  await page.route('**/api/v1/colonias', (r) => r.fulfill({ json: [{ id: 12, nombre: 'Centro', codigo_postal: '96400', bbox: [-94.47, 18.13, -94.45, 18.15] }] }))
+  await page.route('**/api/v1/colonias/en-punto?**', (r) => r.fulfill({ json: { id: 12, nombre: 'Centro', codigo_postal: '96400', bbox: [-94.47, 18.13, -94.45, 18.15] } }))
+  // Cada punto trae sus calles: el segundo ya no tiene la Avenida Juárez.
+  let llamada = 0
+  await page.route('**/api/v1/calles/cercanas?**', (r) => {
+    llamada++
+    const juarez = { id: 11, nombre: 'Benito Juárez', tipo_vialidad: 'Avenida', distancia_m: 60 }
+    return r.fulfill({ json: llamada === 1
+      ? [{ id: 7, nombre: 'Miguel Hidalgo', tipo_vialidad: 'Calle', distancia_m: 8 }, { id: 9, nombre: 'Ignacio Zaragoza', tipo_vialidad: 'Calle', distancia_m: 45 }, juarez]
+      : llamada === 2
+        ? [{ id: 9, nombre: 'Ignacio Zaragoza', tipo_vialidad: 'Calle', distancia_m: 5 }, { id: 7, nombre: 'Miguel Hidalgo', tipo_vialidad: 'Calle', distancia_m: 30 }, { ...juarez, distancia_m: 70 }]
+        : [{ id: 9, nombre: 'Ignacio Zaragoza', tipo_vialidad: 'Calle', distancia_m: 6 }, { id: 15, nombre: 'Morelos', tipo_vialidad: 'Calle', distancia_m: 20 }] })
+  })
+
+  await page.goto('/mis-predios')
+  await page.getByText('Agregar predios', { exact: true }).click()
+  await page.getByRole('link', { name: 'Agregar solicitud de predio', exact: true }).click()
+  const dialogo = page.getByRole('region', { name: 'Dar de alta un predio' })
+  const canvas = dialogo.getByRole('region', { name: 'Mapa para marcar tu terreno' }).locator('canvas')
+  const calle = dialogo.getByRole('combobox', { name: 'Tu calle' })
+  const entre1 = dialogo.getByRole('combobox', { name: 'Entre la calle (opcional)' })
+  const entre2 = dialogo.getByRole('combobox', { name: 'Y la calle (opcional)' })
+  await canvas.click({ position: { x: 100, y: 100 } })
+  await expect(calle).toHaveText('Miguel Hidalgo · a 8 m')
+  // Elige a mano la Avenida Juárez como su calle.
+  await calle.click()
+  await page.getByRole('option', { name: 'Avenida Benito Juárez · a 60 m' }).click()
+
+  // Otro punto donde la Juárez sigue cerca: se queda, y las demás se eligen otra vez.
+  await canvas.click({ position: { x: 140, y: 120 } })
+  await expect(calle).toHaveText('Avenida Benito Juárez · a 70 m')
+  await expect(entre1).toHaveText('Ignacio Zaragoza · a 5 m')
+  await expect(entre2).toHaveText('Miguel Hidalgo · a 30 m')
+  await expect(dialogo.getByText('Pusimos las calles más cercanas al punto que marcaste. Puedes cambiarlas.')).toBeVisible()
+
+  // Otro punto donde ya no está: se pone la más cercana y se avisa.
+  await canvas.click({ position: { x: 180, y: 140 } })
+  await expect(calle).toHaveText('Ignacio Zaragoza · a 6 m')
+  await expect(entre1).toHaveText('Morelos · a 20 m')
+  await expect(entre2).toHaveText('Sin especificar')
+  await expect(dialogo.getByText('Moviste el punto y una calle que elegiste ya no queda cerca: la cambiamos. Revísala.')).toBeVisible()
+
+  // «La escribo» también es una elección: otro punto no la cambia ni esconde lo escrito.
+  await calle.click()
+  await page.getByRole('option', { name: 'No aparece: la escribo' }).click()
+  await dialogo.getByLabel('Nombre de tu calle').fill('Callejón Sin Nombre')
+  await canvas.click({ position: { x: 120, y: 160 } })
+  await expect(entre1).toHaveText('Ignacio Zaragoza · a 6 m')
+  await expect(calle).toHaveText('No aparece: la escribo')
+  await expect(dialogo.getByLabel('Nombre de tu calle')).toHaveValue('Callejón Sin Nombre')
+
+  // Sin punto, ninguna calle del mapa se queda escondida.
+  await dialogo.getByLabel('No puedo marcarlo en el mapa').check()
+  await expect(calle).toHaveCount(0)
+  // Al volver al mapa, las calles se eligen de nuevo desde cero.
+  await dialogo.getByLabel('No puedo marcarlo en el mapa').uncheck()
+  await expect(calle).toHaveText('Ignacio Zaragoza · a 6 m')
+  await expect(entre1).toHaveText('Morelos · a 20 m')
 })
 
 test('RF-MOV-01 · el alta pide el número con reglas claras y avisa si el punto cae en otra colonia', async ({ page }) => {
@@ -265,8 +394,8 @@ test('RF-MOV-01 · el alta pide el número con reglas claras y avisa si el punto
 
   await page.goto('/mis-predios')
   await page.getByText('Agregar predios', { exact: true }).click()
-  await page.getByRole('button', { name: 'Agregar solicitud de predio', exact: true }).click()
-  const dialogo = page.getByRole('dialog', { name: 'Dar de alta un predio' })
+  await page.getByRole('link', { name: 'Agregar solicitud de predio', exact: true }).click()
+  const dialogo = page.getByRole('region', { name: 'Dar de alta un predio' })
   // La coma decimal se acepta y viaja con punto.
   await dialogo.getByLabel(/Superficie según la escritura/).fill('120,5')
 
@@ -295,20 +424,24 @@ test('RF-MOV-01 · el alta pide el número con reglas claras y avisa si el punto
   await expect(dialogo.getByText(/Escribe el número, p\. ej\./)).toHaveCount(0)
   await dialogo.getByLabel('Sin número').check()
   await expect(dialogo.getByLabel('Número exterior')).toHaveCount(0)
-  await dialogo.getByLabel(/Número interior/).fill('B')
+  await dialogo.getByLabel(/Interior o depto/).fill('B')
+  // #984: manzana, lote y edificio son opcionales y van dentro del domicilio.
+  await dialogo.getByLabel('Manzana (opcional)').fill('3')
+  await dialogo.getByLabel('Lote (opcional)').fill('5')
+  await dialogo.getByLabel('Edificio o torre (opcional)').fill('Torre B')
 
   const solicitud = page.waitForRequest((r) => r.url().endsWith('/api/v1/tramites/alta') && r.method() === 'POST')
   await dialogo.getByRole('button', { name: 'Solicitar alta' }).click()
   const cuerpo = (await solicitud).postDataJSON()
-  expect(cuerpo).toMatchObject({ colonia_id: 34, superficie_m2: '120.5', domicilio: 'Prolongación Hidalgo S/N int. B', calle_id: null })
+  expect(cuerpo).toMatchObject({ colonia_id: 34, superficie_m2: '120.5', domicilio: 'Prolongación Hidalgo S/N Mz 3 Lt 5 edif. Torre B int. B', calle_id: null })
   await expect(page).toHaveURL(/mis-tramites\/CAT-2026-000316$/)
 
   // Un punto fuera de toda colonia lo dice y deja elegirla.
   conColonia = false
   await page.goto('/mis-predios')
   await page.getByText('Agregar predios', { exact: true }).click()
-  await page.getByRole('button', { name: 'Agregar solicitud de predio', exact: true }).click()
-  await page.getByRole('dialog', { name: 'Dar de alta un predio' }).getByRole('region', { name: 'Mapa para marcar tu terreno' }).locator('canvas').click({ position: { x: 100, y: 100 } })
+  await page.getByRole('link', { name: 'Agregar solicitud de predio', exact: true }).click()
+  await page.getByRole('region', { name: 'Dar de alta un predio' }).getByRole('region', { name: 'Mapa para marcar tu terreno' }).locator('canvas').click({ position: { x: 100, y: 100 } })
   await expect(page.getByText('Ese punto no cae en ninguna colonia del mapa; elige la colonia de la lista.')).toBeVisible()
 })
 
@@ -316,8 +449,8 @@ test('#523 · el mapa del alta abre con los créditos plegados y se ven con la �
   await simularApi(page)
   await page.goto('/mis-predios')
   await page.getByText('Agregar predios', { exact: true }).click()
-  await page.getByRole('button', { name: 'Agregar solicitud de predio', exact: true }).click()
-  const selector = page.getByRole('dialog', { name: 'Dar de alta un predio' }).getByRole('region', { name: 'Mapa para marcar tu terreno' })
+  await page.getByRole('link', { name: 'Agregar solicitud de predio', exact: true }).click()
+  const selector = page.getByRole('region', { name: 'Dar de alta un predio' }).getByRole('region', { name: 'Mapa para marcar tu terreno' })
   const creditos = selector.locator('.maplibregl-ctrl-attrib')
   await expect(creditos).toHaveClass(/maplibregl-compact/)
   await expect(creditos).not.toHaveClass(/maplibregl-compact-show/)
@@ -326,7 +459,81 @@ test('#523 · el mapa del alta abre con los créditos plegados y se ven con la �
   await expect(creditos.getByText(/INEGI/)).toBeVisible()
 })
 
-test('RF-TRA · Mis predios muestra solo el trámite elegido y lo conserva al cambiar de predio', async ({ page }) => {
+for (const ancho of [360, 768, 1280, 1920]) {
+  test(`#990 · los trámites abren en una página completa a ${ancho} px`, async ({ page }) => {
+    await page.setViewportSize({ width: ancho, height: 900 })
+    await simularApi(page)
+    await page.goto('/mis-predios')
+    await page.getByRole('combobox', { name: 'Predio', exact: true }).click()
+    await page.getByRole('option', { name: /Juárez 12/ }).click()
+    await page.getByRole('link', { name: 'Trámites del predio' }).click()
+
+    await expect(page).toHaveURL((url) => url.pathname === '/mis-predios/tramites' && url.searchParams.get('predio') === B)
+    await expect(page.getByRole('heading', { name: 'Trámites del predio', level: 1 })).toBeVisible()
+    await expect(mapa(page)).toHaveCount(0)
+    const resumen = page.getByRole('region', { name: 'Predio seleccionado', exact: true })
+    await expect(resumen.getByRole('combobox')).toContainText('Juárez 12')
+    const acciones = page.getByRole('region', { name: 'Acciones del predio seleccionado' })
+    for (const titulo of ['Documentos catastrales', 'Impuesto predial', 'Movimientos del predio']) {
+      await expect(acciones.getByRole('heading', { name: titulo })).toBeVisible()
+    }
+    const cajaResumen = (await resumen.boundingBox())!
+    const cajaAcciones = (await acciones.boundingBox())!
+    expect(cajaAcciones.width).toBeGreaterThanOrEqual(ancho * 0.88)
+    expect(cajaAcciones.x).toBeCloseTo(cajaResumen.x)
+    expect(cajaAcciones.y).toBeGreaterThanOrEqual(cajaResumen.y + cajaResumen.height + 16)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(ancho)
+    for (const boton of await acciones.getByRole('button').all()) {
+      await boton.evaluate((elemento) => elemento.scrollIntoView({ block: 'center' }))
+      await boton.click({ trial: true })
+      await expect(boton).toBeInViewport({ ratio: 1 })
+    }
+    if (ancho === 360) {
+      const { violations } = await new AxeBuilder({ page }).include('main').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+      expect(violations.map(({ id, nodes }) => [id, nodes.map(({ target }) => target)])).toEqual([])
+    }
+    await page.getByRole('link', { name: 'Volver a Mis predios' }).click()
+    await expect(page).toHaveURL((url) => url.pathname === '/mis-predios' && url.searchParams.get('predio') === B)
+    await expect(page.getByRole('heading', { name: 'Juárez 12', level: 2 })).toBeVisible()
+  })
+}
+
+test('#990 · un predio que no aparece en la cuenta no muestra acciones', async ({ page }) => {
+  await simularApi(page)
+  await page.goto('/mis-predios/tramites?predio=01a1d405-582f-7a5c-aa4b-0cc1dec0070c')
+  await expect(page.getByText('No encontramos ese predio en tu cuenta.')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Acciones del predio seleccionado' })).toHaveCount(0)
+  await page.getByRole('combobox', { name: 'Predio', exact: true }).click()
+  await page.getByRole('option', { name: /Hidalgo 12/ }).click()
+  await expect(page.getByRole('button', { name: 'Solicitar cédula catastral' })).toBeEnabled()
+})
+
+test('#990 · el asistente conserva el predio elegido y la solicitud abre su expediente', async ({ page }) => {
+  await simularApi(page)
+  await page.route('**/api/v1/cuentas/identidad', (r) =>
+    r.fulfill({ json: { probada: true, tipo_persona: 'fisica', estado: 'validada', documentos: [], datos: datosCuenta } }))
+  const t = {
+    folio: 'CAT-2026-000391', tipo: 'cedula', estado: 'recibido', titular: 'DEMO CIU',
+    fecha_limite: '2026-12-31', fecha_solicitud: '2026-12-10T10:00:00-06:00', eventos: [], requisitos: [],
+  }
+  await page.route('**/api/v1/tramites', (r) => r.fulfill({ status: 201, json: t }))
+  await page.route(`**/api/v1/tramites/${t.folio}`, (r) => r.fulfill({ json: t }))
+  await page.goto(`/mis-predios?predio=${B}`)
+  await page.getByRole('button', { name: '¿Te ayudo?' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Orientación de Catastro' })
+  await dialogo.getByRole('button', { name: 'Necesito un documento de mi predio' }).click()
+  await dialogo.getByRole('button', { name: 'Los datos de mi predio' }).click()
+  await dialogo.getByRole('link', { name: 'Pedir cédula catastral' }).click()
+  await expect(page).toHaveURL((url) => url.pathname === '/mis-predios/tramites'
+    && url.searchParams.get('predio') === B && url.searchParams.get('tipo') === 'cedula')
+
+  const solicitud = page.waitForRequest((r) => r.url().endsWith('/api/v1/tramites') && r.method() === 'POST')
+  await page.getByRole('button', { name: 'Solicitar cédula catastral' }).click()
+  expect((await solicitud).postDataJSON()).toEqual({ tipo: 'cedula', predio: B })
+  await expect(page).toHaveURL(`/mis-tramites/${t.folio}`)
+})
+
+test('RF-TRA · la página muestra el trámite elegido y lo conserva al cambiar de predio', async ({ page }) => {
   await simularApi(page)
   const cedula = page.getByRole('button', { name: 'Solicitar cédula catastral' })
   const constancia = page.getByRole('button', { name: 'Constancia de no adeudo' })
@@ -336,12 +543,13 @@ test('RF-TRA · Mis predios muestra solo el trámite elegido y lo conserva al ca
   await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
   await expect(page.getByText(/Servicio elegido/)).toHaveCount(0)
   await expect(cedula).toBeHidden()
-  await page.getByRole('tab', { name: 'Trámites' }).click()
+  await page.getByRole('link', { name: 'Trámites del predio' }).click()
   await expect(cedula).toHaveAttribute('data-variant', 'default')
   await expect(constancia).toHaveAttribute('data-variant', 'outline')
 
   // Desde la ficha de constancia, solo se puede continuar con esa solicitud.
   await page.goto('/mis-predios?tipo=no_adeudo')
+  await expect(page).toHaveURL(/\/mis-predios\/tramites\?tipo=no_adeudo$/)
   await expect(page.getByRole('status').filter({ hasText: 'Servicio elegido: Constancia de no adeudo' })).toBeVisible()
   await expect(constancia).toBeHidden()
   const selector = page.getByRole('combobox', { name: 'Predio', exact: true })
@@ -352,7 +560,7 @@ test('RF-TRA · Mis predios muestra solo el trámite elegido y lo conserva al ca
   await expect(cedula).toHaveCount(0)
   const acciones = page.getByRole('region', { name: 'Acciones del predio seleccionado' })
   await expect(acciones.getByRole('button')).toHaveCount(1)
-  await expect(acciones.getByRole('link')).toHaveCount(0)
+  await expect(acciones.getByRole('link', { name: 'Ver requisitos de Constancia de no adeudo' })).toHaveAttribute('href', '/servicios/no_adeudo')
 
   // Elegir otro predio conserva el trámite elegido.
   await selector.click()
@@ -386,8 +594,8 @@ test('EVE-8 · RF-VIN-05 · el diálogo sugiere los predios a la CURP de la cuen
   await page.goto('/mis-predios')
   await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
   await page.getByText('Agregar predios', { exact: true }).click()
-  await page.getByRole('button', { name: 'Vincular predio' }).click()
-  const dialogo = page.getByRole('dialog', { name: 'Vincular un predio' })
+  await page.getByRole('link', { name: 'Vincular predio' }).click()
+  const dialogo = page.getByRole('region', { name: 'Vincular un predio' })
   const identificador = dialogo.getByRole('textbox', { name: 'Tu CURP o RFC' })
   const folio = dialogo.getByRole('textbox', { name: 'Folio del último recibo predial' })
   const vincular = dialogo.getByRole('button', { name: 'Vincular', exact: true })
@@ -411,8 +619,8 @@ test('EVE-8 · sin sugerencias el diálogo lo dice en el mismo espacio', async (
   await page.goto('/mis-predios')
   await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
   await page.getByText('Agregar predios', { exact: true }).click()
-  await page.getByRole('button', { name: 'Vincular predio' }).click()
-  const dialogo = page.getByRole('dialog', { name: 'Vincular un predio' })
+  await page.getByRole('link', { name: 'Vincular predio' }).click()
+  const dialogo = page.getByRole('region', { name: 'Vincular un predio' })
   await expect(dialogo.getByRole('textbox', { name: 'Tu CURP o RFC' })).toBeVisible()
   await expect(dialogo.getByText('No encontramos predios a tu CURP o RFC', { exact: false })).toBeVisible()
   await expect(dialogo.getByRole('button', { name: /clave que termina/ })).toHaveCount(0)
@@ -455,8 +663,8 @@ test('EVE-8 · si solo coincide el nombre, se pide revisión al Gestor con el mi
   await page.goto('/mis-predios')
   await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
   await page.getByText('Agregar predios', { exact: true }).click()
-  await page.getByRole('button', { name: 'Vincular predio' }).click()
-  const dialogo = page.getByRole('dialog', { name: 'Vincular un predio' })
+  await page.getByRole('link', { name: 'Vincular predio' }).click()
+  const dialogo = page.getByRole('region', { name: 'Vincular un predio' })
   const folio = dialogo.getByRole('textbox', { name: 'Folio del último recibo predial' })
   const pedir = dialogo.getByRole('button', { name: 'Pedir revisión al Gestor' })
   const sugeridos = dialogo.getByRole('region', { name: 'Predios a tu nombre' })
@@ -484,8 +692,8 @@ test('EVE-8 · el diálogo recuerda la última solicitud por nombre y su motivo 
   await page.goto('/mis-predios')
   await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
   await page.getByText('Agregar predios', { exact: true }).click()
-  await page.getByRole('button', { name: 'Vincular predio' }).click()
-  const dialogo = page.getByRole('dialog', { name: 'Vincular un predio' })
+  await page.getByRole('link', { name: 'Vincular predio' }).click()
+  const dialogo = page.getByRole('region', { name: 'Vincular un predio' })
   await expect(dialogo.getByText('El Gestor rechazó el predio que termina en 0008: La INE no corresponde al dueño')).toBeVisible()
 })
 
@@ -509,8 +717,8 @@ test('#638 · RF-VIN-01 · la persona moral, con los datos de otra persona, espe
   await page.route('**/api/v1/predios/vincular', (r) => r.fulfill({ status: 202 }))
   await page.goto('/mis-predios')
   await page.getByText('Agregar predios', { exact: true }).click({ timeout: 15_000 })
-  await page.getByRole('button', { name: 'Vincular predio' }).click()
-  const dialogo = page.getByRole('dialog', { name: 'Vincular un predio' })
+  await page.getByRole('link', { name: 'Vincular predio' }).click()
+  const dialogo = page.getByRole('region', { name: 'Vincular un predio' })
   await dialogo.getByRole('textbox', { name: 'CURP o RFC del propietario' }).fill('LOOA531113HTCPBN07')
   await dialogo.getByRole('textbox', { name: 'Folio del último recibo predial' }).fill('TES-2026-0001234')
   await dialogo.getByRole('button', { name: 'Vincular', exact: true }).click()
@@ -528,8 +736,9 @@ test('#855 · #959 · con la identidad validada, el ciudadano solo vincula predi
   await page.getByText('Agregar predios', { exact: true }).click()
   await expect(page.getByText(/Si falta uno a tu nombre, vincúlalo/)).toBeVisible()
   await expect(page.getByText(/otra persona: le pediremos/)).toHaveCount(0)
-  await page.getByRole('button', { name: 'Vincular predio', exact: true }).click()
-  const dialogo = page.getByRole('dialog', { name: 'Vincular un predio' })
+  await page.getByRole('link', { name: 'Vincular predio', exact: true }).click()
+  const dialogo = page.getByRole('region', { name: 'Vincular un predio' })
+  await expect(dialogo.getByRole('textbox', { name: 'Tu CURP o RFC' })).toHaveValue(datosCuenta.curp)
   await expect(dialogo.getByText('Solo puedes vincular predios a tu nombre', { exact: false })).toBeVisible()
   await expect(dialogo.getByText(/Para el predio de otra persona/)).toHaveCount(0)
   await expect(dialogo.getByRole('link', { name: 'Mi identidad' })).toHaveCount(0)
@@ -549,28 +758,27 @@ test('RF-MAP-01 · #912 al alejar hasta el tope, la ciudad sigue llenando el map
   await expect(alejar).toBeDisabled()
 })
 
-// #955: el asistente llega con la acción elegida y «Mis predios» la abre sola, sin buscarla en el menú.
+// #955: el asistente y los enlaces guardados llegan con la acción elegida; cada una tiene su propia pantalla.
+const pantallas = { vincular: 'vincular', alta: 'alta', compra: 'cambio-propietario' } as const
 for (const [accion, titulo] of [['vincular', 'Vincular un predio'], ['alta', 'Dar de alta un predio'], ['compra', 'Cambio de propietario']] as const) {
-  test(`#955 · ?accion=${accion} abre «${titulo}» al llegar y no se repite al recargar`, async ({ page }) => {
+  test(`#955 · ?accion=${accion} lleva a la pantalla «${titulo}»`, async ({ page }) => {
     await simularApi(page)
     await page.route('**/api/v1/predios/vincular/sugerencias', (r) => r.fulfill({ json: { identificador: null, predios: [] } }))
     await page.goto(`/mis-predios?accion=${accion}`)
-    await expect(page.getByRole('dialog', { name: titulo })).toBeVisible({ timeout: 15_000 })
-    await expect(page).not.toHaveURL(/accion=/)
-    await page.reload()
+    await expect(page.getByRole('heading', { name: titulo, level: 1 })).toBeVisible({ timeout: 15_000 })
+    await expect(page).toHaveURL(new RegExp(`/mis-predios/${pantallas[accion]}$`))
+    await page.getByRole('link', { name: 'Volver a Mis predios' }).click()
     await expect(page.getByRole('heading', { name: 'Mis predios', level: 1 })).toBeVisible({ timeout: 15_000 })
-    await expect(page.getByRole('dialog')).toHaveCount(0)
   })
 }
 
-// #955: estando ya en «Mis predios», el asistente solo cambia la URL; el diálogo tiene que abrirse igual, cada vez.
 const caminoAsistente = {
   vincular: ['Mi predio no aparece', 'Sí, quiero vincularlo', 'Vincular mi predio', 'Vincular un predio'],
   alta: ['Mi predio no aparece', 'No, quiero registrarlo', 'Registrar mi predio', 'Dar de alta un predio'],
   compra: [null, 'Vendí o compré un predio', 'Cambiar el propietario', 'Cambio de propietario'],
 } as const
 for (const [accion, [grupo, opcion, boton, titulo]] of Object.entries(caminoAsistente)) {
-  test(`#955 · desde «Mis predios», «¿Te ayudo?» abre «${titulo}» (${accion}) cada vez`, async ({ page }) => {
+  test(`#955 · desde «Mis predios», «¿Te ayudo?» lleva a «${titulo}» (${accion}) cada vez`, async ({ page }) => {
     await simularApi(page)
     await page.route('**/api/v1/cuentas/identidad', (r) => r.fulfill({ json: {
       probada: true, tipo_persona: 'fisica', estado: 'validada', motivo: null, documentos: [], datos: datosCuenta,
@@ -584,11 +792,10 @@ for (const [accion, [grupo, opcion, boton, titulo]] of Object.entries(caminoAsis
       if (grupo) await ayuda.getByRole('button', { name: grupo }).click()
       await ayuda.getByRole('button', { name: opcion, exact: true }).click()
       await ayuda.getByRole('link', { name: boton }).click()
-      const dialogo = page.getByRole('dialog', { name: titulo })
-      await expect(dialogo).toBeVisible()
+      await expect(page.getByRole('heading', { name: titulo, level: 1 })).toBeVisible()
       await expect(page).not.toHaveURL(/accion=/)
-      await page.keyboard.press('Escape')
-      await expect(dialogo).toHaveCount(0)
+      await page.getByRole('link', { name: 'Volver a Mis predios' }).click()
+      await expect(page.getByRole('heading', { name: 'Mis predios', level: 1 })).toBeVisible()
     }
   })
 }

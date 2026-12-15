@@ -622,7 +622,7 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
             foreach (var (ruta, cuerpo) in new (string, object?)[]
             {
                 ("caso/tomar", null),
-                ("documentos-solicitados", new { clave = "CARTA_PODER", motivo = "Falta la carta poder firmada" }),
+                ("documentos-solicitados", new { clave = "ESCRITURA", motivo = "Falta la escritura firmada" }),
                 ("visitas", new { fecha = visita, nota = "Revisar linderos" }),
                 ("rechazar", new { motivo = "No corresponde al predio" }),
             })

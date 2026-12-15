@@ -6,8 +6,8 @@ test('KAT-368 · la Ayuda y el aviso de privacidad piden representación notaria
   const requisito = 'Instrumento público o carta poder notariada, si el predio es de otra persona.'
   // #636: en las fichas y la Ayuda, la representación sale del catálogo, como el resto de los documentos.
   await page.route('**/api/v1/tramites/requisitos?*', (peticion) =>
-    peticion.fulfill({ json: [{ nombre: 'Instrumento público o carta poder notariada', obligatorio: false, condicion: 'Solo si el predio es de otra persona', para: null }] }))
-  const delCatalogo = 'Instrumento público o carta poder notariada (opcional).'
+    peticion.fulfill({ json: [{ nombre: 'Instrumento público o carta poder notariada', obligatorio: false, condicion: 'Solo si el predio es de otra persona', para: 'moral' }] }))
+  const delCatalogo = 'Instrumento público o carta poder notariada, para personas morales (opcional).'
 
   await page.goto('/servicios/cedula')
   await expect(page.getByText(delCatalogo, { exact: true })).toBeVisible()
@@ -21,9 +21,9 @@ test('KAT-368 · la Ayuda y el aviso de privacidad piden representación notaria
 
   await page.goto('/privacidad')
   await page.getByRole('tab', { name: 'Cédulas Catastrales' }).click()
-  await expect(page.getByRole('tabpanel').getByText(requisito, { exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('tabpanel').getByText(requisito, { exact: true })).toHaveCount(1) // #989: solo personas morales
   await page.getByRole('tab', { name: 'Constancias' }).click()
-  await expect(page.getByRole('tabpanel').getByText(requisito, { exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('tabpanel').getByText(requisito, { exact: true })).toHaveCount(1) // #989: solo personas morales
 })
 
 for (const ruta of ['/privacidad', '/terminos', '/accesibilidad']) {
@@ -31,10 +31,12 @@ for (const ruta of ['/privacidad', '/terminos', '/accesibilidad']) {
     await page.setViewportSize({ width: 360, height: 800 })
     await page.route('**/api/v1/sesiones/actual', (peticion) => peticion.fulfill({ status: 401 }))
     await page.goto(ruta)
+    await page.getByRole('button', { name: 'Accesibilidad', exact: true }).click()
     const agrandar = page.getByRole('button', { name: 'Agrandar texto' })
     await agrandar.click()
     await agrandar.click()
     await expect(agrandar).toBeDisabled()
+    await page.keyboard.press('Escape')
     const comprobarAncho = async () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
     }

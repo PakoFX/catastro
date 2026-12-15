@@ -84,6 +84,17 @@ public class TramitesPruebas
         }
     }
 
+    /// <summary>#986: solo la constancia avanza sin documentos que revisar, y lo hace el sistema.</summary>
+    [Fact]
+    public void LaConstanciaSinDocumentosAvanzaSola()
+    {
+        Assert.Equal(EstadoTramite.PorPagar, MaquinaTramite.Aplicar(EstadoTramite.EnRevision, EventoTramite.AprobarSinDocumentos));
+        Assert.Equal(EstadoTramite.PorAutorizar, MaquinaTramite.Aplicar(EstadoTramite.EnRevision, EventoTramite.AprobarSinDocumentosExento));
+        Assert.Throws<TransicionInvalida>(() => MaquinaTramite.Aplicar(EstadoTramite.Recibido, EventoTramite.AprobarSinDocumentos));
+        Assert.Throws<Conflicto>(() => T(EstadoTramite.EnRevision).Transicionar(EventoTramite.AprobarSinDocumentos, null, null)); // cédula
+        Assert.Throws<Prohibido>(() => T(EstadoTramite.EnRevision).Transicionar(EventoTramite.AprobarSinDocumentos, A(10, Rol.Ciudadano), null));
+    }
+
     [Fact]
     public void CaminoFelizDeCedula()
     {

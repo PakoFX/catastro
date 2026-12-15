@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.4.0
+ * OpenAPI spec version: 1.5.0
  */
 import {
   useMutation,
@@ -2285,7 +2285,7 @@ export const getQuitarDocumentoUrl = (folio: string,
 
 /**
  * @summary El solicitante quita un documento que subió, antes de enviar el expediente a revisión (#635).
-Solo lo que espera en «pendiente» de un trámite en «recibido»; para cambiarlo basta con subir otro del mismo tipo.
+Solo lo que espera en «pendiente» de un trámite en «recibido» u «observaciones» (#993); para cambiarlo basta con subir otro del mismo tipo.
 Permiso `documento:subir:propios`.
  */
 export const quitarDocumento = async (folio: string,
@@ -2355,7 +2355,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     /**
  * @summary El solicitante quita un documento que subió, antes de enviar el expediente a revisión (#635).
-Solo lo que espera en «pendiente» de un trámite en «recibido»; para cambiarlo basta con subir otro del mismo tipo.
+Solo lo que espera en «pendiente» de un trámite en «recibido» u «observaciones» (#993); para cambiarlo basta con subir otro del mismo tipo.
 Permiso `documento:subir:propios`.
  */
 export const useQuitarDocumento = <TError = globalThis.Error & { info?: Problema; status?: number },
@@ -3378,8 +3378,9 @@ export const getEnviarARevisionUrl = (folio: string,) => {
 }
 
 /**
- * @summary El solicitante manda su expediente a revisión (DIO-11): pasa de «recibido» a «en revisión».
+ * @summary El solicitante manda su expediente a revisión (DIO-11): pasa de «recibido» u «observaciones» (#993) a «en revisión».
 Solo con los documentos obligatorios completos y, en la constancia, con la solicitud aceptada.
+La constancia sin documentos que revisar sigue sola a «por pagar» o, si el predio es exento, a «por autorizar»; 409 si el predio debe predial (#986).
 Hasta entonces puede subir opcionales y cancelar. Permiso `documento:subir:propios`.
  */
 export const enviarARevision = async (folio: string, options?: RequestInit): Promise<enviarARevisionResponseSuccess> => {
@@ -3447,8 +3448,9 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type EnviarARevisionMutationVariables = {folio: string}
 
     /**
- * @summary El solicitante manda su expediente a revisión (DIO-11): pasa de «recibido» a «en revisión».
+ * @summary El solicitante manda su expediente a revisión (DIO-11): pasa de «recibido» u «observaciones» (#993) a «en revisión».
 Solo con los documentos obligatorios completos y, en la constancia, con la solicitud aceptada.
+La constancia sin documentos que revisar sigue sola a «por pagar» o, si el predio es exento, a «por autorizar»; 409 si el predio debe predial (#986).
 Hasta entonces puede subir opcionales y cancelar. Permiso `documento:subir:propios`.
  */
 export const useEnviarARevision = <TError = globalThis.Error & { info?: Problema; status?: number },

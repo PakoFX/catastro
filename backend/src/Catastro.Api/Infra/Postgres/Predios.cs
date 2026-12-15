@@ -338,6 +338,20 @@ public sealed partial class PgTx : IRepoPredios
             new { lng, lat },
             ct))];
 
+    /// <summary>La manzana que contiene el punto o, si cayó en la calle, la más cercana a 15 m o menos.</summary>
+    public async Task<string?> ManzanaDelPunto(double lng, double lat, CancellationToken ct = default) =>
+        await Conexion.QueryFirstOrDefaultAsync<string?>(Cmd(
+            """
+            WITH p AS (SELECT ST_SetSRID(ST_MakePoint(@lng, @lat), 4326) AS g)
+            SELECT z.numero::text
+              FROM cartografia.manzana z, p
+             WHERE ST_DWithin(z.geom::geography, p.g::geography, 15)
+             ORDER BY ST_Covers(z.geom, p.g) DESC, ST_Distance(z.geom::geography, p.g::geography), z.manzana_id
+             LIMIT 1
+            """,
+            new { lng, lat },
+            ct));
+
     public async Task<IReadOnlyList<Colonia>> ColoniasMapa(CancellationToken ct = default)
     {
         var filas = await Conexion.QueryAsync<FilaPredioColonia>(Cmd(

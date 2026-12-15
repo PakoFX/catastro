@@ -20,7 +20,12 @@ public class AcuseFormatoPruebas
         var datos = new DatosAcuse(
             new TramiteId(1), "CAT-2026-000001", tipo, new DateTimeOffset(2026, 12, 11, 18, 0, 0, TimeSpan.Zero), new DateOnly(2027, 1, 15),
             null, null, null, null, "DEMO CIU", "DEMO CIU", null);
-        var formato = EmisorAcuses.Formato(datos, [], "ACU-CAT-2026-000001", "https://ejemplo/verificar", "kid");
+        var formato = EmisorAcuses.Formato(datos,
+            [new("plano", "Plano", true, null), new("croquis", "Croquis", false, null)],
+            "ACU-CAT-2026-000001", "https://ejemplo/verificar", "kid",
+            [new(new DocumentoId(1), "croquis", EstadoDocumento.Pendiente, "application/pdf", 200, null, DateTimeOffset.UnixEpoch)]);
+        Assert.Equal("Sin anexar", formato["requisitos"]![0]!["estado"]!.GetValue<string>());
+        Assert.Equal("Anexado, sin enviar", formato["requisitos"]![1]!["estado"]!.GetValue<string>());
         Assert.Equal(nombre, formato["tipo"]!.GetValue<string>());
         Assert.Equal("Sin clave asignada", formato["clave"]!.GetValue<string>()); // el alta todavía no tiene clave
     }

@@ -60,7 +60,7 @@ public sealed class CargasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             "SELECT EXISTS (SELECT 1 FROM tramites.documento WHERE storage_key = @llave)", new { llave });
 
         // Falla después de subir: el error llega al cliente, el archivo se borra y no queda fila.
-        await Assert.ThrowsAsync<IOException>(() => ServicioTramites.SubirDocumento(api.Pg, new FallaDespuesDeGuardar(archivos), ctx, folio, "INE", Pdf));
+        await Assert.ThrowsAsync<IOException>(() => ServicioTramites.SubirDocumento(api.Pg, new FallaDespuesDeGuardar(archivos), ctx, folio, "ESCRITURA", Pdf));
         var fallida = Assert.Single(await Intenciones());
         Assert.False(await archivos.Existe(fallida));
         Assert.False(await Registrado(fallida));
@@ -74,7 +74,7 @@ public sealed class CargasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.False(await archivos.Existe(fallida));
 
         // Una carga normal: el mismo trabajo no toca el archivo, porque ya tiene su fila.
-        await ServicioTramites.SubirDocumento(api.Pg, archivos, ctx, folio, "INE", Pdf);
+        await ServicioTramites.SubirDocumento(api.Pg, archivos, ctx, folio, "ESCRITURA", Pdf);
         var buena = (await Intenciones()).Last();
         Assert.NotEqual(fallida, buena);
         Assert.True(await Registrado(buena));

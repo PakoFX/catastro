@@ -5,7 +5,7 @@ import { useId, useMemo, useState } from 'react'
 import { preguntas } from '@/components/ayuda/preguntas'
 import { Contacto } from '@/components/inicio/Asistente'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { buscar } from '@/lib/buscador'
 import { FICHAS_SERVICIOS, tipoServicio } from '@/lib/fichas-servicios'
@@ -35,11 +35,11 @@ const RESULTADOS: Resultado[] = [
   accion('Pagar el impuesto predial', 'Revisa cuánto debes y paga en línea, por SPEI o en tienda.', 'pago recibo',
     linkOptions({ to: '/recibos', search: {} })),
   accion('Cambio de propietario', 'Si vendiste o compraste un predio, avisa del cambio de dueño.', 'compraventa predio',
-    linkOptions({ to: '/mis-predios', search: { accion: 'compra' } })),
+    linkOptions({ to: '/mis-predios/cambio-propietario' })),
   accion('Vincular un predio a tu cuenta', 'Si tu predio ya tiene clave catastral y no aparece en tu cuenta.', 'clave catastral predio',
-    linkOptions({ to: '/mis-predios', search: { accion: 'vincular' } })),
+    linkOptions({ to: '/mis-predios/vincular' })),
   accion('Registrar un predio nuevo', 'Si tu predio todavía no tiene clave catastral.', 'alta predio mapa',
-    linkOptions({ to: '/mis-predios', search: { accion: 'alta' } })),
+    linkOptions({ to: '/mis-predios/alta' })),
   accion('¿Cómo va mi trámite?', 'Revisa en qué va tu trámite y si falta algo.', 'folio seguimiento tramite',
     linkOptions({ to: '/mis-tramites', search: { pagina: 1 } })),
   accion('Verificar un documento', 'Comprueba con su código QR o su enlace que un documento es auténtico. No necesitas cuenta.', 'qr verificar cedula constancia',
@@ -58,13 +58,9 @@ const RESULTADOS: Resultado[] = [
 
 /** #960: la lupa del encabezado. Busca trámites, acciones y la Ayuda, con o sin sesión. */
 export function Buscador() {
-  const [consulta, setConsulta] = useState('')
-  const campo = useId()
-  const hallados = useMemo(() => buscar(RESULTADOS, consulta), [consulta])
-  const escrito = consulta.trim().length > 1
-
+  const [abierto, abrir] = useState(false)
   return (
-    <Dialog onOpenChange={(abierto) => { if (!abierto) setConsulta('') }}>
+    <Dialog open={abierto} onOpenChange={abrir}>
       <DialogTrigger asChild>
         <Button variant="ghost" size="icon" aria-label="Buscar" className="shrink-0">
           <Search aria-hidden className="size-5" />
@@ -75,34 +71,57 @@ export function Buscador() {
           <DialogTitle>Buscar en el portal</DialogTitle>
           <DialogDescription>Escribe lo que necesitas, por ejemplo «cédula», «pagar predial» o «vendí mi casa».</DialogDescription>
         </DialogHeader>
-        <label htmlFor={campo} className="sr-only">¿Qué necesitas?</label>
-        <Input id={campo} type="search" value={consulta} autoComplete="off" placeholder="¿Qué necesitas?"
-          onChange={(e) => setConsulta(e.target.value)} />
-        <div className="min-h-0 overflow-y-auto" aria-live="polite">
-          {!escrito ? null : hallados.length === 0 ? (
-            <div className="flex flex-col gap-2 py-2">
-              <p className="font-semibold">No encontramos eso.</p>
-              <Contacto />
-              <DialogClose asChild>
-                <Link to="/ayuda" className="font-semibold text-primary underline">Consultar la Ayuda</Link>
-              </DialogClose>
-            </div>
-          ) : (
-            <ul aria-label="Resultados" className="flex flex-col divide-y divide-border">
-              {hallados.map((r) => (
-                <li key={r.titulo}>
-                  <DialogClose asChild>
-                    <Link {...r.enlace} className="flex flex-col gap-0.5 rounded-sm p-3 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
-                      <span className="font-semibold">{r.titulo}</span>
-                      <span className="text-sd text-muted-foreground">{r.detalle}</span>
-                    </Link>
-                  </DialogClose>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        <Busqueda alElegir={() => abrir(false)} />
       </DialogContent>
     </Dialog>
+  )
+}
+
+export function Busqueda({ portada = false, nombre, alElegir }: { portada?: boolean; nombre?: string; alElegir?: () => void }) {
+  const [consulta, setConsulta] = useState('')
+  const campo = useId()
+  const hallados = useMemo(() => buscar(RESULTADOS, consulta), [consulta])
+  const escrito = consulta.trim().length > 1
+
+  const pregunta = nombre ? `¿Qué quieres hacer hoy, ${nombre.split(' ')[0]}?` : '¿Qué quieres hacer hoy?'
+  return (
+    <div role="search" aria-label="Buscar en el portal" className={portada
+      ? 'w-full rounded-2xl bg-card p-2 text-card-foreground shadow-lg'
+      : 'flex min-h-0 flex-col gap-2'}>
+      <div className="group relative">
+        <label htmlFor={campo} className="sr-only">{portada ? pregunta : '¿Qué necesitas?'}</label>
+        <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-primary" />
+        <Input id={campo} type="search" value={consulta} autoComplete="off" sinAnillo
+          className="h-12 rounded-xl border-0 bg-transparent pl-11 text-base shadow-none sm:h-14 sm:text-lg"
+          placeholder={portada ? pregunta : '¿Qué necesitas?'}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && consulta) {
+              e.preventDefault()
+              setConsulta('')
+            }
+          }}
+          onChange={(e) => setConsulta(e.target.value)} />
+      </div>
+      <div className="min-h-0 max-h-[40dvh] overflow-y-auto" aria-live="polite">
+        {!escrito ? null : hallados.length === 0 ? (
+          <div className="flex flex-col gap-2 p-3">
+            <p className="font-semibold">No encontramos eso.</p>
+            <Contacto />
+            <Link to="/ayuda" onClick={alElegir} className="font-semibold text-primary underline">Consultar la Ayuda</Link>
+          </div>
+        ) : (
+          <ul aria-label="Resultados" className="flex flex-col divide-y divide-border">
+            {hallados.map((r) => (
+              <li key={r.titulo}>
+                <Link {...r.enlace} onClick={alElegir} className="flex flex-col gap-0.5 rounded-sm p-3 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
+                  <span className="font-semibold">{r.titulo}</span>
+                  <span className="text-sd text-muted-foreground">{r.detalle}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
   )
 }

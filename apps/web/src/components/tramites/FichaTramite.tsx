@@ -5,7 +5,8 @@ import { Panel } from '@/components/datos/Panel'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { DetalleTramiteOutput, RequisitoTramiteOutput } from '@/lib/api/modelos'
 import { formatoClave, formatoDia, formatoFecha } from '@/lib/formato'
-import { TIPOS_TRAMITE, estadoTramite } from '@/lib/tramites'
+import { ESTADOS_DOCUMENTO, TIPOS_TRAMITE, estadoTramite } from '@/lib/tramites'
+import { cn } from '@/lib/utils'
 
 import { AcuseRecibo } from './AcuseRecibo'
 import { AltaDeclarada } from './AltaDeclarada'
@@ -20,7 +21,7 @@ const TIPOS_CON_ACUSE = new Set(['cedula', 'no_adeudo', 'alta', 'cambio_propieta
 /**
  * Detalle de un trámite. `children` = acciones del trámite según quien lo ve (cancelar…);
  * `accionesDocumento` = lo que puede hacer en cada renglón del expediente (subir, revisar);
- * `envioExpediente` = acción del solicitante al pie de los documentos;
+ * `envioExpediente` = acción del solicitante junto al aviso de estado;
  * `ayuda` = texto del aviso de arriba cuando el del estado no basta;
  * `responsables` = renglones extra de la ficha que solo ve el personal (quién autorizó).
  * #685, para el personal: `barra` = estado, plazo, responsable y acciones del caso, fija arriba; `historial` = una sola
@@ -56,12 +57,50 @@ export function FichaTramite({
   const estado = ayuda ? { ...delEstado, ayuda } : delEstado
   const direccion = t.direccion?.trim()
   const clave = t.clave?.trim()
+  const personal = audiencia === 'personal'
+  const acuse = TIPOS_CON_ACUSE.has(t.tipo) && <AcuseRecibo folio={t.folio} />
+  const datosSolicitud = (
+    <Panel titulo="Datos de la solicitud">
+      <dl className="grid gap-2 text-sd @xl:grid-cols-2">
+        <div>
+          <dt className="text-muted-foreground">A nombre de</dt>
+          <dd className="font-semibold">{t.titular}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Solicitado</dt>
+          <dd className="font-semibold">{formatoFecha(t.fecha_solicitud)}</dd>
+        </div>
+        {responsables}
+      </dl>
+    </Panel>
+  )
+  const lineaTiempo = (
+    <Panel titulo="Historial">
+      {personal && historial && t.requisitos.length > 0 && (
+        <details className="min-w-0 rounded-lg border p-3">
+          <summary className="cursor-pointer font-semibold">Documentos y observaciones ({t.requisitos.length})</summary>
+          <ul className="mt-2 divide-y">
+            {t.requisitos.map(({ clave, nombre, documento }) => (
+              <li key={clave} className="py-2 wrap-anywhere text-sd">
+                <strong>{nombre}</strong> · {documento ? ESTADOS_DOCUMENTO[documento.estado]?.etiqueta ?? 'Anexado' : 'Sin anexar'}
+                {documento?.motivo_rechazo && <span className="block text-destructive">Observación: {documento.motivo_rechazo}</span>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {historial ?? <Historial eventos={t.eventos} />}
+    </Panel>
+  )
   const expediente = (
     <Panel titulo="Expediente">
-      <Requisitos folio={t.folio} requisitos={t.requisitos} acciones={accionesDocumento} />
+      {t.requisitos.length > 0 ? (
+        <Requisitos folio={t.folio} requisitos={t.requisitos} acciones={accionesDocumento} />
+      ) : (
+        <p className="pb-3">Este trámite no pide documentos.</p>
+      )}
       <PredialConsultado predial={t.predial} />
-      <p className="mt-3 text-sd text-muted-foreground">PDF, JPG o PNG de hasta 15 MB.</p>
-      {envioExpediente}
+      {t.requisitos.length > 0 && <p className="mt-3 text-sd text-muted-foreground">PDF, JPG o PNG de hasta 15 MB.</p>}
     </Panel>
   )
   return (
@@ -79,21 +118,24 @@ export function FichaTramite({
         <Chip tono={estado.tono}>{estado.etiqueta}</Chip>
       </header>
 
-      {/* El texto cambia con el estado: en teléfono se reservan 3 renglones (el más largo). */}
-      <p role="status" className="min-h-[calc(3lh+2rem)] rounded-md bg-card p-4 text-b1 inset-ring inset-ring-border sm:min-h-0">
-        {estado.ayuda} Fecha límite de atención: <strong>{formatoDia(t.fecha_limite)}</strong>.
-        <span className="mt-1 block text-sd text-muted-foreground">
-          El plazo cuenta solo días hábiles: no cuenta sábados, domingos ni días inhábiles.
-        </span>
-      </p>
+      <div className={cn('rounded-md bg-card p-4 inset-ring inset-ring-border', envioExpediente && 'grid gap-3')}>
+        <p role={envioExpediente ? undefined : 'status'} className={cn('text-b1', !envioExpediente && 'min-h-[3lh] sm:min-h-0')}>
+          {!envioExpediente && `${estado.ayuda} `}
+          Fecha límite de atención: <strong>{formatoDia(t.fecha_limite)}</strong>.
+          <span className="mt-1 block text-sd text-muted-foreground">
+            El plazo cuenta solo días hábiles: no cuenta sábados, domingos ni días inhábiles.
+          </span>
+        </p>
+        {envioExpediente}
+      </div>
 
       {barra}
 
-      {/* #861: lo largo y lo que más se lee va en la columna ancha (expediente, revisiones, historial y el trabajo del caso); los
-        bloques cortos, en la angosta. Antes la izquierda solo tenía el expediente y debajo quedaba un hueco. En teléfono,
-        una sola columna en el mismo orden. */}
+      {/* El personal conserva la captura junto al expediente y su historial de revisiones. */}
       <div className="grid items-start gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="@container flex min-w-0 flex-col gap-6">
+          {!personal && datosSolicitud}
+          {!personal && acuse}
           {captura ? (
             // forceMount: lo capturado no se pierde al cambiar de pestaña.
             <Tabs defaultValue={captura.primero ? 'captura' : 'expediente'}>
@@ -117,30 +159,15 @@ export function FichaTramite({
           ) : (
             expediente
           )}
-          <Panel titulo="Historial">
-            {historial ?? <Historial eventos={t.eventos} />}
-          </Panel>
-          {/* Después del historial, como ya iba en teléfono: al firmar o enviar, lo que cambia aquí no mueve lo de arriba (RF-TRA-09). */}
+          {personal ? lineaTiempo : t.alta && <AltaDeclarada alta={t.alta} audiencia={audiencia} />}
           {trabajo}
         </div>
         <div className="@container flex min-w-0 flex-col gap-6">
-          <Panel titulo="Datos de la solicitud">
-            <dl className="grid gap-2 text-sd">
-              <div>
-                <dt className="text-muted-foreground">A nombre de</dt>
-                <dd className="font-semibold">{t.titular}</dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Solicitado</dt>
-                <dd className="font-semibold">{formatoFecha(t.fecha_solicitud)}</dd>
-              </div>
-              {responsables}
-            </dl>
-          </Panel>
-          {t.alta && <AltaDeclarada alta={t.alta} audiencia={audiencia} />}
+          {personal ? datosSolicitud : lineaTiempo}
+          {personal && t.alta && <AltaDeclarada alta={t.alta} audiencia={audiencia} />}
           {children}
           {t.estado === 'emitido' && (t.tipo === 'cedula' || t.tipo === 'no_adeudo') && <DocumentoEmitido folio={t.folio} tipo={t.tipo} audiencia={audiencia} />}
-          {TIPOS_CON_ACUSE.has(t.tipo) && <AcuseRecibo folio={t.folio} />}
+          {personal && acuse}
         </div>
       </div>
     </>

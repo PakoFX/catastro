@@ -157,7 +157,7 @@ test('#919 · «Mi identidad» muestra nombre, CURP, RFC, correo y celular, y al
   await expect(contacto.getByText('+52 2290000000')).toBeVisible()
   await expect(contacto.getByText('ciu@demo.catastro.example')).toBeVisible()
   await expect(contacto.getByText('Verificado', { exact: true })).toHaveCount(1)
-  await expect(contacto.getByText('Sin verificar')).toBeVisible()
+  await expect(contacto.getByText('Sin verificar')).toHaveCount(0)
   // La solicitud de baja va hasta abajo, después de los documentos.
   const baja = page.getByRole('button', { name: 'Solicitar la baja' })
   await expect(baja).toBeVisible()

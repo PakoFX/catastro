@@ -3,7 +3,6 @@ import { Link, useNavigate } from '@tanstack/react-router'
 
 import logoOscuro from '@/assets/logo-coatzacoalcos.webp'
 import logo from '@/assets/logo-institucional-coatzacoalcos.png'
-import { BarraAccesibilidad } from '@/components/marco/BarraAccesibilidad'
 import { CuentaEncabezado } from '@/components/marco/CuentaEncabezado'
 import { NotificacionesPersonal } from '@/components/personal/NotificacionesPersonal'
 import { useCerrarSesion } from '@/lib/api/endpoints/cuentas/cuentas'
@@ -23,7 +22,6 @@ export function BarraPersonal({ rol, permisos }: { rol: string; permisos: string
 
   return (
     <header className="bg-card text-brand-wine dark:text-card-foreground">
-      <BarraAccesibilidad />
       <div className="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-1 sm:px-6">
         <Link to="/personal" className="flex items-center gap-4 rounded-sm focus-visible:outline-2 focus-visible:outline-current">
           <img src={logo} alt="Gobierno de Coatzacoalcos" width={360} height={79} className="h-9 w-auto dark:hidden" />
@@ -34,7 +32,7 @@ export function BarraPersonal({ rol, permisos }: { rol: string; permisos: string
           </span>
           <span className="sr-only">, ir al inicio del personal</span>
         </Link>
-        <div className="ml-auto flex min-w-0 flex-1 items-center justify-end sm:flex-none sm:gap-2">
+        <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-2 sm:flex-none sm:gap-3">
           <NotificacionesPersonal permisos={permisos} />
           <CuentaEncabezado nombre={NOMBRE_ROL[rol] ?? rol} cerrando={cerrar.isPending} cerrar={() => cerrar.mutate()} />
         </div>

@@ -69,7 +69,7 @@ export function HistorialPorAnio({
         </div>
         <Button
           variant="outline"
-          className="w-full sm:w-56"
+          className="h-auto min-h-12 w-full max-w-full whitespace-normal sm:w-auto"
           disabled={elegido === undefined || delAnio.length === 0}
           onClick={() => elegido !== undefined && descargarTexto(csvHistorial(delAnio), nombreCsv(elegido, clave))}
         >

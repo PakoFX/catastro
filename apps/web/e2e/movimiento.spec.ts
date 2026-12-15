@@ -92,8 +92,6 @@ test('#641 · con un movimiento en curso no se ofrece otro', async ({ page }) =>
   await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
   await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
   await page.goto('/mis-predios?tipo=fusion')
-  await page.getByRole('combobox', { name: 'Predio', exact: true }).click()
-  await page.getByRole('option').first().click()
   const acciones = page.getByRole('region', { name: 'Acciones del predio seleccionado' })
   await expect(acciones).toContainText('Ya hay un movimiento en curso')
   await expect(acciones.getByRole('link', { name: 'CAT-2026-000044' })).toHaveAttribute('href', '/mis-tramites/CAT-2026-000044')

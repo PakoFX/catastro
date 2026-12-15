@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-/** `true` mientras `<html>` tenga `.dark` (lo pone la barra de accesibilidad). */
+/** `true` mientras `<html>` tenga `.dark` (lo aplica la preferencia de tema oscuro). */
 export function useTemaOscuro() {
   return useSyncExternalStore(
     (avisar) => {

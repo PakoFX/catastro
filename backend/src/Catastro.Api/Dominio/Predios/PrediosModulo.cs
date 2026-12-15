@@ -77,6 +77,9 @@ public sealed class PrediosModulo : IModulo
         mapa.MapGet("/colonias/en-punto", ColoniaEnPunto).WithName("colonia_en_punto")
             .WithSummary("RF-MOV-01: la colonia de un punto (la que lo contiene o la que pasa a 50 m o menos), para llenarla sola al marcar el terreno. Público.")
             .ProducesProblem(404).ProducesProblem(422);
+        mapa.MapGet("/manzanas/en-punto", ManzanaEnPunto).WithName("manzana_en_punto")
+            .WithSummary("La manzana de un punto (la que lo contiene o la que queda a 15 m o menos), para llenarla sola al marcar el terreno en el alta. Público.")
+            .ProducesProblem(404).ProducesProblem(422);
         mapa.MapGet("/calles/cercanas", CallesCercanas).WithName("calles_cercanas")
             .WithSummary("#506: calles del catálogo a 400 m o menos de un punto, de la más cercana a la más lejana. Público.")
             .ProducesProblem(422);
@@ -222,6 +225,18 @@ public sealed class PrediosModulo : IModulo
         var c = await tx.ColoniaDelPunto(lng, lat, null, ct) ?? throw new NoEncontrado("colonia");
         await tx.Confirmar(ct);
         return TypedResults.Ok(ColoniaMapa.De(c));
+    }
+
+    private static async Task<Ok<ManzanaEnPunto>> ManzanaEnPunto(double lng, double lat, Anonimo a, Pg pg, CancellationToken ct)
+    {
+        if (!double.IsFinite(lng) || !double.IsFinite(lat) || lng is < -95.5 or > -93.5 || lat is < 17 or > 19)
+        {
+            throw new Validacion("lng", "El punto está fuera del municipio");
+        }
+        await using var tx = await pg.Iniciar(a.Ctx, ct);
+        var numero = await tx.ManzanaDelPunto(lng, lat, ct) ?? throw new NoEncontrado("manzana");
+        await tx.Confirmar(ct);
+        return TypedResults.Ok(new ManzanaEnPunto(numero));
     }
 
     private static async Task<Ok<ColoniaMapa[]>> Colonias(Anonimo a, Pg pg, HttpResponse res, CancellationToken ct)

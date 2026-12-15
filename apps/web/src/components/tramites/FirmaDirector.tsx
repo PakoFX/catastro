@@ -36,6 +36,8 @@ export function FirmaDirector({
   // Selector temporal con los componentes que ya existen; Kat decide el diseño final.
   const [requisito, setRequisito] = useState<string>()
   const aprobados = t.requisitos.filter((r) => r.documento?.estado === 'aprobado_manual' || r.documento?.estado === 'aprobado_automatico')
+  // #986: la constancia sin documentos no tiene qué regresar: se firma o se rechaza.
+  const regresable = cedula || aprobados.length > 0
 
   /** #706: dos Directores a la vez; a quien pierde se le dice qué pasó y la pantalla se actualiza. */
   async function conflicto(e: unknown) {
@@ -47,7 +49,7 @@ export function FirmaDirector({
 
   return (
     <Panel titulo="Firma del Director">
-      <p className="text-sd text-muted-foreground">Pagado y con expediente aprobado. Al firmar se emite la {documento} con tu llave.</p>
+      <p className="text-sd text-muted-foreground">{regresable ? 'Pagado y con expediente aprobado.' : 'Este trámite no pide documentos.'} Al firmar se emite la {documento} con tu llave.</p>
       {sinLlave && (
         <p id="sin-llave" className="text-sd font-semibold">
           Todavía no puedes firmar: te falta tu llave de firma. Pide al Administrador que la genere desde tu cuenta, en Usuarios.
@@ -73,7 +75,7 @@ export function FirmaDirector({
           }
         }}
       />
-      {!cedula && (
+      {!cedula && regresable && (
         <div className="grid gap-1.5">
           <Label htmlFor="requisito-regresar">Documento que debe corregir el solicitante</Label>
           <Select value={requisito ?? ''} onValueChange={setRequisito}>
@@ -90,33 +92,35 @@ export function FirmaDirector({
           </Select>
         </div>
       )}
-      <DialogoMotivo
-        disparador={
-          <Button variant="outline" disabled={!cedula && !requisito}>
-            <Undo2 aria-hidden /> {cedula ? devolver : 'Regresar con observaciones'}
-          </Button>
-        }
-        titulo={cedula ? `${devolver} · ${t.folio}` : `Regresar ${t.folio}`}
-        descripcion={
-          cedula
-            ? 'La cédula vuelve al Gestor para corregir la captura; verá el motivo.'
-            : `El trámite vuelve a observaciones; el ciudadano verá el motivo y volverá a subir: ${aprobados.find((r) => r.clave === requisito)?.nombre ?? 'el documento elegido'}.`
-        }
-        cuando={`${cedula ? 'Devuélvela' : 'Regrésalo'} si el error se puede corregir. Si no tiene arreglo, usa «Rechazar trámite».`}
-        sugerencias={cedula ? MOTIVOS_DEVOLVER_CEDULA : motivosDocumento(requisito)}
-        confirmar={devolver}
-        minimo={10}
-        accion={async (motivo) => {
-          try {
-            const r = await regresar.mutateAsync({ folio: t.folio, data: { motivo, requisito: cedula ? undefined : requisito } })
-            await onCambio(r.data)
-            setRequisito(undefined)
-            toast.success(cedula ? `${t.folio} devuelto al Gestor` : `${t.folio} regresado a observaciones`)
-          } catch (e) {
-            await conflicto(e)
+      {regresable && (
+        <DialogoMotivo
+          disparador={
+            <Button variant="outline" disabled={!cedula && !requisito}>
+              <Undo2 aria-hidden /> {cedula ? devolver : 'Regresar con observaciones'}
+            </Button>
           }
-        }}
-      />
+          titulo={cedula ? `${devolver} · ${t.folio}` : `Regresar ${t.folio}`}
+          descripcion={
+            cedula
+              ? 'La cédula vuelve al Gestor para corregir la captura; verá el motivo.'
+              : `El trámite vuelve a observaciones; el ciudadano verá el motivo y volverá a subir: ${aprobados.find((r) => r.clave === requisito)?.nombre ?? 'el documento elegido'}.`
+          }
+          cuando={`${cedula ? 'Devuélvela' : 'Regrésalo'} si el error se puede corregir. Si no tiene arreglo, usa «Rechazar trámite».`}
+          sugerencias={cedula ? MOTIVOS_DEVOLVER_CEDULA : motivosDocumento(requisito)}
+          confirmar={devolver}
+          minimo={10}
+          accion={async (motivo) => {
+            try {
+              const r = await regresar.mutateAsync({ folio: t.folio, data: { motivo, requisito: cedula ? undefined : requisito } })
+              await onCambio(r.data)
+              setRequisito(undefined)
+              toast.success(cedula ? `${t.folio} devuelto al Gestor` : `${t.folio} regresado a observaciones`)
+            } catch (e) {
+              await conflicto(e)
+            }
+          }}
+        />
+      )}
     </Panel>
   )
 }

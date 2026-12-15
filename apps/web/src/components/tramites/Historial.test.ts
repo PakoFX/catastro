@@ -17,6 +17,8 @@ test('#994 · el ciudadano no ve la devolución interna del Director ni el mismo
   expect(pasos.map((p) => p.titulo)).toEqual(['Recibido', 'En revisión', 'Por autorizar', 'Emitido'])
   // «por ti» en vez de «por Solicitante», y sin las notas internas del personal.
   expect(pasos[0]?.quien).toBe('ti')
+  // Pasa solo a revisión al enviar los documentos: no dice «En revisión por ti», como si el ciudadano revisara.
+  expect(pasos[1]?.quien).toBeNull()
   expect(pasos.map((p) => p.motivo)).toEqual([null, null, null, null])
 })
 

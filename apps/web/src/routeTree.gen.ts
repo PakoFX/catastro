@@ -44,6 +44,10 @@ import { Route as PersonalWebhooksRouteImport } from './routes/personal/webhooks
 import { Route as PublicoErrorCodigoRouteImport } from './routes/_publico/error.$codigo'
 import { Route as PublicoMisConsultasIndexRouteImport } from './routes/_publico/mis-consultas/index'
 import { Route as PublicoMisConsultasIdRouteImport } from './routes/_publico/mis-consultas/$id'
+import { Route as PublicoMisPrediosAltaRouteImport } from './routes/_publico/mis-predios.alta'
+import { Route as PublicoMisPrediosCambioPropietarioRouteImport } from './routes/_publico/mis-predios.cambio-propietario'
+import { Route as PublicoMisPrediosTramitesRouteImport } from './routes/_publico/mis-predios.tramites'
+import { Route as PublicoMisPrediosVincularRouteImport } from './routes/_publico/mis-predios.vincular'
 import { Route as PublicoMisTramitesIndexRouteImport } from './routes/_publico/mis-tramites/index'
 import { Route as PublicoMisTramitesFolioRouteImport } from './routes/_publico/mis-tramites/$folio'
 import { Route as PublicoServiciosTipoRouteImport } from './routes/_publico/servicios.$tipo'
@@ -232,6 +236,29 @@ const PublicoMisConsultasIdRoute = PublicoMisConsultasIdRouteImport.update({
   path: '/mis-consultas/$id',
   getParentRoute: () => PublicoRouteRoute,
 } as any)
+const PublicoMisPrediosAltaRoute = PublicoMisPrediosAltaRouteImport.update({
+  id: '/mis-predios/alta',
+  path: '/mis-predios/alta',
+  getParentRoute: () => PublicoRouteRoute,
+} as any)
+const PublicoMisPrediosCambioPropietarioRoute =
+  PublicoMisPrediosCambioPropietarioRouteImport.update({
+    id: '/mis-predios/cambio-propietario',
+    path: '/mis-predios/cambio-propietario',
+    getParentRoute: () => PublicoRouteRoute,
+  } as any)
+const PublicoMisPrediosTramitesRoute =
+  PublicoMisPrediosTramitesRouteImport.update({
+    id: '/mis-predios/tramites',
+    path: '/mis-predios/tramites',
+    getParentRoute: () => PublicoRouteRoute,
+  } as any)
+const PublicoMisPrediosVincularRoute =
+  PublicoMisPrediosVincularRouteImport.update({
+    id: '/mis-predios/vincular',
+    path: '/mis-predios/vincular',
+    getParentRoute: () => PublicoRouteRoute,
+  } as any)
 const PublicoMisTramitesIndexRoute = PublicoMisTramitesIndexRouteImport.update({
   id: '/mis-tramites/',
   path: '/mis-tramites/',
@@ -332,6 +359,10 @@ export interface FileRoutesByFullPath {
   '/personal/': typeof PersonalIndexRoute
   '/error/$codigo': typeof PublicoErrorCodigoRoute
   '/mis-consultas/$id': typeof PublicoMisConsultasIdRoute
+  '/mis-predios/alta': typeof PublicoMisPrediosAltaRoute
+  '/mis-predios/cambio-propietario': typeof PublicoMisPrediosCambioPropietarioRoute
+  '/mis-predios/tramites': typeof PublicoMisPrediosTramitesRoute
+  '/mis-predios/vincular': typeof PublicoMisPrediosVincularRoute
   '/mis-tramites/$folio': typeof PublicoMisTramitesFolioRoute
   '/servicios/$tipo': typeof PublicoServiciosTipoRoute
   '/v/$uuid': typeof PublicoVUuidRoute
@@ -379,6 +410,10 @@ export interface FileRoutesByTo {
   '/personal': typeof PersonalIndexRoute
   '/error/$codigo': typeof PublicoErrorCodigoRoute
   '/mis-consultas/$id': typeof PublicoMisConsultasIdRoute
+  '/mis-predios/alta': typeof PublicoMisPrediosAltaRoute
+  '/mis-predios/cambio-propietario': typeof PublicoMisPrediosCambioPropietarioRoute
+  '/mis-predios/tramites': typeof PublicoMisPrediosTramitesRoute
+  '/mis-predios/vincular': typeof PublicoMisPrediosVincularRoute
   '/mis-tramites/$folio': typeof PublicoMisTramitesFolioRoute
   '/servicios/$tipo': typeof PublicoServiciosTipoRoute
   '/v/$uuid': typeof PublicoVUuidRoute
@@ -430,6 +465,10 @@ export interface FileRoutesById {
   '/personal/': typeof PersonalIndexRoute
   '/_publico/error/$codigo': typeof PublicoErrorCodigoRoute
   '/_publico/mis-consultas/$id': typeof PublicoMisConsultasIdRoute
+  '/_publico/mis-predios/alta': typeof PublicoMisPrediosAltaRoute
+  '/_publico/mis-predios/cambio-propietario': typeof PublicoMisPrediosCambioPropietarioRoute
+  '/_publico/mis-predios/tramites': typeof PublicoMisPrediosTramitesRoute
+  '/_publico/mis-predios/vincular': typeof PublicoMisPrediosVincularRoute
   '/_publico/mis-tramites/$folio': typeof PublicoMisTramitesFolioRoute
   '/_publico/servicios/$tipo': typeof PublicoServiciosTipoRoute
   '/_publico/v/$uuid': typeof PublicoVUuidRoute
@@ -480,6 +519,10 @@ export interface FileRouteTypes {
     | '/personal/'
     | '/error/$codigo'
     | '/mis-consultas/$id'
+    | '/mis-predios/alta'
+    | '/mis-predios/cambio-propietario'
+    | '/mis-predios/tramites'
+    | '/mis-predios/vincular'
     | '/mis-tramites/$folio'
     | '/servicios/$tipo'
     | '/v/$uuid'
@@ -527,6 +570,10 @@ export interface FileRouteTypes {
     | '/personal'
     | '/error/$codigo'
     | '/mis-consultas/$id'
+    | '/mis-predios/alta'
+    | '/mis-predios/cambio-propietario'
+    | '/mis-predios/tramites'
+    | '/mis-predios/vincular'
     | '/mis-tramites/$folio'
     | '/servicios/$tipo'
     | '/v/$uuid'
@@ -577,6 +624,10 @@ export interface FileRouteTypes {
     | '/personal/'
     | '/_publico/error/$codigo'
     | '/_publico/mis-consultas/$id'
+    | '/_publico/mis-predios/alta'
+    | '/_publico/mis-predios/cambio-propietario'
+    | '/_publico/mis-predios/tramites'
+    | '/_publico/mis-predios/vincular'
     | '/_publico/mis-tramites/$folio'
     | '/_publico/servicios/$tipo'
     | '/_publico/v/$uuid'
@@ -846,6 +897,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PublicoMisConsultasIdRouteImport
       parentRoute: typeof PublicoRouteRoute
     }
+    '/_publico/mis-predios/alta': {
+      id: '/_publico/mis-predios/alta'
+      path: '/mis-predios/alta'
+      fullPath: '/mis-predios/alta'
+      preLoaderRoute: typeof PublicoMisPrediosAltaRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
+    '/_publico/mis-predios/cambio-propietario': {
+      id: '/_publico/mis-predios/cambio-propietario'
+      path: '/mis-predios/cambio-propietario'
+      fullPath: '/mis-predios/cambio-propietario'
+      preLoaderRoute: typeof PublicoMisPrediosCambioPropietarioRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
+    '/_publico/mis-predios/tramites': {
+      id: '/_publico/mis-predios/tramites'
+      path: '/mis-predios/tramites'
+      fullPath: '/mis-predios/tramites'
+      preLoaderRoute: typeof PublicoMisPrediosTramitesRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
+    '/_publico/mis-predios/vincular': {
+      id: '/_publico/mis-predios/vincular'
+      path: '/mis-predios/vincular'
+      fullPath: '/mis-predios/vincular'
+      preLoaderRoute: typeof PublicoMisPrediosVincularRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
     '/_publico/mis-tramites/': {
       id: '/_publico/mis-tramites/'
       path: '/mis-tramites'
@@ -970,6 +1049,10 @@ interface PublicoRouteRouteChildren {
   PublicoIndexRoute: typeof PublicoIndexRoute
   PublicoErrorCodigoRoute: typeof PublicoErrorCodigoRoute
   PublicoMisConsultasIdRoute: typeof PublicoMisConsultasIdRoute
+  PublicoMisPrediosAltaRoute: typeof PublicoMisPrediosAltaRoute
+  PublicoMisPrediosCambioPropietarioRoute: typeof PublicoMisPrediosCambioPropietarioRoute
+  PublicoMisPrediosTramitesRoute: typeof PublicoMisPrediosTramitesRoute
+  PublicoMisPrediosVincularRoute: typeof PublicoMisPrediosVincularRoute
   PublicoMisTramitesFolioRoute: typeof PublicoMisTramitesFolioRoute
   PublicoServiciosTipoRoute: typeof PublicoServiciosTipoRoute
   PublicoVUuidRoute: typeof PublicoVUuidRoute
@@ -996,6 +1079,11 @@ const PublicoRouteRouteChildren: PublicoRouteRouteChildren = {
   PublicoIndexRoute: PublicoIndexRoute,
   PublicoErrorCodigoRoute: PublicoErrorCodigoRoute,
   PublicoMisConsultasIdRoute: PublicoMisConsultasIdRoute,
+  PublicoMisPrediosAltaRoute: PublicoMisPrediosAltaRoute,
+  PublicoMisPrediosCambioPropietarioRoute:
+    PublicoMisPrediosCambioPropietarioRoute,
+  PublicoMisPrediosTramitesRoute: PublicoMisPrediosTramitesRoute,
+  PublicoMisPrediosVincularRoute: PublicoMisPrediosVincularRoute,
   PublicoMisTramitesFolioRoute: PublicoMisTramitesFolioRoute,
   PublicoServiciosTipoRoute: PublicoServiciosTipoRoute,
   PublicoVUuidRoute: PublicoVUuidRoute,

@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
 const permisosPorRol = {
@@ -24,11 +25,14 @@ for (const rol of ['GES', 'DIR', 'ADM'] as const) {
       vertical: nodo.scrollHeight > nodo.clientHeight,
     }))).toEqual({ horizontal: desbordaEnTelefono, vertical: false })
     const fondoClaro = await menu.evaluate((nodo) => getComputedStyle(nodo).backgroundColor)
+    await page.getByRole('button', { name: 'Accesibilidad', exact: true }).click()
     await page.getByRole('button', { name: 'Tema oscuro' }).click()
     await expect(page.locator('html')).toHaveClass(/dark/)
     await expect(menu).not.toHaveCSS('background-color', fondoClaro)
     await page.getByRole('button', { name: 'Agrandar texto' }).click()
     await expect(page.locator('html')).toHaveCSS('font-size', '18px')
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('button', { name: 'Accesibilidad', exact: true })).toBeFocused()
 
     await menu.focus()
     for (const enlace of await menu.getByRole('link').all()) {
@@ -49,7 +53,8 @@ for (const rol of ['GES', 'DIR', 'ADM'] as const) {
   })
 }
 
-test('#323, #686: Ayuda flota en la esquina inferior derecha de Personal y abre con el teclado la del personal', async ({ page }) => {
+test('#323, #686, #982 · Ayuda y Accesibilidad flotan en el backoffice', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: testInfo.project.name === 'telefono' ? 360 : 1280, height: 800 })
   await page.route('**/api/v1/sesiones/actual', (peticion) => peticion.fulfill({
     json: { rol: 'ADM', nombre: 'Personal demo', elevada: true, segundo_factor: true, tiene_efirma: false, permisos: permisosPorRol.ADM },
   }))
@@ -57,15 +62,32 @@ test('#323, #686: Ayuda flota en la esquina inferior derecha de Personal y abre 
   await page.goto('/personal')
   const barra = page.getByRole('banner')
   const ayuda = page.getByRole('link', { name: 'Ayuda', exact: true })
+  const acceso = page.getByRole('button', { name: 'Accesibilidad', exact: true })
   await expect(barra.getByRole('link', { name: 'Ayuda', exact: true })).toHaveCount(0)
+  await expect(barra.getByRole('button', { name: /Accesibilidad|Agrandar texto|Tema oscuro/ })).toHaveCount(0)
   await expect(ayuda).toHaveAttribute('href', '/personal/ayuda')
-  await expect(ayuda).toHaveCSS('position', 'fixed')
+  const flotantes = ayuda.locator('..')
+  await expect(flotantes).toHaveCSS('position', 'fixed')
   const margen = page.viewportSize()!.width >= 640 ? '24px' : '16px'
-  await expect(ayuda).toHaveCSS('right', margen)
-  await expect(ayuda).toHaveCSS('bottom', margen)
+  await expect(flotantes).toHaveCSS('right', margen)
+  await expect(flotantes).toHaveCSS('bottom', margen)
+  const caja = (await acceso.boundingBox())!
+  expect(caja.x + caja.width).toBeLessThan((await ayuda.boundingBox())!.x)
+  await acceso.click()
+  const opciones = page.getByRole('dialog', { name: 'Accesibilidad' })
+  await opciones.getByRole('button', { name: 'Agrandar texto' }).click()
+  await expect(page.locator('html')).toHaveCSS('font-size', '18px')
+  const { violations } = await new AxeBuilder({ page }).include('[role="dialog"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  expect(violations.map(({ id, nodes }) => [id, nodes.map(({ target }) => target)])).toEqual([])
+  await page.keyboard.press('Escape')
+  await expect(acceso).toBeFocused()
   await ayuda.focus()
   await expect(ayuda).toBeFocused()
   await expect(ayuda).toHaveCSS('outline-width', '2px')
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL((url) => url.pathname === '/personal/ayuda')
+  await expect(acceso).toBeVisible()
+  await expect(ayuda).toHaveCount(0)
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(page.locator('html')).toHaveCSS('font-size', '18px')
 })

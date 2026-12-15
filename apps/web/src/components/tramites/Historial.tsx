@@ -47,7 +47,7 @@ export function LineaTiempo({ pasos }: { pasos: PasoHistorial[] }) {
               <p className="text-sd text-muted-foreground">{formatoFecha(p.fecha)}</p>
               {/* Siempre presente («—» sin dato) para que la línea del tiempo no brinque cuando llega. */}
               <p className="text-sd text-muted-foreground">{p.quien ? `por ${p.quien}` : '—'}</p>
-              {p.motivo && <p className="mt-1 wrap-anywhere text-sd">{p.motivo}</p>}
+              {p.motivo && <p className="mt-1 whitespace-pre-line wrap-anywhere text-sd">{p.motivo}</p>}
             </div>
           </li>
         ))}
@@ -61,6 +61,8 @@ export const pasosDeEventos = (eventos: EventoTramiteOutput[]): PasoHistorial[] 
 
 // Un Director que regresa el caso al Gestor es trabajo interno: el ciudadano no hizo nada ni tiene que hacer nada.
 const devolucionInterna = (e: EventoTramiteOutput) => e.de === 'por_autorizar' && (e.a === 'pagado' || e.a === 'en_revision')
+// El trámite pasa solo a revisión cuando el ciudadano envía sus documentos: «En revisión por ti» haría creer que él revisa.
+const sinAutor = (e: EventoTramiteOutput) => e.a === 'en_revision' && e.quien === 'Solicitante'
 // Solo estos pasos le dicen al ciudadano por qué; los demás motivos son notas del personal.
 const CON_MOTIVO = ['observaciones', 'rechazado', 'cancelado', 'vencido']
 
@@ -79,7 +81,7 @@ export function pasosCiudadano(eventos: EventoTramiteOutput[]): PasoHistorial[] 
       clave: `e-${e.creado_en}-${i}`,
       titulo: estadoTramite(e.a).etiqueta,
       fecha: e.creado_en,
-      quien: e.quien === 'Solicitante' ? 'ti' : e.quien ?? null,
+      quien: sinAutor(e) ? null : e.quien === 'Solicitante' ? 'ti' : (e.quien ?? null),
       motivo: CON_MOTIVO.includes(e.a) ? e.motivo : null,
     })
   })

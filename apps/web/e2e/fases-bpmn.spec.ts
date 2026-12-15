@@ -32,7 +32,7 @@ const caso = {
   causa_baja: null,
   falta_aceptar: false,
   visitas: [],
-  tipos_documento: [{ clave: 'CROQUIS', nombre: 'Croquis' }],
+  tipos_documento: [{ clave: 'CROQUIS', nombre: 'Croquis de localización del predio municipal, ejido o institución pública' }],
 }
 
 test('RF-CAS-01/02 · el Gestor toma el caso y pide un documento', async ({ page }) => {
@@ -52,6 +52,11 @@ test('RF-CAS-01/02 · el Gestor toma el caso y pide un documento', async ({ page
   await page.getByRole('button', { name: 'Pedir documento' }).click()
   await page.getByRole('combobox', { name: 'Documento' }).click()
   await page.getByRole('option', { name: 'Croquis' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Pedir un documento' })
+  expect(await dialogo.evaluate((nodo) => nodo.scrollWidth <= nodo.clientWidth)).toBe(true)
+  const valor = dialogo.getByRole('combobox', { name: 'Documento' }).locator('[data-slot=select-value]')
+  expect(await valor.evaluate((nodo) => nodo.scrollHeight <= nodo.clientHeight && nodo.scrollWidth <= nodo.clientWidth)).toBe(true)
+  await expect(dialogo.getByRole('button', { name: 'Pedir', exact: true })).toBeInViewport()
   await page.getByLabel('Para qué se necesita').fill('Para ubicarlo')
   await page.getByRole('button', { name: 'Pedir', exact: true }).click()
   await expect(page.getByText('Documento pedido')).toBeVisible()
@@ -444,6 +449,7 @@ test('RF-TRA-11 · los números de la captura no aceptan letras ni signos y no s
   await page.goto(`/personal/bandeja/${FOLIO}`)
   const [anio, area, niveles] = [page.locator('#anio-0'), page.locator('#area-0'), page.locator('#niv-0')]
   const guardar = page.getByRole('button', { name: 'Guardar captura' })
+  await expect(area.locator('..').getByText('m²', { exact: true })).toBeVisible()
   await expect(area).toHaveValue('307.57')
 
   await area.fill('')

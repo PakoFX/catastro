@@ -64,7 +64,7 @@ function Bitacora() {
           <TabsTrigger value="solicitudes">Solicitudes HTTP</TabsTrigger>
           <TabsTrigger value="accesos">Accesos</TabsTrigger>
         </TabsList>
-        <TabsContent value={b.vista} className="flex min-w-0 flex-col gap-6">
+        <TabsContent value={b.vista} className="flex min-w-0 flex-col gap-4">
           {b.vista === 'accesos' && <AccesosSospechosos />}
           <BarraFiltros>
             {b.vista === 'cambios' ? (
@@ -106,9 +106,10 @@ function Bitacora() {
             )}
             <CampoFecha id="f-desde" etiqueta="Desde" valor={b.desde} onCambiar={(desde) => filtrar({ desde })} />
             <CampoFecha id="f-hasta" etiqueta="Hasta" valor={b.hasta} onCambiar={(hasta) => filtrar({ hasta })} />
-            <FiltroUsuario onCambiar={(usuario) => filtrar({ usuario })} />
+            {b.usuario != null
+              ? <AvisoUsuario usuario={b.usuario} onQuitar={() => filtrar({ usuario: undefined })} />
+              : <FiltroUsuario onCambiar={(usuario) => filtrar({ usuario })} />}
           </BarraFiltros>
-          <AvisoUsuario usuario={b.usuario} onQuitar={() => filtrar({ usuario: undefined })} />
           {b.vista === 'cambios' && <VerificarCadena />}
           {b.vista === 'cambios' ? (
             <TablaCambios filtros={{ entidad: b.entidad, desde: b.desde, hasta: b.hasta, usuario: b.usuario, pagina: b.pagina }} onPagina={pagina} />

@@ -1,7 +1,7 @@
 import { Outlet, createFileRoute } from '@tanstack/react-router'
 
 import { PaginaError } from '@/components/errores/PaginaError'
-import { BotonAyuda } from '@/components/marco/BotonAyuda'
+import { ControlesAsistencia } from '@/components/marco/ControlesAsistencia'
 import { BarraPersonal } from '@/components/personal/BarraPersonal'
 import { MenuPersonal } from '@/components/personal/MenuPersonal'
 import { exigirPersonal } from '@/lib/sesion-guardia'
@@ -26,16 +26,15 @@ function Personal() {
       <BarraPersonal rol={sesion.rol} permisos={sesion.permisos} />
       <div className="flex flex-1 flex-col lg:flex-row">
         <MenuPersonal permisos={sesion.permisos} />
-        {/* relative: las pantallas de mapa (visor) lo llenan con absolute inset-0. #649: pb-16 deja bajar lo último de la
-          pantalla por encima del botón de Ayuda; en teléfono el pie se aparta a la izquierda del botón. */}
-        <main id="contenido" className="relative min-w-0 flex-1 px-4 pt-8 pb-16 sm:px-8">
+        {/* El relleno inferior deja desplazar el final del contenido por encima de los dos botones flotantes. */}
+        <main id="contenido" className="relative min-w-0 flex-1 px-4 pt-8 pb-20 sm:px-8">
           <Outlet />
         </main>
       </div>
-      <footer className="bg-footer-surface py-2 pr-20 pl-4 text-center text-sd font-semibold text-white sm:px-4">
+      <footer className="bg-footer-surface px-20 py-3 text-center text-sd font-semibold wrap-anywhere text-white">
         <p>PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL</p>
       </footer>
-      <BotonAyuda flotante />
+      <ControlesAsistencia />
     </div>
   )
 }

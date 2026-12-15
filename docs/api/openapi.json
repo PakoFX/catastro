@@ -6,7 +6,7 @@
     "license": {
       "name": "Uso académico"
     },
-    "version": "1.4.0"
+    "version": "1.5.0"
   },
   "paths": {
     "/api/v1/consultas": {
@@ -1556,6 +1556,69 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ColoniaMapa"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/manzanas/en-punto": {
+      "get": {
+        "tags": [
+          "mapa"
+        ],
+        "summary": "La manzana de un punto (la que lo contiene o la que queda a 15 m o menos), para llenarla sola al marcar el terreno en el alta. Público.",
+        "operationId": "manzana_en_punto",
+        "parameters": [
+          {
+            "name": "lng",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            },
+            "example": -94.4358
+          },
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            },
+            "example": 18.1401
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManzanaEnPunto"
                 }
               }
             }
@@ -8134,7 +8197,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "El solicitante quita un documento que subió, antes de enviar el expediente a revisión (#635).\nSolo lo que espera en «pendiente» de un trámite en «recibido»; para cambiarlo basta con subir otro del mismo tipo.\nPermiso `documento:subir:propios`.",
+        "summary": "El solicitante quita un documento que subió, antes de enviar el expediente a revisión (#635).\nSolo lo que espera en «pendiente» de un trámite en «recibido» u «observaciones» (#993); para cambiarlo basta con subir otro del mismo tipo.\nPermiso `documento:subir:propios`.",
         "operationId": "quitar_documento",
         "parameters": [
           {
@@ -8769,7 +8832,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "El solicitante manda su expediente a revisión (DIO-11): pasa de «recibido» a «en revisión».\nSolo con los documentos obligatorios completos y, en la constancia, con la solicitud aceptada.\nHasta entonces puede subir opcionales y cancelar. Permiso `documento:subir:propios`.",
+        "summary": "El solicitante manda su expediente a revisión (DIO-11): pasa de «recibido» u «observaciones» (#993) a «en revisión».\nSolo con los documentos obligatorios completos y, en la constancia, con la solicitud aceptada.\nLa constancia sin documentos que revisar sigue sola a «por pagar» o, si el predio es exento, a «por autorizar»; 409 si el predio debe predial (#986).\nHasta entonces puede subir opcionales y cancelar. Permiso `documento:subir:propios`.",
         "operationId": "enviar_a_revision",
         "parameters": [
           {
@@ -8824,7 +8887,7 @@
             }
           },
           "409": {
-            "description": "Faltan documentos obligatorios, falta aceptar la constancia o ya no está en «recibido»",
+            "description": "Faltan documentos obligatorios, falta aceptar la constancia o ya no está en «recibido» ni en «observaciones»",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -14890,6 +14953,14 @@
               "$ref": "#/components/schemas/MensajeConsulta"
             }
           }
+        }
+      },
+      "ManzanaEnPunto": {
+        "type": "object",
+        "description": "La manzana del catastro donde cae un punto, para llenarla sola en el alta.",
+        "required": ["numero"],
+        "properties": {
+          "numero": { "type": "string", "description": "Número de la manzana en su región, de tres dígitos (como lo muestra el mapa: «Mz 025»).", "example": "025" }
         }
       },
       "MensajeConsulta": {

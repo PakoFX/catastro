@@ -2,8 +2,8 @@ import { expect, test, type Page } from '@playwright/test'
 
 import { datosCuenta } from './datos-cuenta'
 
-// #958 · RF-CTA-16: la cuenta que no ha entregado su INE solo usa «Mi identidad», el verificador, la Ayuda y los avisos
-// legales; cualquier otra página la regresa a «Mi identidad». Ya entregada, navega. API simulada (page.route), sin base.
+// #958, #973 · RF-CTA-16: la cuenta que no ha entregado su INE solo usa «Mi identidad» (y la verificación por QR);
+// cualquier otra página la regresa a «Mi identidad». Ya entregada, navega. API simulada (page.route), sin base.
 
 const ciudadano = {
   rol: 'CIU',
@@ -60,7 +60,7 @@ test('#958 · sin INE, al iniciar sesión llega a «Mi identidad» con el aviso 
   await expect(page.getByRole('main').getByRole('link', { name: /^(Regresar|Inicio)$/ })).toHaveCount(0)
 })
 
-for (const ruta of ['/', '/mis-predios', '/mis-tramites', '/recibos', '/mis-consultas']) {
+for (const ruta of ['/', '/mis-predios', '/mis-tramites', '/recibos', '/mis-consultas', '/verificar', '/ayuda', '/privacidad', '/servicios/cedula']) {
   test(`#958 · sin INE, escribir ${ruta} regresa a «Mi identidad»`, async ({ page }) => {
     await simular(page)
     await page.goto(ruta)
@@ -69,24 +69,19 @@ for (const ruta of ['/', '/mis-predios', '/mis-tramites', '/recibos', '/mis-cons
   })
 }
 
-test('#958 · sin INE, el encabezado solo deja «Verificar documento» y «Mi identidad»', async ({ page }) => {
+test('#973 · sin INE, solo se ven «Mi identidad» y la cuenta: sin menú, buscador, avisos, asistente ni enlaces del pie', async ({ page }) => {
   await simular(page)
   await page.goto('/identidad')
-  await expect(principal(page).getByRole('link', { name: 'Mi identidad' })).toBeVisible()
-  await expect(principal(page).getByRole('link', { name: 'Verificar documento' })).toBeVisible()
-  for (const nombre of ['Inicio', 'Mis predios', 'Mis trámites', 'Hablar con un Gestor', 'Mis recibos']) {
-    await expect(principal(page).getByRole('link', { name: nombre, exact: true })).toHaveCount(0)
-  }
+  await expect(aviso(page)).toBeVisible()
+  await expect(principal(page).getByRole('link')).toHaveText(['Mi identidad'])
+  await expect(page.getByRole('link', { name: /Ir al inicio/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Buscar' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Notificaciones/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '¿Te ayudo?' })).toHaveCount(0)
+  await expect(page.getByRole('contentinfo').getByRole('link', { name: /Preguntas frecuentes|Verificar un documento|Aviso de privacidad/ })).toHaveCount(0)
+  await expect(page.getByRole('banner').getByTitle('Demo Ciudadano')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cerrar sesión' })).toBeVisible()
 })
-
-for (const [ruta, titulo] of [['/verificar', 'Verificar documento'], ['/ayuda', 'Preguntas Frecuentes']] as const) {
-  test(`#958 · sin INE, ${ruta} sigue abierta`, async ({ page }) => {
-    await simular(page)
-    await page.goto(ruta)
-    await expect(page.getByRole('heading', { name: titulo, level: 1 })).toBeVisible({ timeout: 15_000 })
-    await expect(page).toHaveURL((u) => u.pathname === ruta)
-  })
-}
 
 test('#958 · al subir la INE ya navega, y los trámites piden esperar la validación', async ({ page }) => {
   await simular(page)
@@ -94,6 +89,7 @@ test('#958 · al subir la INE ya navega, y los trámites piden esperar la valida
   await page.getByRole('button', { name: 'Subir Identificación oficial' }).click()
   await page.locator('input[accept=".pdf,application/pdf"]').setInputFiles({ name: 'ine.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n% ine\n') })
   await expect(aviso(page)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '¿Te ayudo?' })).toBeVisible()
   await principal(page).getByRole('link', { name: 'Mis trámites' }).click()
   await expect(page).toHaveURL((u) => u.pathname === '/mis-tramites')
   await expect(page.getByRole('heading', { name: 'Antes valida tu identidad' })).toBeVisible()

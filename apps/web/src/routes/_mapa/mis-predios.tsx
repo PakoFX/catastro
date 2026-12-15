@@ -1,6 +1,6 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { Link, createFileRoute, redirect } from '@tanstack/react-router'
+import { ArrowRight, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { z } from 'zod'
@@ -9,23 +9,19 @@ import { RequiereIdentidad } from '@/components/acceso/IdentidadPrimero'
 import { MapaPredios } from '@/components/mapa/MapaPredios'
 import { AccionesMisPredios } from '@/components/predios/AccionesMisPredios'
 import { AvisoOposiciones } from '@/components/predios/AvisoOposiciones'
-import { AvisoTramiteElegido } from '@/components/predios/AvisoTramiteElegido'
 import { PermisosDeMisPredios, SeguirPredio } from '@/components/predios/PrediosAjenos'
 import { FichaPredio } from '@/components/predios/FichaPredio'
 import { HistorialDelPredio } from '@/components/predios/HistorialDelPredio'
 import { ListaMisPredios } from '@/components/predios/ListaMisPredios'
-import { TramitesDelPredio } from '@/components/predios/TramitesDelPredio'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { getMiIdentidadQueryKey } from '@/lib/api/endpoints/cuentas/cuentas'
-import { getMisGeometriasQueryKey, getMisGeometriasQueryOptions } from '@/lib/api/endpoints/mapa/mapa'
-import { getFichaQueryOptions, getMisPrediosQueryKey, getMisPrediosQueryOptions } from '@/lib/api/endpoints/predios/predios'
-import type { DetalleTramiteOutput, MiPredioOutput } from '@/lib/api/modelos'
+import { getMisGeometriasQueryOptions } from '@/lib/api/endpoints/mapa/mapa'
+import { getFichaQueryOptions, getMisPrediosQueryOptions } from '@/lib/api/endpoints/predios/predios'
+import type { DetalleTramiteOutput } from '@/lib/api/modelos'
 import { accionPredio } from '@/lib/asistente'
-import { tipoServicio } from '@/lib/fichas-servicios'
+import { servicioDelPredio } from '@/lib/fichas-servicios'
 import { useConsultaMedios } from '@/lib/pantalla'
-import { PERMISOS_MIS_PREDIOS, puedeAbrirServicio } from '@/lib/roles'
-import { consultaSesion } from '@/lib/sesion'
+import { PERMISOS_MIS_PREDIOS } from '@/lib/roles'
 import { exigirSesion } from '@/lib/sesion-guardia'
 import { cn } from '@/lib/utils'
 
@@ -33,16 +29,25 @@ import { cn } from '@/lib/utils'
 const MARGEN_ANCHO = { top: 0, right: 0, bottom: 0, left: 432 }
 const MARGEN_ANGOSTO = { top: 0, right: 0, bottom: 280, left: 0 }
 const vistaPredio = z.enum(['ficha', 'tramites', 'historial', 'seguimiento'])
+const PANTALLA_ACCION = { alta: '/mis-predios/alta', vincular: '/mis-predios/vincular', compra: '/mis-predios/cambio-propietario' } as const
 
 export const Route = createFileRoute('/_mapa/mis-predios')({
   validateSearch: z.object({
     predio: z.uuid().optional().catch(undefined),
-    tipo: tipoServicio.optional().catch(undefined),
+    tipo: servicioDelPredio.optional().catch(undefined),
     vista: vistaPredio.optional().catch(undefined),
-    // #955: el asistente llega con la acción que la persona eligió y se abre sola.
+    // #955: el asistente y los enlaces guardados llegan con la acción; cada una tiene su pantalla.
     accion: accionPredio.optional().catch(undefined),
   }),
-  beforeLoad: ({ context, location }) => exigirSesion(context.queryClient, location.href, PERMISOS_MIS_PREDIOS),
+  beforeLoad: async ({ context, location, search }) => {
+    const sesion = await exigirSesion(context.queryClient, location.href, PERMISOS_MIS_PREDIOS)
+    if (search.accion) throw redirect({ to: PANTALLA_ACCION[search.accion], replace: true })
+    // Los enlaces guardados que abrían el panel llevan a la página de trámites.
+    if (search.tipo || search.vista === 'tramites') {
+      throw redirect({ to: '/mis-predios/tramites', search: { predio: search.predio, tipo: search.tipo }, replace: true })
+    }
+    return sesion
+  },
   head: () => ({ meta: [{ title: 'Mis predios · Catastro Coatzacoalcos' }] }),
   // RF-CTA-16: sin validar la identidad, la cuenta ciudadana ve «Antes valida tu identidad».
   component: () => (
@@ -53,11 +58,9 @@ export const Route = createFileRoute('/_mapa/mis-predios')({
 })
 
 function MisPredios() {
-  const { predio, tipo: servicio, vista, accion } = Route.useSearch()
+  const { predio, vista } = Route.useSearch()
   const navegar = Route.useNavigate()
-  const queryClient = useQueryClient()
   const { sesion } = Route.useRouteContext()
-  const tipo = servicio && puedeAbrirServicio(sesion, servicio) ? servicio : undefined
   const [panelVisible, mostrarPanel] = useState(true)
   const ancho = useConsultaMedios('(min-width: 64rem)')
   const lista = useQuery(getMisPrediosQueryOptions())
@@ -67,23 +70,14 @@ function MisPredios() {
   const puedeAgregar = sesion.permisos.includes('tramite:solicitar:propios') || sesion.permisos.includes('predio:vincular:propios')
   // La API de seguimientos exige ver predios propios y reserva la solicitud a personas morales.
   const puedeSeguir = vePrediosPropios && sesion.rol === 'MOR'
-  // Al llegar desde una ficha pública se espera que la persona elija el predio; si solo tiene uno, ya va elegido (#955).
-  const seleccionado = predio ?? (tipo ? (predios?.length === 1 ? predios[0]?.uuid : undefined) : predios?.[0]?.uuid)
-  const vistaActual = vista === 'seguimiento' && !puedeSeguir ? 'ficha' : vista ?? 'ficha'
-  const ficha = useQuery({ ...getFichaQueryOptions(seleccionado ?? ''), enabled: !!seleccionado && !tipo })
+  const seleccionado = predio ?? predios?.[0]?.uuid
+  const vistaActual = vista === 'tramites' || (vista === 'seguimiento' && !puedeSeguir) ? 'ficha' : vista ?? 'ficha'
+  const ficha = useQuery({ ...getFichaQueryOptions(seleccionado ?? ''), enabled: !!seleccionado })
   const seleccionar = (uuid: string) => navegar({ search: (s) => ({ ...s, predio: uuid }), replace: true })
 
   function iniciado(t: DetalleTramiteOutput) {
-    toast.success(`Trámite ${t.folio} recibido; ahora sube tus documentos`)
+    toast.success(`Trámite ${t.folio} recibido; ${t.requisitos.length > 0 ? 'ahora sube tus documentos' : 'ahora acéptalo y envíalo'}`)
     navegar({ to: '/mis-tramites/$folio', params: { folio: t.folio } })
-  }
-
-  async function vinculado(p: MiPredioOutput) {
-    // Vincular puede probar la identidad: sin refrescarla, el aviso «valida tu identidad» se quedaba hasta recargar.
-    const claves = [getMisPrediosQueryKey(), getMisGeometriasQueryKey(), getMiIdentidadQueryKey(), consultaSesion().queryKey]
-    await Promise.all(claves.map((queryKey) => queryClient.invalidateQueries({ queryKey })))
-    seleccionar(p.uuid)
-    toast.success('Predio vinculado')
   }
 
   return (
@@ -94,14 +88,7 @@ function MisPredios() {
         onSeleccionar={seleccionar}
         margen={ancho ? MARGEN_ANCHO : MARGEN_ANGOSTO}
       />
-      <AccionesMisPredios
-        rol={sesion.rol}
-        permisos={sesion.permisos}
-        abrir={accion}
-        onAbierta={() => navegar({ search: (s) => ({ ...s, accion: undefined }), replace: true })}
-        onSolicitado={iniciado}
-        onVinculado={vinculado}
-      />
+      <AccionesMisPredios rol={sesion.rol} permisos={sesion.permisos} onSolicitado={iniciado} />
       {/* Capa transparente: deja pasar el ratón al mapa salvo sobre el panel. En el teléfono deja ver el crédito de INEGI. */}
       <div className="pointer-events-none absolute inset-0 row-start-1 row-end-2 z-10 flex flex-col justify-end p-2 pb-8 lg:justify-start lg:p-4">
         <section
@@ -129,7 +116,6 @@ function MisPredios() {
           </header>
 
           <div id="contenido-mis-predios" className={panelVisible ? 'mt-4 flex flex-col gap-4' : 'hidden'}>
-          {tipo && <AvisoTramiteElegido tipo={tipo} />}
           {vePrediosPropios && <>
             <AvisoOposiciones />
             <PermisosDeMisPredios />
@@ -146,14 +132,15 @@ function MisPredios() {
                 puedeAgregar={puedeAgregar} onSeleccionar={seleccionar} />
             )}
           </div>
-          {tipo && seleccionado && (
-            <TramitesDelPredio predio={seleccionado} predios={predios ?? []} permisos={sesion.permisos} onSolicitado={iniciado} elegido={tipo} />
+          {seleccionado && predios?.some((p) => p.uuid === seleccionado) && (
+            <Button asChild variant="outline" className="w-full justify-between">
+              <Link to="/mis-predios/tramites" search={{ predio: seleccionado }}>Trámites del predio <ArrowRight aria-hidden /></Link>
+            </Button>
           )}
-          {!tipo && (seleccionado || puedeSeguir) && (
+          {(seleccionado || puedeSeguir) && (
             <Tabs value={vistaActual} onValueChange={(v) => navegar({ search: (s) => ({ ...s, vista: vistaPredio.parse(v) }) })}>
               <TabsList aria-label="Vistas de Mis predios" className="w-full justify-start overflow-x-auto [&_[role=tab]]:shrink-0 [&_[role=tab]]:text-foreground">
                 <TabsTrigger value="ficha" disabled={!seleccionado}>Ficha</TabsTrigger>
-                <TabsTrigger value="tramites" disabled={!seleccionado}>Trámites</TabsTrigger>
                 <TabsTrigger value="historial" disabled={!seleccionado}>Historial</TabsTrigger>
                 {puedeSeguir && <TabsTrigger value="seguimiento">Seguimiento</TabsTrigger>}
               </TabsList>
@@ -165,10 +152,6 @@ function MisPredios() {
                     ) : (
                       <FichaPredio ficha={ficha.data?.data} />
                     )}
-                  </TabsContent>
-                  <TabsContent value="tramites">
-                    <h2 className="sr-only">Trámites del predio</h2>
-                    <TramitesDelPredio predio={seleccionado} predios={predios ?? []} permisos={sesion.permisos} onSolicitado={iniciado} />
                   </TabsContent>
                   <TabsContent value="historial" forceMount className="data-[state=inactive]:hidden">
                     <HistorialDelPredio predio={seleccionado} visible={vistaActual === 'historial'} />

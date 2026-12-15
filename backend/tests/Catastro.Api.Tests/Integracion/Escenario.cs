@@ -202,15 +202,38 @@ public static class Escenario
         return Catastro.Api.Infra.LlaveLocal.DesdeArchivo(ruta, kid);
     }
 
-    /// <summary>DIO-11: el solicitante manda su expediente a revisión; devuelve el trámite ya «en revisión».</summary>
-    public static async Task<JsonElement> EnviarARevision(HttpClient solicitante, string folio)
+    /// <summary>Agrega un requisito opcional solo a ese trámite (#989: la cédula de una persona física no trae ninguno).</summary>
+    public static Task AgregarOpcional(string folio, string clave) => Sql(
+        """
+        INSERT INTO tramites.requisito_del_tramite (tramite_id, tipo_documento_id, obligatorio)
+        SELECT t.tramite_id, d.tipo_documento_id, false FROM tramites.tramite t, catalogo.tipo_documento d
+         WHERE t.folio = @folio AND d.clave = @clave
+        """,
+        new { folio, clave });
+
+    /// <summary>
+    /// #986: un trámite creado antes del cambio conserva la INE entre sus requisitos; los nuevos ya no la piden.
+    /// </summary>
+    public static Task ConIne(string folio) => Sql(
+        """
+        INSERT INTO tramites.requisito_del_tramite (tramite_id, tipo_documento_id, tipo_persona, obligatorio)
+        SELECT t.tramite_id, d.tipo_documento_id, 'fisica', true FROM tramites.tramite t, catalogo.tipo_documento d
+         WHERE t.folio = @folio AND d.clave = 'INE'
+        """,
+        new { folio });
+
+    /// <summary>
+    /// DIO-11: el solicitante manda su expediente a revisión; devuelve el trámite ya «en revisión», o en
+    /// <paramref name="queda"/> si no hay documentos que revisar (#986).
+    /// </summary>
+    public static async Task<JsonElement> EnviarARevision(HttpClient solicitante, string folio, string queda = "en_revision")
     {
         ArgumentNullException.ThrowIfNull(solicitante);
         var r = await solicitante.PostAsync(new Uri($"/api/v1/tramites/{folio}/enviar-revision", UriKind.Relative), null);
         var texto = await r.Content.ReadAsStringAsync();
         Assert.True(r.IsSuccessStatusCode, texto);
         var t = JsonElement.Parse(texto);
-        Assert.Equal("en_revision", t.GetProperty("estado").GetString());
+        Assert.Equal(queda, t.GetProperty("estado").GetString());
         return t;
     }
 

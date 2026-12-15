@@ -5,6 +5,7 @@ using Catastro.Api.Dominio.Tramites;
 using Catastro.Api.Infra;
 using Catastro.Api.Infra.Postgres;
 using Catastro.Core;
+using Catastro.Core.Tramites;
 using Dapper;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -86,6 +87,45 @@ public sealed class AcusePruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.OK, ev);
         Assert.Equal(("vigente", "acuse", acuse.Folio), (v.GetProperty("resultado").GetString(), v.GetProperty("tipo").GetString(), v.GetProperty("folio").GetString()));
         Assert.Equal(JsonValueKind.Null, v.GetProperty("vigente_hasta").ValueKind);
+    }
+
+    /// <summary>
+    /// #992: la condición larga de un requisito (la del plano topográfico del alta) aplastaba la columna «Documento»: las
+    /// letras se encimaban y la lista se iba a otra hoja. Con el ancho repartido, el acuse cabe en una.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Tra_03_UnaCondicionLargaNoAplastaLosNombresDeLosDocumentos()
+    {
+        var datos = new DatosAcuse(
+            new TramiteId(1), "CAT-2026-000001", TipoTramite.Alta, new DateTimeOffset(2026, 12, 14, 18, 0, 0, TimeSpan.Zero), new DateOnly(2027, 1, 15),
+            null, null, "Avenida Ignacio Zaragoza 404", "Centro", "DEMO CIU", "DEMO CIU", null);
+        Requisito[] requisitos =
+        [
+            new("ACTA_CONSTITUTIVA", "Acta constitutiva", true, null),
+            new("CROQUIS", "Croquis de localización", true, null),
+            new("DOCUMENTO_EXENTO", "Documento que acredita el bien municipal, ejido o institución", true, null),
+            new("ESCRITURA", "Escritura o título de propiedad", true, null),
+            new("INE", "Identificación oficial (INE)", true, null),
+            new("PODER", "Poder notarial del representante legal", true, null),
+            new("CARTA_PODER", "Instrumento público o carta poder notariada", false, "Solo si el predio es de otra persona: instrumento público o carta poder notariada"),
+            new("PLANO_TOPOGRAFICO", "Plano topográfico con cuadro de construcción", false,
+                "Con vértices en coordenadas UTM, rumbos, distancias y colindancias. PDF, JPG o PNG. Si no lo tienes, las medidas se toman en la visita."),
+        ];
+        var pdf = await new Typst(NullLogger<Typst>.Instance).Acuse(
+            EmisorAcuses.Formato(datos, requisitos, "ACU-CAT-2026-000001", "https://ejemplo/verificar", "kid"));
+        Assert.Contains("/Count 1/", System.Text.Encoding.Latin1.GetString(pdf), StringComparison.Ordinal);
+    }
+
+    /// <summary>#986: la constancia de una persona física no pide documentos; el acuse lo dice en lugar de una tabla vacía.</summary>
+    [Fact]
+    public async Task Rf_Tra_03_ElAcuseSinDocumentosSeImprime()
+    {
+        var datos = new DatosAcuse(
+            new TramiteId(1), "CAT-2026-000001", TipoTramite.NoAdeudo, new DateTimeOffset(2026, 12, 14, 18, 0, 0, TimeSpan.Zero), new DateOnly(2027, 1, 15),
+            null, null, "Avenida Ignacio Zaragoza 404", "Centro", "DEMO CIU", "DEMO CIU", null);
+        var pdf = await new Typst(NullLogger<Typst>.Instance).Acuse(
+            EmisorAcuses.Formato(datos, [], "ACU-CAT-2026-000001", "https://ejemplo/verificar", "kid"));
+        Assert.Contains("/Count 1/", System.Text.Encoding.Latin1.GetString(pdf), StringComparison.Ordinal);
     }
 
     /// <summary>#677: el alta y los movimientos también encolan su acuse, y sale con el nombre del trámite y sin clave si no la hay.</summary>

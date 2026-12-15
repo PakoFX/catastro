@@ -101,7 +101,7 @@ public sealed partial class PgTx : IRepoTramites
 
     /// <summary>
     /// #858: cuántos requisitos tienen como último archivo uno que corrige a otro rechazado y que nadie ha revisado. Así el
-    /// Gestor sabe que el solicitante ya respondió. Para GES, DIR y ADM.
+    /// Gestor sabe que el solicitante ya respondió. Lo que espera en «pendiente» no cuenta: todavía no lo envía (#993). Para GES, DIR y ADM.
     /// </summary>
     private const string Corregidos =
         """
@@ -110,7 +110,7 @@ public sealed partial class PgTx : IRepoTramites
               FROM (SELECT DISTINCT ON (d.tipo_documento_id) d.documento_id, d.tipo_documento_id, d.estado
                       FROM tramites.documento d WHERE d.tramite_id = t.tramite_id
                      ORDER BY d.tipo_documento_id, d.documento_id DESC) v
-             WHERE v.estado IN ('pendiente', 'validando', 'en_revision_manual')
+             WHERE v.estado IN ('validando', 'en_revision_manual')
                AND EXISTS (SELECT 1 FROM tramites.documento a
                             WHERE a.tramite_id = t.tramite_id AND a.tipo_documento_id = v.tipo_documento_id
                               AND a.documento_id < v.documento_id AND a.estado = 'rechazado')

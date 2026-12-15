@@ -75,26 +75,28 @@ public sealed class VencimientosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
             "SELECT EXISTS (SELECT 1 FROM auditoria.cola_trabajo WHERE tipo = @tipo AND (payload->>@campo)::bigint = @valor)",
             new { tipo, campo, valor });
 
-        // 1. Al registrarse, un tipo con vigencia guarda su último día y programa su revisión. Se prueba con la carta
-        //    poder (opcional en la cédula) y una vigencia temporal en el catálogo.
-        await c.ExecuteAsync("UPDATE catalogo.tipo_documento SET vigencia_dias = 30 WHERE clave = 'CARTA_PODER'");
+        // 1. Al registrarse, un tipo con vigencia guarda su último día y programa su revisión. Se prueba con un
+        //    plano opcional y una vigencia temporal en el catálogo.
+        await Escenario.AgregarOpcional(folio, "PLANO_TOPOGRAFICO");
+        await c.ExecuteAsync("UPDATE catalogo.tipo_documento SET vigencia_dias = 30 WHERE clave = 'PLANO_TOPOGRAFICO'");
         try
         {
-            t = await Subir(ca, folio, "CARTA_PODER");
+            t = await Subir(ca, folio, "PLANO_TOPOGRAFICO");
         }
         finally
         {
-            await c.ExecuteAsync("UPDATE catalogo.tipo_documento SET vigencia_dias = NULL WHERE clave = 'CARTA_PODER'");
+            await c.ExecuteAsync("UPDATE catalogo.tipo_documento SET vigencia_dias = NULL WHERE clave = 'PLANO_TOPOGRAFICO'");
         }
-        var carta = IdDe(t, "CARTA_PODER");
+        var plano = IdDe(t, "PLANO_TOPOGRAFICO");
         Assert.True(await c.ExecuteScalarAsync<bool>(
-            "SELECT fecha_vigencia = @v::date FROM tramites.documento WHERE documento_id = @carta",
-            new { v = hoy.AddDays(30).ToDateTime(TimeOnly.MinValue), carta }));
+            "SELECT fecha_vigencia = @v::date FROM tramites.documento WHERE documento_id = @plano",
+            new { v = hoy.AddDays(30).ToDateTime(TimeOnly.MinValue), plano }));
         Assert.True(await c.ExecuteScalarAsync<bool>(
-            "SELECT ejecutar_en = @en FROM auditoria.cola_trabajo WHERE tipo = 'vencer_documento' AND (payload->>'documento_id')::bigint = @carta",
-            new { en = PlazosExpediente.InicioDelDia(hoy.AddDays(31)), carta }));
+            "SELECT ejecutar_en = @en FROM auditoria.cola_trabajo WHERE tipo = 'vencer_documento' AND (payload->>'documento_id')::bigint = @plano",
+            new { en = PlazosExpediente.InicioDelDia(hoy.AddDays(31)), plano }));
 
         // 2. La INE vence a los 5 días (vigencia puesta a mano) mientras ventanilla revisa la escritura.
+        await Escenario.ConIne(folio);
         t = await Subir(ca, folio, "INE");
         await Subir(ca, folio, "ESCRITURA");
         t = await Escenario.EnviarARevision(ca, folio);
@@ -119,12 +121,13 @@ public sealed class VencimientosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
             new { id = tramite.Valor }));
         Assert.True(await Encolado("vencer_observaciones", "tramite_id", tramite.Valor));
 
-        // Reemplaza la INE: vuelve a revisión.
+        // Reemplaza la INE y la envía: vuelve a revisión.
         t = await Subir(ca, folio, "INE");
-        Assert.Equal("en_revision", t.GetProperty("estado").GetString());
+        Assert.Equal("observaciones", t.GetProperty("estado").GetString());
+        t = await Escenario.EnviarARevision(ca, folio);
 
         // 3. Ventanilla aprueba lo demás, rechaza la escritura y el solicitante ya no responde.
-        foreach (var clave in new[] { "INE", "CARTA_PODER" })
+        foreach (var clave in new[] { "INE", "PLANO_TOPOGRAFICO" })
         {
             Assert.Equal(HttpStatusCode.OK, (await ges.PostAsync(U($"/api/v1/tramites/{folio}/documentos/{IdDe(t, clave)}/revision"),
                 JsonContent.Create(new { aprobar = true }))).StatusCode);

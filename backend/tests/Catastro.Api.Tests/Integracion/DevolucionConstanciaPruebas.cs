@@ -55,6 +55,9 @@ public sealed class DevolucionConstanciaPruebas(ApiDePrueba api) : IClassFixture
         var (e0, t) = await Post(cCiu, "/api/v1/tramites", new { tipo = "no_adeudo", predio });
         Assert.True(e0 == HttpStatusCode.Created, t.ToString());
         var folio = t.GetProperty("folio").GetString()!;
+        // #986: una constancia de antes del cambio; la nueva de una persona física no lleva documentos que reabrir.
+        await Escenario.ConIne(folio);
+        (_, t) = await Leer(await cCiu.GetAsync(U($"/api/v1/tramites/{folio}")));
         var obligatorios = t.GetProperty("requisitos").EnumerateArray()
             .Where(r => r.GetProperty("obligatorio").GetBoolean()).Select(r => r.GetProperty("clave").GetString()!).ToList();
         Assert.NotEmpty(obligatorios);
@@ -94,14 +97,15 @@ public sealed class DevolucionConstanciaPruebas(ApiDePrueba api) : IClassFixture
             """,
             new { folio })); // la reapertura queda a nombre del Director en el historial de revisiones
 
-        // El solicitante corrige: solo ese documento se puede volver a subir, y el trámite vuelve a revisión.
+        // El solicitante corrige: solo ese documento se puede volver a subir, y el trámite vuelve a revisión cuando lo envía (#993).
         foreach (var aprobado in obligatorios.Skip(1))
         {
             Assert.Equal(HttpStatusCode.Conflict, (await Subir(cCiu, folio, aprobado)).Estado);
         }
         var (e3, corregida) = await Subir(cCiu, folio, clave);
         Assert.True(e3 == HttpStatusCode.OK, corregida.ToString());
-        Assert.Equal("en_revision", corregida.GetProperty("estado").GetString());
+        Assert.Equal("observaciones", corregida.GetProperty("estado").GetString());
+        corregida = await Escenario.EnviarARevision(cCiu, folio);
 
         // El Gestor aprueba lo nuevo y la constancia vuelve a firma, sin otra orden de pago.
         var nuevo = Requisito(corregida, clave).GetProperty("documento").GetProperty("id").GetInt64();

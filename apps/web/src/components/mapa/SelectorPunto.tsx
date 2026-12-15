@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { plegarCreditos } from '@/components/mapa/creditos'
 import { Simbologia } from '@/components/mapa/Simbologia'
-import { CENTRO, ESTILO, LIMITES, pintarCartografia, verFondo } from '@/components/mapa/estilo'
+import { type Base, CENTRO, ESTILO, LIMITES, pintarCartografia, verFondo } from '@/components/mapa/estilo'
 import { Button } from '@/components/ui/button'
 import type { Vertice } from '@/lib/ordenes'
 import { colorDeToken, useTemaOscuro } from '@/lib/tema'
@@ -14,21 +14,26 @@ export function SelectorPunto({
   value,
   onChange,
   caja,
+  alto = 'h-56',
   ...accesibilidad
 }: {
   value: Vertice | null
   onChange: (punto: Vertice | null) => void
   caja?: number[]
+  /** Clases de altura del mapa; por omisión 14 rem. */
+  alto?: string
   id?: string
   'aria-describedby'?: string
   'aria-invalid'?: boolean
 }) {
-  // Estado y no ref: dentro del diálogo el contenedor llega después del primer efecto. El ref va después de las
+  // Estado y no ref: el contenedor puede llegar después del primer efecto. El ref va después de las
   // props de FormControl, que también traen uno.
   const [nodo, setNodo] = useState<HTMLDivElement | null>(null)
   const marcador = useRef<maplibregl.Marker>(null)
   const [mapa, setMapa] = useState<maplibregl.Map>()
   const [sinMapa, setSinMapa] = useState(false)
+  // Con el satelital se reconoce el terreno por el techo o el patio, no solo por la manzana.
+  const [base, setBase] = useState<Base>('plano')
   const oscuro = useTemaOscuro()
   const avisar = useRef(onChange)
   avisar.current = onChange
@@ -43,7 +48,7 @@ export function SelectorPunto({
         center: CENTRO,
         zoom: 13,
         ...LIMITES,
-        scrollZoom: false,
+        // La rueda acerca el mapa, como en cualquier mapa: ya no va en un diálogo chico, tiene su pantalla.
         attributionControl: { compact: true },
       })
     } catch {
@@ -51,7 +56,7 @@ export function SelectorPunto({
       return
     }
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
-    // #523: en este mapa de 224 px los créditos tapan la mitad; se pliegan siempre.
+    // #523: en el teléfono los créditos tapan buena parte del mapa; se pliegan siempre.
     plegarCreditos(m, Infinity)
     m.on('style.load', () => setMapa(m))
     m.on('click', ({ lngLat }) => {
@@ -66,9 +71,9 @@ export function SelectorPunto({
 
   useEffect(() => {
     if (!mapa) return
-    verFondo(mapa, 'plano')
-    pintarCartografia(mapa, 'plano')
-  }, [mapa, oscuro])
+    verFondo(mapa, base)
+    pintarCartografia(mapa, base)
+  }, [mapa, base, oscuro])
 
   useEffect(() => {
     if (!mapa || caja?.length !== 4) return
@@ -94,11 +99,27 @@ export function SelectorPunto({
 
   return (
     <>
-      <div className="relative h-56 overflow-hidden rounded-md border bg-muted">
+      <div className={`relative ${alto} overflow-hidden rounded-md border bg-muted`}>
         <div {...accesibilidad} ref={setNodo} className="size-full" role="region" aria-label="Mapa para marcar tu terreno" />
+        {!sinMapa && (
+          // El mismo selector de fondo que «Mis predios»; arriba a la izquierda, porque a la derecha van los de acercar.
+          <div role="group" aria-label="Fondo del mapa" className="absolute top-2.5 left-2.5 flex overflow-hidden rounded-sm border border-border bg-background shadow-sm">
+            {(['plano', 'satelite'] as const).map((b) => (
+              <button
+                key={b}
+                type="button"
+                aria-pressed={base === b}
+                onClick={() => setBase(b)}
+                className="min-h-11 px-3 py-1.5 text-sd font-semibold text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+              >
+                {b === 'plano' ? 'Plano' : 'Satelital'}
+              </button>
+            ))}
+          </div>
+        )}
         {sinMapa && <p role="status" className="absolute inset-0 grid place-items-center p-4 text-center text-sd">El mapa no está disponible.</p>}
       </div>
-      {!sinMapa && <Simbologia base="plano" vista="punto" />}
+      {!sinMapa && <Simbologia base={base} vista="punto" />}
       <Button type="button" variant="outline" className="justify-self-start" disabled={!value} onClick={() => onChange(null)}>
         Quitar punto
       </Button>

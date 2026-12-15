@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { sinBrincos } from './sinBrincos'
 
-// Las fichas públicas enlazan a Mis predios y conservan el servicio al iniciar sesión.
+// Las fichas públicas enlazan a Trámites del predio y conservan el servicio al iniciar sesión.
 
 const ciudadano = { rol: 'CIU', nombre: 'Ana Pérez', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['predio:ver:propios', 'tramite:solicitar:propios'] }
 const tarifas = {
@@ -39,6 +39,7 @@ async function simularApi(page: Page, { conSesion, cuenta = ciudadano }: { conSe
 }
 
 const misPredios = (page: Page) => page.getByRole('heading', { name: 'Mis predios', level: 1 })
+const tramitesDelPredio = (page: Page) => page.getByRole('heading', { name: 'Trámites del predio', level: 1 })
 
 /** Sin bucle: la URL se queda donde llegó (no rebota a la portada ni al ingreso). */
 async function seQuedaEn(page: Page, ruta: string) {
@@ -47,28 +48,28 @@ async function seQuedaEn(page: Page, ruta: string) {
   await expect(page).toHaveURL((u) => u.pathname === ruta)
 }
 
-test('sin sesión · la ficha de cédula pide entrar y después lleva a «Mis predios»', async ({ page }) => {
+test('sin sesión · la ficha de cédula pide entrar y después lleva a «Trámites del predio»', async ({ page }) => {
   await simularApi(page, { conSesion: false })
   await page.goto('/')
-  await page.getByRole('link', { name: 'ver más... sobre Cédula catastral' }).click()
+  await page.getByRole('link', { name: 'Ver más sobre Cédula catastral' }).click()
   await page.getByRole('link', { name: 'Solicitar trámite' }).click()
-  await expect(page).toHaveURL((u) => u.pathname === '/ingreso' && u.searchParams.get('volver') === '/mis-predios?tipo=cedula')
+  await expect(page).toHaveURL((u) => u.pathname === '/ingreso' && u.searchParams.get('volver') === '/mis-predios/tramites?tipo=cedula')
   await page.getByLabel('Correo, CURP o RFC').fill('ana@correo.mx')
   await page.getByLabel('Contraseña', { exact: true }).fill('contrasena-de-prueba')
   await page.getByRole('button', { name: 'Iniciar sesión' }).click()
-  await expect(misPredios(page)).toBeVisible({ timeout: 15_000 })
-  await seQuedaEn(page, '/mis-predios')
+  await expect(tramitesDelPredio(page)).toBeVisible({ timeout: 15_000 })
+  await seQuedaEn(page, '/mis-predios/tramites')
 })
 
-test('con sesión · la ficha de cédula va directo a «Mis predios»', async ({ page }) => {
+test('con sesión · la ficha de cédula va directo a «Trámites del predio»', async ({ page }) => {
   await simularApi(page, { conSesion: true })
   await page.goto('/')
-  const iniciar = page.getByRole('link', { name: 'ver más... sobre Cédula catastral' })
+  const iniciar = page.getByRole('link', { name: 'Ver más sobre Cédula catastral' })
   await expect(iniciar).toHaveAttribute('href', '/servicios/cedula')
   await iniciar.click()
   await page.getByRole('link', { name: 'Solicitar trámite' }).click()
-  await expect(misPredios(page)).toBeVisible({ timeout: 15_000 })
-  await seQuedaEn(page, '/mis-predios')
+  await expect(tramitesDelPredio(page)).toBeVisible({ timeout: 15_000 })
+  await seQuedaEn(page, '/mis-predios/tramites')
 })
 
 test('con sesión · la portada ofrece «Ir a mis predios» en lugar de «Crear mi cuenta»', async ({ page }) => {
@@ -76,7 +77,30 @@ test('con sesión · la portada ofrece «Ir a mis predios» en lugar de «Crear 
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'BIENVENIDO, Ana Pérez', level: 1 })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Ir a mis predios' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Crear mi cuenta' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Crear mi cuenta', exact: true })).toHaveCount(0)
+})
+
+test('#972 · el botón de crear cuenta abre la elección de persona y lleva al formulario correcto', async ({ page }, info) => {
+  await page.setViewportSize({ width: info.project.name === 'telefono' ? 390 : 1280, height: 780 })
+  await simularApi(page, { conSesion: false })
+  await page.goto('/')
+  const panel = page.getByRole('dialog', { name: '¿Para quién es la cuenta?' })
+  const crear = page.getByRole('button', { name: 'Crear mi cuenta', exact: true })
+  await crear.press('Enter')
+  await expect(panel).toBeVisible()
+  await expect(panel).not.toHaveAttribute('aria-modal', 'true')
+  await expect(page.getByRole('link', { name: 'Explorar trámites' })).toBeVisible()
+  await panel.getByRole('link', { name: /Persona moral/ }).click()
+  await expect(page).toHaveURL('/registro?tipo=moral')
+  await expect(page.getByRole('tab', { name: /Persona Moral/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByLabel('Razón Social')).toBeVisible()
+  await expect(panel).toHaveCount(0)
+
+  await page.goto('/ingreso')
+  await page.getByRole('button', { name: 'Crear cuenta', exact: true }).click()
+  await panel.getByRole('link', { name: /Persona física/ }).click()
+  await expect(page).toHaveURL('/registro?tipo=fisica')
+  await expect(page.getByRole('tab', { name: /Persona Física/ })).toHaveAttribute('aria-selected', 'true')
 })
 
 test('al iniciar sesión desde Inicio · se queda en la portada y saluda con el nombre de la cuenta', async ({ page }) => {
@@ -126,32 +150,32 @@ test('sin sesión · /ingreso y /registro siguen mostrando su formulario', async
   await expect(page.getByRole('heading', { name: 'Te damos la bienvenida' })).toBeVisible()
   await page.goto('/registro')
   await expect(page.getByRole('heading', { name: 'Registro de Contribuyente' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Crear mi cuenta' })).toHaveCount(0) // no hay portada aquí
+  await expect(page.getByRole('button', { name: 'Crear mi cuenta', exact: true })).toHaveCount(0)
 })
 
-test('cada ficha de documento lleva a «Mis predios» con su trámite', async ({ page }) => {
+test('cada ficha de documento lleva a «Trámites del predio» con su trámite', async ({ page }) => {
   await simularApi(page, { conSesion: true })
   await page.goto('/')
-  const iniciar = page.getByRole('link', { name: 'ver más... sobre Cédula catastral' })
+  const iniciar = page.getByRole('link', { name: 'Ver más sobre Cédula catastral' })
   await expect(iniciar).toHaveAttribute('href', '/servicios/cedula')
-  await page.getByRole('link', { name: 'ver más... sobre Constancia de no adeudo' }).click()
+  await page.getByRole('link', { name: 'Ver más sobre Constancia de no adeudo' }).click()
   await page.getByRole('link', { name: 'Solicitar trámite' }).click()
-  await expect(misPredios(page)).toBeVisible({ timeout: 15_000 })
-  await expect(page).toHaveURL((u) => u.pathname === '/mis-predios' && u.searchParams.get('tipo') === 'no_adeudo')
+  await expect(tramitesDelPredio(page)).toBeVisible({ timeout: 15_000 })
+  await expect(page).toHaveURL((u) => u.pathname === '/mis-predios/tramites' && u.searchParams.get('tipo') === 'no_adeudo')
   await expect(page.getByRole('status').filter({ hasText: 'Servicio elegido: Constancia de no adeudo' })).toBeVisible()
 })
 
 test('punto 3 del profe · sin sesión, el trámite elegido sobrevive al ingreso', async ({ page }) => {
   await simularApi(page, { conSesion: false })
   await page.goto('/')
-  await page.getByRole('link', { name: 'ver más... sobre Constancia de no adeudo' }).click()
+  await page.getByRole('link', { name: 'Ver más sobre Constancia de no adeudo' }).click()
   await page.getByRole('link', { name: 'Solicitar trámite' }).click()
-  await expect(page).toHaveURL((u) => u.pathname === '/ingreso' && u.searchParams.get('volver') === '/mis-predios?tipo=no_adeudo')
+  await expect(page).toHaveURL((u) => u.pathname === '/ingreso' && u.searchParams.get('volver') === '/mis-predios/tramites?tipo=no_adeudo')
   await page.getByLabel('Correo, CURP o RFC').fill('ana@correo.mx')
   await page.getByLabel('Contraseña', { exact: true }).fill('contrasena-de-prueba')
   await page.getByRole('button', { name: 'Iniciar sesión' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Servicio elegido: Constancia de no adeudo' })).toBeVisible({ timeout: 15_000 })
-  await expect(page).toHaveURL((u) => u.pathname === '/mis-predios' && u.searchParams.get('tipo') === 'no_adeudo')
+  await expect(page).toHaveURL((u) => u.pathname === '/mis-predios/tramites' && u.searchParams.get('tipo') === 'no_adeudo')
 })
 
 test('KAT-13: el error de ingreso conserva la posición de los campos', async ({ page }) => {
@@ -207,7 +231,7 @@ for (const [rol, nombre] of [
     })
     await page.route('**/api/v1/sesiones/actual', (r) =>
       autenticado
-        ? r.fulfill({ json: { rol, nombre, elevada: segundoFactor, segundo_factor: segundoFactor, tiene_efirma: false, permisos: [] } })
+        ? r.fulfill({ json: { rol, nombre, elevada: segundoFactor, segundo_factor: segundoFactor, tiene_efirma: false, permisos: [], codigos_recuperacion: 10 } })
         : r.fulfill({ status: 401, contentType: 'application/problem+json', json: sinSesion }),
     )
     await page.route('**/api/v1/sesiones/actual/segundo-factor', (r) => {

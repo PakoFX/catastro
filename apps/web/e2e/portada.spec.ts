@@ -1,3 +1,4 @@
+import { tramitesCiudadanos } from '../src/lib/fichas-servicios'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
@@ -7,7 +8,22 @@ test('Con sesión, la imagen de Inicio se ajusta al contenido de bienvenida', as
   } }))
   await page.goto('/')
 
+  await expect(page.getByRole('contentinfo').locator('a[href^="/servicios/"]')).toHaveCount(8)
   const portada = page.getByRole('region', { name: 'BIENVENIDO, Ana' })
+  const busqueda = page.getByRole('search', { name: 'Buscar en el portal' })
+  const campo = busqueda.getByRole('searchbox')
+  await expect(campo).toHaveAttribute('placeholder', '¿Qué quieres hacer hoy, Ana?')
+  const hero = (await portada.boundingBox())!
+  const barra = (await busqueda.boundingBox())!
+  const viewport = page.viewportSize()!
+  const margenLateral = viewport.width >= 1024 ? 48 : viewport.width >= 640 ? 32 : 20
+  expect(barra.y).toBeGreaterThanOrEqual(hero.y + hero.height)
+  expect(barra.x).toBe(margenLateral)
+  expect(barra.width).toBe(viewport.width - margenLateral * 2)
+  const tramites = (await page.getByRole('heading', { name: 'Trámites en línea' }).boundingBox())!
+  expect(tramites.y - (barra.y + barra.height)).toBeLessThanOrEqual(40)
+  await campo.click()
+  expect(await campo.evaluate((elemento) => getComputedStyle(elemento).boxShadow)).not.toContain('oklab(')
   await expect(portada.getByRole('link', { name: 'Ir a mis predios' })).toBeVisible()
   const borde = (await portada.boundingBox())!
   const boton = (await portada.getByRole('link', { name: 'Ir a mis predios' }).boundingBox())!
@@ -22,7 +38,7 @@ test('Ayuda está en un botón fijo fuera del encabezado', async ({ page }) => {
 
   const ayuda = page.getByRole('button', { name: '¿Te ayudo?' })
   await expect(page.getByRole('banner').getByRole('link', { name: 'Ayuda', exact: true })).toHaveCount(0)
-  await expect(ayuda).toHaveCSS('position', 'fixed')
+  await expect(ayuda.locator('..')).toHaveCSS('position', 'fixed')
   await ayuda.click()
   await page.getByRole('dialog').getByRole('link', { name: 'Preguntas frecuentes' }).click()
   await expect(page).toHaveURL((url) => url.pathname === '/ayuda')
@@ -42,6 +58,56 @@ test('Ayuda está en un botón fijo fuera del encabezado', async ({ page }) => {
   expect((await correo.boundingBox())?.width).toBe((await telefono.boundingBox())?.width)
 })
 
+test('#982 · Accesibilidad flota a la izquierda, abre con teclado y conserva las preferencias', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: testInfo.project.name === 'telefono' ? 360 : 1280, height: 800 })
+  await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({ status: 401 }))
+  await page.goto('/')
+
+  const acceso = page.getByRole('button', { name: 'Accesibilidad', exact: true })
+  const ayuda = page.getByRole('button', { name: '¿Te ayudo?' })
+  const opciones = page.getByRole('dialog', { name: 'Accesibilidad' })
+  const html = page.locator('html')
+  await expect(page.getByRole('banner').getByRole('button', { name: /Accesibilidad|Agrandar texto|Tema oscuro/ })).toHaveCount(0)
+  await expect(acceso).toBeInViewport({ ratio: 1 })
+  const caja = (await acceso.boundingBox())!
+  const cajaAyuda = (await ayuda.boundingBox())!
+  expect(caja.x + caja.width).toBeLessThan(cajaAyuda.x)
+  expect(caja.x).toBeLessThanOrEqual(24)
+
+  await acceso.press('Enter')
+  await expect(acceso).toHaveAttribute('aria-expanded', 'true')
+  const agrandar = opciones.getByRole('button', { name: 'Agrandar texto' })
+  const reducir = opciones.getByRole('button', { name: 'Reducir texto' })
+  const normal = opciones.getByRole('button', { name: 'Texto normal' })
+  const tema = opciones.getByRole('button', { name: 'Tema oscuro' })
+  await expect(agrandar).toBeFocused()
+  await expect(reducir).toBeDisabled()
+  await agrandar.press('Enter')
+  await expect(html).toHaveCSS('font-size', '18px')
+  await agrandar.click()
+  await expect(html).toHaveCSS('font-size', '20px')
+  await reducir.click()
+  await expect(html).toHaveCSS('font-size', '18px')
+  await tema.click()
+  await expect(tema).toHaveAttribute('aria-pressed', 'true')
+  await expect(html).toHaveClass(/dark/)
+  const { violations } = await new AxeBuilder({ page }).include('[role="dialog"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  expect(violations.map(({ id, nodes }) => [id, nodes.map(({ target }) => target)])).toEqual([])
+  await page.keyboard.press('Escape')
+  await expect(opciones).toHaveCount(0)
+  await expect(acceso).toBeFocused()
+
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(html).toHaveCSS('font-size', '18px')
+  await expect(html).toHaveClass(/dark/)
+  await acceso.click()
+  await normal.click()
+  await expect(html).toHaveCSS('font-size', '16px')
+  await opciones.getByRole('link', { name: 'Declaración de accesibilidad' }).click()
+  await expect(page).toHaveURL(/\/accesibilidad$/)
+  await expect(opciones).toHaveCount(0)
+})
+
 test('las fichas de Inicio son tarjetas legibles en tema claro y oscuro, en una cuadrícula de tres columnas', async ({ page }) => {
   await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({ status: 401 }))
   await page.setViewportSize({ width: 1280, height: 900 })
@@ -50,18 +116,21 @@ test('las fichas de Inicio son tarjetas legibles en tema claro y oscuro, en una 
   const fichas = page.getByRole('region', { name: 'Trámites en línea' })
   await expect(fichas.getByRole('heading', { level: 2, name: 'Trámites en línea' })).toBeVisible()
   const arriba = await Promise.all(
-    ['Cédula catastral', 'Constancia de no adeudo', 'Recibos del predial'].map(async (nombre) =>
+    ['Cédula catastral', 'Constancia de no adeudo', 'Pago del predial'].map(async (nombre) =>
       (await fichas.getByRole('article').filter({ hasText: nombre }).boundingBox())!.y),
   )
   expect(new Set(arriba).size).toBe(1)
   const revisarContraste = () => new AxeBuilder({ page }).include('article').withRules(['color-contrast']).analyze()
   expect((await revisarContraste()).violations).toEqual([])
+  await page.getByRole('button', { name: 'Accesibilidad', exact: true }).click()
   await page.getByRole('button', { name: 'Tema oscuro' }).click()
   await expect(page.locator('html')).toHaveClass(/dark/)
+  await page.keyboard.press('Escape')
   expect((await revisarContraste()).violations).toEqual([])
 })
 
-test('las seis fichas de servicios se leen y enlazan desde la portada', async ({ page }) => {
+test('#920 · portada y pie enlazan los ocho trámites', async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 360, height: 800 })
   await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({ status: 401 }))
   await page.route('**/api/v1/tarifas/vigentes', (ruta) => ruta.fulfill({ json: { elementos: [], total: 0 } }))
   // #636: los documentos de la ficha salen del catálogo.
@@ -71,25 +140,23 @@ test('las seis fichas de servicios se leen y enlazan desde la portada', async ({
 
   const fichas = page.getByRole('region', { name: 'Trámites en línea' })
   await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Inicio', exact: true })).toHaveAttribute('aria-current', 'page')
-  await expect(fichas.getByRole('article')).toHaveCount(6)
-  for (const [nombre, destino] of [
-    ['Cédula catastral', 'cedula'],
-    ['Constancia de no adeudo', 'no_adeudo'],
-    ['Recibos del predial', 'recibos'],
-    ['Fusión de predios', 'fusion'],
-    ['Subdivisión de predio', 'subdivision'],
-    ['Baja de predio', 'baja'],
-  ]) {
-    await expect(fichas.getByRole('link', { name: `ver más... sobre ${nombre}` })).toHaveAttribute('href', `/servicios/${destino}`)
+  const pie = page.getByRole('contentinfo').getByRole('heading', { name: 'Trámites', exact: true }).locator('..')
+  expect(tramitesCiudadanos).toHaveLength(8)
+  await expect(fichas.getByRole('article')).toHaveCount(8)
+  await expect(pie.getByRole('link')).toHaveCount(8)
+  for (const tipo of tramitesCiudadanos) {
+    const selector = `a[href="/servicios/${tipo}"]`
+    await expect(fichas.getByRole('article').locator(selector)).toBeVisible()
+    await expect(pie.locator(selector)).toBeVisible()
   }
-  await expect(fichas.getByRole('link', { name: /^ver más/ })).toHaveCount(6)
+  await expect(fichas.getByRole('link', { name: 'Consultar recibos del predial' })).toBeVisible()
   await expect(fichas.getByRole('radio')).toHaveCount(0)
   await expect(fichas.getByRole('link', { name: /Iniciar trámite/i })).toHaveCount(0)
   expect(await fichas.evaluate((elemento) => elemento.scrollWidth <= elemento.clientWidth)).toBe(true)
-  await fichas.getByRole('link', { name: 'ver más... sobre Fusión de predios' }).click()
+  await fichas.getByRole('link', { name: 'Ver más sobre Fusión de predios' }).click()
   await expect(page.getByRole('heading', { name: 'Fusión de predios', level: 1 })).toBeVisible()
   await expect(page.getByRole('listitem').filter({ hasText: 'Croquis' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Solicitar trámite' })).toHaveAttribute('href', '/mis-predios?tipo=fusion')
+  await expect(page.getByRole('link', { name: 'Solicitar trámite' })).toHaveAttribute('href', '/mis-predios/tramites?tipo=fusion')
 })
 
 test('Inicio abre directamente en la portada sin fecha ni clima', async ({ page }) => {
@@ -133,8 +200,10 @@ test('KAT-2: Ayuda busca en el texto de las respuestas', async ({ page }) => {
   await expect(page.locator('details:not([data-categoria="pagos"])')).toHaveCount(0)
   const revisar = () => new AxeBuilder({ page }).include('main').withTags(['wcag2a', 'wcag2aa']).analyze()
   expect((await revisar()).violations).toEqual([])
+  await page.getByRole('button', { name: 'Accesibilidad', exact: true }).click()
   await page.getByRole('button', { name: 'Tema oscuro' }).click()
   await expect(page.locator('html')).toHaveClass(/dark/)
+  await page.keyboard.press('Escape')
   await page.evaluate(async () => {
     await new Promise<void>((resolver) => requestAnimationFrame(() => resolver()))
     await Promise.allSettled(document.getAnimations().filter((animacion) =>
@@ -157,9 +226,25 @@ test('KAT-15 · el pie lleva a las fichas sin recargar y el tema dice si está a
   await expect(page).toHaveURL((url) => url.pathname === '/servicios/no_adeudo')
   expect(await page.evaluate(() => (window as unknown as { sinRecargar?: boolean }).sinRecargar)).toBe(true)
 
+  await page.getByRole('button', { name: 'Accesibilidad', exact: true }).click()
   const tema = page.getByRole('button', { name: 'Tema oscuro' })
   await expect(tema).toHaveAttribute('aria-pressed', 'false')
   await tema.click()
   await expect(tema).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('html')).toHaveClass(/dark/)
 })
+
+for (const [tipo, nombre, destino] of [
+  ['alta', 'Registrar mi predio', '/mis-predios?accion=alta'],
+  ['cambio_propietario', 'Cambiar el propietario', '/mis-predios?accion=compra'],
+  ['predial', 'Pagar mi predial', '/recibos'],
+] as const) {
+  test(`#920 · la ficha de ${tipo} abre su flujo`, async ({ page }) => {
+    await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
+    await page.route('**/api/v1/tarifas/vigentes', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+    await page.route('**/api/v1/tramites/requisitos?*', (r) => r.fulfill({ json: [] }))
+    await page.goto(`/servicios/${tipo}`)
+    await expect(page.getByText(/Necesitas una cuenta con identidad confirmada/)).toBeVisible()
+    await expect(page.getByRole('link', { name: nombre, exact: true })).toHaveAttribute('href', destino)
+  })
+}

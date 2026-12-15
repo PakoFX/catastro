@@ -33,8 +33,10 @@ test('RF-MOV-02 · el comprador pide el cambio con la clave; el rechazo aparece 
   })
   await page.goto('/mis-predios')
   await page.getByText('Agregar predios', { exact: true }).click()
-  await page.getByRole('button', { name: 'Cambio de propietario' }).click()
-  const dialogo = page.getByRole('dialog')
+  await page.getByRole('link', { name: 'Cambio de propietario' }).click()
+  // Su propia pantalla, no un diálogo.
+  await expect(page).toHaveURL(/\/mis-predios\/cambio-propietario$/)
+  const dialogo = page.getByRole('region', { name: 'Cambio de propietario' })
   const clave = dialogo.getByLabel('Clave catastral')
   await clave.fill('123')
   await clave.blur()
@@ -43,7 +45,7 @@ test('RF-MOV-02 · el comprador pide el cambio con la clave; el rechazo aparece 
   await dialogo.getByRole('button', { name: 'Iniciar trámite' }).click()
   await sinBrincos(
     page,
-    { titulo: dialogo.getByRole('heading', { name: 'Cambio de propietario' }), enviar: dialogo.getByRole('button', { name: 'Iniciar trámite' }) },
+    { titulo: page.getByRole('heading', { name: 'Cambio de propietario', level: 1 }), enviar: dialogo.getByRole('button', { name: 'Iniciar trámite' }) },
     async () => {
       soltar()
       await expect(dialogo.getByText('Ya tienes una solicitud abierta con esa clave')).toBeVisible()
@@ -66,8 +68,8 @@ test('RF-MOV-01 · el alta exige colonia y omite los campos opcionales vacíos',
 
   await page.goto('/mis-predios')
   await page.getByText('Agregar predios', { exact: true }).click()
-  await page.getByRole('button', { name: 'Agregar solicitud de predio', exact: true }).click()
-  const dialogo = page.getByRole('dialog', { name: 'Dar de alta un predio' })
+  await page.getByRole('link', { name: 'Agregar solicitud de predio', exact: true }).click()
+  const dialogo = page.getByRole('region', { name: 'Dar de alta un predio' })
   await dialogo.getByLabel(/Superficie según la escritura/).fill('120')
   // Quien no sabe ubicarlo en el mapa lo dice y escribe la calle; la colonia la elige de la lista.
   await dialogo.getByLabel('No puedo marcarlo en el mapa').check()

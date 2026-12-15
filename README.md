@@ -15,7 +15,7 @@
 | | |
 | --- | --- |
 | **En producción** | https://pakofx.online |
-| **Versión** | `1.4.0` ([notas](docs/versiones/v1.4.0.md) · [todas las versiones](https://github.com/PakoFX/catastro/releases)) |
+| **Versión** | `1.5.0` ([notas](docs/versiones/v1.5.0.md) · [todas las versiones](https://github.com/PakoFX/catastro/releases)) |
 | **Fuente de verdad** | [`docs/requerimientos/ERS.md`](docs/requerimientos/ERS.md) |
 | **Plan por fases** | [`PLAN.md`](PLAN.md) |
 
@@ -178,6 +178,7 @@ make all                 # PostGIS, datos, Martin, API (:8080) y web (:5173)
 | Gestor de casos | `ges@demo.catastro.example` |
 | Director | `dir@demo.catastro.example` |
 | Administrador | `adm@demo.catastro.example` |
+| Ciudadano que aún no entrega su INE (#973) | `sinine@demo.catastro.example` |
 
 Qué cambió, cómo actualizar tu copia y qué pasó con las cuentas viejas: [guía del equipo](docs/guia-equipo.md).
 

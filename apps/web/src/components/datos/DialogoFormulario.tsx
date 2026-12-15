@@ -16,6 +16,7 @@ export type CampoDialogo = {
   nombre: string
   etiqueta: string
   ayuda?: string
+  sufijo?: string
   /** `area` = varios renglones; `opciones` = lista; `buscable` = lista con buscador; lo demás, tipos de `<input>`. */
   tipo?: 'text' | 'area' | 'opciones' | 'buscable' | 'number' | 'date' | 'datetime-local'
   opciones?: { valor: string; etiqueta: string }[]
@@ -75,14 +76,14 @@ export function DialogoFormulario({
   return (
     <Dialog open={abierto} onOpenChange={(a) => (setAbierto(a), a || form.reset())}>
       <DialogTrigger asChild>{disparador}</DialogTrigger>
-      <DialogContent>
+      <DialogContent className="sm:max-w-xl [&_[data-slot=select-trigger]]:h-auto [&_[data-slot=select-trigger]]:min-h-12 [&_[data-slot=select-value]]:line-clamp-none [&_[data-slot=select-value]]:whitespace-normal [&_[data-slot=select-value]]:wrap-anywhere">
         <DialogHeader>
           <DialogTitle>{titulo}</DialogTitle>
           <DialogDescription>{descripcion}</DialogDescription>
         </DialogHeader>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
-            <ErrorFormulario mensaje={form.formState.errors.root?.message} />
+          <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex min-w-0 flex-col gap-2 [&>*]:min-w-0">
+            <ErrorFormulario className="min-h-0 empty:hidden" mensaje={form.formState.errors.root?.message} />
             {campos.map((c) => (
               <Fragment key={c.nombre}>
               {c.tipo === 'buscable' ? (
@@ -96,6 +97,7 @@ export function DialogoFormulario({
                   name={c.nombre}
                   etiqueta={c.etiqueta}
                   ayuda={c.ayuda}
+                  sufijo={c.sufijo}
                   opcional={c.opcional}
                   type={c.tipo === 'area' ? undefined : c.tipo}
                   step={c.tipo === 'number' ? 'any' : undefined}

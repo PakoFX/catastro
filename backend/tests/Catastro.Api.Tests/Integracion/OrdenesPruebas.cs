@@ -1147,8 +1147,8 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal("rechazado", Texto(doc, "estado"));
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(gestor, "POST", $"/api/v1/tramites/{folio}/caso/reenviar")).Estado); // espera al solicitante
 
-        t = await Subir(solicitante, folio, clave);
-        Assert.True(Texto(t, "estado") == "en_revision", t.ToString());
+        await Subir(solicitante, folio, clave);
+        t = await Escenario.EnviarARevision(solicitante, folio);
         (e, t) = await Pedir(gestor, "POST", $"/api/v1/tramites/{folio}/documentos/{DocumentoDe(t, clave)}/revision", new { aprobar = true });
         Assert.True(e == HttpStatusCode.OK, t.ToString());
         Assert.True(Texto(t, "estado") == "en_revision", $"espera el reenvío del Gestor: {t}");
@@ -1265,7 +1265,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var ot = await Escalar<long>(
             "SELECT o.ot_id FROM tramites.orden_trabajo o JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio", new { folio });
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir(dir, "POST", $"/api/v1/ordenes-trabajo/{ot}/devolver", new { motivo = "La identificación no coincide" })).Estado);
-        var (e2, c) = await Pedir(ges, "POST", $"/api/v1/tramites/{folio}/documentos-solicitados", new { clave = "INE", motivo = "La copia no se lee; súbela otra vez" });
+        var (e2, c) = await Pedir(ges, "POST", $"/api/v1/tramites/{folio}/documentos-solicitados", new { clave = "ESCRITURA", motivo = "La copia no se lee; súbela otra vez" });
         Assert.True(e2 == HttpStatusCode.OK, c.ToString());
 
         // El solicitante no responde: a los 60 días naturales ya pasaron los 15 hábiles.
@@ -1316,7 +1316,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True((await PedirCambio(otro, inventada)).Item1 is HttpStatusCode.Created or HttpStatusCode.UnprocessableEntity);
         Assert.Null(await Escalar<string?>("SELECT cartografia.motivo_no_movimiento('baja', ARRAY[@predio]::bigint[])", new { predio }));
         var claves = t.GetProperty("requisitos").EnumerateArray().Select(r => Texto(r, "clave")).ToList();
-        Assert.True(claves.Contains("INE") && claves.Contains("ESCRITURA"), t.ToString());
+        Assert.True(claves.Contains("ESCRITURA") && !claves.Contains("INE"), t.ToString());
 
         var folio = Texto(t, "folio");
         if (exento)
@@ -2178,6 +2178,30 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         new { codigo = $"P{Guid.CreateVersion7():N}", nombre, x0, y0, x1, y1 });
 
     /// <summary>
+    /// El alta llena sola la manzana del punto: la que lo contiene o, si cayó en la calle, la que queda a 15 m o menos.
+    /// Más lejos no hay manzana (404) y fuera del municipio es un error de validación.
+    /// </summary>
+    [Fact]
+    public async Task LaManzanaDelAltaSaleDelPunto()
+    {
+        var (id, x, y) = await Manzana();
+        var numero = await Escalar<string>("SELECT numero::text FROM cartografia.manzana WHERE manzana_id = @id", new { id });
+        var dentro = (await Rect(x + 25, y + 25, x + 26, y + 26))[0];
+        var enLaCalle = (await Rect(x + 52, y + 25, x + 52.5, y + 25.5))[0];
+        // Fuera de la cuadrícula de manzanas de prueba (que deja 10 m entre una y otra).
+        var lejos = (await Rect(329050, 2003900, 329051, 2003901))[0];
+
+        using var anonimo = api.CreateClient();
+        string EnPunto(double[] p) => string.Create(CultureInfo.InvariantCulture, $"/api/v1/manzanas/en-punto?lng={p[0]}&lat={p[1]}");
+        var (estado, manzana) = await Pedir(anonimo, "GET", EnPunto(dentro));
+        Assert.Equal(HttpStatusCode.OK, estado);
+        Assert.Equal(numero, Texto(manzana, "numero"));
+        Assert.Equal(numero, Texto((await Pedir(anonimo, "GET", EnPunto(enLaCalle))).Cuerpo, "numero"));
+        Assert.Equal(HttpStatusCode.NotFound, (await Pedir(anonimo, "GET", EnPunto(lejos))).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(anonimo, "GET", "/api/v1/manzanas/en-punto?lng=0&lat=0")).Estado);
+    }
+
+    /// <summary>
     /// RF-MOV-01: la colonia del alta sale del punto que marca el ciudadano. Si elige otra que no le queda cerca, se le
     /// dice cuál es; en la orilla (50 m o menos) se respeta la que eligió. Las dos colonias van en una franja al oeste
     /// donde ninguna otra prueba marca puntos.
@@ -2448,23 +2472,25 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Contains(folio, (await Pedir(ges, "GET", "/api/v1/tramites?caso=mios&por_pagina=100")).Cuerpo.ToString(), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "GET", "/api/v1/tramites?caso=otros")).Estado);
         Assert.Equal(JsonValueKind.Null, (await Pedir(cc, "GET", R("/caso"))).Cuerpo.GetProperty("asignado").ValueKind); // el ciudadano no ve quién
-        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(otro, "POST", R("/documentos-solicitados"), new { clave = "CARTA_PODER", motivo = "Falta la carta poder" })).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(otro, "POST", R("/documentos-solicitados"), new { clave = "PLANO_TOPOGRAFICO", motivo = "Falta el plano" })).Estado);
         // #926: pedir soltarlo no lo libera; el caso sigue con quien lo lleva.
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", R("/caso/soltar"), new { motivo = "Me voy de vacaciones" })).Estado);
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(otro, "POST", R("/caso/tomar"))).Estado);
 
         // RF-CAS-02
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "POST", R("/documentos-solicitados"), new { clave = "NO_EXISTE", motivo = "Falta algo" })).Estado);
-        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", R("/documentos-solicitados"), new { clave = "INE", motivo = "Ya está" })).Estado);
-        // MIG-10 (#309): el croquis no es requisito de la cédula; la carta poder sí.
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", R("/documentos-solicitados"), new { clave = "ESCRITURA", motivo = "Ya está" })).Estado);
+        // MIG-10 (#309): solo se piden requisitos del trámite; el croquis no lo es. #989: la carta poder tampoco, para una persona física.
+        await Escenario.AgregarOpcional(folio, "PLANO_TOPOGRAFICO");
         var pedibles = (await Pedir(ges, "GET", R("/caso"))).Cuerpo.GetProperty("tipos_documento").EnumerateArray().Select(d => Texto(d, "clave")).ToList();
-        Assert.Equal(["CARTA_PODER"], pedibles.Where(x => x is "CARTA_PODER" or "CROQUIS" or "INE" or "PREDIAL").ToList()); // el INE ya está
+        Assert.Equal(["PLANO_TOPOGRAFICO"], pedibles); // la escritura ya está
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "POST", R("/documentos-solicitados"), new { clave = "CROQUIS", motivo = "Para ubicar la colindancia" })).Estado);
-        Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", R("/documentos-solicitados"), new { clave = "CARTA_PODER", motivo = "Para ubicar la colindancia" })).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", R("/documentos-solicitados"), new { clave = "PLANO_TOPOGRAFICO", motivo = "Para ubicar la colindancia" })).Estado);
         (_, t) = await Pedir(cc, "GET", R(""));
         Assert.Equal("observaciones", Texto(t, "estado"));
         Assert.Contains("Para ubicar la colindancia", t.GetProperty("requisitos").ToString(), StringComparison.Ordinal);
-        Assert.Equal("en_revision", Texto(await Subir(cc, folio, "CARTA_PODER"), "estado"));
+        Assert.Equal("observaciones", Texto(await Subir(cc, folio, "PLANO_TOPOGRAFICO"), "estado")); // #993: no se envía solo
+        await Escenario.EnviarARevision(cc, folio);
 
         // RF-CAS-03
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "POST", R("/visitas"), new { fecha = DateTimeOffset.UtcNow.AddDays(-1) })).Estado);
@@ -3137,10 +3163,6 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (_, t) = await Pedir(cc, "POST", "/api/v1/tramites", new { tipo = "no_adeudo", predio = uuid });
         var folio = Texto(t, "folio");
         var ruta = $"/api/v1/tramites/{folio}/aceptacion";
-        foreach (var k in t.GetProperty("requisitos").EnumerateArray().Where(r => r.GetProperty("obligatorio").GetBoolean()).Select(r => Texto(r, "clave")).ToList())
-        {
-            Assert.Equal("recibido", Texto(await Subir(cc, folio, k), "estado"));
-        }
         Assert.Equal(HttpStatusCode.NotFound, (await Pedir(otro, "POST", $"{ruta}/codigo")).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(cc, "POST", ruta, new { codigo = "000000" })).Estado); // todavía no hay código
         Assert.Equal(HttpStatusCode.Accepted, (await Pedir(cc, "POST", $"{ruta}/codigo")).Estado);
@@ -3149,7 +3171,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(cc, "POST", ruta, new { codigo = codigo == "111111" ? "222222" : "111111" })).Estado);
         var (e, d) = await Pedir(cc, "POST", ruta, new { codigo });
         Assert.True((e, Texto(d, "estado")) == (HttpStatusCode.OK, "recibido"), d.ToString());
-        await Escenario.EnviarARevision(cc, folio);
+        await Escenario.EnviarARevision(cc, folio, queda: "por_pagar"); // #986: sin documentos que revisar
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(cc, "POST", $"{ruta}/codigo")).Estado);
     }
 

@@ -234,7 +234,7 @@ for (const ruta of ['/ingreso', '/registro', '/recuperar', '/restablecer', '/ver
     await page.setViewportSize({ width: movil ? 360 : 1280, height: 800 })
     await page.emulateMedia({ colorScheme: movil ? 'dark' : 'light', reducedMotion: 'reduce' })
     await page.route('**/api/v1/sesiones/actual', (peticion) => ruta === '/segundo-factor'
-      ? peticion.fulfill({ json: { rol: 'GES', elevada: false, segundo_factor: false, tiene_efirma: true, permisos: [] } })
+      ? peticion.fulfill({ json: { rol: 'GES', elevada: false, segundo_factor: false, tiene_efirma: true, permisos: [], codigos_recuperacion: 10 } })
       : peticion.fulfill({ status: 401 }))
     await page.route('**/api/v1/cuentas/verificar-correo', (peticion) => peticion.fulfill({
       status: 422,
@@ -251,7 +251,7 @@ for (const ruta of ['/ingreso', '/registro', '/recuperar', '/restablecer', '/ver
       await expect(panel).toBeVisible()
       const izquierda = (await panel.boundingBox())!
       const derecha = (await formulario.boundingBox())!
-      expect(izquierda.width / derecha.width).toBeCloseTo(1.5, 2)
+      expect(izquierda.width / derecha.width).toBeCloseTo(2 / 3, 2)
       expect(izquierda.height).toBeCloseTo(derecha.height, 0)
     }
     const auditoria = await new AxeBuilder({ page }).include('main').withTags(['wcag2a', 'wcag2aa']).analyze()

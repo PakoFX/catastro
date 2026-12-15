@@ -5,11 +5,13 @@ import type { ReactNode } from 'react'
 
 import logo from '@/assets/logo-coatzacoalcos.webp'
 import { Contenedor } from '@/components/marco/Contenedor'
+import { FICHAS_SERVICIOS, tramitesCiudadanos } from '@/lib/fichas-servicios'
 import { PERMISOS_MIS_PREDIOS, tieneAlgunPermiso } from '@/lib/roles'
 import { consultaSesion } from '@/lib/sesion'
 
 // Datos de contacto ficticios: prototipo académico.
-export function PiePagina() {
+/** #973: `sinIdentidad` quita los enlaces del portal; quedan el logotipo y los datos de contacto. */
+export function PiePagina({ sinIdentidad = false }: { sinIdentidad?: boolean }) {
   const { data, isPending } = useQuery(consultaSesion())
   const sesion = data?.data
   const puedeConsultar = !isPending && (!sesion || tieneAlgunPermiso(sesion, PERMISOS_MIS_PREDIOS))
@@ -24,22 +26,23 @@ export function PiePagina() {
             Dirección de Catastro. Las reglas de valuación y vigencia siguen la Ley de Catastro del Estado de Veracruz.
           </p>
         </div>
-        <Columna titulo="Trámites">
-          <Enlace to="/servicios/$tipo" params={{ tipo: 'cedula' }}>Cédula catastral</Enlace>
-          <Enlace to="/servicios/$tipo" params={{ tipo: 'no_adeudo' }}>Constancia de no adeudo</Enlace>
+        {!sinIdentidad && <Columna titulo="Trámites">
+          {tramitesCiudadanos.map((tipo) => (
+            <Enlace key={tipo} to="/servicios/$tipo" params={{ tipo }}>{FICHAS_SERVICIOS[tipo].titulo}</Enlace>
+          ))}
+        </Columna>}
+        {!sinIdentidad && <Columna titulo="Información">
           <Enlace to="/verificar">Verificar un documento</Enlace>
           {puedeConsultar && <li>
             <Link to="/mis-predios" search={{}} className="text-b1 underline-offset-4 hover:underline">
               Consultar mi predio
             </Link>
           </li>}
-        </Columna>
-        <Columna titulo="Información">
           <Enlace to="/ayuda">Preguntas frecuentes</Enlace>
           <Enlace to="/privacidad">Aviso de privacidad</Enlace>
           <Enlace to="/terminos">Términos de uso</Enlace>
           <Enlace to="/accesibilidad">Accesibilidad</Enlace>
-        </Columna>
+        </Columna>}
         <Columna titulo="¿Necesitas ayuda?">
           <Dato icono={<MapPin />}>
             <div className="flex flex-col gap-0.5">

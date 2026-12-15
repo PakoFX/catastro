@@ -7,6 +7,7 @@ import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 
 import { CampoContrasena } from '@/components/acceso/CampoContrasena'
+import { CrearCuenta } from '@/components/acceso/CrearCuenta'
 import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
 import { ReenviarEnlace } from '@/components/acceso/ReenviarEnlace'
 import { LayoutAcceso } from '@/components/acceso/LayoutAcceso'
@@ -143,13 +144,11 @@ function Ingreso() {
               </FormItem>
             )}
           />
-          <div className="flex justify-between text-sd">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 text-sd">
             <Link to="/recuperar" className="font-semibold text-primary underline-offset-4 hover:underline">
               ¿Olvidaste tu contraseña?
             </Link>
-            <Link to="/registro" className="font-semibold text-primary underline-offset-4 hover:underline">
-              Crear cuenta
-            </Link>
+            <CrearCuenta etiqueta="Crear cuenta" variante="link" className="text-sd [&:has(>svg)]:px-0" />
           </div>
           <p className="mt-2 text-sd text-muted-foreground">
             Al iniciar sesión aceptas el{' '}

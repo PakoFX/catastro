@@ -34,7 +34,7 @@ export function DocumentoEmitido({ folio, tipo, audiencia = 'solicitante' }: { f
     <Panel titulo={audiencia === 'personal' ? 'Documento emitido' : `Tu ${nombre}`}>
       {/* Misma estructura mientras se genera y ya lista: dos renglones y un chip. */}
       <div role="status" className="flex items-center justify-between gap-3">
-        <div className="flex flex-col text-sd">
+        <div className="flex min-h-[3lh] flex-col justify-center text-sd">
           <span className={cn(doc && 'font-mono')}>{doc ? doc.folio : `Generando y firmando ${audiencia === 'personal' ? 'el documento' : `tu ${nombre}`}…`}</span>
           <span className="text-muted-foreground">
             {!doc ? 'Tarda unos segundos.' : doc.vigente_hasta ? `Vigente hasta ${formatoDia(doc.vigente_hasta)}` : 'Sin vencimiento'}
