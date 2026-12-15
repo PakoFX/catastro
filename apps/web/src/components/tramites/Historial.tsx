@@ -29,7 +29,8 @@ export function LineaTiempo({ pasos }: { pasos: PasoHistorial[] }) {
   return (
     <div className="flex flex-col gap-3">
       {pasos.length > PASOS_VISIBLES + 1 && (
-        <Button type="button" variant="outline" size="sm" className="self-start" aria-expanded={todos} onClick={() => setTodos(!todos)}>
+        // #1044: en una tarjeta angosta el texto pasa a dos renglones en vez de salirse.
+        <Button type="button" variant="outline" size="sm" className="h-auto min-h-8 max-w-full self-start py-1 text-left whitespace-normal" aria-expanded={todos} onClick={() => setTodos(!todos)}>
           {todos ? 'Ver solo los más recientes' : `Ver los ${ocultos} pasos anteriores`}
         </Button>
       )}

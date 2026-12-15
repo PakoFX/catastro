@@ -215,6 +215,11 @@ test('el historial largo muestra los 5 pasos más recientes y despliega los ante
   await expect(historial.getByText('Recibido', { exact: true })).toBeVisible()
   await historial.getByRole('button', { name: 'Ver solo los más recientes' }).click()
   await expect(historial.getByRole('listitem')).toHaveCount(5)
+  // #1044: en una tarjeta angosta (texto grande, columna estrecha) el botón no se sale de ella.
+  await historial.evaluate((n) => { n.style.width = '180px' })
+  const boton = (await historial.getByRole('button', { name: 'Ver los 3 pasos anteriores' }).boundingBox())!
+  const tarjeta = (await historial.boundingBox())!
+  expect(boton.x + boton.width).toBeLessThanOrEqual(tarjeta.x + tarjeta.width)
 })
 
 test('al rechazar un documento, las sugerencias llenan el motivo, se editan y no borran lo escrito', async ({ page }) => {
