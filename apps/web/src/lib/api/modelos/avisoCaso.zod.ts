@@ -19,7 +19,8 @@ export const AvisoCaso = zod.object({
   "nuevo": zod.boolean().optional().describe('Trámite que acaba de llegar: libre en la bandeja (24 h) o que el reparto le dio por primera vez (#916).'),
   "soltar_rechazado": zod.boolean().optional().describe('#926: el Director no aprobó que soltara el caso; sigue siendo suyo.'),
   "urgente": zod.boolean().optional().describe('#927: un caso suyo con plazo legal, vencido o con 3 días hábiles o menos; `creado_en` es su fecha límite.'),
-  "leido": zod.boolean().optional().describe('#1051: la persona abrió el trámite después del aviso; no cuenta en la campana. El urgente se vuelve a avisar cada día.')
+  "leido": zod.boolean().optional().describe('#1051: la persona abrió el trámite después del aviso; no cuenta en la campana. El urgente se vuelve a avisar cada día.'),
+  "evento": zod.string().nullish().describe('#1093: qué pasó en el caso, si no es una asignación: `pagado`, `devuelto` (el Director lo regresó, con `motivo`), `cobros_autorizados`, `cobros_devueltos` (con `motivo`), `oposicion`, o el final: `emitido`, `rechazado` o `cancelado` (llegan leídos).')
 })
 
 export type AvisoCaso = zod.input<typeof AvisoCaso>;

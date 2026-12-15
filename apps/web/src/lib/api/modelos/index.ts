@@ -39,6 +39,7 @@ export * from './capturaCedula.zod';
 export * from './cargoCreado.zod';
 export * from './cargoHistorico.zod';
 export * from './cargoTramite.zod';
+export * from './casoPorAutorizar.zod';
 export * from './casoTramite.zod';
 export * from './catalogoResumen.zod';
 export * from './catalogoValores.zod';

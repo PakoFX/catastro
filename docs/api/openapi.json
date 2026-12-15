@@ -12708,6 +12708,50 @@
         }
       }
     },
+    "/api/v1/casos/por-autorizar": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "#1093: trámites que esperan la firma del Director, del que más espera al más nuevo, con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`.",
+        "operationId": "casos_por_autorizar",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CasoPorAutorizar"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso: solo el Director o el Administrador",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/casos/solicitudes-soltar": {
       "get": {
         "tags": [
@@ -22737,6 +22781,40 @@
           }
         }
       },
+      "CasoPorAutorizar": {
+        "type": "object",
+        "description": "#1093: un trámite que espera la firma del Director.",
+        "required": [
+          "folio",
+          "tipo",
+          "llego_en",
+          "leido"
+        ],
+        "properties": {
+          "folio": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string"
+          },
+          "gestor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quién lo lleva."
+          },
+          "llego_en": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Cuándo pasó a «por autorizar»."
+          },
+          "leido": {
+            "type": "boolean",
+            "description": "El Director abrió el trámite después de que llegó."
+          }
+        }
+      },
       "AvisoCaso": {
         "required": [
           "folio",
@@ -22796,7 +22874,8 @@
             "type": "boolean",
             "description": "#927: un caso suyo con plazo legal, vencido o con 3 días hábiles o menos; `creado_en` es su fecha límite."
           },
-          "leido": {"type": "boolean", "description": "#1051: la persona abrió el trámite después del aviso; no cuenta en la campana. El urgente se vuelve a avisar cada día."}
+          "leido": {"type": "boolean", "description": "#1051: la persona abrió el trámite después del aviso; no cuenta en la campana. El urgente se vuelve a avisar cada día."},
+          "evento": {"type": ["string", "null"], "description": "#1093: qué pasó en el caso, si no es una asignación: `pagado`, `devuelto` (el Director lo regresó, con `motivo`), `cobros_autorizados`, `cobros_devueltos` (con `motivo`), `oposicion`, o el final: `emitido`, `rechazado` o `cancelado` (llegan leídos)."}
         }
       },
       "GestorCaso": {

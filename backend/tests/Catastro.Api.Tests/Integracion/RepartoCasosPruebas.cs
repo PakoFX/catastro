@@ -62,6 +62,88 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
     }
 
     /// <summary>
+    /// #1093: la campana del Gestor avisa de todo lo que pasa en sus casos (correcciones aunque no haya documento en
+    /// revisión manual, pago, devolución del Director, decisión de sus cobros, oposiciones y el final, que llega leído), y
+    /// la del Director, de los trámites que esperan su firma.
+    /// </summary>
+    [Fact]
+    public async Task Mig_1093_LaCampanaAvisaDeTodoLoQuePasaEnLosCasos()
+    {
+        var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (cGes, ges) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (cDir, dir) = await Escenario.ClienteCon(api, Rol.Director);
+        var (folio, id) = await Cedula(cCiu, ciu);
+        await Escenario.Sql("UPDATE tramites.tramite SET estado = 'en_revision', asignado_a = @ges, asignado_en = now() WHERE tramite_id = @id", new { ges = ges.Valor, id });
+        async Task Paso(string de, string a, UsuarioId quien, string? motivo = null)
+        {
+            await Escenario.Sql("UPDATE tramites.tramite SET estado = @a::catalogo.estado_tramite WHERE tramite_id = @id", new { a, id });
+            await Escenario.Sql(
+                "INSERT INTO tramites.tramite_evento (tramite_id, de_estado, a_estado, usuario_id, motivo) VALUES (@id, @de::catalogo.estado_tramite, @a::catalogo.estado_tramite, @quien, @motivo)",
+                new { id, de, a, quien = quien.Valor, motivo });
+        }
+        async Task<JsonElement?> Aviso(Func<JsonElement, bool> cual)
+        {
+            var (e, avisos) = await Leer(await cGes.GetAsync(U("/api/v1/casos/avisos")));
+            Assert.Equal(HttpStatusCode.OK, e);
+            return avisos.EnumerateArray().Where(a => a.GetProperty("folio").GetString() == folio && cual(a)).Cast<JsonElement?>().SingleOrDefault();
+        }
+        static string? Evento(JsonElement a) => a.TryGetProperty("evento", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+        // Corrigió solo datos (sin documento en revisión manual) y reenvió: el Gestor se entera igual.
+        await Paso("observaciones", "en_revision", ciu);
+        Assert.NotNull(await Aviso(a => a.GetProperty("documentos_corregidos").GetBoolean()));
+
+        // Se confirmó el pago.
+        await Paso("por_pagar", "pagado", ciu);
+        var pagado = Assert.NotNull(await Aviso(a => Evento(a) == "pagado"));
+        Assert.False(pagado.GetProperty("leido").GetBoolean());
+
+        // El Director lo devolvió, con su motivo y su nombre.
+        await Paso("por_autorizar", "en_revision", dir, "Falta revisar la superficie");
+        var devuelto = Assert.NotNull(await Aviso(a => Evento(a) == "devuelto"));
+        Assert.Equal("Falta revisar la superficie", devuelto.GetProperty("motivo").GetString());
+        Assert.False(string.IsNullOrEmpty(devuelto.GetProperty("por").GetString()));
+
+        // El Director devolvió los cobros que propuso; la base guarda cuándo.
+        var orden = await Escenario.Escalar<long>(
+            """
+            INSERT INTO pagos.orden_pago (tramite_id, order_id, monto, fecha_limite, estado, propuesta_por)
+            VALUES (@id, @oid, 500, now() + interval '3 days', 'por_autorizar', @ges) RETURNING orden_pago_id
+            """, new { id, oid = $"OP{Guid.CreateVersion7():N}", ges = ges.Valor });
+        Assert.Null(await Aviso(a => Evento(a) is "cobros_devueltos" or "cobros_autorizados"));
+        await Escenario.Sql("UPDATE pagos.orden_pago SET estado = 'cancelada', autorizada_por = @dir, observaciones = 'Son dos planos' WHERE orden_pago_id = @orden",
+            new { dir = dir.Valor, orden });
+        Assert.True(await Escenario.Escalar<bool>("SELECT decidida_en IS NOT NULL FROM pagos.orden_pago WHERE orden_pago_id = @orden", new { orden }));
+        var cobros = Assert.NotNull(await Aviso(a => Evento(a) == "cobros_devueltos"));
+        Assert.Equal("Son dos planos", cobros.GetProperty("motivo").GetString());
+
+        // Alguien se opuso.
+        await Escenario.Sql("INSERT INTO tramites.oposicion (tramite_id, plazo) VALUES (@id, current_date + 15)", new { id });
+        await Escenario.Sql("INSERT INTO tramites.oposicion_presentada (tramite_id, persona_id, motivo) VALUES (@id, @p, 'Soy heredero')",
+            new { id, p = (await Escenario.PersonaDe(ciu)).Valor });
+        Assert.NotNull(await Aviso(a => Evento(a) == "oposicion"));
+
+        // Llega a la firma: el Director lo ve en su campana hasta que lo abre; el Gestor no ve esa lista.
+        await Paso("en_revision", "por_autorizar", ges);
+        JsonElement? PorFirmar(JsonElement l) => l.EnumerateArray().Where(c => c.GetProperty("folio").GetString() == folio).Cast<JsonElement?>().SingleOrDefault();
+        var (ef, lista) = await Leer(await cDir.GetAsync(U("/api/v1/casos/por-autorizar")));
+        Assert.Equal(HttpStatusCode.OK, ef);
+        Assert.False(Assert.NotNull(PorFirmar(lista)).GetProperty("leido").GetBoolean());
+        Assert.Equal(HttpStatusCode.Forbidden, (await cGes.GetAsync(U("/api/v1/casos/por-autorizar"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await cDir.PostAsync(U($"/api/v1/tramites/{folio}/avisos/leido"), null)).StatusCode);
+        (_, lista) = await Leer(await cDir.GetAsync(U("/api/v1/casos/por-autorizar")));
+        Assert.True(Assert.NotNull(PorFirmar(lista)).GetProperty("leido").GetBoolean());
+
+        // Emitido: el aviso de salida llega ya leído y los cobros de un trámite terminado ya no se avisan.
+        await Paso("por_autorizar", "emitido", dir);
+        var emitido = Assert.NotNull(await Aviso(a => Evento(a) == "emitido"));
+        Assert.True(emitido.GetProperty("leido").GetBoolean());
+        Assert.Null(await Aviso(a => Evento(a) == "cobros_devueltos"));
+        (_, lista) = await Leer(await cDir.GetAsync(U("/api/v1/casos/por-autorizar")));
+        Assert.Null(PorFirmar(lista));
+    }
+
+    /// <summary>
     /// #764 (ERS §8.1): el solicitante ya no cancela en «observaciones» ni en «por pagar», y la pantalla le dice qué hacer;
     /// el Gestor que lleva el caso lo rechaza con motivo, y la orden de pago pendiente expira.
     /// </summary>

@@ -27,6 +27,7 @@ import type {
 import {
   AvisoCaso,
   CapturaCedula,
+  CasoPorAutorizar,
   CasoTramite,
   CobroPorAutorizar,
   Consulta,
@@ -45,6 +46,7 @@ import type {
   AvisoCasoOutput,
   BandejaParams,
   CapturaCedulaOutput,
+  CasoPorAutorizarOutput,
   CasoTramiteOutput,
   CierreConsulta,
   CobroPorAutorizarOutput,
@@ -4753,6 +4755,143 @@ export function useCobrosPorAutorizar<TData = Awaited<ReturnType<typeof cobrosPo
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getCobrosPorAutorizarQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type casosPorAutorizarResponse200 = {
+  data: CasoPorAutorizarOutput[]
+  status: 200
+}
+
+export type casosPorAutorizarResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type casosPorAutorizarResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type casosPorAutorizarResponseSuccess = (casosPorAutorizarResponse200) & {
+  headers: Headers;
+};
+export type casosPorAutorizarResponseError = (casosPorAutorizarResponse401 | casosPorAutorizarResponse403) & {
+  headers: Headers;
+};
+
+export const getCasosPorAutorizarUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/casos/por-autorizar`
+}
+
+/**
+ * @summary #1093: trámites que esperan la firma del Director, del que más espera al más nuevo, con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`.
+ */
+export const casosPorAutorizar = async ( options?: RequestInit): Promise<casosPorAutorizarResponseSuccess> => {
+
+  const res = await fetch(getCasosPorAutorizarUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: casosPorAutorizarResponseError['data'], status?: number} = new globalThis.Error();
+    const data : casosPorAutorizarResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(CasoPorAutorizar).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as casosPorAutorizarResponseSuccess
+}
+
+
+
+
+
+export const getCasosPorAutorizarQueryKey = () => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/casos/por-autorizar`
+    ] as const;
+    }
+
+
+export const getCasosPorAutorizarQueryOptions = <TData = Awaited<ReturnType<typeof casosPorAutorizar>>, TError = globalThis.Error & { info?: Problema; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof casosPorAutorizar>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getCasosPorAutorizarQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof casosPorAutorizar>>> = ({ signal }) => casosPorAutorizar({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof casosPorAutorizar>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type CasosPorAutorizarQueryResult = NonNullable<Awaited<ReturnType<typeof casosPorAutorizar>>>
+export type CasosPorAutorizarQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary #1093: trámites que esperan la firma del Director, del que más espera al más nuevo, con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`. */
+export function useCasosPorAutorizar<TData = Awaited<ReturnType<typeof casosPorAutorizar>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof casosPorAutorizar>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof casosPorAutorizar>>,
+          TError,
+          Awaited<ReturnType<typeof casosPorAutorizar>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #1093: trámites que esperan la firma del Director, del que más espera al más nuevo, con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`. */
+export function useCasosPorAutorizar<TData = Awaited<ReturnType<typeof casosPorAutorizar>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof casosPorAutorizar>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof casosPorAutorizar>>,
+          TError,
+          Awaited<ReturnType<typeof casosPorAutorizar>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #1093: trámites que esperan la firma del Director, del que más espera al más nuevo, con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`. */
+export function useCasosPorAutorizar<TData = Awaited<ReturnType<typeof casosPorAutorizar>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof casosPorAutorizar>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #1093: trámites que esperan la firma del Director, del que más espera al más nuevo, con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`. */
+export function useCasosPorAutorizar<TData = Awaited<ReturnType<typeof casosPorAutorizar>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof casosPorAutorizar>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getCasosPorAutorizarQueryOptions(options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
