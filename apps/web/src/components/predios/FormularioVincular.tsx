@@ -1,6 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link } from '@tanstack/react-router'
-import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
@@ -8,7 +7,6 @@ import { z } from 'zod'
 import { Campo } from '@/components/acceso/Campo'
 import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { PrediosSugeridos } from '@/components/predios/PrediosSugeridos'
 import { RevisionPorNombre } from '@/components/predios/RevisionPorNombre'
 import { Form } from '@/components/ui/form'
@@ -33,34 +31,36 @@ const esquema = z.object({
  * RF-VIN-05: debajo sugiere los predios que están a la CURP o RFC de la cuenta; elegir uno llena el dato. Si el predio
  * solo coincide por nombre, con el mismo folio se pide que lo revise un Gestor.
  * #855: el folio es un atajo, no un requisito. Con la identidad probada los predios propios aparecen solos y el diálogo
- * habla del predio de otra persona; sin probarla, primero ofrece validar la identidad.
+ * habla del predio de otra persona; sin probarla, primero ofrece validar la identidad. Va en su propia pantalla
+ * (/mis-predios/vincular).
  */
-export function DialogoVincular({
+export function FormularioVincular({
   probada,
   ajenos = false,
-  abiertoAlInicio = false,
   onVinculado,
+  onEnviada,
+  onCancelar,
 }: {
   probada?: boolean
   ajenos?: boolean
-  /** #955: llega abierto desde el asistente. */
-  abiertoAlInicio?: boolean
   onVinculado: (predio: MiPredioOutput) => void
+  /** #638: los datos son de otra persona; el predio se verá cuando el dueño acepte. */
+  onEnviada: () => void
+  onCancelar: () => void
 }) {
-  const [abierto, setAbierto] = useState(abiertoAlInicio)
   const vincular = useVincular()
-  const sugerencias = useSugerenciasVinculacion({ query: { enabled: abierto } })
+  const sugerencias = useSugerenciasVinculacion()
   const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { identificador: '', folio_recibo: '' } })
 
   async function enviar({ identificador, folio_recibo }: z.output<typeof esquema>) {
     const persona = identificador.length === 18 ? { curp: identificador } : { rfc: identificador }
     try {
       const r = await vincular.mutateAsync({ data: { ...persona, folio_recibo } })
-      setAbierto(false)
-      form.reset()
       // #638: los datos son de otra persona; nada se muestra hasta que el dueño acepte.
-      if (r.status === 202) toast.success('Solicitud enviada. Verás el predio cuando el dueño acepte desde su cuenta.')
-      else onVinculado(MiPredio.parse(r.data))
+      if (r.status === 202) {
+        toast.success('Solicitud enviada. Verás el predio cuando el dueño acepte desde su cuenta.')
+        onEnviada()
+      } else onVinculado(MiPredio.parse(r.data))
     } catch (e) {
       const error = aplicarErrorApi(form, e)
       if (error.status === 429) form.setError('root', { message: 'Demasiados intentos. Espera una hora antes de volver a intentar.' })
@@ -68,25 +68,18 @@ export function DialogoVincular({
   }
 
   return (
-    <Dialog open={abierto} onOpenChange={setAbierto}>
-      <DialogTrigger asChild>
-        <Button>Vincular predio</Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Vincular un predio</DialogTitle>
-          <DialogDescription>
+    <div className="flex flex-col gap-4">
+          <p className="text-b1 text-muted-foreground">
             {!ajenos
               ? 'Escribe tu CURP o RFC y copia el folio del último recibo predial de ese predio. Solo puedes vincular predios a tu nombre.'
               : probada
               ? 'Para el predio de otra persona: escribe su CURP o RFC y copia el folio de su último recibo predial. Lo verás cuando acepte desde su cuenta.'
               : 'Escribe la CURP o el RFC del propietario y copia el folio del último recibo predial. Después elige «Vincular».'}
-          </DialogDescription>
-        </DialogHeader>
+          </p>
         {probada === false && (
           <p className="rounded-md border border-border bg-muted p-3 text-sd">
             ¿No tienes el recibo? Valida tu identidad en{' '}
-            <Link to="/identidad" className="font-semibold underline" onClick={() => setAbierto(false)}>
+            <Link to="/identidad" className="font-semibold underline">
               Mi identidad
             </Link>{' '}
             y tus predios aparecerán solos, sin folio.
@@ -104,17 +97,17 @@ export function DialogoVincular({
               autoComplete="off"
               className="font-mono uppercase"
             />
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setAbierto(false)}>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button type="button" variant="outline" onClick={onCancelar}>
                 Cancelar
               </Button>
               <Button type="submit" disabled={form.formState.isSubmitting}>
                 Vincular
               </Button>
-            </DialogFooter>
+            </div>
           </form>
         </Form>
-        <RevisionPorNombre folio={form.watch('folio_recibo')} abierto={abierto} />
+        <RevisionPorNombre folio={form.watch('folio_recibo')} abierto />
         <PrediosSugeridos
           sugerencias={sugerencias.data?.data}
           cargando={sugerencias.isPending}
@@ -123,7 +116,6 @@ export function DialogoVincular({
             form.setFocus('folio_recibo')
           }}
         />
-      </DialogContent>
-    </Dialog>
+    </div>
   )
 }
