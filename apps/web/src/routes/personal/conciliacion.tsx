@@ -70,6 +70,22 @@ function Conciliacion() {
         <Indicador titulo="Siguiente corrida" icono={CalendarClock} valor={r ? (r.siguiente ? formatoFecha(r.siguiente) : '—') : undefined} />
       </div>
 
+      {!!r?.intentos_en_revision?.length && (
+        <section aria-labelledby="intentos-en-revision" className="space-y-2">
+          <h2 id="intentos-en-revision" className="text-sh1">Intentos de pago en revisión</h2>
+          <p>Consulta cada identificador de orden en Openpay. El trámite queda bloqueado mientras el resultado siga sin confirmarse.</p>
+          <ul className="space-y-2">
+            {r.intentos_en_revision.map((i) => (
+              <li key={i.order_id} className="flex flex-wrap gap-x-3">
+                <span>{i.folio}</span>
+                <span>{METODOS[i.metodo] ?? i.metodo}</span>
+                <span className="font-mono">{i.order_id}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <MarcoTabla>
         {/* #695: cinco columnas para que a 1280 px, con el menú del personal, quepan el motivo y los botones del Director. */}
         <Table movil="filas" aria-label="Cobros por conciliar">

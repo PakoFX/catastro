@@ -118,11 +118,10 @@ public class ElegirPasarelaPruebas
         Assert.Contains(motivo, nc.Motivo, StringComparison.Ordinal);
         logs.SinSecretos(Privada);
 
-        // Cobrar o re-consultar responde 503 (NoDisponible) con el motivo para el log.
+        // La creación falla localmente y la consulta informa indisponibilidad.
         var solicitud = new SolicitudCargo("OP-1", Dinero.Parse("350"), "Cédula catastral", new MetodoCargo.Spei(), new ClienteCargo("Ana Prueba", Correo.Nuevo("ana@example.com")));
-        var e = await Assert.ThrowsAsync<NoDisponible>(() => p.CrearCargo(solicitud));
-        Assert.Equal(503, Problemas.De(e).Status);
+        await Assert.ThrowsAsync<CargoNoEnviado>(() => p.CrearCargo(solicitud));
+        var e = await Assert.ThrowsAsync<NoDisponible>(() => p.ConsultarCargo("trexeehgngdwetuwusdt"));
         Assert.Contains(motivo, e.InnerException!.Message, StringComparison.Ordinal);
-        await Assert.ThrowsAsync<NoDisponible>(() => p.ConsultarCargo("trexeehgngdwetuwusdt"));
     }
 }

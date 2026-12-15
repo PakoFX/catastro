@@ -14,7 +14,8 @@ export const CargoTramite = zod.object({
   "monto": zod.string(),
   "openpay_id": zod.string(),
   "referencia": zod.string().nullish().describe('CLABE (SPEI) o referencia de tienda.'),
-  "url_comprobante": zod.string().nullish().describe('Código de barras de tienda.')
+  "url_comprobante": zod.string().nullish().describe('Código de barras de tienda.'),
+  "motivo_rechazo": zod.string().optional().describe('Mensaje público para un intento fallido con tarjeta.')
 })
 
 export type CargoTramite = zod.input<typeof CargoTramite>;

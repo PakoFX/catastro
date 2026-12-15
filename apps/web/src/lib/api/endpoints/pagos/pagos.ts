@@ -53,7 +53,8 @@ import type {
   SolicitudCobros,
   SolicitudDecisionCobros,
   SolicitudPago,
-  SolicitudReferenciaPago
+  SolicitudReferenciaPago,
+  VerificarPagoParams
 } from '../../modelos';
 
 import {
@@ -1235,10 +1236,15 @@ export type pagarTramiteResponse422 = {
   status: 422
 }
 
+export type pagarTramiteResponse503 = {
+  data: Problema
+  status: 503
+}
+
 export type pagarTramiteResponseSuccess = (pagarTramiteResponse201) & {
   headers: Headers;
 };
-export type pagarTramiteResponseError = (pagarTramiteResponse401 | pagarTramiteResponse403 | pagarTramiteResponse404 | pagarTramiteResponse409 | pagarTramiteResponse422) & {
+export type pagarTramiteResponseError = (pagarTramiteResponse401 | pagarTramiteResponse403 | pagarTramiteResponse404 | pagarTramiteResponse409 | pagarTramiteResponse422 | pagarTramiteResponse503) & {
   headers: Headers;
 };
 
@@ -1379,10 +1385,15 @@ export type generarReferenciaPagoResponse422 = {
   status: 422
 }
 
+export type generarReferenciaPagoResponse503 = {
+  data: Problema
+  status: 503
+}
+
 export type generarReferenciaPagoResponseSuccess = (generarReferenciaPagoResponse201) & {
   headers: Headers;
 };
-export type generarReferenciaPagoResponseError = (generarReferenciaPagoResponse401 | generarReferenciaPagoResponse403 | generarReferenciaPagoResponse404 | generarReferenciaPagoResponse409 | generarReferenciaPagoResponse422) & {
+export type generarReferenciaPagoResponseError = (generarReferenciaPagoResponse401 | generarReferenciaPagoResponse403 | generarReferenciaPagoResponse404 | generarReferenciaPagoResponse409 | generarReferenciaPagoResponse422 | generarReferenciaPagoResponse503) & {
   headers: Headers;
 };
 
@@ -1491,6 +1502,124 @@ export const useGenerarReferenciaPago = <TError = globalThis.Error & { info?: Pr
       > => {
       return useMutation(getGenerarReferenciaPagoMutationOptions(options), queryClient);
     }
+    export type verificarIntentoPagoResponse200 = {
+  data: PagoTramiteOutput
+  status: 200
+}
+
+export type verificarIntentoPagoResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type verificarIntentoPagoResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type verificarIntentoPagoResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type verificarIntentoPagoResponse503 = {
+  data: Problema
+  status: 503
+}
+
+export type verificarIntentoPagoResponseSuccess = (verificarIntentoPagoResponse200) & {
+  headers: Headers;
+};
+export type verificarIntentoPagoResponseError = (verificarIntentoPagoResponse401 | verificarIntentoPagoResponse403 | verificarIntentoPagoResponse404 | verificarIntentoPagoResponse503) & {
+  headers: Headers;
+};
+
+export const getVerificarIntentoPagoUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/pagos/verificar-intento`
+}
+
+/**
+ * @summary Consulta en Openpay el resultado de un intento de pago del solicitante.
+ */
+export const verificarIntentoPago = async (folio: string, options?: RequestInit): Promise<verificarIntentoPagoResponseSuccess> => {
+
+  const res = await fetch(getVerificarIntentoPagoUrl(folio),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: verificarIntentoPagoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : verificarIntentoPagoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? PagoTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as verificarIntentoPagoResponseSuccess
+}
+
+
+
+
+
+export const getVerificarIntentoPagoMutationKey = () => ['verificarIntentoPago'] as const;
+
+export const getVerificarIntentoPagoMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verificarIntentoPago>>, TError,VerificarIntentoPagoMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof verificarIntentoPago>>, TError,VerificarIntentoPagoMutationVariables, TContext> => {
+
+const mutationKey = getVerificarIntentoPagoMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof verificarIntentoPago>>, VerificarIntentoPagoMutationVariables> = (props) => {
+          const {folio} = props ?? {};
+
+          return  verificarIntentoPago(folio,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type VerificarIntentoPagoMutationResult = NonNullable<Awaited<ReturnType<typeof verificarIntentoPago>>>
+
+    export type VerificarIntentoPagoMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type VerificarIntentoPagoMutationVariables = {folio: string}
+
+    /** @summary Consulta en Openpay el resultado de un intento de pago del solicitante. */
+export const useVerificarIntentoPago = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verificarIntentoPago>>, TError,VerificarIntentoPagoMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof verificarIntentoPago>>,
+        TError,
+        VerificarIntentoPagoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getVerificarIntentoPagoMutationOptions(options), queryClient);
+    }
     export type verificarPagoResponse200 = {
   data: PagoTramiteOutput
   status: 200
@@ -1506,20 +1635,33 @@ export type verificarPagoResponse404 = {
   status: 404
 }
 
+export type verificarPagoResponse503 = {
+  data: Problema
+  status: 503
+}
+
 export type verificarPagoResponseSuccess = (verificarPagoResponse200) & {
   headers: Headers;
 };
-export type verificarPagoResponseError = (verificarPagoResponse401 | verificarPagoResponse404) & {
+export type verificarPagoResponseError = (verificarPagoResponse401 | verificarPagoResponse404 | verificarPagoResponse503) & {
   headers: Headers;
 };
 
 export const getVerificarPagoUrl = (folio: string,
-    openpayId: string,) => {
+    openpayId: string,
+    params?: VerificarPagoParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/pagos/${openpayId}/verificar`
+  return stringifiedParams.length > 0 ? `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/pagos/${openpayId}/verificar?${stringifiedParams}` : `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/pagos/${openpayId}/verificar`
 }
 
 /**
@@ -1527,9 +1669,10 @@ export const getVerificarPagoUrl = (folio: string,
 Regresa el estado del pago ya actualizado.
  */
 export const verificarPago = async (folio: string,
-    openpayId: string, options?: RequestInit): Promise<verificarPagoResponseSuccess> => {
+    openpayId: string,
+    params?: VerificarPagoParams, options?: RequestInit): Promise<verificarPagoResponseSuccess> => {
 
-  const res = await fetch(getVerificarPagoUrl(folio,openpayId),
+  const res = await fetch(getVerificarPagoUrl(folio,openpayId,params),
   {
     ...options,
     method: 'POST'
@@ -1574,9 +1717,9 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
 
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof verificarPago>>, VerificarPagoMutationVariables> = (props) => {
-          const {folio,openpayId} = props ?? {};
+          const {folio,openpayId,params} = props ?? {};
 
-          return  verificarPago(folio,openpayId,fetchOptions)
+          return  verificarPago(folio,openpayId,params,fetchOptions)
         }
 
 
@@ -1589,7 +1732,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type VerificarPagoMutationResult = NonNullable<Awaited<ReturnType<typeof verificarPago>>>
 
     export type VerificarPagoMutationError = globalThis.Error & { info?: Problema; status?: number }
-    export type VerificarPagoMutationVariables = {folio: string;openpayId: string}
+    export type VerificarPagoMutationVariables = {folio: string;openpayId: string;params?: VerificarPagoParams}
 
     /**
  * @summary «Ya pagué»: con tarjeta re-consulta el cargo a Openpay; un SPEI o pago en tienda abierto lo da por pagado (sandbox).

@@ -2,9 +2,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
-import { interpretarError } from '@/lib/api/cliente'
-import { getPagoTramiteQueryKey, getPagoTramiteQueryOptions, getRecibosTramiteQueryKey, useVerificarPago } from '@/lib/api/endpoints/pagos/pagos'
+import { getPagoTramiteQueryKey, getPagoTramiteQueryOptions, getRecibosTramiteQueryKey, useVerificarIntentoPago, useVerificarPago } from '@/lib/api/endpoints/pagos/pagos'
 
+import { errorCobro } from './errorCobro'
 import { TOPE_MS, intervaloRecibo } from './esperaRecibo'
 
 /**
@@ -31,6 +31,7 @@ export function usePagoTramite(folio: string, onPagado?: () => void) {
     return () => clearTimeout(t)
   }, [esperando, ronda])
   const verificar = useVerificarPago()
+  const verificarIntento = useVerificarIntentoPago()
 
   const refrescar = () => queryClient.invalidateQueries({ queryKey: getPagoTramiteQueryKey(folio) })
 
@@ -40,20 +41,38 @@ export function usePagoTramite(folio: string, onPagado?: () => void) {
     void refrescar()
   }
 
-  async function yaPague(openpayId: string) {
+  async function yaPague(openpayId: string, retorno3ds = false) {
     try {
-      const r = await verificar.mutateAsync({ folio, openpayId })
+      const r = await verificar.mutateAsync({ folio, openpayId, params: retorno3ds ? { retorno_3ds: true } : undefined })
       queryClient.setQueryData(getPagoTramiteQueryKey(folio), { ...pago.data, data: r.data })
-      if (r.data.orden?.estado === 'pagada') {
-        toast.success('Pago confirmado por Openpay')
+      const cargo = r.data.cargos.find((c) => c.openpay_id === openpayId)
+      if (cargo?.estado === 'failed') {
+        toast.error(cargo.motivo_rechazo ?? 'El pago no se completó.')
+      } else if (cargo?.estado === 'cancelled' || cargo?.estado === 'refunded') {
+        toast.info(cargo.estado === 'cancelled' ? 'El cargo se canceló.' : 'El cargo fue devuelto.')
+      } else if (cargo?.estado === 'completed' && r.data.orden?.estado === 'pagada') {
+        toast.success(cargo.metodo === 'card' ? 'Pago confirmado por Openpay' : 'Pago registrado en el entorno de pruebas')
         onPagado?.()
+      } else if (cargo?.estado === 'completed' && r.data.orden?.estado === 'expirada') {
+        toast.info('Openpay confirmó el cargo, pero la orden venció. El pago requiere revisión operativa.')
+      } else if (cargo?.estado === 'completed') {
+        toast.info('Openpay registró el cargo. La orden sigue en revisión.')
+      } else if (cargo?.metodo === 'card' && cargo.estado === 'charge_pending') {
+        toast.info('La autenticación 3D Secure sigue pendiente.')
       } else {
         toast.info('Openpay todavía no registra el pago; intenta en unos minutos')
       }
     } catch (e) {
-      toast.error(interpretarError(e).message)
+      toast.error(errorCobro(e).mensaje)
     }
   }
 
-  return { pago, verificando: verificar.isPending, yaPague, refrescar, esperaAgotada: esperando && agotada, volverAConsultar }
+  async function consultarIntento() {
+    const r = await verificarIntento.mutateAsync({ folio })
+    queryClient.setQueryData(getPagoTramiteQueryKey(folio), { ...pago.data, data: r.data })
+    return r.data
+  }
+
+  return { pago, verificando: verificar.isPending || verificarIntento.isPending, yaPague, consultarIntento,
+    refrescar, esperaAgotada: esperando && agotada, volverAConsultar }
 }

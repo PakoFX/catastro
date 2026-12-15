@@ -184,6 +184,9 @@ public sealed partial class PgTx
     public Task<OrdenPago?> OrdenParaActualizar(OrdenPagoId id, CancellationToken ct = default) =>
         LeerOrden(id, bloquear: true, ct);
 
+    internal Task<OrdenPago?> OrdenParaConsultar(OrdenPagoId id, CancellationToken ct) =>
+        LeerOrden(id, bloquear: false, ct);
+
     private async Task<OrdenPago?> LeerOrden(OrdenPagoId id, bool bloquear, CancellationToken ct)
     {
         var f = await Conexion.QuerySingleOrDefaultAsync<FilaOrden>(Cmd(
@@ -469,7 +472,7 @@ public sealed partial class PgTx
         return (f.Contribuyente, f.Curp, f.Clave);
     }
 
-    private sealed record FilaCargo(string OpenpayId, string Metodo, string Estado, decimal Monto, string? Referencia, string? UrlComprobante, DateTime CreadoEn);
+    private sealed record FilaCargo(string OpenpayId, string Metodo, string Estado, decimal Monto, string? Referencia, string? UrlComprobante, DateTime CreadoEn, int? ErrorCode);
 
     private sealed record FilaCargoHistorico(decimal Monto, string Metodo, string Estado, DateTime? CompletadoEn, string? Devolucion);
 
@@ -490,13 +493,13 @@ public sealed partial class PgTx
     public async Task<IReadOnlyList<CargoResumen>> Cargos(OrdenPagoId orden, CancellationToken ct = default) =>
         [.. (await Conexion.QueryAsync<FilaCargo>(Cmd(
             """
-            SELECT openpay_id, metodo::text AS metodo, estado::text AS estado, monto, referencia, url_comprobante, creado_en
+            SELECT openpay_id, metodo::text AS metodo, estado::text AS estado, monto, referencia, url_comprobante, creado_en, error_code
               FROM pagos.pago WHERE orden_pago_id = @id ORDER BY pago_id DESC
             """,
             new { id = orden.Valor },
             ct))).Select(p => new CargoResumen(
                 p.OpenpayId, EnumBd.Parse<MetodoPago>(p.Metodo), EnumBd.Parse<EstadoCargo>(p.Estado), Dinero.Nuevo(p.Monto),
-                p.Referencia, p.UrlComprobante, Utc(p.CreadoEn)))];
+                p.Referencia, p.UrlComprobante, Utc(p.CreadoEn), p.ErrorCode))];
 
     /// <summary>Devuelve el id solo si el cargo se registró por primera vez.</summary>
     public async Task<PagoId?> RegistrarCargo(OrdenPagoId orden, MetodoPago metodo, CargoPasarela c, CancellationToken ct = default) =>

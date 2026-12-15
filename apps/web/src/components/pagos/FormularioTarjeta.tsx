@@ -10,6 +10,7 @@ import { ErrorTarjeta, tokenizar } from '@/lib/openpay'
 import { problemaNumero } from '@/lib/rechazoTarjeta'
 
 import type { CargoCreadoOutput } from '@/lib/api/modelos'
+import { errorCobro } from './errorCobro'
 import { TarjetasAceptadas } from './LogosPago'
 import { usePagar } from './usePagar'
 
@@ -44,12 +45,18 @@ export const FORMULARIO_TARJETA = 'formulario-tarjeta'
  * RF-PAG-02: Openpay.js tokeniza en el navegador; a la API solo van `source_id` y
  * `device_session_id`. Si el banco pide 3D Secure, se redirige.
  */
-export function FormularioTarjeta({ folio, onCargo, onEnviando }: { folio: string; onCargo: (cargo: CargoCreadoOutput) => void | Promise<void>; onEnviando: (b: boolean) => void }) {
+export function FormularioTarjeta({ folio, onCargo, onEnviando, onVerificar }: {
+  folio: string
+  onCargo: (cargo: CargoCreadoOutput) => void | Promise<void>
+  onEnviando: (b: boolean) => void
+  onVerificar: (mensaje: string) => void
+}) {
   const pagar = usePagar(folio)
   const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: VACIO })
 
   async function enviar(t: z.output<typeof esquema>) {
     onEnviando(true)
+    let enviandoCargo = false
     try {
       const token = await tokenizar({
         holder_name: t.titular,
@@ -58,7 +65,11 @@ export function FormularioTarjeta({ folio, onCargo, onEnviando }: { folio: strin
         expiration_year: t.vencimiento.slice(3),
         cvv2: t.cvv,
       })
+      enviandoCargo = true
       const r = await pagar.mutateAsync({ metodo: 'card', ...token })
+      if (r.data.estado === 'failed' || r.data.estado === 'cancelled') {
+        throw new ErrorTarjeta(r.data.motivo_rechazo ?? 'El pago con tarjeta no se completó.')
+      }
       form.reset(VACIO)
       if (r.data.url_3ds) {
         window.location.assign(r.data.url_3ds)
@@ -67,9 +78,15 @@ export function FormularioTarjeta({ folio, onCargo, onEnviando }: { folio: strin
       await onCargo(r.data)
     } catch (e) {
       form.reset({ ...t, numero: '', cvv: '' }, { keepErrors: false })
-      // Lo que rechaza Openpay.js no es un error de la API: se muestra tal cual, no como «sin conexión».
-      if (e instanceof ErrorTarjeta) form.setError('root', { message: e.message })
-      else aplicarErrorApi(form, e)
+      if (e instanceof ErrorTarjeta) {
+        form.setError('root', { message: e.message })
+      } else if (enviandoCargo) {
+        const error = errorCobro(e)
+        if (error.verificar) onVerificar(error.mensaje)
+        else aplicarErrorApi(form, e)
+      } else {
+        form.setError('root', { message: 'No se pudo conectar con el servicio para validar la tarjeta.' })
+      }
     } finally {
       onEnviando(false)
     }
@@ -101,8 +118,7 @@ export function FormularioTarjeta({ folio, onCargo, onEnviando }: { folio: strin
           </Campo>
           <Campo control={form.control} name="cvv" etiqueta="CVV" ayuda="3 dígitos al reverso" inputMode="numeric" maxLength={3} autoComplete="cc-csc" type="password" />
         </div>
-        {/* Espacio reservado (1 renglón) para el error de Openpay o de la API: no empuja nada. */}
-        <p role="alert" className="min-h-5 text-sd text-destructive">
+        <p role="alert" className="min-h-10 text-sd text-destructive">
           {form.formState.errors.root?.message}
         </p>
       </form>
