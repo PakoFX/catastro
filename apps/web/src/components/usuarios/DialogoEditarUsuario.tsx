@@ -63,11 +63,11 @@ export function DialogoEditarUsuario({ disparador, accion }: { disparador: React
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
-            <ErrorFormulario mensaje={form.formState.errors.root?.message} />
             <Campo control={form.control} name="nombre" etiqueta="Nombre(s)" autoComplete="off" />
             <Campo control={form.control} name="primer_apellido" etiqueta="Primer apellido" autoComplete="off" />
             <Campo control={form.control} name="segundo_apellido" etiqueta="Segundo apellido" opcional autoComplete="off" />
             <Campo control={form.control} name="celular" etiqueta="Celular" inputMode="tel" autoComplete="off" />
+            <ErrorFormulario enDialogo mensaje={form.formState.errors.root?.message} />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setAbierto(false)}>
                 Cancelar

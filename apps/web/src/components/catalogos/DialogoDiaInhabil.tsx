@@ -54,9 +54,9 @@ export function DialogoDiaInhabil({ onHecho }: { onHecho: () => void }) {
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
-            <ErrorFormulario mensaje={form.formState.errors.root?.message} />
             <Campo control={form.control} name="fecha" etiqueta="Fecha" type="date" min={manana()} />
             <Campo control={form.control} name="motivo" etiqueta="Motivo" placeholder="Fiesta patronal de San José" />
+            <ErrorFormulario enDialogo mensaje={form.formState.errors.root?.message} />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setAbierto(false)}>
                 Cancelar

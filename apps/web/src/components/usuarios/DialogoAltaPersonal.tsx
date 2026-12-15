@@ -65,7 +65,6 @@ export function DialogoAltaPersonal({ onCreada }: { onCreada: (id: number, corre
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
-            <ErrorFormulario mensaje={form.formState.errors.root?.message} />
             <div className="grid gap-x-4 sm:grid-cols-3">
               <Campo control={form.control} name="nombre" etiqueta="Nombre(s)" autoComplete="off" />
               <Campo control={form.control} name="primer_apellido" etiqueta="Primer apellido" autoComplete="off" />
@@ -101,6 +100,7 @@ export function DialogoAltaPersonal({ onCreada }: { onCreada: (id: number, corre
                 </FormItem>
               )}
             />
+            <ErrorFormulario enDialogo mensaje={form.formState.errors.root?.message} />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setAbierto(false)}>
                 Cancelar

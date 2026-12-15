@@ -61,7 +61,6 @@ export function DialogoRequisito({
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
-            <ErrorFormulario mensaje={form.formState.errors.root?.message} />
             <div className="grid gap-x-4 sm:grid-cols-2">
               <CampoOpciones
                 control={form.control}
@@ -75,6 +74,7 @@ export function DialogoRequisito({
             <CampoOpciones control={form.control} name="tipo_persona" etiqueta="Lo presenta" opciones={APLICA_A} />
             <Campo control={form.control} name="condicion" etiqueta="Condición" opcional placeholder="Solo si no es el propietario" />
             <CampoCasilla control={form.control} name="obligatorio" etiqueta="Obligatorio" />
+            <ErrorFormulario enDialogo mensaje={form.formState.errors.root?.message} />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setAbierto(false)}>
                 Cancelar

@@ -110,7 +110,7 @@ export function DialogoMotivo({
             )}
             {/* #685: el espacio reservado para un error general va bajo el campo, junto a los botones: arriba dejaba un
               hueco vacío entre la descripción y el campo (p. ej. en el cotejo de la escritura). */}
-            <ErrorFormulario mensaje={form.formState.errors.root?.message} />
+            <ErrorFormulario enDialogo mensaje={form.formState.errors.root?.message} />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setAbierto(false)}>
                 Cancelar

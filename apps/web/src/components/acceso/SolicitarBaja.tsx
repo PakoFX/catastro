@@ -89,13 +89,13 @@ export function SolicitarBaja() {
           </DialogHeader>
           <Form {...form}>
             <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
-              <ErrorFormulario mensaje={form.formState.errors.root?.message} />
               <Campo control={form.control} name="motivo" etiqueta="¿Por qué quieres la baja?">
                 {(p) => <Textarea rows={3} maxLength={1000} {...(p as ComponentProps<'textarea'>)} />}
               </Campo>
               <Campo control={form.control} name="contrasena" etiqueta="Contraseña">
                 {(p) => <CampoContrasena autoComplete="current-password" {...p} />}
               </Campo>
+              <ErrorFormulario enDialogo mensaje={form.formState.errors.root?.message} />
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setAbierto(false)}>
                   Cancelar

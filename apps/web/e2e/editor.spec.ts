@@ -360,6 +360,10 @@ test('PAK-19 · un alta sin manzana permite proponer su perímetro y retomar el 
   await expect(dialogo.getByRole('radio', { name: 'Región 02-28 · AGEB 182-2 · aquí está el lote' })).toBeChecked()
   await expect(dialogo.getByRole('radio', { name: '019 · siguiente libre' })).toBeChecked()
   await expect(dialogo.getByRole('combobox')).toHaveCount(0)
+  // #1052: sin error no queda hueco entre el subtítulo y «Región» (el aviso de error va junto a los botones).
+  const subtitulo = (await dialogo.getByText('El lote quedará guardado en la orden mientras se revisa la propuesta.').boundingBox())!
+  const region = (await dialogo.getByText('Región', { exact: true }).boundingBox())!
+  expect(region.y - (subtitulo.y + subtitulo.height)).toBeLessThanOrEqual(24)
   await dialogo.getByRole('radio', { name: 'Otra región' }).check()
   await dialogo.getByRole('combobox').click()
   await page.getByRole('searchbox', { name: /Buscar región/ }).fill('01-06')

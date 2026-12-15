@@ -72,7 +72,6 @@ export function DialogoPermisos({
             {rol === 'ADM' && ' El administrador conserva la administración de usuarios.'}
           </DialogDescription>
         </DialogHeader>
-        <ErrorFormulario mensaje={error} />
         <div className="flex flex-col gap-4">
           {grupos.map(([nombreRecurso, permisos]) => (
             <fieldset key={nombreRecurso} className="flex flex-col gap-2">
@@ -94,6 +93,7 @@ export function DialogoPermisos({
             </fieldset>
           ))}
         </div>
+        <ErrorFormulario enDialogo mensaje={error} />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => setAbierto(false)}>
             Cancelar

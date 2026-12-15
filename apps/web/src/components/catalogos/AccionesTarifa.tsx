@@ -152,11 +152,11 @@ function DialogoEditarTarifa({ tarifa, onHecho }: { tarifa: TarifaFila; onHecho:
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
-            <ErrorFormulario mensaje={form.formState.errors.root?.message} />
             <div className="grid gap-x-4 sm:grid-cols-2">
               <Campo control={form.control} name="monto" etiqueta="Precio (MXN)" inputMode="decimal" className="font-mono" />
               <Campo control={form.control} name="vigente_desde" etiqueta="Vigente desde" type="date" />
             </div>
+            <ErrorFormulario enDialogo mensaje={form.formState.errors.root?.message} />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setAbierto(false)}>Volver</Button>
               <Button type="submit" disabled={form.formState.isSubmitting}>Guardar</Button>
@@ -207,7 +207,6 @@ function DialogoFinTarifa({ tarifa, onHecho }: { tarifa: TarifaFila; onHecho: ()
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
-            <ErrorFormulario mensaje={form.formState.errors.root?.message} />
             <Campo control={form.control} name="ultimo_dia" etiqueta="Último día de cobro" type="date" />
             <FormField
               control={form.control}
@@ -224,6 +223,7 @@ function DialogoFinTarifa({ tarifa, onHecho }: { tarifa: TarifaFila; onHecho: ()
                 </FormItem>
               )}
             />
+            <ErrorFormulario enDialogo mensaje={form.formState.errors.root?.message} />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setAbierto(false)}>Volver</Button>
               <Button type="submit" variant="destructive" disabled={form.formState.isSubmitting}>Retirar concepto</Button>
