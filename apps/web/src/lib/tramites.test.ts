@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { expedienteCompleto, observacionesPorEnviar } from './tramites'
+import { ESTADOS_TRAMITE, expedienteCompleto, observacionesPorEnviar } from './tramites'
 
 const doc = (obligatorio: boolean, estado?: string) => ({ obligatorio, documento: estado ? { estado } : null })
 
@@ -33,4 +33,13 @@ describe('observacionesPorEnviar (#1049)', () => {
   test('sin nada que corregir no hay observaciones; el opcional que falta no cuenta', () => {
     expect(observacionesPorEnviar([req('INE', 'aprobado_manual'), req('Carta poder', null, false)])).toBeNull()
   })
+})
+
+test('#1069 · cada estado del trámite tiene su propio color', () => {
+  const tonos = Object.entries(ESTADOS_TRAMITE).map(([estado, e]) => [estado, e.tono])
+  const porTono = Object.groupBy(tonos, ([, tono]) => tono)
+  // Solo los que terminaron sin resultado comparten color (y cada uno dice su nombre).
+  const repetidos = Object.values(porTono).filter((g) => g!.length > 1).map((g) => g!.map(([e]) => e).sort())
+  expect(repetidos).toEqual([['cancelado', 'vencido']])
+  expect(ESTADOS_TRAMITE.emitido!.tono).not.toBe(ESTADOS_TRAMITE.pagado!.tono)
 })
