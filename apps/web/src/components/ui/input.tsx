@@ -6,10 +6,11 @@ const TIPOS_CON_ENVIO_IMPLICITO = new Set([
   "date", "datetime-local", "month", "week", "time",
 ])
 
-function Input({ className, type, onKeyDown, prefijo, sufijo, ...props }: React.ComponentProps<"input"> & {
+function Input({ className, type, onKeyDown, prefijo, sufijo, sinAnillo = false, ...props }: React.ComponentProps<"input"> & {
   /** Símbolos visuales cortos. Indica la unidad en la etiqueta del campo. */
   prefijo?: string
   sufijo?: string
+  sinAnillo?: boolean
 }) {
   const campo = (
     <input
@@ -17,7 +18,7 @@ function Input({ className, type, onKeyDown, prefijo, sufijo, ...props }: React.
       data-slot="input"
       className={cn(
         "h-12 w-full min-w-0 rounded-sm border border-input bg-card px-3 py-1 text-b1 transition-[color,box-shadow] outline-none selection:bg-primary selection:text-primary-foreground file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50",
-        "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        sinAnillo ? "focus-visible:border-0 focus-visible:shadow-none" : "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
         // Sin brincos: el error cambia el color y suma una sombra interior, nunca el grosor del borde.
         "aria-invalid:border-destructive aria-invalid:shadow-[inset_0_0_0_1px_var(--destructive)]",
         prefijo && "ps-8",

@@ -10,7 +10,20 @@ test('Con sesión, la imagen de Inicio se ajusta al contenido de bienvenida', as
 
   await expect(page.getByRole('contentinfo').locator('a[href^="/servicios/"]')).toHaveCount(8)
   const portada = page.getByRole('region', { name: 'BIENVENIDO, Ana' })
-  await expect(portada.getByRole('searchbox')).toHaveAttribute('placeholder', '¿Qué quieres hacer hoy, Ana?')
+  const busqueda = page.getByRole('search', { name: 'Buscar en el portal' })
+  const campo = busqueda.getByRole('searchbox')
+  await expect(campo).toHaveAttribute('placeholder', '¿Qué quieres hacer hoy, Ana?')
+  const hero = (await portada.boundingBox())!
+  const barra = (await busqueda.boundingBox())!
+  const viewport = page.viewportSize()!
+  const margenLateral = viewport.width >= 1024 ? 48 : viewport.width >= 640 ? 32 : 20
+  expect(barra.y).toBeGreaterThanOrEqual(hero.y + hero.height)
+  expect(barra.x).toBe(margenLateral)
+  expect(barra.width).toBe(viewport.width - margenLateral * 2)
+  const tramites = (await page.getByRole('heading', { name: 'Trámites en línea' }).boundingBox())!
+  expect(tramites.y - (barra.y + barra.height)).toBeLessThanOrEqual(40)
+  await campo.click()
+  expect(await campo.evaluate((elemento) => getComputedStyle(elemento).boxShadow)).not.toContain('oklab(')
   await expect(portada.getByRole('link', { name: 'Ir a mis predios' })).toBeVisible()
   const borde = (await portada.boundingBox())!
   const boton = (await portada.getByRole('link', { name: 'Ir a mis predios' }).boundingBox())!
