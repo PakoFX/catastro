@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { type Control, useForm, useFormContext, useWatch } from 'react-hook-form'
 import { z } from 'zod'
 
@@ -23,6 +23,8 @@ import { OPCIONES_TERRENO } from '@/lib/terreno'
 const [[oeste, sur], [este, norte]] = LIMITES.maxBounds
 const SIN_DECLARAR = 'sin_declarar'
 const SIN_CALLE = 'sin_calle'
+const CAMPOS_CALLE = ['calle_id', 'entre_1', 'entre_2'] as const
+type CampoCalle = (typeof CAMPOS_CALLE)[number]
 /** Número exterior: lleva al menos un dígito (12, 12-A, 1200 B, Mz 3 Lt 5). Sin número se marca aparte. */
 const NUMERO = /^(?=.*\d)[\p{L}\d][\p{L}\d .#/-]{0,19}$/u
 const INTERIOR = /^[\p{L}\d][\p{L}\d .#/-]{0,9}$/u
@@ -139,6 +141,12 @@ export function DialogoAlta({
   // Una calle larga tiene varios registros con el mismo nombre: se ofrece una vez, la más cercana (vienen ordenadas).
   const lista = punto && !calles.isError ? unaPorNombre(calles.data?.data ?? []) : []
   const [aviso, setAviso] = useState<string>()
+  // #987: lo que la persona eligió a mano (también «la escribo» o «sin especificar»); al mover el punto no se cambia sin avisar.
+  const aMano = useRef(new Map<CampoCalle, number | null>())
+  const [avisoCalles, setAvisoCalles] = useState<string>()
+  // Cada marca cuenta, aunque caiga en las mismas coordenadas; mientras se buscan sus calles no hay lista.
+  const [marcas, setMarcas] = useState(0)
+  const idsCercanas = punto && !sinPunto && !calles.isPending ? lista.map((c) => c.id).join(',') : null
 
   const idDelPunto = delPunto.data?.data.id
   const sinColonia = delPunto.isError
@@ -153,12 +161,54 @@ export function DialogoAlta({
     }
   }, [idDelPunto, sinColonia, form, delPunto.data?.data.nombre])
 
+  // #987: con las calles del punto, se eligen solas las más cercanas en lo que la persona no eligió a mano. Lo elegido
+  // a mano se queda si sigue cerca; si no, se reemplaza y se avisa.
+  useEffect(() => {
+    if (idsCercanas == null) return
+    const cercanas = idsCercanas === '' ? [] : idsCercanas.split(',').map(Number)
+    let perdidas = 0
+    for (const [campo, id] of aMano.current) {
+      if (id != null && !cercanas.includes(id)) {
+        aMano.current.delete(campo)
+        perdidas++
+      }
+    }
+    const libres = cercanas.filter((id) => ![...aMano.current.values()].includes(id))
+    let puestas = 0
+    for (const campo of CAMPOS_CALLE) {
+      const id = aMano.current.has(campo) ? (aMano.current.get(campo) ?? null) : (libres.shift() ?? null)
+      if (!aMano.current.has(campo) && id != null) puestas++
+      form.setValue(campo, id, { shouldValidate: form.formState.isSubmitted })
+    }
+    setAvisoCalles(
+      perdidas > 0
+        ? perdidas === 1
+          ? 'Moviste el punto y una calle que elegiste ya no queda cerca: la cambiamos. Revísala.'
+          : 'Moviste el punto y unas calles que elegiste ya no quedan cerca: las cambiamos. Revísalas.'
+        : puestas === 0
+          ? undefined
+          : puestas === 1
+            ? 'Pusimos la calle más cercana al punto que marcaste. Puedes cambiarla.'
+            : 'Pusimos las calles más cercanas al punto que marcaste. Puedes cambiarlas.',
+    )
+  }, [idsCercanas, marcas, form])
+
+  // Sin punto en el mapa, la calle se escribe: no se queda ninguna elegida del mapa escondida.
+  useEffect(() => {
+    if (!sinPunto) return
+    aMano.current.clear()
+    for (const c of CAMPOS_CALLE) form.setValue(c, null)
+    setAvisoCalles(undefined)
+  }, [sinPunto, form])
+
   function cerrar(o: boolean) {
     setAbierto(o)
     if (!o) {
       form.reset()
       setCaja(undefined)
       setAviso(undefined)
+      setAvisoCalles(undefined)
+      aMano.current.clear()
     }
   }
 
@@ -240,8 +290,11 @@ export function DialogoAlta({
                           onChange={(p) => {
                             field.onChange(p)
                             setAviso(undefined)
-                            // Las calles sugeridas dependen del punto: al moverlo se vuelven a elegir.
-                            for (const c of ['calle_id', 'entre_1', 'entre_2'] as const) form.setValue(c, null)
+                            setAvisoCalles(undefined)
+                            setMarcas((n) => n + 1)
+                            // Las calles dependen del punto: mientras llegan las del nuevo no queda ninguna (las elegidas a mano se
+                            // recuerdan en aMano y vuelven si siguen cerca, #987).
+                            for (const c of CAMPOS_CALLE) form.setValue(c, null)
                           }}
                           caja={caja}
                         />
@@ -258,9 +311,16 @@ export function DialogoAlta({
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-1 font-semibold">Domicilio</legend>
               {!sinPunto && punto ? (
-                <CallesDelPunto control={form.control} lista={lista} cargando={calles.isPending}>
-                  {calleId == null && <Campo control={form.control} name="calle_escrita" etiqueta={lista.length > 0 ? 'Nombre de tu calle' : 'Calle'} autoComplete="address-line1" />}
-                </CallesDelPunto>
+                <>
+                  <CallesDelPunto control={form.control} lista={lista} cargando={calles.isPending} onElegir={(c, id) => {
+                      if (id === undefined) aMano.current.delete(c)
+                      else aMano.current.set(c, id)
+                      setAvisoCalles(undefined)
+                    }}>
+                    {calleId == null && <Campo control={form.control} name="calle_escrita" etiqueta={lista.length > 0 ? 'Nombre de tu calle' : 'Calle'} autoComplete="address-line1" />}
+                  </CallesDelPunto>
+                  {avisoCalles && !calles.isPending && lista.length > 0 && <p role="status" className="text-sd text-muted-foreground">{avisoCalles}</p>}
+                </>
               ) : (
                 <Campo
                   control={form.control}
@@ -324,7 +384,7 @@ export function DialogoAlta({
  * aparece, la escribe. Las «entre calles» son opcionales. Una «entre calle» no ofrece la calle del predio ni la que ya
  * se eligió en la otra; si después se elige como calle del predio una que ya estaba entre las «entre calles», esa se quita.
  */
-function CallesDelPunto({ control, lista, cargando, children }: { control: Control<Formulario>; lista: CalleCercanaOutput[]; cargando: boolean; children: ReactNode }) {
+function CallesDelPunto({ control, lista, cargando, onElegir, children }: { control: Control<Formulario>; lista: CalleCercanaOutput[]; cargando: boolean; onElegir: (campo: CampoCalle, id: number | null | undefined) => void; children: ReactNode }) {
   const { setValue } = useFormContext<Formulario>()
   const [calle, entre1, entre2] = useWatch({ control, name: ['calle_id', 'entre_1', 'entre_2'] })
   const elegida = { calle_id: calle, entre_1: entre1, entre_2: entre2 }
@@ -353,8 +413,15 @@ function CallesDelPunto({ control, lista, cargando, children }: { control: Contr
             onValueChange={(v) => {
               const id = v === SIN_CALLE ? null : Number(v)
               field.onChange(id)
+              onElegir(name, id)
               if (name === 'calle_id' && id != null) {
-                for (const otra of ['entre_1', 'entre_2'] as const) if (elegida[otra] === id) setValue(otra, null, { shouldValidate: true })
+                for (const otra of ['entre_1', 'entre_2'] as const) {
+                  if (elegida[otra] === id) {
+                    setValue(otra, null, { shouldValidate: true })
+                    // Se vació sola: ya no es una elección de la persona.
+                    onElegir(otra, undefined)
+                  }
+                }
               }
             }}
           >
