@@ -1,62 +1,93 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Link } from '@tanstack/react-router'
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
 import { Campo } from '@/components/acceso/Campo'
 import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
-import { Button } from '@/components/ui/button'
 import { PrediosSugeridos } from '@/components/predios/PrediosSugeridos'
-import { RevisionPorNombre } from '@/components/predios/RevisionPorNombre'
-import { Form } from '@/components/ui/form'
-import { useSugerenciasVinculacion, useVincular } from '@/lib/api/endpoints/predios/predios'
+import { UltimaRevision } from '@/components/predios/UltimaRevision'
+import { Button } from '@/components/ui/button'
+import { Form, FormControl, FormField, FormItem, FormLabel } from '@/components/ui/form'
+import {
+  getSolicitudesVinculacionQueryKey,
+  usePedirVinculacionPorNombre,
+  useSolicitudesVinculacion,
+  useSugerenciasVinculacion,
+  useVincular,
+} from '@/lib/api/endpoints/predios/predios'
 import { MiPredio, type MiPredioOutput } from '@/lib/api/modelos'
 import { curp, rfc } from '@/lib/esquemas/comunes'
 import { aplicarErrorApi } from '@/lib/formulario'
 
-const esquema = z.object({
-  identificador: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .refine((v) => curp.safeParse(v).success || rfc.safeParse(v).success, 'Escribe la CURP (18 caracteres) o el RFC (12 o 13) del propietario'),
-  folio_recibo: z.string().trim().toUpperCase().min(5, 'Escribe el folio tal como aparece en el recibo'),
-})
+const LARGO_FOLIO = 5
+const esquema = z
+  .object({
+    identificador: z.string().trim().toUpperCase(),
+    otro_identificador: z.boolean(),
+    folio_recibo: z.string().trim().toUpperCase().min(LARGO_FOLIO, 'Escribe el folio tal como aparece en el recibo'),
+  })
+  // La revisión del Gestor solo lleva el folio: la CURP o el RFC del padrón es justo lo que no coincide.
+  .refine((v) => v.otro_identificador || curp.safeParse(v.identificador).success || rfc.safeParse(v.identificador).success, {
+    path: ['identificador'],
+    message: 'Escribe la CURP (18 caracteres) o el RFC (12 o 13) del propietario',
+  })
 
 /**
- * RF-VIN-01/02: vincula un predio con la CURP o RFC del propietario y el folio del último recibo predial. Si los datos
- * son de otra persona, a la persona moral (`ajenos`) se le pide permiso al dueño; el ciudadano solo vincula predios a
- * su nombre (#959).
- * RF-VIN-05: debajo sugiere los predios que están a la CURP o RFC de la cuenta; elegir uno llena el dato. Si el predio
- * solo coincide por nombre, con el mismo folio se pide que lo revise un Gestor.
- * #855: el folio es un atajo, no un requisito. Con la identidad probada los predios propios aparecen solos y el diálogo
- * habla del predio de otra persona; sin probarla, primero ofrece validar la identidad. Va en su propia pantalla
- * (/mis-predios/vincular).
+ * RF-VIN-01/02: vincula un predio con la CURP o RFC del propietario y el folio del último recibo predial. El ciudadano
+ * solo vincula predios a su nombre (#959): su CURP o RFC sale de la cuenta y no se edita (#1066). La persona moral
+ * (`ajenos`) escribe la del propietario; si es otra persona, se le pide permiso.
+ * RF-VIN-05: con la casilla marcada, el mismo folio y el mismo botón piden que lo revise un Gestor.
  */
 export function FormularioVincular({
   identificadorPropio,
-  probada,
   ajenos = false,
   onVinculado,
   onEnviada,
   onCancelar,
 }: {
   identificadorPropio?: string | null
-  probada?: boolean
   ajenos?: boolean
   onVinculado: (predio: MiPredioOutput) => Promise<void>
   /** #638: los datos son de otra persona; el predio se verá cuando el dueño acepte. */
   onEnviada: () => void
   onCancelar: () => void
 }) {
+  const queryClient = useQueryClient()
   const vincular = useVincular()
+  const pedirRevision = usePedirVinculacionPorNombre()
   const sugerencias = useSugerenciasVinculacion()
-  const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { identificador: identificadorPropio ?? '', folio_recibo: '' } })
+  const solicitudes = useSolicitudesVinculacion()
+  const form = useForm({
+    resolver: zodResolver(esquema),
+    mode: 'onTouched',
+    defaultValues: { identificador: identificadorPropio ?? '', otro_identificador: false, folio_recibo: '' },
+  })
+  // La cuenta puede llegar después de abrir la pantalla.
+  const propio = ajenos ? undefined : identificadorPropio || sugerencias.data?.data.identificador
+  const { setValue, getValues } = form
+  useEffect(() => {
+    if (propio && !getValues('identificador')) setValue('identificador', propio)
+  }, [propio, getValues, setValue])
 
-  async function enviar({ identificador, folio_recibo }: z.output<typeof esquema>) {
-    const persona = identificador.length === 18 ? { curp: identificador } : { rfc: identificador }
+  const [identificador, revision, folio] = form.watch(['identificador', 'otro_identificador', 'folio_recibo'])
+  const enviando = form.formState.isSubmitting
+  // #1042: el botón desactivado dice por qué.
+  const falta = !revision && !identificador.trim()
+    ? ajenos ? 'Escribe la CURP o el RFC del propietario.' : sugerencias.isPending ? 'Estamos cargando tu CURP o RFC.' : 'No pudimos leer tu CURP o RFC. Recarga la página.'
+    : folio.trim().length < LARGO_FOLIO ? 'Escribe el folio.' : undefined
+
+  async function enviar({ identificador, otro_identificador, folio_recibo }: z.output<typeof esquema>) {
     try {
+      if (otro_identificador) {
+        await pedirRevision.mutateAsync({ data: { folio_recibo } })
+        toast.success('Solicitud enviada. Un Gestor la revisará.')
+        await queryClient.invalidateQueries({ queryKey: getSolicitudesVinculacionQueryKey() })
+        return
+      }
+      const persona = identificador.length === 18 ? { curp: identificador } : { rfc: identificador }
       const r = await vincular.mutateAsync({ data: { ...persona, folio_recibo } })
       // #638: los datos son de otra persona; nada se muestra hasta que el dueño acepte.
       if (r.status === 202) {
@@ -70,18 +101,44 @@ export function FormularioVincular({
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2 lg:items-start lg:gap-10">
-      <div className="flex min-w-0 flex-col gap-4">
-        <p className="text-b1 text-muted-foreground">
-          {identificadorPropio ? 'Tu identificador ya está completo. Copia el folio del último recibo predial. Solo puedes vincular predios a tu nombre.' : !ajenos
-            ? 'Escribe tu CURP o RFC y copia el folio del último recibo predial de ese predio. Solo puedes vincular predios a tu nombre.'
-            : probada
-            ? 'Para el predio de otra persona: escribe su CURP o RFC y copia el folio de su último recibo predial. Lo verás cuando acepte desde su cuenta.'
-            : 'Escribe la CURP o el RFC del propietario y copia el folio del último recibo predial. Después elige «Vincular».'}
-        </p>
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
-            <Campo control={form.control} name="identificador" etiqueta={ajenos ? 'CURP o RFC del propietario' : 'Tu CURP o RFC'} autoComplete="off" className="uppercase" />
+    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:items-start lg:gap-10">
+      <Form {...form}>
+        <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex min-w-0 flex-col gap-4">
+          <Campo
+            control={form.control}
+            name="identificador"
+            etiqueta={ajenos ? 'CURP o RFC del propietario' : 'Tu CURP o RFC'}
+            ayuda={ajenos ? 'Si el predio es de otra persona, lo verás cuando acepte desde su cuenta.' : 'Es la de tu cuenta y no se puede cambiar aquí.'}
+            autoComplete="off"
+            readOnly={!ajenos}
+            className={ajenos ? 'uppercase' : 'bg-muted uppercase'}
+          />
+          <FormField
+            control={form.control}
+            name="otro_identificador"
+            render={({ field }) => (
+              <FormItem className="flex min-h-12 items-center gap-3 rounded-lg border border-border px-4 py-3 has-checked:border-primary">
+                <FormControl>
+                  <input
+                    type="checkbox"
+                    className="size-5 shrink-0 accent-primary"
+                    checked={field.value}
+                    onBlur={field.onBlur}
+                    onChange={(e) => {
+                      field.onChange(e.target.checked)
+                      // Los errores eran de la otra petición.
+                      form.clearErrors()
+                    }}
+                  />
+                </FormControl>
+                <FormLabel className="leading-snug font-normal">
+                  {ajenos ? 'El predio está a nombre de la empresa, pero con otro RFC' : 'El predio está a mi nombre, pero con otra CURP o RFC'}
+                </FormLabel>
+              </FormItem>
+            )}
+          />
+          {/* En teléfono el error del folio ocupa dos renglones: se reservan para que el botón no baje. */}
+          <div className="max-sm:**:data-[slot=form-message]:min-h-10">
             <Campo
               control={form.control}
               name="folio_recibo"
@@ -90,40 +147,40 @@ export function FormularioVincular({
               autoComplete="off"
               className="font-mono uppercase"
             />
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button type="button" variant="outline" onClick={onCancelar} disabled={form.formState.isSubmitting}>
-                Cancelar
-              </Button>
-              <Button type="submit" disabled={form.formState.isSubmitting}>
-                Vincular
-              </Button>
-            </div>
-            {/* Junto al botón: no empuja el formulario ni queda fuera de la vista. */}
-            <ErrorFormulario mensaje={form.formState.errors.root?.message} className="min-h-0" />
-          </form>
-        </Form>
-        <RevisionPorNombre folio={form.watch('folio_recibo')} abierto />
-      </div>
-      {/* En pantalla ancha, lo que ayuda a llenar el formulario va a su lado. */}
-      <div className="flex min-w-0 flex-col gap-4">
-        {probada === false && (
-          <p className="rounded-md border border-border bg-muted p-3 text-sd">
-            ¿No tienes el recibo? Valida tu identidad en{' '}
-            <Link to="/identidad" className="font-semibold underline">
-              Mi identidad
-            </Link>{' '}
-            y tus predios aparecerán solos, sin folio.
+          </div>
+          {/* Los dos textos miden lo mismo: marcar la casilla no mueve los botones. */}
+          <p className="min-h-12 text-b1 xl:min-h-6 text-muted-foreground">
+            {revision
+              ? 'Un Gestor lo revisa con el folio que escribiste. Verás el predio cuando lo apruebe.'
+              : 'Si los datos coinciden, agregamos el predio a tu cuenta.'}
           </p>
-        )}
+          <p id="falta-vincular" className="min-h-5 text-sd text-muted-foreground sm:text-right">{!enviando && falta}</p>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button type="button" variant="outline" onClick={onCancelar} disabled={enviando}>
+              Cancelar
+            </Button>
+            <Button type="submit" className="sm:min-w-64" disabled={!!falta || enviando} aria-describedby="falta-vincular">
+              {enviando ? 'Enviando…' : revision ? 'Pedir revisión al Gestor' : 'Vincular'}
+            </Button>
+          </div>
+          {/* Junto al botón: no empuja el formulario ni queda fuera de la vista. */}
+          <ErrorFormulario mensaje={form.formState.errors.root?.message} className="min-h-0" />
+        </form>
+      </Form>
+      {/* En pantalla ancha, lo que ayuda a llenar el formulario va a su lado. */}
+      <aside className="flex min-w-0 flex-col gap-5 rounded-xl bg-muted p-5">
         <PrediosSugeridos
           sugerencias={sugerencias.data?.data}
           cargando={sugerencias.isPending}
-          onElegir={(identificador) => {
-            form.setValue('identificador', identificador, { shouldValidate: true })
+          onElegir={(elegido) => {
+            form.setValue('otro_identificador', false)
+            form.setValue('identificador', elegido, { shouldValidate: true })
             form.setFocus('folio_recibo')
           }}
         />
-      </div>
+        {/* Espera a las sugerencias para no moverse cuando llegan. */}
+        {!sugerencias.isPending && <UltimaRevision solicitud={solicitudes.data?.data[0]} />}
+      </aside>
     </div>
   )
 }

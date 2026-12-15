@@ -626,7 +626,7 @@ test('EVE-8 · sin sugerencias el diálogo lo dice en el mismo espacio', async (
   await page.getByRole('link', { name: 'Vincular predio' }).click()
   const dialogo = page.getByRole('region', { name: 'Vincular un predio' })
   await expect(dialogo.getByRole('textbox', { name: 'Tu CURP o RFC' })).toBeVisible()
-  await expect(dialogo.getByText('No encontramos predios a tu CURP o RFC', { exact: false })).toBeVisible()
+  await expect(dialogo.getByText('Aún no encontramos predios con tu CURP o RFC', { exact: false })).toBeVisible()
   await expect(dialogo.getByRole('button', { name: /clave que termina/ })).toHaveCount(0)
 })
 
@@ -650,6 +650,9 @@ const porNombre = (extra: object = {}) => ({
 
 test('EVE-8 · si solo coincide el nombre, se pide revisión al Gestor con el mismo folio, sin mover el diálogo', async ({ page }) => {
   await simularApi(page)
+  await page.route('**/api/v1/cuentas/identidad', (r) =>
+    r.fulfill({ json: { probada: true, tipo_persona: 'fisica', estado: 'validada', documentos: [], datos: datosCuenta } }),
+  )
   await page.route('**/api/v1/predios/vincular/sugerencias', (r) => r.fulfill({ json: { identificador: null, predios: [] } }))
   const enviados: unknown[] = []
   await page.route('**/api/v1/predios/vinculaciones', (r) => {
@@ -670,9 +673,22 @@ test('EVE-8 · si solo coincide el nombre, se pide revisión al Gestor con el mi
   await page.getByRole('link', { name: 'Vincular predio' }).click()
   const dialogo = page.getByRole('region', { name: 'Vincular un predio' })
   const folio = dialogo.getByRole('textbox', { name: 'Folio del último recibo predial' })
+  const casilla = dialogo.getByRole('checkbox', { name: 'El predio está a mi nombre, pero con otra CURP o RFC' })
+  const vincular = dialogo.getByRole('button', { name: 'Vincular', exact: true })
   const pedir = dialogo.getByRole('button', { name: 'Pedir revisión al Gestor' })
   const sugeridos = dialogo.getByRole('region', { name: 'Predios a tu nombre' })
+  // #1066: un solo botón principal, y desactivado dice qué falta. La casilla lo cambia sin mover nada.
+  await expect(vincular).toBeDisabled()
+  await expect(vincular).toHaveAccessibleDescription('Escribe el folio.')
+  await expect(pedir).toHaveCount(0)
+  await expect(sugeridos).toContainText('Aún no encontramos predios')
+  const antes = await vincular.boundingBox()
+  await casilla.check()
+  await expect(vincular).toHaveCount(0)
   await expect(pedir).toBeDisabled() // sin folio no se puede pedir
+  await expect(pedir).toHaveAccessibleDescription('Escribe el folio.')
+  expect(await pedir.boundingBox()).toEqual(antes)
+  await expect(dialogo.getByText('Un Gestor lo revisa con el folio que escribiste', { exact: false })).toBeVisible()
 
   await folio.fill('tes-2026-0009999')
   await sinBrincos(page, { folio, pedir, sugeridos }, async () => {
@@ -743,7 +759,10 @@ test('#855 · #959 · con la identidad validada, el ciudadano solo vincula predi
   await page.getByRole('link', { name: 'Vincular predio', exact: true }).click()
   const dialogo = page.getByRole('region', { name: 'Vincular un predio' })
   await expect(dialogo.getByRole('textbox', { name: 'Tu CURP o RFC' })).toHaveValue(datosCuenta.curp)
-  await expect(dialogo.getByText('Solo puedes vincular predios a tu nombre', { exact: false })).toBeVisible()
+  // #1066: sale de la cuenta y no se edita; el encabezado dice lo mismo que el formulario.
+  await expect(dialogo.getByRole('textbox', { name: 'Tu CURP o RFC' })).not.toBeEditable()
+  await expect(page.getByText('Agrega a tu cuenta un predio a tu nombre con el folio de su último recibo predial.')).toBeVisible()
+  expect((await new AxeBuilder({ page }).include('main').analyze()).violations).toEqual([])
   await expect(dialogo.getByText(/Para el predio de otra persona/)).toHaveCount(0)
   await expect(dialogo.getByRole('link', { name: 'Mi identidad' })).toHaveCount(0)
 })

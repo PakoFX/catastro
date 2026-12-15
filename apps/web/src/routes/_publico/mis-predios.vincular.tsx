@@ -36,8 +36,10 @@ function PaginaVincular() {
 
   return (
     <PaginaAccionPredio titulo="Vincular un predio"
-      descripcion="Agrega a tu cuenta un predio que ya está en el padrón, con la CURP o el RFC del propietario y el folio de su último recibo predial.">
-      <FormularioVincular probada={identidad?.probada} identificadorPropio={sesion.rol === 'CIU' ? identidad?.datos?.curp || identidad?.datos?.rfc : undefined} ajenos={sesion.rol === 'MOR'}
+      descripcion={sesion.rol === 'MOR'
+        ? 'Agrega a tu cuenta un predio de la empresa o de otra persona con el folio de su último recibo predial.'
+        : 'Agrega a tu cuenta un predio a tu nombre con el folio de su último recibo predial.'}>
+      <FormularioVincular identificadorPropio={sesion.rol === 'CIU' ? identidad?.datos?.curp || identidad?.datos?.rfc : undefined} ajenos={sesion.rol === 'MOR'}
         onVinculado={vinculado}
         onEnviada={() => navegar({ to: '/mis-predios' })}
         onCancelar={() => navegar({ to: '/mis-predios' })} />
