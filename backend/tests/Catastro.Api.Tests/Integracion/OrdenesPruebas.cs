@@ -1634,7 +1634,9 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.False(d.GetProperty("oposicion").GetProperty("plazo_vencido").GetBoolean(), d.ToString());
         // #1065: la pantalla del Director cuenta los días hábiles que faltan y dice qué parte recibe el comprador.
         Assert.Equal(15, d.GetProperty("oposicion").GetProperty("dias_habiles_restantes").GetInt32());
-        Assert.Equal("100.00", Texto(d, "porcentaje"));
+        var cambio = d.GetProperty("cambio");
+        Assert.Equal(("compra", JsonValueKind.Null), (Texto(cambio, "motivo"), cambio.GetProperty("transmite").ValueKind));
+        Assert.Equal(100m, decimal.Parse(Texto(cambio, "porcentaje"), CultureInfo.InvariantCulture));
         var (e, p) = await Pedir(dir, "POST", Ruta("/autorizar"));
         Assert.True(e == HttpStatusCode.Conflict, $"dentro del plazo: {p}");
 
@@ -1734,6 +1736,13 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await Pagar(eva, folio);
         await Escenario.Sql("UPDATE tramites.oposicion SET plazo = catalogo.hoy() - 1 WHERE tramite_id = (SELECT tramite_id FROM tramites.tramite WHERE folio = @folio)", new { folio });
         var ot = await Escalar<long>("SELECT ot_id FROM tramites.orden_trabajo JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio", new { folio });
+
+        // #1063: el Director ve el motivo, la parte, quién transmite, quién recibe y los dueños vigentes.
+        var cambio = (await Pedir(dir, "GET", $"/api/v1/ordenes-trabajo/{ot}")).Cuerpo.GetProperty("cambio");
+        Assert.Equal(("herencia", 50m), (Texto(cambio, "motivo"), decimal.Parse(Texto(cambio, "porcentaje"), CultureInfo.InvariantCulture)));
+        Assert.Equal(curpAna, Texto(cambio.GetProperty("transmite"), "identificador"));
+        Assert.Equal(await Escalar<string>("SELECT curp::text FROM padron.persona WHERE persona_id = @p", new { p = evaId.Valor }), Texto(cambio.GetProperty("recibe"), "identificador"));
+        Assert.Equal([50m, 50m], cambio.GetProperty("duenos").EnumerateArray().Select(x => decimal.Parse(Texto(x, "porcentaje"), CultureInfo.InvariantCulture)));
 
         // Con adeudo no se autoriza.
         await Escenario.Sql("INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base, pagado) VALUES (@predio, 2026, 2, 10, 0)", new { predio });

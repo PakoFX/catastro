@@ -9,6 +9,7 @@ import { AccionesDirector, AccionesEditor, RechazarOrden } from '@/components/ed
 import { DialogoImportarTrazo } from '@/components/editor/DialogoImportarTrazo'
 import { ExpedienteOrden } from '@/components/editor/ExpedienteOrden'
 import { MapaEditor } from '@/components/editor/MapaEditor'
+import { PanelCambio } from '@/components/editor/PanelCambio'
 import { PanelOposicion } from '@/components/editor/PanelOposicion'
 import { PropuestaManzana } from '@/components/editor/PropuestaManzana'
 import { ResumenTrazo, TrazoAutorizado } from '@/components/editor/ResumenTrazo'
@@ -22,6 +23,7 @@ import { getDetalleOrdenQueryKey, getDetalleOrdenQueryOptions, getListarOrdenesQ
 import type { CalleDeclaradaOutput, DetalleOrdenOutput } from '@/lib/api/modelos'
 import { formatoClave } from '@/lib/formato'
 import { consultaSesion } from '@/lib/sesion'
+import { cn } from '@/lib/utils'
 import { idDeRuta } from '@/lib/parametros'
 import { ROTULO_REFERENCIA, estadoOt, faltaManzanaParaProponer, folioOt, zona, type Vertice } from '@/lib/ordenes'
 import { PERMISOS_ORDENES } from '@/lib/roles'
@@ -126,6 +128,8 @@ function Orden() {
   const subdivision = o.tipo === 'subdivision'
   // Baja y cambio de propietario no se trazan.
   const baja = ['baja', 'cambio_propietario', 'cambio_zona'].includes(o.tipo)
+  // #1063: sin trazo que ver, en lugar del mapa van los datos y, al lado, los documentos.
+  const cambio = o.tipo === 'cambio_propietario'
   // Guía punteada: lo que hoy existe (los que se fusionan, la madre); en un alta, nada.
   const referencia = o.predios.filter((p) => p.estado !== 'en_tramite').flatMap((p) => p.contorno) as Vertice[][]
   const referencia_m2 = validacion?.referencia_m2 ?? o.predios.filter((p) => !subdivision || p.rol === 'origen').reduce((a, p) => a + Number(p.superficie_m2), 0).toFixed(2)
@@ -148,8 +152,8 @@ function Orden() {
         </DialogContent>
       </Dialog>
       <EnlaceRegreso to="/personal/ordenes">Órdenes de trabajo</EnlaceRegreso>
-      <div className="grid grid-cols-1 gap-4 lg:h-[calc(100dvh-10rem)] lg:grid-cols-[minmax(0,1fr)_minmax(360px,440px)]">
-        <MapaEditor
+      <div className={cn('grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(360px,440px)]', cambio ? 'items-start' : 'lg:h-[calc(100dvh-10rem)]')}>
+        {!cambio && <MapaEditor
           lotes={manzanaPropuesta ? [manzanaPropuesta] : lotes}
           onCambiar={dibujandoManzana ? (poligonos) => setManzanaPropuesta(poligonos[0] ?? []) : setLotes}
           maximo={subdivision ? 50 : 1}
@@ -179,7 +183,7 @@ function Orden() {
                   : 'Sin manzana todavía'}
             </span>
           </div>
-        </MapaEditor>
+        </MapaEditor>}
         <aside className="flex flex-col gap-5 rounded-md border bg-card p-6 *:shrink-0 lg:overflow-y-auto">
           <div>
             <p className="text-sd text-muted-foreground">Orden de trabajo</p>
@@ -304,6 +308,7 @@ function Orden() {
               <span className="block text-sd text-muted-foreground">{o.zona.motivo}</span>
             </p>
           )}
+          {o.cambio && <PanelCambio cambio={o.cambio} folio={o.tramite_folio} />}
           {o.oposicion && <PanelOposicion orden={o} oposicion={o.oposicion} resuelve={autoriza} onCambio={actualizar} />}
           {editable && o.falta_para_enviar && (
             <p role="status" className="rounded-md border border-warning-fg/30 bg-warning-bg p-3 text-sd text-warning-fg">
@@ -336,6 +341,11 @@ function Orden() {
           {/* Al final: llega después que la orden y así no empuja el panel al cargar. */}
           {!baja && (editable || autoriza) && <ExpedienteOrden folio={o.tramite_folio} />}
         </aside>
+        {cambio && (
+          <div className="rounded-md border bg-card p-6">
+            <ExpedienteOrden folio={o.tramite_folio} />
+          </div>
+        )}
       </div>
     </div>
   )

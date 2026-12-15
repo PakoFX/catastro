@@ -20,7 +20,25 @@ export const DetalleOrden = zod.object({
   "abierta_por": zod.int(),
   "version_borrador": zod.string().optional().describe('Huella del borrador guardado. El editor la manda en `version` al guardar el trazo; si ya cambió, 409.'),
   "falta_para_enviar": zod.string().nullish().describe('Con la orden en trazo y a quien traza: lo que falta en el trámite (visita, captura) para poder enviarla.'),
-  "porcentaje": zod.string().nullish().describe('Cambio de propietario: parte del predio que recibe el titular, en decimal (`70.00`).'),
+  "cambio": zod.union([zod.null(),zod.object({
+  "motivo": zod.string().nullish().describe('`compra` (incluye donación), `herencia` o `sentencia`.'),
+  "porcentaje": zod.string().describe('Parte del predio que recibe el titular, en decimal (`70.00`).'),
+  "recibe": zod.object({
+  "nombre": zod.string(),
+  "identificador": zod.string().nullish().describe('CURP o, si no tiene, RFC.'),
+  "porcentaje": zod.string().nullish().describe('Parte del predio que tiene hoy, en decimal; solo en los dueños.')
+}),
+  "transmite": zod.union([zod.null(),zod.object({
+  "nombre": zod.string(),
+  "identificador": zod.string().nullish().describe('CURP o, si no tiene, RFC.'),
+  "porcentaje": zod.string().nullish().describe('Parte del predio que tiene hoy, en decimal; solo en los dueños.')
+}).describe('`null` si no se indicó o no es un dueño vigente.')]).optional(),
+  "duenos": zod.array(zod.object({
+  "nombre": zod.string(),
+  "identificador": zod.string().nullish().describe('CURP o, si no tiene, RFC.'),
+  "porcentaje": zod.string().nullish().describe('Parte del predio que tiene hoy, en decimal; solo en los dueños.')
+})).describe('Dueños vigentes del predio, del de mayor parte al de menor.')
+}).describe('Cambio de propietario: motivo, quién transmite, quién recibe y los dueños vigentes (#1063).')]).optional(),
   "calle_declarada": zod.union([zod.null(),zod.object({
   "calle": zod.string().nullish().describe('Calle del catálogo; null si la escribió como referencia (va en el domicilio).'),
   "calle_del_trazo": zod.string().nullish().describe('Calle del tramo más cercano al lote trazado: la que tendrá el predio al activarse.'),

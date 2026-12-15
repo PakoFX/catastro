@@ -104,7 +104,7 @@ export function AccionesDirector({ orden, onCambio }: { orden: DetalleOrdenOutpu
         titulo={orden.tipo === 'baja' ? 'Autorizar la baja' : orden.tipo === 'cambio_propietario' ? 'Autorizar el cambio de propietario' : orden.tipo === 'cambio_zona' ? 'Autorizar el cambio de zona' : 'Autorizar el trazo'}
         descripcion={
           orden.tipo === 'cambio_propietario'
-            ? `El predio pasará a nombre de ${orden.titular}${orden.porcentaje ? ` con el ${Number(orden.porcentaje)} %` : ''} y el trámite se emite. No se puede deshacer.`
+            ? `El predio pasará a nombre de ${orden.titular}${orden.cambio ? ` con el ${Number(orden.cambio.porcentaje)} %` : ''} y el trámite se emite. No se puede deshacer.`
             : 'Se aplican los cambios al padrón (claves, bajas, geometrías o propietario) y el trámite se emite. No se puede deshacer.'
         }
         confirmar="Autorizar"

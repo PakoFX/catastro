@@ -254,6 +254,16 @@ public sealed record CambioZona(TipoZona? Actual, TipoZona Propuesta, string Mot
 /// <param name="Coincide">Si la calle declarada es la del trazo; null sin calle declarada o sin trazo.</param>
 public sealed record CalleDeclarada(string? Calle, IReadOnlyList<string> EntreCalles, string? CalleDelTrazo, bool? Coincide);
 
+/// <param name="Identificador">CURP o, si no tiene, RFC.</param>
+/// <param name="Porcentaje">Parte del predio que tiene hoy; <c>null</c> en quien transmite y quien recibe.</param>
+public sealed record PersonaCambio(string Nombre, string? Identificador, decimal? Porcentaje = null);
+
+/// <summary>#1063 (RF-MOV-11): qué pide un cambio de propietario y quiénes son los dueños vigentes.</summary>
+/// <param name="Motivo">Null en trámites anteriores a que se pidiera.</param>
+/// <param name="Porcentaje">Parte del predio que recibe el titular del trámite.</param>
+/// <param name="Transmite">Null si el solicitante no lo indicó o sus datos no son los de un dueño vigente.</param>
+public sealed record CambioOt(MotivoCambio? Motivo, decimal Porcentaje, PersonaCambio Recibe, PersonaCambio? Transmite, IReadOnlyList<PersonaCambio> Duenos);
+
 /// <summary>Lo que el editor necesita para trazar.</summary>
 /// <param name="CajaColonia">[oeste, sur, este, norte] de la colonia declarada, para acercar el mapa.</param>
 /// <param name="Oposicion">Cambio de propietario: plazo y oposición (RF-MOV-02).</param>
@@ -278,8 +288,8 @@ public sealed record DetalleOt(
     PropuestaManzanaOt? PropuestaManzana = null,
     CalleDeclarada? CalleDeclarada = null)
 {
-    /// <summary>Cambio de propietario: parte del predio que recibe el titular del trámite (RF-MOV-11).</summary>
-    public decimal? Porcentaje { get; init; }
+    /// <summary>Cambio de propietario: lo que el Director necesita para decidir (#1063).</summary>
+    public CambioOt? Cambio { get; init; }
 
     /// <summary>Renglón que guarda el trazo: la madre en una subdivisión, el resultado en lo demás.</summary>
     public PredioOt? Trazo()

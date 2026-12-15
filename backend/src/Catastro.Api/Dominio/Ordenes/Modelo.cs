@@ -166,6 +166,30 @@ public sealed record OposicionOrden(DateOnly Plazo, bool PlazoVencido, int DiasH
     }
 }
 
+/// <param name="Identificador">CURP o, si no tiene, RFC.</param>
+/// <param name="Porcentaje">Parte del predio que tiene hoy, en decimal; solo en los dueños.</param>
+public sealed record PersonaOrden(string Nombre, string? Identificador, string? Porcentaje)
+{
+    public static PersonaOrden De(PersonaCambio p)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        return new(p.Nombre, p.Identificador, p.Porcentaje is { } x ? TextoOrden.Decimal(x) : null);
+    }
+}
+
+/// <summary>#1063: lo que el Director necesita para decidir un cambio de propietario.</summary>
+/// <param name="Porcentaje">Parte del predio que recibe el titular, en decimal (<c>70.00</c>).</param>
+/// <param name="Transmite">Null si no se indicó o no es un dueño vigente.</param>
+public sealed record CambioOrden(string? Motivo, string Porcentaje, PersonaOrden Recibe, PersonaOrden? Transmite, PersonaOrden[] Duenos)
+{
+    public static CambioOrden De(CambioOt c)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        return new(c.Motivo is { } m ? EnumBd.Texto(m) : null, TextoOrden.Decimal(c.Porcentaje), PersonaOrden.De(c.Recibe),
+            c.Transmite is { } t ? PersonaOrden.De(t) : null, [.. c.Duenos.Select(PersonaOrden.De)]);
+    }
+}
+
 /// <summary>Detalle de la orden (en Rust: el resumen aplanado con <c>serde(flatten)</c>).</summary>
 /// <param name="Observaciones">Motivo del último regreso del Director.</param>
 /// <param name="Predios">Alta: el predio nuevo. Fusión: el que conserva la clave y los que se dan de baja. Subdivisión: la madre y, ya autorizada, los lotes nuevos.</param>
@@ -205,8 +229,8 @@ public sealed record DetalleOrden(
     /// <summary>Con la orden en trazo, lo que falta en el trámite (visita, captura) para poder enviarla; <c>null</c> si nada.</summary>
     public string? FaltaParaEnviar { get; init; }
 
-    /// <summary>Cambio de propietario: parte del predio que recibe el titular, en decimal (<c>70.00</c>).</summary>
-    public string? Porcentaje { get; init; }
+    /// <summary>Cambio de propietario: motivo, quién transmite, quién recibe y los dueños vigentes (#1063).</summary>
+    public CambioOrden? Cambio { get; init; }
 
     /// <summary>Huella del borrador guardado; el editor la devuelve al guardar (<see cref="Trazo.Version"/>).</summary>
     public string VersionBorrador { get; init; } = "";
@@ -232,7 +256,7 @@ public sealed record DetalleOrden(
             d.Cercana,
             d.PropuestaManzana,
             d.CalleDeclarada)
-        { VersionBorrador = d.VersionBorrador(), Porcentaje = d.Porcentaje is { } x ? TextoOrden.Decimal(x) : null };
+        { VersionBorrador = d.VersionBorrador(), Cambio = d.Cambio is { } c ? CambioOrden.De(c) : null };
     }
 }
 
