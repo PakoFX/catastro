@@ -1,5 +1,17 @@
 /** Openpay responde en inglés; al solicitante se le dice en español qué revisar. */
-export function mensajeRechazo(descripcion?: string): string {
+export function mensajeRechazo(descripcion?: string, codigo?: number, estado?: number): string {
+  if (estado === 0) return 'No hay conexión con el servicio de pagos.'
+  if (estado !== undefined && estado >= 500) return 'El servicio de pagos no está disponible.'
+  switch (codigo) {
+    case 2004: return 'Revisa el número de la tarjeta.'
+    case 2005:
+    case 3002: return 'La tarjeta está vencida.'
+    case 2006:
+    case 2009: return 'Revisa el CVV: son los 3 dígitos al reverso de la tarjeta.'
+    case 2010: return 'La autenticación 3D Secure no se completó.'
+    case 3001: return 'El banco rechazó la tarjeta.'
+    case 3003: return 'La tarjeta no tiene fondos suficientes.'
+  }
   const d = descripcion?.toLowerCase() ?? ''
   if (d.includes('cvv')) return 'Revisa el CVV: son los 3 dígitos al reverso de la tarjeta.'
   if (d.includes('expir')) return 'Revisa la fecha de vencimiento de la tarjeta.'

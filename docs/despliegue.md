@@ -108,6 +108,14 @@ No hace falta ningún secret: el job usa el `GITHUB_TOKEN` para el checkout y pa
 | Desplegar a mano (sin GHCR) | `make desplegar AMBIENTE=produccion` en la VPS: compila ahí, corre `make check` antes (necesita el SDK de .NET 10 y Bun) |
 | Webhook de Openpay | `https://<DOMINIO>/api/v1/...` con `OPENPAY_WEBHOOK_USER`/`_PASSWORD` |
 
+### Reversión de una versión con intentos de pago (#1038)
+
+1. Pausa la creación de cargos y referencias de ciudadano y ventanilla en todos los puntos de entrada, incluidos los clientes que llaman directamente a la API. Pausa también las confirmaciones simuladas. Mantén una instancia de la versión actual para procesar webhooks y verificar intentos. Espera a que terminen las solicitudes de cobro que ya estaban en curso.
+2. Haz un respaldo y revisa `pagos.intento_cargo`. Consulta en Openpay los estados `enviado`, `revision` y `pendiente` por su `order_id` original. Usa la versión actual para conciliar los cargos recuperados y verifica sus pagos y recibos. Un intento `preparado` puede cerrarse mediante el flujo actual después de drenar los emisores. Conserva los intentos inciertos, incluso cuando la búsqueda esté vacía.
+3. Regresa a la versión anterior solo cuando puedas proteger los intentos activos y los cargos que aún puedan liquidarse. Si hace falta regresar antes de resolverlos, mantén los cobros y las confirmaciones simuladas deshabilitados. Conserva la base, la tabla de intentos y un medio de conciliación con la versión actual. Habilita los cobros de nuevo únicamente después de verificar los resultados pendientes.
+
+La reversión de la API conserva las migraciones. El binario anterior ignora el bloqueo de `pagos.intento_cargo` y su conciliación por listado no reconoce los nuevos `order_id`. Pausar la API tampoco invalida enlaces 3D Secure ni referencias emitidas que aún se puedan pagar en Openpay. Este procedimiento requiere control operativo de los puntos de entrada y confirmación del proveedor para los resultados inciertos.
+
 ## Respaldos
 
 Fuera de la VPS, en el bucket de R2 `catastro-respaldos`, con `infra/respaldo/catastro-respaldo.sh` (corre en la VPS como root, solo necesita Docker):

@@ -43,6 +43,22 @@ public sealed partial class PgTx
     public Task BloquearPredial(PredioId predio, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd("SELECT pg_advisory_xact_lock(hashtextextended('predial:' || @predio, 0))", new { predio = predio.Valor }, ct));
 
+    internal async Task<PredioId?> PredioDelPagoPredial(string folio, CancellationToken ct) =>
+        await Conexion.QuerySingleOrDefaultAsync<long?>(Cmd(
+            """
+            SELECT tp.predio_id FROM tramites.tramite t JOIN tramites.tramite_predio tp USING (tramite_id)
+             WHERE t.folio = @folio AND t.tipo = 'predial'
+            """, new { folio }, ct)) is { } id ? new PredioId(id) : null;
+
+    internal Task<bool> PredialConIntento(PredioId predio, long[] bimestres, string? folio, CancellationToken ct) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT pagos.predial_con_intento(@predio, @bimestres, @folio)", new { predio = predio.Valor, bimestres, folio }, ct));
+
+    internal async Task<long[]> BimestresDeOrden(OrdenPagoId orden, CancellationToken ct) =>
+        [.. await Conexion.QueryAsync<long>(Cmd(
+            "SELECT historial_id FROM pagos.orden_pago_concepto WHERE orden_pago_id = @id AND historial_id IS NOT NULL",
+            new { id = orden.Valor }, ct))];
+
     public Task<bool> PredialDeOtro(PredioId predio, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<bool>(Cmd("SELECT tramites.predial_de_otro(@predio)", new { predio = predio.Valor }, ct));
 

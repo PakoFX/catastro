@@ -95,7 +95,9 @@ public class OpenpayPruebas
         Assert.Null(tds.Referencia);
 
         // La re-consulta devuelve `350.0`: mismo importe que `350.00`.
-        Assert.Equal(tds.Monto, Openpay.Interpretar(200, Fixture("consulta_tarjeta_3ds.json")).Monto);
+        var consulta = Openpay.Interpretar(200, Fixture("consulta_tarjeta_3ds.json"));
+        Assert.Equal(tds.Monto, consulta.Monto);
+        Assert.Equal(tds.Url3ds, consulta.Url3ds);
 
         var pagado = Openpay.Interpretar(200, Fixture("cargo_tarjeta_completado.json"));
         Assert.Equal((EstadoCargo.Completed, "801585", P("350")), (pagado.Estado, pagado.Autorizacion, pagado.Monto)); // no confunde fee.amount

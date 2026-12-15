@@ -77,6 +77,123 @@ async function simularApi(
 
 const opcion = (page: Page, nombre: RegExp) => page.locator('div.rounded-md.border').filter({ has: page.getByRole('radio', { name: nombre }) })
 
+async function ingresarTarjeta(page: Page) {
+  await page.clock.setFixedTime(new Date('2026-12-09T12:00:00Z'))
+  await page.route('https://js.openpay.mx/**', (r) => r.fulfill({
+    contentType: 'application/javascript',
+    body: `window.OpenPay = {
+      setId() {}, setApiKey() {}, setSandboxMode() {},
+      deviceData: { setup() { return 'sesion-demo' } },
+      token: { create(_datos, listo) { listo({ data: { id: 'token-demo' } }) } }
+    }`,
+  }))
+  await page.goto(RUTA)
+  await page.getByLabel('Número de tarjeta').fill('4111111111111111')
+  await page.getByLabel('Nombre como aparece en la tarjeta').fill('Usuario Demo')
+  await page.getByLabel('Vencimiento').fill('1226')
+  await page.getByLabel('CVV').fill('123')
+}
+
+test('#1038 · muestra fondos insuficientes en la alerta del formulario', async ({ page }) => {
+  await simularApi(page)
+  await page.route(`**/api/v1/tramites/${FOLIO}/pagos`, (r) => r.fulfill({
+    status: 422,
+    contentType: 'application/problem+json',
+    json: { type: 'validacion-fallida', title: 'Hay datos por corregir', status: 422,
+      campos: { tarjeta: 'La tarjeta no tiene fondos suficientes.' } },
+  }))
+  await ingresarTarjeta(page)
+  await sinBrincos(page, {
+    numero: page.getByLabel('Número de tarjeta'),
+    pagar: page.getByRole('button', { name: /Pagar \$969\.98/ }),
+  }, async () => {
+    await page.getByRole('button', { name: /Pagar \$969\.98/ }).click()
+    await expect(page.getByRole('alert').filter({ hasText: 'La tarjeta no tiene fondos suficientes.' })).toBeVisible()
+  })
+})
+
+for (const caso of ['red', 'html', '503'] as const) {
+  test(`#1038 · ofrece consultar sin volver a cobrar ante ${caso}`, async ({ page }) => {
+    let envios = 0
+    await simularApi(page)
+    await page.route(`**/api/v1/tramites/${FOLIO}/pagos`, (r) => {
+      envios++
+      if (caso === 'red') return r.abort('connectionreset')
+      if (caso === 'html') return r.fulfill({ status: 502, contentType: 'text/html', body: '<html>Bad Gateway</html>' })
+      return r.fulfill({
+        status: 503,
+        contentType: 'application/problem+json',
+        json: { type: 'resultado-pago-desconocido', title: 'El servicio de pagos no está disponible', status: 503 },
+      })
+    })
+    await page.route(`**/api/v1/tramites/${FOLIO}/pagos/verificar-intento`, (r) =>
+      r.fulfill({ json: { ...sinCargo, verificacion_pendiente: true } }),
+    )
+    await ingresarTarjeta(page)
+    await page.getByRole('button', { name: /Pagar \$969\.98/ }).click()
+    const mensaje = { red: 'Se perdió la conexión', html: 'respuesta inesperada', '503': 'no está disponible' }[caso]
+    await expect(page.getByRole('alert').filter({ hasText: mensaje })).toBeVisible()
+    await page.getByRole('button', { name: 'Verificar intento' }).click()
+    await expect(page.getByText('El intento queda en revisión.', { exact: false })).toBeVisible()
+    await expect(page.getByRole('button', { name: /Pagar \$969\.98/ })).toHaveCount(0)
+    expect(envios).toBe(1)
+  })
+}
+
+test('#1038 · el retorno de 3D Secure usa el estado que confirma Openpay', async ({ page }) => {
+  const tarjeta = { ...cargo, metodo: 'card', estado: 'charge_pending', referencia: null }
+  const urlAutenticacion = 'https://sandbox-api.openpay.mx/v1/comercio/charges/trprueba/redirect'
+  await simularApi(page, { pagoInicial: { ...conCargo, cargos: [tarjeta] } })
+  let verificaciones = 0
+  await page.route((url) => url.pathname.endsWith(`/pagos/${tarjeta.openpay_id}/verificar`), (r) => {
+    verificaciones++
+    expect(new URL(r.request().url()).searchParams.get('retorno_3ds')).toBe(verificaciones === 1 ? 'true' : null)
+    return r.fulfill({ json: { ...conCargo, url_3ds: verificaciones === 1 ? urlAutenticacion : undefined, cargos: [verificaciones === 1 ? tarjeta : {
+      ...tarjeta, estado: 'failed', motivo_rechazo: 'La autenticación 3D Secure no se completó.',
+    }] } })
+  })
+  await page.goto(`${RUTA}?id=${tarjeta.openpay_id}`)
+  await expect(page.getByRole('status').filter({ hasText: 'La autenticación 3D Secure sigue pendiente.' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Continuar autenticación' })).toHaveAttribute('href', urlAutenticacion)
+  await expect(page.getByRole('heading', { name: 'Pago confirmado' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Ya pagué: verificar' }).click()
+  await expect(page.getByText('La autenticación 3D Secure no se completó.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: '¿Cómo quieres pagar?' })).toBeVisible()
+})
+
+for (const metodo of ['bank_account', 'store'] as const) {
+  test(`#1038 · el retorno ignora ${metodo} y la confirmación de prueba sigue siendo explícita`, async ({ page }) => {
+    const referencia = { ...cargo, metodo }
+    await simularApi(page, { pagoInicial: { ...conCargo, cargos: [referencia] } })
+    let verificaciones = 0
+    await page.route((url) => url.pathname.endsWith(`/pagos/${referencia.openpay_id}/verificar`), (r) => {
+      verificaciones++
+      expect(new URL(r.request().url()).searchParams.has('retorno_3ds')).toBe(false)
+      return r.fulfill({ json: { ...conCargo, orden: { ...conCargo.orden, estado: 'pagada' },
+        cargos: [{ ...referencia, estado: 'completed' }] } })
+    })
+    await page.goto(`${RUTA}?id=${referencia.openpay_id}`)
+    await expect(page.getByRole('heading', { name: 'Pago en curso' })).toBeVisible()
+    expect(verificaciones).toBe(0)
+    await page.getByRole('button', { name: 'Ya pagué', exact: true }).click()
+    await expect(page.getByText('Pago registrado en el entorno de pruebas')).toBeVisible()
+    await expect(page.getByText('Pago confirmado por Openpay')).toHaveCount(0)
+    expect(verificaciones).toBe(1)
+  })
+}
+
+test('#1038 · el cargo confirmado con orden vencida se muestra en revisión', async ({ page }) => {
+  const vencido = { ...sinCargo, orden: { ...conCargo.orden, estado: 'expirada' }, verificacion_pendiente: true }
+  await simularApi(page, { pagoInicial: vencido })
+  await page.route(`**/api/v1/tramites/${FOLIO}/pagos/verificar-intento`, (r) => r.fulfill({
+    json: { ...vencido, cargos: [{ ...cargo, metodo: 'card', estado: 'completed', referencia: null }] },
+  }))
+  await page.goto(RUTA)
+  await page.getByRole('button', { name: 'Verificar intento' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'Openpay confirmó el cargo, pero la orden venció.' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Pagar \$969\.98/ })).toHaveCount(0)
+})
+
 test('RF-PAG-09 · muestra el desglose guardado y el saldo de cada bimestre', async ({ page }) => {
   await simularApi(page, {
     tipo: 'predial',

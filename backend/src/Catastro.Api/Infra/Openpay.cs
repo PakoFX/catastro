@@ -93,7 +93,16 @@ public sealed partial class Openpay : IPasarelaPago
     public async Task<CargoPasarela> CrearCargo(SolicitudCargo solicitud, CancellationToken ct = default)
     {
         // Exactamente `application/json`, como la API de Rust: sin `; charset=utf-8` (el cuerpo ya va en UTF-8).
-        using var contenido = new StringContent(CuerpoCargo(solicitud), Encoding.UTF8);
+        string cuerpo;
+        try
+        {
+            cuerpo = CuerpoCargo(solicitud);
+        }
+        catch (Exception e) when (e is ArgumentException or JsonException or InvalidOperationException or ErrorValor)
+        {
+            throw new CargoNoEnviado(e);
+        }
+        using var contenido = new StringContent(cuerpo, Encoding.UTF8);
         contenido.Headers.ContentType = new MediaTypeHeaderValue("application/json");
         using var r = await _http.PostAsync(new Uri($"{Raiz}/charges"), contenido, ct);
         return Registrar(Interpretar((int)r.StatusCode, await r.Content.ReadAsStringAsync(ct)));
@@ -108,6 +117,17 @@ public sealed partial class Openpay : IPasarelaPago
         }
         using var r = await _http.GetAsync(new Uri($"{Raiz}/charges/{openpayId}"), ct);
         return Registrar(Interpretar((int)r.StatusCode, await r.Content.ReadAsStringAsync(ct)));
+    }
+
+    public async Task<CargoListado?> BuscarCargoPorOrden(string orderId, CancellationToken ct = default)
+    {
+        using var r = await _http.GetAsync(new Uri($"{Raiz}/charges?order_id={Uri.EscapeDataString(orderId)}&limit=100"), ct);
+        var cuerpo = await r.Content.ReadAsStringAsync(ct);
+        ValidarRespuesta((int)r.StatusCode, cuerpo);
+        using var datos = JsonDocument.Parse(cuerpo);
+        return datos.RootElement.EnumerateArray()
+            .Where(c => Texto(c, "order_id") == orderId)
+            .Select(CargoDeListado).SingleOrDefault();
     }
 
     public async Task<IReadOnlyList<CargoListado>> ListarCargos(DateOnly desde, DateOnly hasta, CancellationToken ct = default)
@@ -125,14 +145,9 @@ public sealed partial class Openpay : IPasarelaPago
             foreach (var c in pagina.RootElement.EnumerateArray())
             {
                 // El comercio puede tener cargos de otras aplicaciones o métodos/estados que Catastro no usa.
-                if (Texto(c, "order_id") is { Length: > 0 } orderId
-                    && Texto(c, "id") is { } id && EsIdentificador(id)
-                    && Texto(c, "currency") == "MXN"
-                    && EnumBd.TryParse<MetodoPago>(Texto(c, "method") ?? "", out var metodo)
-                    && EnumBd.TryParse<EstadoCargo>(Texto(c, "status") ?? "", out _)
-                    && c.TryGetProperty("creation_date", out var fecha) && fecha.TryGetDateTimeOffset(out var creadoEn))
+                if (CargoDeListado(c) is { } listado)
                 {
-                    cargos.Add(new CargoListado(orderId, metodo, creadoEn, InterpretarCargo(c)));
+                    cargos.Add(listado);
                 }
             }
             if (pagina.RootElement.GetArrayLength() < limite)
@@ -141,6 +156,16 @@ public sealed partial class Openpay : IPasarelaPago
             }
         }
     }
+
+    private static CargoListado? CargoDeListado(JsonElement c) =>
+        Texto(c, "order_id") is { Length: > 0 } orderId
+        && Texto(c, "id") is { } id && EsIdentificador(id)
+        && Texto(c, "currency") == "MXN"
+        && EnumBd.TryParse<MetodoPago>(Texto(c, "method") ?? "", out var metodo)
+        && EnumBd.TryParse<EstadoCargo>(Texto(c, "status") ?? "", out _)
+        && c.TryGetProperty("creation_date", out var fecha) && fecha.TryGetDateTimeOffset(out var creadoEn)
+            ? new CargoListado(orderId, metodo, creadoEn, InterpretarCargo(c))
+            : null;
 
     internal static DateOnly DiaLocal(DateTimeOffset fecha) => DateOnly.FromDateTime(fecha.ToOffset(TimeSpan.FromHours(-6)).DateTime);
 
@@ -378,4 +403,7 @@ public sealed class PasarelaFalsa : IPasarelaPago
             return dia >= desde && dia <= hasta;
         })]);
     }
+
+    public Task<CargoListado?> BuscarCargoPorOrden(string orderId, CancellationToken ct = default) =>
+        Task.FromResult(_cargos.Values.SingleOrDefault(c => c.OrderId == orderId));
 }

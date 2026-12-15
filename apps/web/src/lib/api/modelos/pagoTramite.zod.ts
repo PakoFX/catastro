@@ -15,7 +15,8 @@ export const PagoTramite = zod.object({
   "monto": zod.string(),
   "openpay_id": zod.string(),
   "referencia": zod.string().nullish().describe('CLABE (SPEI) o referencia de tienda.'),
-  "url_comprobante": zod.string().nullish().describe('Código de barras de tienda.')
+  "url_comprobante": zod.string().nullish().describe('Código de barras de tienda.'),
+  "motivo_rechazo": zod.string().optional().describe('Mensaje público para un intento fallido con tarjeta.')
 })).describe('Del más reciente al más viejo.'),
   "historial": zod.array(zod.object({
   "monto": zod.string().describe('Importe efectivamente cobrado en MXN.'),
@@ -51,7 +52,9 @@ export const PagoTramite = zod.object({
   "folio": zod.string(),
   "uuid": zod.uuid().describe('UUID público que va en el QR (`/v/{uuid}`).')
 }).describe('Recibo oficial firmado; llega unos segundos después de que el pago se completa.')]).optional(),
-  "explicacion": zod.string().nullish().describe('Por qué se cobra la diferencia de un alta: el terreno medido es más grande que la escritura (#490).')
+  "explicacion": zod.string().nullish().describe('Por qué se cobra la diferencia de un alta: el terreno medido es más grande que la escritura (#490).'),
+  "verificacion_pendiente": zod.boolean().optional().describe('Hay un intento de cargo cuyo resultado se debe verificar antes de volver a pagar.'),
+  "url_3ds": zod.string().optional().describe('En una verificación, enlace del cargo de tarjeta pendiente cuando Openpay lo devuelve.')
 }).describe('Cuánto cuesta el trámite y cómo van sus intentos de pago.')
 
 export type PagoTramite = zod.input<typeof PagoTramite>;

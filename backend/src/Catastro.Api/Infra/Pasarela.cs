@@ -76,16 +76,19 @@ public static partial class ElegirPasarela
 }
 
 /// <summary>
-/// Pasarela cuando <c>OPENPAY_*</c> trae un formato inválido: cada cobro o re-consulta falla con
-/// <see cref="NoDisponible"/> (503) y el motivo, que el manejador de errores deja en el log.
+/// Pasarela cuando <c>OPENPAY_*</c> trae un formato inválido. Un cobro falla antes de la red y
+/// la consulta indica indisponibilidad. El motivo de configuración se registra al arrancar.
 /// </summary>
+internal sealed class CargoNoEnviado(Exception? interno = null) : Exception("El cargo no se envió a Openpay.", interno);
+
 public sealed class PasarelaNoConfigurada(string motivo) : IPasarelaPago
 {
     public string Motivo { get; } = motivo;
 
-    public Task<CargoPasarela> CrearCargo(SolicitudCargo solicitud, CancellationToken ct = default) => throw Error();
+    public Task<CargoPasarela> CrearCargo(SolicitudCargo solicitud, CancellationToken ct = default) => throw new CargoNoEnviado();
 
     public Task<CargoPasarela> ConsultarCargo(string openpayId, CancellationToken ct = default) => throw Error();
+    public Task<CargoListado?> BuscarCargoPorOrden(string orderId, CancellationToken ct = default) => throw Error();
 
     public Task<IReadOnlyList<CargoListado>> ListarCargos(DateOnly desde, DateOnly hasta, CancellationToken ct = default) => throw Error();
 
