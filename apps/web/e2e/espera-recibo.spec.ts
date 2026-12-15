@@ -76,8 +76,8 @@ for (const [pantalla, ruta] of [
     await avanzar(page, 30_000)
     expect(api.consultas()).toBeGreaterThan(antes + 5)
 
-    // Al pasar el tope: mismo aviso (dos renglones reservados) con otro texto y el botón en el lugar de «Generando…».
-    await sinBrincos(page, { aviso: page.locator('p[role="status"].min-h-20') }, async () => {
+    // Al pasar el tope: mismo aviso, del mismo alto, con otro texto y el botón en el lugar de «Generando…».
+    await sinBrincos(page, { aviso: page.locator('[data-slot="pago-confirmado"]') }, async () => {
       await avanzar(page, 96_000)
       await expect(page.getByText('Tu pago ya quedó. El recibo está tardando.')).toBeVisible()
     })
