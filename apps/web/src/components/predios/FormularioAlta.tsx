@@ -11,7 +11,6 @@ import { SelectorPunto } from '@/components/mapa/SelectorPunto'
 import { OpcionesTerreno } from '@/components/predios/OpcionesTerreno'
 import { SelectorColonia } from '@/components/predios/SelectorColonia'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useCallesCercanas, useColoniaEnPunto, useColonias } from '@/lib/api/endpoints/mapa/mapa'
@@ -97,19 +96,17 @@ function unaPorNombre(calles: CalleCercanaOutput[]) {
 /**
  * RF-MOV-01: el ciudadano pide el alta de un predio que aún no aparece en el padrón. El mapa va primero: el punto
  * llena la colonia y ofrece las calles cercanas, así la calle no se escribe dos veces. Quien no sabe ubicarlo lo dice
- * y escribe la colonia y la calle.
+ * y escribe la colonia y la calle. Va en su propia pantalla (/mis-predios/alta), cómoda en el teléfono.
  */
-export function DialogoAlta({
-  abiertoAlInicio = false,
+export function FormularioAlta({
   onSolicitado,
+  onCancelar,
 }: {
-  /** #955: llega abierto desde el asistente. */
-  abiertoAlInicio?: boolean
   onSolicitado: (t: DetalleTramiteOutput) => void
+  onCancelar: () => void
 }) {
-  const [abierto, setAbierto] = useState(abiertoAlInicio)
   const alta = useSolicitarAlta()
-  const colonias = useColonias({ query: { enabled: abierto } })
+  const colonias = useColonias()
   const form = useForm<Formulario>({
     resolver: zodResolver(esquema),
     mode: 'onTouched',
@@ -206,17 +203,6 @@ export function DialogoAlta({
     setAvisoCalles(undefined)
   }, [sinPunto, form])
 
-  function cerrar(o: boolean) {
-    setAbierto(o)
-    if (!o) {
-      form.reset()
-      setCaja(undefined)
-      setAviso(undefined)
-      setAvisoCalles(undefined)
-      aMano.current.clear()
-    }
-  }
-
   async function enviar(v: z.output<typeof esquema>) {
     const nombreCalle = v.calle_id != null ? (lista.find((c) => c.id === v.calle_id)?.nombre ?? v.calle_escrita) : v.calle_escrita
     const entre = [v.entre_1, v.entre_2].filter((c) => c != null)
@@ -233,7 +219,6 @@ export function DialogoAlta({
           entre_calles: entre.length > 0 ? entre : undefined,
         },
       })
-      cerrar(false)
       onSolicitado(data)
     } catch (e) {
       const error = aplicarErrorApi(form, e)
@@ -246,23 +231,11 @@ export function DialogoAlta({
   }
 
   return (
-    <Dialog open={abierto} onOpenChange={cerrar}>
-      <DialogTrigger asChild>
-        <Button variant="outline">Agregar solicitud de predio</Button>
-      </DialogTrigger>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>Dar de alta un predio</DialogTitle>
-          <DialogDescription>
-            Para predios que aún no están en el padrón. Elige la colonia y marca el terreno en el mapa. Si no puedes ubicarlo, marca «No puedo marcarlo en el mapa». Completa el domicilio e indica el tipo de predio y su superficie según la escritura. Elige «Solicitar alta» y adjunta en el expediente de «Mis trámites» el documento de propiedad y el croquis que se te indiquen. Un Gestor revisará los documentos y trazará el predio.
-          </DialogDescription>
-        </DialogHeader>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-4">
-            {/* En el diálogo no se reserva lugar: el error raíz aparece arriba y el diálogo ya se desplaza. */}
-            <ErrorFormulario mensaje={form.formState.errors.root?.message} className="min-h-0" />
-
-            <fieldset className="flex flex-col gap-2">
+          <form onSubmit={form.handleSubmit(enviar)} noValidate
+            className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(22rem,2fr)] lg:items-start lg:gap-8">
+            {/* El mapa se queda a la vista mientras se llena el domicilio. */}
+            <fieldset className="flex min-w-0 flex-col gap-2 lg:sticky lg:top-4">
               <legend className="mb-1 font-semibold">¿Dónde está tu terreno?</legend>
               <FormField
                 control={form.control}
@@ -302,6 +275,7 @@ export function DialogoAlta({
                             for (const c of CAMPOS_CALLE) form.setValue(c, null)
                           }}
                           caja={caja}
+                          alto="h-[60svh] min-h-80 lg:h-[max(28rem,calc(100dvh-17rem))]"
                         />
                       </FormControl>
                       <FormMessage />
@@ -313,6 +287,7 @@ export function DialogoAlta({
               <CampoCasilla control={form.control} name="sin_punto" etiqueta="No puedo marcarlo en el mapa" />
             </fieldset>
 
+            <div className="flex min-w-0 flex-col gap-6">
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-1 font-semibold">Domicilio</legend>
               {!sinPunto && punto ? (
@@ -335,7 +310,8 @@ export function DialogoAlta({
                   autoComplete="address-line1"
                 />
               )}
-              <div className="grid gap-2 sm:grid-cols-2">
+              {/* items-start: la columna del número exterior trae «Sin número» y es más alta; estirar la otra la bajaba. */}
+              <div className="grid items-start gap-2 sm:grid-cols-2">
                 <div className="flex flex-col gap-2">
                   {!sinNumero && <Campo control={form.control} name="numero" etiqueta="Número exterior" prefijo="#" autoComplete="off" />}
                   <CampoCasilla control={form.control} name="sin_numero" etiqueta="Sin número" />
@@ -375,18 +351,22 @@ export function DialogoAlta({
               />
             </fieldset>
 
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => cerrar(false)}>
+            <p className="text-sd text-muted-foreground">
+              Después adjunta en el expediente de «Mis trámites» el documento de propiedad y el croquis que se te indiquen.
+            </p>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button type="button" variant="outline" onClick={onCancelar} disabled={form.formState.isSubmitting}>
                 Cancelar
               </Button>
               <Button type="submit" disabled={form.formState.isSubmitting}>
                 Solicitar alta
               </Button>
-            </DialogFooter>
+            </div>
+            {/* El error general sale junto al botón que se acaba de tocar: no empuja nada ni queda fuera de la vista. */}
+            <ErrorFormulario mensaje={form.formState.errors.root?.message} className="min-h-0" />
+            </div>
           </form>
         </Form>
-      </DialogContent>
-    </Dialog>
   )
 }
 

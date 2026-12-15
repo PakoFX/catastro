@@ -1,5 +1,4 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 
@@ -7,7 +6,6 @@ import { Campo } from '@/components/acceso/Campo'
 import { CampoOpciones } from '@/components/acceso/CampoOpciones'
 import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Form } from '@/components/ui/form'
 import { useSolicitarCambioPropietario } from '@/lib/api/endpoints/ordenes/ordenes'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
@@ -22,24 +20,20 @@ const esquema = SolicitudCambioPropietario.extend({
   transmite: z.string().trim().optional(),
 }).refine((d) => d.porcentaje === 100 || !!d.transmite, { path: ['transmite'], message: 'Escribe la CURP o el RFC de quien transmite' })
 
-/** RF-MOV-11: por compra, herencia o sentencia; no muestra nada del predio hasta que se autoriza. */
-export function DialogoCompra({
-  abiertoAlInicio = false,
+/** RF-MOV-11: por compra, herencia o sentencia; no muestra nada del predio hasta que se autoriza. Va en su propia pantalla (/mis-predios/cambio-propietario). */
+export function FormularioCompra({
   onSolicitado,
+  onCancelar,
 }: {
-  /** #955: llega abierto desde el asistente. */
-  abiertoAlInicio?: boolean
   onSolicitado: (t: DetalleTramiteOutput) => void
+  onCancelar: () => void
 }) {
-  const [abierto, setAbierto] = useState(abiertoAlInicio)
   const solicitar = useSolicitarCambioPropietario()
   const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { clave: '', motivo: 'compra' as const, porcentaje: 100, transmite: '' } })
 
   async function enviar(datos: z.output<typeof esquema>) {
     try {
       const { data } = await solicitar.mutateAsync({ data: { ...datos, transmite: datos.transmite || null } })
-      setAbierto(false)
-      form.reset()
       onSolicitado(data)
     } catch (e) {
       // El conflicto (ya es tuyo, otro movimiento…) es sobre ese predio: va bajo la clave.
@@ -52,20 +46,21 @@ export function DialogoCompra({
   }
 
   return (
-    <Dialog open={abierto} onOpenChange={setAbierto}>
-      <DialogTrigger asChild>
-        <Button variant="outline">Cambio de propietario</Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Cambio de propietario</DialogTitle>
-          <DialogDescription>
-            Confirma con el dueño que el predial esté pagado. Escribe la clave catastral, el motivo y el porcentaje que recibes. Si recibes menos del 100 %, escribe también la CURP o el RFC de quien transmite. Elige «Iniciar trámite» y sube en el expediente la escritura inscrita, la adjudicación o la sentencia, según el motivo. Un Gestor los revisa, realizas el pago y el dueño anterior tiene 15 días hábiles para oponerse antes de que el Director autorice.
-          </DialogDescription>
-        </DialogHeader>
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(18rem,2fr)] lg:items-start lg:gap-10">
+      {/* En pantalla ancha, los pasos del trámite van al lado del formulario; en el teléfono, primero. */}
+      <section aria-labelledby="pasos-cambio" className="rounded-xl bg-muted p-4 lg:order-last sm:p-5">
+        <h2 id="pasos-cambio" className="font-semibold">Cómo sigue</h2>
+        <ol className="mt-2 flex list-decimal flex-col gap-2 pl-5 text-sd">
+          <li>Confirma con el dueño que el predial esté pagado.</li>
+          <li>Escribe la clave catastral, el motivo y el porcentaje que recibes. Si recibes menos del 100 %, escribe también la CURP o el RFC de quien transmite.</li>
+          <li>Elige «Iniciar trámite» y sube en el expediente la escritura inscrita, la adjudicación o la sentencia, según el motivo.</li>
+          <li>Un Gestor revisa los documentos y realizas el pago.</li>
+          <li>El dueño anterior tiene 15 días hábiles para oponerse; después el Director autoriza.</li>
+        </ol>
+      </section>
+      <div className="min-w-0">
         <Form {...form}>
           <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
-            <ErrorFormulario mensaje={form.formState.errors.root?.message} />
             <Campo
               control={form.control}
               name="clave"
@@ -89,17 +84,19 @@ export function DialogoCompra({
               <Campo control={form.control} name="porcentaje" etiqueta="Parte que recibes (%)" inputMode="decimal" />
             </div>
             <Campo control={form.control} name="transmite" etiqueta="CURP o RFC de quien transmite" opcional autoComplete="off" className="font-mono uppercase" />
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setAbierto(false)}>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button type="button" variant="outline" onClick={onCancelar} disabled={form.formState.isSubmitting}>
                 Cancelar
               </Button>
               <Button type="submit" disabled={form.formState.isSubmitting}>
                 Iniciar trámite
               </Button>
-            </DialogFooter>
+            </div>
+            {/* Junto al botón: no empuja el formulario ni queda fuera de la vista. */}
+            <ErrorFormulario mensaje={form.formState.errors.root?.message} className="min-h-0" />
           </form>
         </Form>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </div>
   )
 }
