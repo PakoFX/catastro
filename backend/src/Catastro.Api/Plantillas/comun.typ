@@ -106,11 +106,12 @@
   ..filas.flatten(),
 )
 
-// QR real con su pie; `d.qr` son los bytes del SVG.
+// QR real con su pie; `d.qr` son los bytes del SVG. Debajo va el enlace completo, para copiarlo o teclearlo sin
+// escanear: en el PDF se le puede dar clic, o copiarlo y pegarlo en /verificar.
 #let qr(d) = box[
-  #image(d.qr, format: "svg", width: 66pt)
+  #align(center, image(d.qr, format: "svg", width: 66pt))
   #v(-5pt)
-  #align(center, text(size: 5.4pt, fill: gris)[Verificación · #d.url_verificacion.split("/").last().slice(0, 8)])
+  #align(center, text(size: 4.6pt, fill: gris)[Verifícalo en \ #link(d.url_verificacion, d.url_verificacion)])
 ]
 
 #let pie(texto) = place(bottom + center, dy: 42pt, block(width: 100%, {
