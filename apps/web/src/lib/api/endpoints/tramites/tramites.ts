@@ -2560,7 +2560,8 @@ export const getRevisarDocumentoUrl = (folio: string,
 
 /**
  * @summary Ventanilla aprueba o rechaza (con motivo) un documento en revisión manual. Al revisar
-el último, el trámite pasa a «por pagar» o a «observaciones». Permiso `documento:revisar:todos`.
+el último con todo aprobado, el trámite pasa solo a «por pagar»; con algo rechazado sigue en revisión hasta que el Gestor
+envía las observaciones (`enviar_observaciones`, #1049). Permiso `documento:revisar:todos`.
  */
 export const revisarDocumento = async (folio: string,
     id: number,
@@ -2644,7 +2645,8 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     /**
  * @summary Ventanilla aprueba o rechaza (con motivo) un documento en revisión manual. Al revisar
-el último, el trámite pasa a «por pagar» o a «observaciones». Permiso `documento:revisar:todos`.
+el último con todo aprobado, el trámite pasa solo a «por pagar»; con algo rechazado sigue en revisión hasta que el Gestor
+envía las observaciones (`enviar_observaciones`, #1049). Permiso `documento:revisar:todos`.
  */
 export const useRevisarDocumento = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revisarDocumento>>, TError,RevisarDocumentoMutationVariables, TContext>, fetch?: RequestInit}
@@ -3336,6 +3338,130 @@ export const useEnviarAFirma = <TError = globalThis.Error & { info?: Problema; s
         TContext
       > => {
       return useMutation(getEnviarAFirmaMutationOptions(options), queryClient);
+    }
+    export type enviarObservacionesResponse200 = {
+  data: DetalleTramiteOutput
+  status: 200
+}
+
+export type enviarObservacionesResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type enviarObservacionesResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type enviarObservacionesResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type enviarObservacionesResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type enviarObservacionesResponseSuccess = (enviarObservacionesResponse200) & {
+  headers: Headers;
+};
+export type enviarObservacionesResponseError = (enviarObservacionesResponse401 | enviarObservacionesResponse403 | enviarObservacionesResponse404 | enviarObservacionesResponse409) & {
+  headers: Headers;
+};
+
+export const getEnviarObservacionesUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/enviar-observaciones`
+}
+
+/**
+ * @summary Ventanilla termina la revisión y manda al solicitante todas las observaciones juntas (#1049): lo rechazado con su motivo y lo obligatorio que falta. El trámite pasa de «en revisión» a «observaciones».
+Rechazar un documento ya no lo pasa solo: el Gestor puede seguir aprobando o rechazando los demás. Con todo aprobado el trámite avanza solo al revisar el último.
+Permiso `documento:revisar:todos`; el Gestor que no lleva el caso lo puede hacer (ADR-0008).
+ */
+export const enviarObservaciones = async (folio: string, options?: RequestInit): Promise<enviarObservacionesResponseSuccess> => {
+
+  const res = await fetch(getEnviarObservacionesUrl(folio),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: enviarObservacionesResponseError['data'], status?: number} = new globalThis.Error();
+    const data : enviarObservacionesResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? DetalleTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as enviarObservacionesResponseSuccess
+}
+
+
+
+
+
+export const getEnviarObservacionesMutationKey = () => ['enviarObservaciones'] as const;
+
+export const getEnviarObservacionesMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof enviarObservaciones>>, TError,EnviarObservacionesMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof enviarObservaciones>>, TError,EnviarObservacionesMutationVariables, TContext> => {
+
+const mutationKey = getEnviarObservacionesMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof enviarObservaciones>>, EnviarObservacionesMutationVariables> = (props) => {
+          const {folio} = props ?? {};
+
+          return  enviarObservaciones(folio,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EnviarObservacionesMutationResult = NonNullable<Awaited<ReturnType<typeof enviarObservaciones>>>
+
+    export type EnviarObservacionesMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type EnviarObservacionesMutationVariables = {folio: string}
+
+    /**
+ * @summary Ventanilla termina la revisión y manda al solicitante todas las observaciones juntas (#1049): lo rechazado con su motivo y lo obligatorio que falta. El trámite pasa de «en revisión» a «observaciones».
+Rechazar un documento ya no lo pasa solo: el Gestor puede seguir aprobando o rechazando los demás. Con todo aprobado el trámite avanza solo al revisar el último.
+Permiso `documento:revisar:todos`; el Gestor que no lleva el caso lo puede hacer (ADR-0008).
+ */
+export const useEnviarObservaciones = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof enviarObservaciones>>, TError,EnviarObservacionesMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof enviarObservaciones>>,
+        TError,
+        EnviarObservacionesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEnviarObservacionesMutationOptions(options), queryClient);
     }
     export type enviarARevisionResponse200 = {
   data: DetalleTramiteOutput

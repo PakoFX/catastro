@@ -4,6 +4,7 @@ using Catastro.Core.Puertos;
 using Catastro.Core.Tramites;
 using Catastro.Core.Valores;
 using Dapper;
+using Npgsql;
 
 namespace Catastro.Api.Infra.Postgres;
 
@@ -266,22 +267,31 @@ public sealed partial class PgTx : IRepoTramites
     {
         ArgumentNullException.ThrowIfNull(tramite);
         ArgumentNullException.ThrowIfNull(cambio);
-        var hecho = await Conexion.ExecuteAsync(Cmd(
-            """
-            UPDATE tramites.tramite
-               SET estado = @a::text::catalogo.estado_tramite, atendido_por = @atendido, autorizado_por = @autorizado,
-                   version = version + 1
-             WHERE tramite_id = @id AND version = @version
-            """,
-            new
-            {
-                id = tramite.Id.Valor,
-                a = cambio.A.Texto(),
-                atendido = tramite.AtendidoPor?.Valor,
-                autorizado = tramite.AutorizadoPor?.Valor,
-                version = tramite.Version,
-            },
-            ct)) == 1;
+        bool hecho;
+        try
+        {
+            hecho = await Conexion.ExecuteAsync(Cmd(
+                """
+                UPDATE tramites.tramite
+                   SET estado = @a::text::catalogo.estado_tramite, atendido_por = @atendido, autorizado_por = @autorizado,
+                       version = version + 1
+                 WHERE tramite_id = @id AND version = @version
+                """,
+                new
+                {
+                    id = tramite.Id.Valor,
+                    a = cambio.A.Texto(),
+                    atendido = tramite.AtendidoPor?.Valor,
+                    autorizado = tramite.AutorizadoPor?.Valor,
+                    version = tramite.Version,
+                },
+                ct)) == 1;
+        }
+        catch (PostgresException e) when (e.SqlState == "P0020")
+        {
+            // #1049: fn_caso_de_otro: el caso es de otro Gestor y este no revisó documentos en esta revisión.
+            throw new Conflicto("Este caso lo lleva otro Gestor; solo quien revisó documentos en esta revisión puede cambiar su estado");
+        }
         if (hecho)
         {
             await Conexion.ExecuteAsync(Cmd(

@@ -135,6 +135,7 @@ public sealed class VencimientosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         var escritura = IdDe(t, "ESCRITURA");
         Assert.Equal(HttpStatusCode.OK, (await ges.PostAsync(U($"/api/v1/tramites/{folio}/documentos/{escritura}/revision"),
             JsonContent.Create(new { aprobar = false, motivo = "La escritura está ilegible" }))).StatusCode);
+        await Escenario.EnviarObservaciones(ges, folio);
         (_, t) = await Leer(await ca.GetAsync(U($"/api/v1/tramites/{folio}")));
         Assert.Equal("observaciones", t.GetProperty("estado").GetString());
         var observar = new ManejadorVencerObservaciones(pg, new RelojFijo(ahora.AddDays(5)));
