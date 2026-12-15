@@ -9,9 +9,10 @@ type Paso = 'hecho' | 'actual' | 'pendiente'
 const LEIDO: Record<Paso, string> = { hecho: 'completado', actual: 'paso actual', pendiente: 'pendiente' }
 
 /**
- * Barra de avance del trámite (prototipo Pago). #1045: cada paso dice si está completado (palomita), si es el actual
- * (resaltado, `aria-current="step"`) o si falta (atenuado y punteado), con su número; no depende solo del color, como
- * los pasos de la cuenta (`PasosCuenta`). Emitido, todos quedan completados.
+ * Barra de avance del trámite (prototipo Pago). Solo se ilumina el paso actual (círculo relleno, `aria-current="step"`);
+ * los completados llevan una palomita discreta y los que faltan, su número atenuado (#1045, anotación de Kat). Una línea
+ * une los pasos. No depende solo del color: el lector de pantalla oye «completado», «paso actual» o «pendiente».
+ * Emitido, todos quedan completados.
  */
 export function PasosTramite({ alta, estado, pasoPorPago }: { alta: boolean; estado?: string; pasoPorPago: boolean }) {
   const pasos = alta ? PASOS_ALTA : PASOS
@@ -20,7 +21,7 @@ export function PasosTramite({ alta, estado, pasoPorPago }: { alta: boolean; est
     : estado === 'pagado' ? (alta ? 2 : 3) : estado === 'por_pagar' ? (alta ? 1 : 2) : (alta ? 0 : 1)
   const deEste = (n: number): Paso => (estado === 'emitido' || n < i ? 'hecho' : n === i ? 'actual' : 'pendiente')
   return (
-    <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Avance del trámite" aria-busy={estado === undefined}>
+    <ol className="grid grid-cols-4 gap-1 sm:gap-2" aria-label="Avance del trámite" aria-busy={estado === undefined}>
       {pasos.map((p, n) => {
         const paso = deEste(n)
         return (
@@ -28,15 +29,19 @@ export function PasosTramite({ alta, estado, pasoPorPago }: { alta: boolean; est
             key={p}
             aria-current={estado && paso === 'actual' ? 'step' : undefined}
             className={cn(
-              'flex min-w-0 items-center gap-2 rounded-sm border bg-card px-2 py-2 text-sd',
-              !estado ? 'border-border' : paso === 'hecho' ? 'border-success-fg' : paso === 'actual' ? 'bg-primary/10 font-semibold inset-ring-2 inset-ring-primary border-primary' : 'border-dashed border-border text-muted-foreground',
+              'relative flex min-w-0 flex-col items-center gap-2 text-center text-sd',
+              // La línea que une con el paso anterior, detrás de los círculos.
+              n > 0 && 'before:absolute before:top-4 before:right-1/2 before:h-0.5 before:w-full before:bg-border',
+              !estado ? '' : paso === 'actual' ? 'font-semibold text-primary' : 'text-muted-foreground',
             )}
           >
-            <span aria-hidden className={cn('grid size-7 shrink-0 place-items-center rounded-full text-sd font-bold',
-              !estado ? 'invisible' : paso === 'hecho' ? 'bg-success-bg text-success-fg' : paso === 'actual' ? 'bg-primary text-primary-foreground' : 'border border-border')}>
-              {paso === 'hecho' ? <Check className="size-4" /> : n + 1}
+            <span aria-hidden className={cn('relative grid size-8 shrink-0 place-items-center rounded-full border-2 bg-background text-sd font-bold',
+              !estado ? 'border-border'
+                : paso === 'actual' ? 'border-primary bg-primary text-primary-foreground ring-4 ring-primary/15'
+                  : 'border-border text-muted-foreground')}>
+              {!estado ? null : paso === 'hecho' ? <Check className="size-4" strokeWidth={3} /> : n + 1}
             </span>
-            <span className={cn('min-w-0 wrap-anywhere', !estado && 'invisible')}>
+            <span className={cn('min-w-0 leading-tight wrap-anywhere', !estado && 'invisible')}>
               <span className="sr-only">Paso {n + 1}: </span>
               {p}
               {estado && <span className="sr-only"> ({LEIDO[paso]})</span>}
