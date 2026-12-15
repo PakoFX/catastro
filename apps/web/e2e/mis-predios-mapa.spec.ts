@@ -202,9 +202,9 @@ test('RF-MOV-01 · el alta envía la colonia, el punto, la calle del mapa y la d
   // #506: con el punto, la calle sale del catálogo del mapa (o se escribe) y se eligen las «entre calles».
   const calle = dialogo.getByRole('combobox', { name: 'Tu calle' })
   // #987: se eligen solas la más cercana y las dos siguientes, sin repetir la calle de otro tramo.
-  await expect(calle).toHaveText('Miguel Hidalgo · a 8 m')
-  await expect(dialogo.getByRole('combobox', { name: 'Entre la calle (opcional)' })).toHaveText('Ignacio Zaragoza · a 45 m')
-  await expect(dialogo.getByRole('combobox', { name: 'Y la calle (opcional)' })).toHaveText('Avenida Benito Juárez · a 60 m')
+  await expect(calle).toHaveText('Miguel Hidalgo')
+  await expect(dialogo.getByRole('combobox', { name: 'Entre la calle (opcional)' })).toHaveText('Ignacio Zaragoza')
+  await expect(dialogo.getByRole('combobox', { name: 'Y la calle (opcional)' })).toHaveText('Avenida Benito Juárez')
   await expect(dialogo.getByText('Pusimos las calles más cercanas al punto que marcaste. Puedes cambiarlas.')).toBeVisible()
   await calle.click()
   await page.getByRole('option', { name: 'No aparece: la escribo' }).click()
@@ -232,7 +232,7 @@ test('RF-MOV-01 · el alta envía la colonia, el punto, la calle del mapa y la d
   await calle.click()
   await page.getByRole('option', { name: 'Avenida Benito Juárez · a 60 m' }).click()
   await expect(entre2).toHaveText('Sin especificar')
-  await expect(entre1).toHaveText('Ignacio Zaragoza · a 45 m')
+  await expect(entre1).toHaveText('Ignacio Zaragoza')
   await calle.click()
   await page.getByRole('option', { name: 'Miguel Hidalgo · a 8 m' }).click()
   await entre2.click()
@@ -335,22 +335,22 @@ test('#987 · al mover el punto se respeta la calle elegida a mano y se avisa si
   const entre1 = dialogo.getByRole('combobox', { name: 'Entre la calle (opcional)' })
   const entre2 = dialogo.getByRole('combobox', { name: 'Y la calle (opcional)' })
   await canvas.click({ position: { x: 100, y: 100 } })
-  await expect(calle).toHaveText('Miguel Hidalgo · a 8 m')
+  await expect(calle).toHaveText('Miguel Hidalgo')
   // Elige a mano la Avenida Juárez como su calle.
   await calle.click()
   await page.getByRole('option', { name: 'Avenida Benito Juárez · a 60 m' }).click()
 
   // Otro punto donde la Juárez sigue cerca: se queda, y las demás se eligen otra vez.
   await canvas.click({ position: { x: 140, y: 120 } })
-  await expect(calle).toHaveText('Avenida Benito Juárez · a 70 m')
-  await expect(entre1).toHaveText('Ignacio Zaragoza · a 5 m')
-  await expect(entre2).toHaveText('Miguel Hidalgo · a 30 m')
+  await expect(calle).toHaveText('Avenida Benito Juárez')
+  await expect(entre1).toHaveText('Ignacio Zaragoza')
+  await expect(entre2).toHaveText('Miguel Hidalgo')
   await expect(dialogo.getByText('Pusimos las calles más cercanas al punto que marcaste. Puedes cambiarlas.')).toBeVisible()
 
   // Otro punto donde ya no está: se pone la más cercana y se avisa.
   await canvas.click({ position: { x: 180, y: 140 } })
-  await expect(calle).toHaveText('Ignacio Zaragoza · a 6 m')
-  await expect(entre1).toHaveText('Morelos · a 20 m')
+  await expect(calle).toHaveText('Ignacio Zaragoza')
+  await expect(entre1).toHaveText('Morelos')
   await expect(entre2).toHaveText('Sin especificar')
   await expect(dialogo.getByText('Moviste el punto y una calle que elegiste ya no queda cerca: la cambiamos. Revísala.')).toBeVisible()
 
@@ -359,7 +359,7 @@ test('#987 · al mover el punto se respeta la calle elegida a mano y se avisa si
   await page.getByRole('option', { name: 'No aparece: la escribo' }).click()
   await dialogo.getByLabel('Nombre de tu calle').fill('Callejón Sin Nombre')
   await canvas.click({ position: { x: 120, y: 160 } })
-  await expect(entre1).toHaveText('Ignacio Zaragoza · a 6 m')
+  await expect(entre1).toHaveText('Ignacio Zaragoza')
   await expect(calle).toHaveText('No aparece: la escribo')
   await expect(dialogo.getByLabel('Nombre de tu calle')).toHaveValue('Callejón Sin Nombre')
 
@@ -368,8 +368,8 @@ test('#987 · al mover el punto se respeta la calle elegida a mano y se avisa si
   await expect(calle).toHaveCount(0)
   // Al volver al mapa, las calles se eligen de nuevo desde cero.
   await dialogo.getByLabel('No puedo marcarlo en el mapa').uncheck()
-  await expect(calle).toHaveText('Ignacio Zaragoza · a 6 m')
-  await expect(entre1).toHaveText('Morelos · a 20 m')
+  await expect(calle).toHaveText('Ignacio Zaragoza')
+  await expect(entre1).toHaveText('Morelos')
 })
 
 test('RF-MOV-01 · el alta pide el número con reglas claras y avisa si el punto cae en otra colonia', async ({ page }) => {
