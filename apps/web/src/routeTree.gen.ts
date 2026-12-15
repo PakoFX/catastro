@@ -26,6 +26,7 @@ import { Route as PublicoRegistroRouteImport } from './routes/_publico/registro'
 import { Route as PublicoRestablecerRouteImport } from './routes/_publico/restablecer'
 import { Route as PublicoSegundoFactorRouteImport } from './routes/_publico/segundo-factor'
 import { Route as PublicoTerminosRouteImport } from './routes/_publico/terminos'
+import { Route as PublicoTramitesRouteImport } from './routes/_publico/tramites'
 import { Route as PublicoVerificarRouteImport } from './routes/_publico/verificar'
 import { Route as PublicoVerificarCorreoRouteImport } from './routes/_publico/verificar-correo'
 import { Route as PersonalIndexRouteImport } from './routes/personal/index'
@@ -143,6 +144,11 @@ const PublicoSegundoFactorRoute = PublicoSegundoFactorRouteImport.update({
 const PublicoTerminosRoute = PublicoTerminosRouteImport.update({
   id: '/terminos',
   path: '/terminos',
+  getParentRoute: () => PublicoRouteRoute,
+} as any)
+const PublicoTramitesRoute = PublicoTramitesRouteImport.update({
+  id: '/tramites',
+  path: '/tramites',
   getParentRoute: () => PublicoRouteRoute,
 } as any)
 const PublicoVerificarRoute = PublicoVerificarRouteImport.update({
@@ -342,6 +348,7 @@ export interface FileRoutesByFullPath {
   '/restablecer': typeof PublicoRestablecerRoute
   '/segundo-factor': typeof PublicoSegundoFactorRoute
   '/terminos': typeof PublicoTerminosRoute
+  '/tramites': typeof PublicoTramitesRoute
   '/verificar': typeof PublicoVerificarRoute
   '/verificar-correo': typeof PublicoVerificarCorreoRoute
   '/personal/ayuda': typeof PersonalAyudaRoute
@@ -393,6 +400,7 @@ export interface FileRoutesByTo {
   '/restablecer': typeof PublicoRestablecerRoute
   '/segundo-factor': typeof PublicoSegundoFactorRoute
   '/terminos': typeof PublicoTerminosRoute
+  '/tramites': typeof PublicoTramitesRoute
   '/verificar': typeof PublicoVerificarRoute
   '/verificar-correo': typeof PublicoVerificarCorreoRoute
   '/personal/ayuda': typeof PersonalAyudaRoute
@@ -447,6 +455,7 @@ export interface FileRoutesById {
   '/_publico/restablecer': typeof PublicoRestablecerRoute
   '/_publico/segundo-factor': typeof PublicoSegundoFactorRoute
   '/_publico/terminos': typeof PublicoTerminosRoute
+  '/_publico/tramites': typeof PublicoTramitesRoute
   '/_publico/verificar': typeof PublicoVerificarRoute
   '/_publico/verificar-correo': typeof PublicoVerificarCorreoRoute
   '/personal/ayuda': typeof PersonalAyudaRoute
@@ -502,6 +511,7 @@ export interface FileRouteTypes {
     | '/restablecer'
     | '/segundo-factor'
     | '/terminos'
+    | '/tramites'
     | '/verificar'
     | '/verificar-correo'
     | '/personal/ayuda'
@@ -553,6 +563,7 @@ export interface FileRouteTypes {
     | '/restablecer'
     | '/segundo-factor'
     | '/terminos'
+    | '/tramites'
     | '/verificar'
     | '/verificar-correo'
     | '/personal/ayuda'
@@ -606,6 +617,7 @@ export interface FileRouteTypes {
     | '/_publico/restablecer'
     | '/_publico/segundo-factor'
     | '/_publico/terminos'
+    | '/_publico/tramites'
     | '/_publico/verificar'
     | '/_publico/verificar-correo'
     | '/personal/ayuda'
@@ -769,6 +781,13 @@ declare module '@tanstack/react-router' {
       path: '/terminos'
       fullPath: '/terminos'
       preLoaderRoute: typeof PublicoTerminosRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
+    '/_publico/tramites': {
+      id: '/_publico/tramites'
+      path: '/tramites'
+      fullPath: '/tramites'
+      preLoaderRoute: typeof PublicoTramitesRouteImport
       parentRoute: typeof PublicoRouteRoute
     }
     '/_publico/verificar': {
@@ -1044,6 +1063,7 @@ interface PublicoRouteRouteChildren {
   PublicoRestablecerRoute: typeof PublicoRestablecerRoute
   PublicoSegundoFactorRoute: typeof PublicoSegundoFactorRoute
   PublicoTerminosRoute: typeof PublicoTerminosRoute
+  PublicoTramitesRoute: typeof PublicoTramitesRoute
   PublicoVerificarRoute: typeof PublicoVerificarRoute
   PublicoVerificarCorreoRoute: typeof PublicoVerificarCorreoRoute
   PublicoIndexRoute: typeof PublicoIndexRoute
@@ -1074,6 +1094,7 @@ const PublicoRouteRouteChildren: PublicoRouteRouteChildren = {
   PublicoRestablecerRoute: PublicoRestablecerRoute,
   PublicoSegundoFactorRoute: PublicoSegundoFactorRoute,
   PublicoTerminosRoute: PublicoTerminosRoute,
+  PublicoTramitesRoute: PublicoTramitesRoute,
   PublicoVerificarRoute: PublicoVerificarRoute,
   PublicoVerificarCorreoRoute: PublicoVerificarCorreoRoute,
   PublicoIndexRoute: PublicoIndexRoute,

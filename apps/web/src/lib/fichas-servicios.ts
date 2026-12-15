@@ -8,6 +8,9 @@ export const gruposTramites = [
   { nombre: 'Cambios al predio', tipos: ['fusion', 'subdivision', 'baja'] },
 ] as const
 
+/** Los que más se piden: los únicos que salen en la portada. */
+export const tramitesPrincipales = gruposTramites[0].tipos
+
 export const tramitesCiudadanos = gruposTramites.flatMap(({ tipos }) => [...tipos])
 export const tipoServicio = z.enum([...tramitesCiudadanos, 'recibos'] as const)
 export const servicioDelPredio = tipoServicio.exclude(['alta', 'cambio_propietario', 'predial'])
