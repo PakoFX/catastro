@@ -68,7 +68,7 @@ test('Una cuenta sin predios puede identificar cómo agregar uno', async ({ page
   await expect(page.getByText(/Si aún no está en el padrón/)).toBeVisible()
   await expect(page.getByText(/Si está registrado a nombre de otra persona/)).toBeVisible()
   await page.getByRole('link', { name: 'Vincular predio', exact: true }).click()
-  await expect(page.getByRole('main').getByText(/copia el folio del último recibo predial/)).toBeVisible()
+  await expect(page.getByText('Agrega a tu cuenta un predio a tu nombre con el folio de su último recibo predial.')).toBeVisible()
 })
 
 test('RF-MAP-04 · el mapa llena la pantalla bajo el encabezado, sin pie de página, y el panel flota encima', async ({ page }) => {
