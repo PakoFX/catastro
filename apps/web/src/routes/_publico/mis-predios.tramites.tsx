@@ -43,7 +43,7 @@ function PaginaTramites() {
     onSeleccionar={(uuid) => navegar({ search: { predio: uuid, tipo: elegido }, replace: true, resetScroll: false })} />
 
   function iniciado(t: DetalleTramiteOutput) {
-    toast.success(`Trámite ${t.folio} recibido; ahora sube tus documentos`)
+    toast.success(`Trámite ${t.folio} recibido; ${t.requisitos.length > 0 ? 'ahora sube tus documentos' : 'ahora acéptalo y envíalo'}`)
     navegar({ to: '/mis-tramites/$folio', params: { folio: t.folio } })
   }
 

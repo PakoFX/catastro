@@ -3380,6 +3380,7 @@ export const getEnviarARevisionUrl = (folio: string,) => {
 /**
  * @summary El solicitante manda su expediente a revisión (DIO-11): pasa de «recibido» u «observaciones» (#993) a «en revisión».
 Solo con los documentos obligatorios completos y, en la constancia, con la solicitud aceptada.
+La constancia sin documentos que revisar sigue sola a «por pagar» o, si el predio es exento, a «por autorizar»; 409 si el predio debe predial (#986).
 Hasta entonces puede subir opcionales y cancelar. Permiso `documento:subir:propios`.
  */
 export const enviarARevision = async (folio: string, options?: RequestInit): Promise<enviarARevisionResponseSuccess> => {
@@ -3449,6 +3450,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     /**
  * @summary El solicitante manda su expediente a revisión (DIO-11): pasa de «recibido» u «observaciones» (#993) a «en revisión».
 Solo con los documentos obligatorios completos y, en la constancia, con la solicitud aceptada.
+La constancia sin documentos que revisar sigue sola a «por pagar» o, si el predio es exento, a «por autorizar»; 409 si el predio debe predial (#986).
 Hasta entonces puede subir opcionales y cancelar. Permiso `documento:subir:propios`.
  */
 export const useEnviarARevision = <TError = globalThis.Error & { info?: Problema; status?: number },

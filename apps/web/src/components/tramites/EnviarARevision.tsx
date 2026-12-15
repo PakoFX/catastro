@@ -17,6 +17,7 @@ export function EnviarARevision({
   porAceptar,
   corrige,
   faltanOpcionales,
+  sinDocumentos,
   onEnviado,
 }: {
   folio: string
@@ -28,6 +29,8 @@ export function EnviarARevision({
   corrige: boolean
   /** Hay opcionales sin subir: después de enviarlo ya no se puede. */
   faltanOpcionales: boolean
+  /** #986: la constancia de una persona física no pide documentos; al enviarla avanza sin esperar a un Gestor. */
+  sinDocumentos: boolean
   onEnviado: (t: DetalleTramiteOutput) => Promise<void>
 }) {
   const enviar = useEnviarARevision()
@@ -36,7 +39,7 @@ export function EnviarARevision({
     try {
       const r = await enviar.mutateAsync({ folio })
       await onEnviado(r.data)
-      toast.success(`Trámite ${folio} enviado a revisión`)
+      toast.success(`Trámite ${folio} ${r.data.estado === 'por_pagar' ? 'enviado: ya puedes pagarlo' : r.data.estado === 'por_autorizar' ? 'enviado a firma' : 'enviado a revisión'}`)
     } catch (e) {
       const error = interpretarError(e)
       toast.error(error.detalle ?? error.message)
@@ -51,11 +54,13 @@ export function EnviarARevision({
         {!completo
           ? corrige ? 'Corrige los documentos que se indican para poder enviarlos.' : 'Sube los documentos obligatorios para poder enviarlo.'
           : porAceptar
-            ? 'Ya está lo obligatorio. Acepta tu solicitud con el código de tu correo para poder enviarla.'
-            : `${corrige ? 'Tus correcciones están listas para enviar.' : 'Tu expediente está listo para enviar.'}${faltanOpcionales ? ' Si necesitas un opcional, súbelo antes de enviar.' : ''}`}
+            ? `${sinDocumentos ? 'Este trámite no pide documentos.' : 'Ya está lo obligatorio.'} Acepta tu solicitud con el código de tu correo para poder enviarla.`
+            : sinDocumentos
+              ? 'Tu solicitud está lista. No hay documentos que revisar: al enviarla sigue el pago o, si tu predio es exento, la firma.'
+              : `${corrige ? 'Tus correcciones están listas para enviar.' : 'Tu expediente está listo para enviar.'}${faltanOpcionales ? ' Si necesitas un opcional, súbelo antes de enviar.' : ''}`}
       </p>
       <Button className="w-full sm:w-auto sm:self-end" disabled={!completo || porAceptar || enviar.isPending} onClick={() => void alEnviar()}>
-        <Send aria-hidden /> {enviar.isPending ? 'Enviando…' : 'Enviar a revisión'}
+        <Send aria-hidden /> {enviar.isPending ? 'Enviando…' : sinDocumentos ? 'Enviar solicitud' : 'Enviar a revisión'}
       </Button>
     </div>
   )

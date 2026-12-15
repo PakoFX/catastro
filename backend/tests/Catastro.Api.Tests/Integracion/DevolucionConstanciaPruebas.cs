@@ -55,6 +55,9 @@ public sealed class DevolucionConstanciaPruebas(ApiDePrueba api) : IClassFixture
         var (e0, t) = await Post(cCiu, "/api/v1/tramites", new { tipo = "no_adeudo", predio });
         Assert.True(e0 == HttpStatusCode.Created, t.ToString());
         var folio = t.GetProperty("folio").GetString()!;
+        // #986: una constancia de antes del cambio; la nueva de una persona física no lleva documentos que reabrir.
+        await Escenario.ConIne(folio);
+        (_, t) = await Leer(await cCiu.GetAsync(U($"/api/v1/tramites/{folio}")));
         var obligatorios = t.GetProperty("requisitos").EnumerateArray()
             .Where(r => r.GetProperty("obligatorio").GetBoolean()).Select(r => r.GetProperty("clave").GetString()!).ToList();
         Assert.NotEmpty(obligatorios);

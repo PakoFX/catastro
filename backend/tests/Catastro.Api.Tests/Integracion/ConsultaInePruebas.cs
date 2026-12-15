@@ -6,7 +6,7 @@ using Catastro.Core;
 
 namespace Catastro.Api.Tests.Integracion;
 
-/// <summary>DIO-8 (RF-DOC-03): el Gestor consulta la vigencia de la INE que revisa, con el simulador.</summary>
+/// <summary>DIO-8 (RF-DOC-03): el Gestor consulta la vigencia de la INE que revisa, con el simulador. Desde #986 solo la llevan los trámites creados antes.</summary>
 [Trait("Category", "Integracion")]
 public sealed class ConsultaInePruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 {
@@ -44,6 +44,7 @@ public sealed class ConsultaInePruebas(ApiDePrueba api) : IClassFixture<ApiDePru
         var (c, u) = await Escenario.ClienteCon(api, Rol.Ciudadano);
         var (_, predio) = await Escenario.Predio(await Escenario.PersonaDe(u));
         var folio = (await Post(c, "/api/v1/tramites", new { tipo = "cedula", predio })).Cuerpo.GetProperty("folio").GetString()!;
+        await Escenario.ConIne(folio);
         await Subir(c, folio, "INE");
         var t = await Subir(c, folio, "ESCRITURA");
         if (enviar)

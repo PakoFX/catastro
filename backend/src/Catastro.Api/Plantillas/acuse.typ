@@ -25,12 +25,14 @@
   grid.cell(colspan: 2, dato("Ubicación del predio", d.ubicacion)),
 ))
 
-#seccion("Documentos del expediente", tabla(
+// #986: la constancia de una persona física no pide documentos.
+#let sin_documentos = d.requisitos.len() == 0
+#seccion("Documentos del expediente", if sin_documentos [Este trámite no pide documentos.] else { tabla(
   // Ancho repartido: con «auto», una condición larga aplasta los nombres y las letras se enciman (#992).
   (2fr, 3fr),
   ("Documento", "Se pide"),
   d.requisitos.map(r => (r.nombre, r.se_pide)),
-))
+) })
 
 #seccion("Sello digital", par(justify: true)[
   Este acuse está firmado electrónicamente por la Dirección de Catastro Municipal (Ed25519, llave #mono(d.kid)).
@@ -38,4 +40,4 @@
   #text(fill: gris)[Escanea el código QR para comprobarla en el verificador público.]
 ])
 
-#pie[Este acuse solo confirma que la solicitud se recibió; no sustituye a la cédula ni a la constancia. Sube los documentos que se piden en Mis trámites antes de la fecha límite.]
+#pie[Este acuse solo confirma que la solicitud se recibió; no sustituye a la cédula ni a la constancia. #if sin_documentos [Acepta tu solicitud y envíala desde Mis trámites.] else [Sube los documentos que se piden en Mis trámites antes de la fecha límite.]]

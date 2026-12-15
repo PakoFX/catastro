@@ -69,8 +69,8 @@ export function AceptarConstancia({ folio, onAceptada }: { folio: string; onAcep
     <Panel titulo="Acepta tu solicitud">
       <p>
         {enviado
-          ? 'Te mandamos un código de 6 dígitos a tu correo. Sin aceptarla no se revisa.'
-          : 'Pide tu código de 6 dígitos con «Enviar código»; te llega al correo. Sin aceptarla no se revisa.'}
+          ? 'Te mandamos un código de 6 dígitos a tu correo. Sin aceptarla no se puede enviar.'
+          : 'Pide tu código de 6 dígitos con «Enviar código»; te llega al correo. Sin aceptarla no se puede enviar.'}
       </p>
       <div className="flex flex-wrap gap-3">
         <Button variant="outline" disabled={enviar.isPending || segundos > 0} aria-describedby={segundos > 0 ? relojId : undefined} onClick={pedirCodigo}>

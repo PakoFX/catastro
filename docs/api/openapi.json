@@ -8769,7 +8769,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "El solicitante manda su expediente a revisión (DIO-11): pasa de «recibido» u «observaciones» (#993) a «en revisión».\nSolo con los documentos obligatorios completos y, en la constancia, con la solicitud aceptada.\nHasta entonces puede subir opcionales y cancelar. Permiso `documento:subir:propios`.",
+        "summary": "El solicitante manda su expediente a revisión (DIO-11): pasa de «recibido» u «observaciones» (#993) a «en revisión».\nSolo con los documentos obligatorios completos y, en la constancia, con la solicitud aceptada.\nLa constancia sin documentos que revisar sigue sola a «por pagar» o, si el predio es exento, a «por autorizar»; 409 si el predio debe predial (#986).\nHasta entonces puede subir opcionales y cancelar. Permiso `documento:subir:propios`.",
         "operationId": "enviar_a_revision",
         "parameters": [
           {

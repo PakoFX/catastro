@@ -321,6 +321,7 @@ public static class ServicioTramites
     /// los opcionales que necesite (por ejemplo, el plano topográfico del alta). Hasta entonces sigue en «recibido» y puede cancelar.
     /// #993: lo que corrige en «observaciones» se manda igual.
     /// El reparto de casos (RF-CAS-05) cuenta desde este envío, que es el último evento del trámite.
+    /// #986: la constancia que no lleva documentos (persona física) no tiene nada que revisar: pasa sola a pago.
     /// </summary>
     public static async Task<DetalleTramite> EnviarARevision<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoTramites, IRepoDocumentos
@@ -357,6 +358,20 @@ public static class ServicioTramites
         if (!await tx.GuardarEstadoTramite(t, cambio, ct))
         {
             throw CambioMientras();
+        }
+        if (t.Tipo == TipoTramite.NoAdeudo && !vigentes.Any(v => requisitos.Any(r => r.Clave == v.Clave)))
+        {
+            // RF-TRA-02: la misma comprobación que al aprobar el último documento.
+            if (await tx.TramiteTieneAdeudo(t.Id, ct))
+            {
+                throw new Conflicto("El predio tiene adeudo de predial; ponte al corriente antes de continuar");
+            }
+            var enviado = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+            var evento = await tx.TramiteExento(t.Id, ct) ? EventoTramite.AprobarSinDocumentosExento : EventoTramite.AprobarSinDocumentos;
+            if (!await tx.GuardarEstadoTramite(enviado, enviado.Transicionar(evento, null, null), ct))
+            {
+                throw CambioMientras();
+            }
         }
         var d = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
         await tx.Confirmar(ct);

@@ -15,6 +15,12 @@ public enum EventoTramite
     Corregir,
     AprobarExpediente,
     AprobarExento,
+
+    /// <summary>#986: la constancia enviada sin documentos que revisar pasa sola a pago.</summary>
+    AprobarSinDocumentos,
+
+    /// <summary>#986: lo mismo con el predio exento, que no paga: pasa a firma.</summary>
+    AprobarSinDocumentosExento,
     ConfirmarPago,
     ExpirarOrden,
     PasarAAutorizacion,
@@ -101,6 +107,7 @@ public static class Eventos
         EventoTramite.Corregir => "corregir",
         EventoTramite.AprobarExpediente => "aprobar expediente",
         EventoTramite.AprobarExento => "aprobar exento",
+        EventoTramite.AprobarSinDocumentos or EventoTramite.AprobarSinDocumentosExento => "aprobar sin documentos",
         EventoTramite.ConfirmarPago => "confirmar pago",
         EventoTramite.ExpirarOrden => "expirar orden",
         EventoTramite.PasarAAutorizacion => "pasar a autorización",
@@ -134,7 +141,7 @@ public static class Eventos
         EventoTramite.DocumentosCompletos or EventoTramite.ConfirmarPago or EventoTramite.ExpirarOrden
             or EventoTramite.PasarAAutorizacion or EventoTramite.VencerPlazo or EventoTramite.VencerDiferencia or EventoTramite.AbrirPago
             or EventoTramite.AplicarPredial or EventoTramite.VencerDocumento
-            or EventoTramite.PerderAcceso => new Quien.Sistema(),
+            or EventoTramite.PerderAcceso or EventoTramite.AprobarSinDocumentos or EventoTramite.AprobarSinDocumentosExento => new Quien.Sistema(),
         EventoTramite.EnviarARevision or EventoTramite.Corregir or EventoTramite.Cancelar
             or EventoTramite.AbrirExento or EventoTramite.CancelarExento => new Quien.Solicitante(),
         EventoTramite.Observar or EventoTramite.AprobarExpediente or EventoTramite.AprobarExento
@@ -162,6 +169,8 @@ public static class MaquinaTramite
         (EstadoTramite.EnRevision, EventoTramite.Observar) => EstadoTramite.Observaciones,
         (EstadoTramite.EnRevision, EventoTramite.AprobarExpediente) => EstadoTramite.PorPagar,
         (EstadoTramite.EnRevision, EventoTramite.AprobarExento) => EstadoTramite.PorAutorizar,
+        (EstadoTramite.EnRevision, EventoTramite.AprobarSinDocumentos) => EstadoTramite.PorPagar,
+        (EstadoTramite.EnRevision, EventoTramite.AprobarSinDocumentosExento) => EstadoTramite.PorAutorizar,
         (EstadoTramite.EnRevision, EventoTramite.Rechazar) => EstadoTramite.Rechazado,
         (EstadoTramite.EnRevision, EventoTramite.AutorizarCobros) => EstadoTramite.PorPagar,
         (EstadoTramite.EnRevision, EventoTramite.Denegar) => EstadoTramite.Rechazado,
@@ -236,6 +245,10 @@ public sealed class Tramite
         if (evento is EventoTramite.AbrirPago or EventoTramite.AplicarPredial && Tipo != TipoTramite.Predial)
         {
             throw new Conflicto("Solo el predial se paga sin expediente");
+        }
+        if (evento is (EventoTramite.AprobarSinDocumentos or EventoTramite.AprobarSinDocumentosExento) && Tipo != TipoTramite.NoAdeudo)
+        {
+            throw new Conflicto("Solo la constancia de no adeudo avanza sin documentos que revisar");
         }
         if (evento == EventoTramite.DeOficio && Tipo != TipoTramite.CambioZona)
         {
