@@ -145,7 +145,7 @@ test('#687 · una página fuera de rango en «Mis trámites» lleva a la última
   await expect(page.getByText('Aún no has solicitado trámites.')).toHaveCount(0)
 })
 
-test('#919 · «Mi identidad» muestra nombre, CURP, RFC, correo y celular, y al final la baja de la cuenta', async ({ page }) => {
+test('#919 · «Mi identidad» muestra nombre, CURP, RFC, correo y celular, sin botón de baja de la cuenta', async ({ page }) => {
   await simular(page, ciudadano, { ...validada, datos: { ...datosCuenta, celular_verificado: false } })
   await page.route('**/api/v1/cuentas/actual/solicitud-baja', (r) => r.fulfill({ json: { solicitud: null } }))
   await page.goto('/identidad')
@@ -158,9 +158,7 @@ test('#919 · «Mi identidad» muestra nombre, CURP, RFC, correo y celular, y al
   await expect(contacto.getByText('ciu@demo.catastro.example')).toBeVisible()
   await expect(contacto.getByText('Verificado', { exact: true })).toHaveCount(1)
   await expect(contacto.getByText('Sin verificar')).toHaveCount(0)
-  // La solicitud de baja va hasta abajo, después de los documentos.
-  const baja = page.getByRole('button', { name: 'Solicitar la baja' })
-  await expect(baja).toBeVisible()
-  const [y1, y2] = await Promise.all([contacto.boundingBox(), baja.boundingBox()])
-  expect(y2!.y).toBeGreaterThan(y1!.y)
+  // RF-CTA-14 (15 dic 2026): el ciudadano ya no pide la baja desde el portal; la da el Administrador.
+  await expect(page.getByRole('button', { name: /baja/i })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Baja de mi cuenta' })).toHaveCount(0)
 })

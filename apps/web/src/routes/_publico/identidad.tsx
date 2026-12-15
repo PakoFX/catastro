@@ -4,7 +4,6 @@ import { createFileRoute } from '@tanstack/react-router'
 import { toast } from 'sonner'
 
 import { DatosCuenta } from '@/components/acceso/DatosCuenta'
-import { SolicitarBaja } from '@/components/acceso/SolicitarBaja'
 import { Chip } from '@/components/datos/Chip'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { Panel } from '@/components/datos/Panel'
@@ -117,8 +116,6 @@ function MiIdentidad() {
           </Panel>
         </>
       )}
-      {/* #914: al final, para no estorbar a lo que se hace a diario aquí. */}
-      <SolicitarBaja />
     </div>
   )
 }
