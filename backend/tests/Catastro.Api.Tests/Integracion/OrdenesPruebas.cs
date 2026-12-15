@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Catastro.Api.Dominio.Ordenes;
 using Catastro.Api.Dominio.Pagos;
 using Catastro.Api.Dominio.Tramites;
 using Catastro.Api.Infra;
@@ -1631,6 +1632,9 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         string Ruta(string s) => $"/api/v1/ordenes-trabajo/{k.Ot}{s}";
         var (_, d) = await Pedir(dir, "GET", Ruta(""));
         Assert.False(d.GetProperty("oposicion").GetProperty("plazo_vencido").GetBoolean(), d.ToString());
+        // #1065: la pantalla del Director cuenta los días hábiles que faltan y dice qué parte recibe el comprador.
+        Assert.Equal(15, d.GetProperty("oposicion").GetProperty("dias_habiles_restantes").GetInt32());
+        Assert.Equal("100.00", Texto(d, "porcentaje"));
         var (e, p) = await Pedir(dir, "POST", Ruta("/autorizar"));
         Assert.True(e == HttpStatusCode.Conflict, $"dentro del plazo: {p}");
 
@@ -1681,12 +1685,12 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 
         // --- Sin oposición: vencido el plazo se autoriza y ya no hay oposición posible --
         k = await CasoCambio(ven);
-        await Escenario.Sql(
-            """
-            UPDATE tramites.oposicion SET plazo = catalogo.hoy() - 1
-             WHERE tramite_id = (SELECT tramite_id FROM tramites.tramite WHERE folio = @folio)
-            """,
-            new { folio = k.Folio });
+        // #1065: `make vencer-plazo`, para demos; la segunda vez ya no hay plazo corriendo.
+        using var salida = new StringWriter();
+        Assert.True(await PlazoSimulado.Vencer(api.Fuente, k.Folio, salida), salida.ToString());
+        Assert.False(await PlazoSimulado.Vencer(api.Fuente, k.Folio, salida));
+        (_, d) = await Pedir(dir, "GET", $"/api/v1/ordenes-trabajo/{k.Ot}");
+        Assert.Equal((true, 0), (d.GetProperty("oposicion").GetProperty("plazo_vencido").GetBoolean(), d.GetProperty("oposicion").GetProperty("dias_habiles_restantes").GetInt32()));
         (e, p) = await Oponer(k.VendedorHttp, k.Folio, "Llegué tarde pero me opongo");
         Assert.True(e == HttpStatusCode.Conflict, p.ToString());
         (e, d) = await Pedir(dir, "POST", $"/api/v1/ordenes-trabajo/{k.Ot}/autorizar");

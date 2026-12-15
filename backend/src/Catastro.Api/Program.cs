@@ -76,6 +76,19 @@ if (args is ["pagar", var folioPagar, ..])
     return;
 }
 
+// `catastro-api vencer-plazo FOLIO`: termina el plazo de oposición de un cambio de propietario. Solo local/test.
+if (args is ["vencer-plazo", var folioPlazo, ..])
+{
+    if (Environment.GetEnvironmentVariable("PERMITIR_DEMO") != "1")
+    {
+        throw new InvalidOperationException("usa `make vencer-plazo FOLIO=…` (solo local/test) o define PERMITIR_DEMO=1");
+    }
+    await using var fuente = NpgsqlDataSource.Create(Entorno.CadenaNpgsql(
+        Environment.GetEnvironmentVariable("DATABASE_URL") ?? throw new InvalidOperationException("falta DATABASE_URL")));
+    await Catastro.Api.Dominio.Ordenes.PlazoSimulado.Vencer(fuente, folioPlazo, Console.Out);
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 var config = Configuracion.DesdeEntorno();
 builder.WebHost.UseUrls("http://" + config.Direccion.Replace("0.0.0.0", "+", StringComparison.Ordinal));

@@ -182,7 +182,8 @@ public sealed partial class PgTx : IRepoOrdenes
         string? TerrenoDeclarado,
         long? CercanaId,
         string? CercanaNumero,
-        int? CercanaDistancia);
+        int? CercanaDistancia,
+        decimal? Porcentaje);
 
     private sealed record FilaOrdenPredio(
         long PredioId,
@@ -209,7 +210,8 @@ public sealed partial class PgTx : IRepoOrdenes
                    coalesce(ST_XMax(ST_Expand(p.punto_referencia, 0.0012)::box2d), ST_XMax(c.geom::box2d)) AS x1,
                    coalesce(ST_YMax(ST_Expand(p.punto_referencia, 0.0012)::box2d), ST_YMax(c.geom::box2d)) AS y1,
                    ST_X(p.punto_referencia) AS px, ST_Y(p.punto_referencia) AS py, p.terreno_declarado,
-                   mc.manzana_id AS cercana_id, mc.numero AS cercana_numero, mc.distancia AS cercana_distancia
+                   mc.manzana_id AS cercana_id, mc.numero AS cercana_numero, mc.distancia AS cercana_distancia,
+                   CASE WHEN t.tipo = 'cambio_propietario' THEN t.porcentaje END AS porcentaje
               FROM tramites.orden_trabajo o
               JOIN tramites.tramite t USING (tramite_id)
               JOIN padron.persona pe ON pe.persona_id = t.titular_id
@@ -318,7 +320,8 @@ public sealed partial class PgTx : IRepoOrdenes
                 : null,
             propuesta is null ? null : new PropuestaManzanaOt(propuesta.Id, propuesta.Descripcion, Utc(propuesta.PropuestaEn)),
             calle is null ? null : new CalleDeclarada(calle.Calle, calle.Entre, calle.Trazo,
-                calle is { CalleDeclaradaId: { } declarada, TrazoId: { } trazo } ? declarada == trazo : null));
+                calle is { CalleDeclaradaId: { } declarada, TrazoId: { } trazo } ? declarada == trazo : null))
+        { Porcentaje = r.Porcentaje };
     }
 
     private sealed class FilaCalleDeclarada
@@ -753,6 +756,7 @@ public sealed partial class PgTx : IRepoPropiedad
     private sealed record FilaOrdenOposicion(
         DateOnly Plazo,
         bool Vencido,
+        int DiasHabiles,
         long? Id,
         string? Por,
         string? Motivo,
@@ -767,7 +771,11 @@ public sealed partial class PgTx : IRepoPropiedad
     {
         var filas = (await Conexion.QueryAsync<FilaOrdenOposicion>(Cmd(
             """
-            SELECT o.plazo, o.plazo < catalogo.hoy() AS vencido, x.oposicion_id AS id,
+            SELECT o.plazo, o.plazo < catalogo.hoy() AS vencido,
+                   (SELECT count(*)::int FROM generate_series(catalogo.hoy() + 1, o.plazo, interval '1 day') g(d)
+                     WHERE extract(isodow FROM g.d) < 6
+                       AND NOT EXISTS (SELECT 1 FROM catalogo.dia_inhabil i WHERE i.fecha = g.d::date)) AS dias_habiles,
+                   x.oposicion_id AS id,
                    concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno, pe.razon_social) AS por,
                    x.motivo, x.opuesta_en, x.a_favor, x.motivo_resolucion, x.espera, x.espera_motivo, x.espera_hasta
               FROM tramites.oposicion o
@@ -779,7 +787,7 @@ public sealed partial class PgTx : IRepoPropiedad
             new { tramite = tramite.Valor },
             ct))).ToList();
         return filas is [var o, ..]
-            ? new Oposicion(o.Plazo, o.Vencido, [.. filas.Where(x => x.Id is not null).Select(x => new OposicionPresentada(
+            ? new Oposicion(o.Plazo, o.Vencido, o.DiasHabiles, [.. filas.Where(x => x.Id is not null).Select(x => new OposicionPresentada(
                 x.Id!.Value, x.Por!, x.Motivo!, Utc(x.OpuestaEn!.Value), x.AFavor is null ? null : EnumBd.Parse<AFavor>(x.AFavor), x.MotivoResolucion,
                 (x.Espera, x.EsperaMotivo) is (string tipo, string porque) ? new Espera(tipo, porque, x.EsperaHasta) : null))])
             : null;

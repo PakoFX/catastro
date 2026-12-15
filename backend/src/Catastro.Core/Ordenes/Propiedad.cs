@@ -47,7 +47,8 @@ public sealed record OposicionPresentada(
 
 /// <summary>Plazo de oposición de un cambio de propietario y las oposiciones que llegaron, una por persona.</summary>
 /// <param name="PlazoVencido"><c>plazo &lt; hoy</c> con la fecha de México (<c>catalogo.hoy()</c>, la misma que usa <c>tramites.oponerse</c>).</param>
-public sealed record Oposicion(DateOnly Plazo, bool PlazoVencido, IReadOnlyList<OposicionPresentada> Presentadas)
+/// <param name="DiasHabilesRestantes">#1065: días hábiles después de hoy y hasta el último del plazo; 0 el último día o ya vencido.</param>
+public sealed record Oposicion(DateOnly Plazo, bool PlazoVencido, int DiasHabilesRestantes, IReadOnlyList<OposicionPresentada> Presentadas)
 {
     /// <summary>Hay al menos una oposición sin resolver.</summary>
     public bool EnControversia => Presentadas.Any(o => o.AFavor is null);

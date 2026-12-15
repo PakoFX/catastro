@@ -16620,6 +16620,13 @@
                 ],
                 "description": "Con la orden en trazo y a quien traza: lo que falta en el trámite (visita, captura) para poder enviarla."
               },
+              "porcentaje": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Cambio de propietario: parte del predio que recibe el titular, en decimal (`70.00`)."
+              },
               "calle_declarada": {
                 "oneOf": [
                   {
@@ -18330,6 +18337,7 @@
         "required": [
           "plazo",
           "plazo_vencido",
+          "dias_habiles_restantes",
           "oposiciones"
         ],
         "type": "object",
@@ -18341,6 +18349,11 @@
           },
           "plazo_vencido": {
             "type": "boolean"
+          },
+          "dias_habiles_restantes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Días hábiles que faltan para el último día del plazo; 0 ese día o ya vencido."
           },
           "oposiciones": {
             "type": "array",

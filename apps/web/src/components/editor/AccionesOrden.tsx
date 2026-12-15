@@ -19,7 +19,7 @@ import {
 import type { DetalleOrdenOutput } from '@/lib/api/modelos'
 import { motivoCaso } from '@/lib/motivo'
 import { MOTIVOS_RECHAZO_TRAMITE, MOTIVOS_REGRESAR_TRAZO, motivosDevolverMovimiento } from '@/lib/motivos-sugeridos'
-import { folioOt, type Vertice } from '@/lib/ordenes'
+import { esperaParaAutorizar, folioOt, type Vertice } from '@/lib/ordenes'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
 
 type Cambio = (d: DetalleOrdenOutput) => Promise<void>
@@ -87,16 +87,26 @@ export function AccionesDirector({ orden, onCambio }: { orden: DetalleOrdenOutpu
   const devolver = useDevolverOrden()
   const queryClient = useQueryClient()
   const ot = `la orden ${folioOt(orden.id, orden.abierta_en)}`
+  const espera = esperaParaAutorizar(orden.oposicion)
   return (
     <div className="mt-auto flex flex-wrap gap-3">
+      {espera && (
+        <p id="espera-autorizar" role="status" className="w-full text-sd text-muted-foreground">
+          {espera}
+        </p>
+      )}
       <DialogoMotivo
         disparador={
-          <Button>
+          <Button disabled={!!espera} aria-describedby={espera ? 'espera-autorizar' : undefined}>
             <CheckCheck aria-hidden /> Autorizar
           </Button>
         }
         titulo={orden.tipo === 'baja' ? 'Autorizar la baja' : orden.tipo === 'cambio_propietario' ? 'Autorizar el cambio de propietario' : orden.tipo === 'cambio_zona' ? 'Autorizar el cambio de zona' : 'Autorizar el trazo'}
-        descripcion="Se aplican los cambios al padrón (claves, bajas, geometrías o propietario) y el trámite se emite. No se puede deshacer."
+        descripcion={
+          orden.tipo === 'cambio_propietario'
+            ? `El predio pasará a nombre de ${orden.titular}${orden.porcentaje ? ` con el ${Number(orden.porcentaje)} %` : ''} y el trámite se emite. No se puede deshacer.`
+            : 'Se aplican los cambios al padrón (claves, bajas, geometrías o propietario) y el trámite se emite. No se puede deshacer.'
+        }
         confirmar="Autorizar"
         variante="default"
         accion={async () => {

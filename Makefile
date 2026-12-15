@@ -144,6 +144,14 @@ endif
 	@[ -f backend/src/Catastro.Api/bin/Debug/net10.0/Catastro.Api.dll ] || dotnet build backend/src/Catastro.Api -v q
 	@$(CARGA_ENV) PERMITIR_DEMO=1 dotnet run --no-build --project backend/src/Catastro.Api -- pagar "$(FOLIO)"
 
+vencer-plazo: ## Termina el plazo de oposición de un cambio de propietario para poder autorizarlo (solo local/test): make vencer-plazo FOLIO=CAT-2026-000001
+ifneq ($(filter staging produccion,$(AMBIENTE)),)
+	$(error vencer-plazo no corre en $(AMBIENTE): ahí se respeta el plazo)
+endif
+	@[ -n "$(FOLIO)" ] || { echo "  Falta el folio: make vencer-plazo FOLIO=CAT-2026-000001"; exit 1; }
+	@[ -f backend/src/Catastro.Api/bin/Debug/net10.0/Catastro.Api.dll ] || dotnet build backend/src/Catastro.Api -v q
+	@$(CARGA_ENV) PERMITIR_DEMO=1 dotnet run --no-build --project backend/src/Catastro.Api -- vencer-plazo "$(FOLIO)"
+
 llave: ## Llave Ed25519 de desarrollo (secrets/, fuera del repo) del Director demo; otro Director: make llave CORREO=... KID=...
 ifneq ($(filter staging produccion,$(AMBIENTE)),)
 	$(error llave no corre en $(AMBIENTE): en producción la llave vive en un KMS)

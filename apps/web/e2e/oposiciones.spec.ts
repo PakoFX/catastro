@@ -15,7 +15,7 @@ const orden = (oposiciones: object[]) => ({
   id: 42, estado: 'por_autorizar', tipo: 'cambio_propietario', tramite_folio: 'CAT-2026-000639', titular: 'COMPRADOR', colonia: null,
   abierta_en: '2026-12-10T09:00:00Z', editor: null, abierta_por: 3, editor_id: null, observaciones: null, domicilio: null, caja_colonia: null,
   predios: [], lotes: [], validacion: null,
-  oposicion: { plazo: '2027-01-04', plazo_vencido: false, oposiciones },
+  oposicion: { plazo: '2027-01-04', plazo_vencido: false, dias_habiles_restantes: 12, oposiciones },
 })
 
 test('#639 · el Director resuelve una oposición y la otra sigue pendiente', async ({ page }) => {
@@ -45,4 +45,32 @@ test('#639 · el Director resuelve una oposición y la otra sigue pendiente', as
   await expect(ana.getByText('Resuelta a favor del comprador: La escritura está inscrita')).toBeVisible()
   await expect(ana.getByRole('button')).toHaveCount(0)
   await expect(luis.getByRole('button', { name: 'A favor del comprador' })).toBeVisible()
+})
+
+test('#1065 · durante el plazo «Autorizar» está deshabilitado y dice desde cuándo; después, el diálogo dice qué cambia', async ({ page }) => {
+  let actual: object = { ...orden([]), porcentaje: '70.00' }
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: director }))
+  await page.route('**/api/v1/ordenes-trabajo/42', (r) => r.fulfill({ json: actual }))
+  await page.goto('/personal/ordenes/42')
+
+  const autorizar = page.getByRole('button', { name: 'Autorizar', exact: true })
+  await expect(autorizar).toBeDisabled({ timeout: 15_000 })
+  await expect(autorizar).toHaveAccessibleDescription('Podrás autorizar a partir del 5 de enero de 2027. Quedan 12 días hábiles.')
+  await expect(page.getByText('pueden oponerse hasta el 4 de enero de 2027. Quedan 12 días hábiles.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Devolver al Gestor' })).toBeEnabled()
+
+  actual = { ...orden([]), porcentaje: '70.00', oposicion: { plazo: '2026-12-14', plazo_vencido: true, dias_habiles_restantes: 0, oposiciones: [] } }
+  await page.reload()
+  await autorizar.click()
+  await expect(page.getByRole('dialog')).toContainText('El predio pasará a nombre de COMPRADOR con el 70 %')
+  await expect(page.getByText('Podrás autorizar')).toHaveCount(0)
+})
+
+test('#1065 · una orden devuelta dice por qué y qué falta para autorizarla', async ({ page }) => {
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: director }))
+  await page.route('**/api/v1/ordenes-trabajo/42', (r) => r.fulfill({ json: { ...orden([]), estado: 'devuelta', observaciones: 'Falta el sello del registro' } }))
+  await page.goto('/personal/ordenes/42')
+  await expect(page.getByText('El Director la devolvió al Gestor: Falta el sello del registro')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('Se podrá autorizar cuando el Gestor la reenvíe.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Autorizar', exact: true })).toHaveCount(0)
 })

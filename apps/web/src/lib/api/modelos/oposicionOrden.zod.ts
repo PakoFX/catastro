@@ -10,6 +10,7 @@ import * as zod from 'zod';
 export const OposicionOrden = zod.object({
   "plazo": zod.iso.date().describe('Último día para oponerse.'),
   "plazo_vencido": zod.boolean(),
+  "dias_habiles_restantes": zod.int().describe('Días hábiles que faltan para el último día del plazo; 0 ese día o ya vencido.'),
   "oposiciones": zod.array(zod.object({
   "id": zod.int(),
   "opuesta_por": zod.string().describe('Quien se opuso, su motivo y cuándo.'),
