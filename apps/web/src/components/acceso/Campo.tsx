@@ -11,6 +11,7 @@ export function Campo<T extends FieldValues>({
   etiqueta,
   ayuda,
   opcional,
+  obligatorio,
   children,
   prefijo,
   sufijo,
@@ -21,6 +22,8 @@ export function Campo<T extends FieldValues>({
   etiqueta: string
   ayuda?: string
   opcional?: boolean
+  /** Marca con asterisco un campo que a veces es opcional; los demás son obligatorios sin marca. */
+  obligatorio?: boolean
   /** Reemplaza el `Input` (p. ej. `CampoContrasena`); recibe las props del campo vía FormControl. */
   children?: (campo: ComponentProps<'input'>) => ReactNode
 } & Omit<ComponentProps<typeof Input>, 'name' | 'children'>) {
@@ -29,12 +32,13 @@ export function Campo<T extends FieldValues>({
       control={control}
       name={name}
       render={({ field }) => {
-        const props = { ...input, ...field, value: field.value ?? '' }
+        const props = { ...input, ...field, value: field.value ?? '', ...(obligatorio && { 'aria-required': true }) }
         return (
           <FormItem>
             <FormLabel>
               {etiqueta}
               {opcional && <span className="font-normal text-muted-foreground"> (opcional)</span>}
+              {obligatorio && <span aria-hidden className="text-destructive"> *</span>}
             </FormLabel>
             <FormControl>{children ? children(props) : <Input {...props} prefijo={prefijo} sufijo={sufijo} />}</FormControl>
             {ayuda && <FormDescription>{ayuda}</FormDescription>}
