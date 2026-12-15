@@ -13,7 +13,7 @@ import { SelectorColonia } from '@/components/predios/SelectorColonia'
 import { Button } from '@/components/ui/button'
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { useCallesCercanas, useColoniaEnPunto, useColonias } from '@/lib/api/endpoints/mapa/mapa'
+import { useCallesCercanas, useColoniaEnPunto, useColonias, useManzanaEnPunto } from '@/lib/api/endpoints/mapa/mapa'
 import { useSolicitarAlta } from '@/lib/api/endpoints/ordenes/ordenes'
 import type { CalleCercanaOutput, DetalleTramiteOutput } from '@/lib/api/modelos'
 import { componerDomicilio } from '@/lib/domicilio'
@@ -140,6 +140,9 @@ export function FormularioAlta({
   const [lng, lat] = punto ?? [0, 0]
   const delPunto = useColoniaEnPunto({ lng, lat }, { query: { enabled: punto != null, retry: false, staleTime: Infinity } })
   const calles = useCallesCercanas({ lng, lat }, { query: { enabled: punto != null, staleTime: Infinity } })
+  const manzanaPunto = useManzanaEnPunto({ lng, lat }, { query: { enabled: punto != null && !sinPunto, retry: false, staleTime: Infinity } })
+  // La última manzana que pusimos del mapa: si la persona escribió otra, ya no se toca.
+  const manzanaPuesta = useRef('')
   // Una calle larga tiene varios registros con el mismo nombre: se ofrece una vez, la más cercana (vienen ordenadas).
   const lista = punto && !calles.isError ? unaPorNombre(calles.data?.data ?? []) : []
   const [aviso, setAviso] = useState<string>()
@@ -162,6 +165,18 @@ export function FormularioAlta({
       setAviso('Ese punto no cae en ninguna colonia del mapa; elige la colonia de la lista.')
     }
   }, [idDelPunto, sinColonia, form, delPunto.data?.data.nombre])
+
+  // La manzana se llena sola con la del punto, salvo que la persona haya escrito otra. Si el punto ya no cae en una
+  // manzana (o no se marca), se quita la que habíamos puesto.
+  const numeroManzana = punto && !sinPunto ? (manzanaPunto.data?.data.numero ?? (manzanaPunto.isError ? '' : undefined)) : ''
+  useEffect(() => {
+    if (numeroManzana === undefined) return
+    const actual = form.getValues('manzana').trim()
+    if (actual !== '' && actual !== manzanaPuesta.current) return
+    form.setValue('manzana', numeroManzana, { shouldValidate: numeroManzana !== '' })
+    manzanaPuesta.current = numeroManzana
+  }, [numeroManzana, form])
+  const manzana = form.watch('manzana')
 
   // #987: con las calles del punto, se eligen solas las más cercanas en lo que la persona no eligió a mano. Lo elegido
   // a mano se queda si sigue cerca; si no, se reemplaza y se avisa.
@@ -319,8 +334,9 @@ export function FormularioAlta({
                 <Campo control={form.control} name="interior" etiqueta="Interior o depto." prefijo="#" opcional autoComplete="off" />
               </div>
               {/* #984: datos que no siempre hay; van dentro del domicilio. Dos por fila para que las etiquetas quepan en una línea. */}
-              <div className="grid gap-2 sm:grid-cols-2">
-                <Campo control={form.control} name="manzana" etiqueta="Manzana" prefijo="Mz" opcional autoComplete="off" />
+              <div className="grid items-start gap-2 sm:grid-cols-2">
+                <Campo control={form.control} name="manzana" etiqueta="Manzana" prefijo="Mz" opcional autoComplete="off"
+                  ayuda={manzana !== '' && manzana === manzanaPuesta.current ? 'Tomada del mapa; cámbiala si no es.' : undefined} />
                 <Campo control={form.control} name="lote" etiqueta="Lote" prefijo="Lt" opcional autoComplete="off" />
                 <Campo control={form.control} name="edificio" etiqueta="Edificio o torre" opcional autoComplete="off" />
               </div>
@@ -397,7 +413,9 @@ function CallesDelPunto({ control, lista, cargando, onElegir, children }: { cont
       control={control}
       name={name}
       render={({ field }) => (
-        <FormItem>
+        // min-w-0 y truncate: un nombre largo («Francisco Florentino Domínguez · a 40 m») se corta con «…» en vez de
+        // salirse de su columna.
+        <FormItem className="min-w-0">
           <FormLabel>{etiqueta}</FormLabel>
           <Select
             value={field.value == null ? SIN_CALLE : String(field.value)}
@@ -417,7 +435,7 @@ function CallesDelPunto({ control, lista, cargando, onElegir, children }: { cont
             }}
           >
             <FormControl>
-              <SelectTrigger ref={field.ref} onBlur={field.onBlur} className="w-full">
+              <SelectTrigger ref={field.ref} onBlur={field.onBlur} className="w-full min-w-0 *:data-[slot=select-value]:block *:data-[slot=select-value]:truncate">
                 <SelectValue />
               </SelectTrigger>
             </FormControl>

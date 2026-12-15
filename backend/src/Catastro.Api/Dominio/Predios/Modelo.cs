@@ -200,6 +200,10 @@ public sealed record ColeccionPredios(
 /// <param name="DistanciaM">Metros del punto a su tramo más cercano.</param>
 public sealed record CalleCercana(long Id, string Nombre, string TipoVialidad, int DistanciaM);
 
+/// <summary>La manzana del catastro donde cae un punto, para llenarla sola en el alta.</summary>
+/// <param name="Numero">Número de la manzana en su región, de tres dígitos (como lo muestra el mapa: «Mz 025»).</param>
+public sealed record ManzanaEnPunto(string Numero);
+
 /// <param name="Bbox"><c>[oeste, sur, este, norte]</c> (WGS84).</param>
 public sealed record ColoniaMapa(long Id, string Nombre, string CodigoPostal, IReadOnlyList<double> Bbox)
 {
