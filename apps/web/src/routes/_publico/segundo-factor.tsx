@@ -393,10 +393,14 @@ function SegundoFactor() {
                     </Button>
                   )}
                   {!alta && (
-                    <Button type="button" variant="link" onClick={() => cambiarARecuperacion(!recuperacion)} className="self-center">
-                      {recuperacion ? <Smartphone aria-hidden /> : <KeyRound aria-hidden />}
-                      {recuperacion ? 'Usar el código de mi app autenticadora' : 'Usar un código de recuperación'}
-                    </Button>
+                    <div className="mt-4 flex flex-col items-center">
+                      {/* Antes del enlace, para quien no tiene a la mano su app autenticadora. */}
+                      {!recuperacion && <p className="text-sd text-muted-foreground">¿No puedes acceder a tu app autenticadora?</p>}
+                      <Button type="button" variant="link" onClick={() => cambiarARecuperacion(!recuperacion)}>
+                        {recuperacion ? <Smartphone aria-hidden /> : <KeyRound aria-hidden />}
+                        {recuperacion ? 'Usar el código de mi app autenticadora' : 'Usar un código de recuperación'}
+                      </Button>
+                    </div>
                   )}
                   <ErrorFormulario className="min-h-0 empty:hidden" mensaje={form.formState.errors.root?.message} />
                 </form>

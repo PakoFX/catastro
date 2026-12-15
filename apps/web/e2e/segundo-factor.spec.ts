@@ -157,7 +157,11 @@ test('#889 · RF-CTA-15 · sin la app se entra con un código de recuperación y
   await page.route('**/api/v1/sesiones/actual/codigos-recuperacion', (ruta) => ruta.fulfill({ json: { codigos: CODIGOS } }))
   await page.goto('/segundo-factor?volver=%2Fpersonal')
 
+  // Arriba del enlace, la pregunta de cuándo usarlo; con el código de recuperación ya no se muestra.
+  const pregunta = page.getByText('¿No puedes acceder a tu app autenticadora?')
+  await expect(pregunta).toBeVisible()
   await page.getByRole('button', { name: 'Usar un código de recuperación' }).click()
+  await expect(pregunta).toHaveCount(0)
   const campo = page.getByLabel('Código de recuperación')
   await campo.fill('123')
   await page.getByRole('button', { name: 'Verificar', exact: true }).click()
