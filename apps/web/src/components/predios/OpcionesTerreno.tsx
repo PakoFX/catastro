@@ -17,7 +17,7 @@ const ICONOS: Record<(typeof OPCIONES_TERRENO)[number]['valor'], LucideIcon> = {
 
 /**
  * #306: «¿Qué hay en el terreno?» como tarjetas con radio nativo (el patrón de `OpcionPago`), para quien no sabe de
- * catastro. `sinDeclarar` es el valor de «No sé»: el alta se pide igual y el Gestor lo ve en la visita.
+ * catastro. `sinDeclarar` es el valor de «Por determinar»: el alta se pide igual y el Gestor lo verifica en la visita.
  */
 export function OpcionesTerreno({
   valor,
@@ -30,9 +30,9 @@ export function OpcionesTerreno({
   sinDeclarar: string
   ref?: Ref<HTMLInputElement>
 }) {
-  // «No sé» va primero: es la que viene elegida y así se ve sin bajar.
+  // «Por determinar» va primero: es la que viene elegida y así se ve sin bajar.
   const opciones = [
-    { valor: sinDeclarar, etiqueta: 'No sé', descripcion: 'El Gestor lo ve en la visita', icono: CircleDashed },
+    { valor: sinDeclarar, etiqueta: 'Por determinar', descripcion: 'Se verificará en la visita', icono: CircleDashed },
     ...OPCIONES_TERRENO.map((o) => ({ ...o, icono: ICONOS[o.valor] })),
   ]
   return (
