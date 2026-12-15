@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { CreditCard, FileCheck2, FileText, HousePlus, Layers, MapPinOff, PanelsTopLeft, UserRound } from 'lucide-react'
+import { CreditCard, FileCheck2, FileText, HousePlus, Layers, MapPinOff, PanelsTopLeft, ReceiptText, Link2, UserRound } from 'lucide-react'
 
 import { FichaServicio } from '@/components/inicio/FichaServicio'
 import { getTarifasVigentesQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
@@ -37,9 +37,20 @@ export function ServiciosDelPredio() {
           </div>
         </div>
       ))}
-      <div className="flex flex-wrap gap-5 font-semibold text-primary underline underline-offset-4">
-        <Link to="/servicios/$tipo" params={{ tipo: 'recibos' }}>Consultar recibos del predial</Link>
-        <Link to="/mis-predios" search={{ accion: 'vincular' }}>Vincular mi predio</Link>
+      <div className="grid gap-4">
+        <h3 className="text-xl font-semibold text-primary">Consultas y vinculación</h3>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <Link to="/servicios/$tipo" params={{ tipo: 'recibos' }} aria-label="Consultar recibos del predial"
+            className="flex items-start gap-4 rounded-2xl border bg-card p-6 shadow-sm hover:border-primary focus-visible:outline-2 focus-visible:outline-ring">
+            <ReceiptText aria-hidden className="size-7 shrink-0 text-primary" />
+            <span><strong className="mb-1 block text-lg text-primary">Consultar recibos del predial</strong>{FICHAS_SERVICIOS.recibos.descripcion}</span>
+          </Link>
+          <Link to="/mis-predios/vincular" aria-label="Vincular mi predio"
+            className="flex items-start gap-4 rounded-2xl border bg-card p-6 shadow-sm hover:border-primary focus-visible:outline-2 focus-visible:outline-ring">
+            <Link2 aria-hidden className="size-7 shrink-0 text-primary" />
+            <span><strong className="mb-1 block text-lg text-primary">Vincular mi predio</strong>Agrega a tu cuenta un predio registrado con el folio del último recibo predial.</span>
+          </Link>
+        </div>
       </div>
     </>
   )

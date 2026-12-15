@@ -77,7 +77,9 @@ function MisTramites() {
             ) : lista.isError ? (
               <FilaMensaje columnas={6} error>{interpretarError(lista.error).message}</FilaMensaje>
             ) : datos?.elementos.length === 0 ? (
-              <FilaMensaje columnas={6}>Aún no has solicitado trámites.</FilaMensaje>
+              <FilaMensaje columnas={6}>Aún no has solicitado trámites.{' '}
+                <Link to="/" hash="tramites" className="font-semibold text-primary underline underline-offset-4">Inicia un trámite</Link>
+              </FilaMensaje>
             ) : (
               datos?.elementos.map((t) => {
                 const e = estadoTramite(t.estado)

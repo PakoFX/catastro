@@ -37,7 +37,7 @@ export function AccionesMisPredios({
           <p className="text-sd text-muted-foreground">
             {probada && rol !== 'MOR'
               ? // #959: un ciudadano solo vincula predios a su nombre.
-                'Tus predios del padrón ya aparecen solos porque validaste tu identidad. Si falta uno a tu nombre, vincúlalo con tu CURP o RFC y el folio de su último recibo predial.'
+                'Tus predios del padrón ya aparecen solos porque validaste tu identidad. Si falta uno a tu nombre, vincúlalo con el folio de su último recibo predial.'
               : probada
               ? 'Tus predios del padrón ya aparecen solos porque validaste tu identidad. Vincula aquí solo el predio de otra persona: le pediremos que lo acepte desde su cuenta.'
               : 'Si ya está a tu nombre en el padrón, valida tu identidad en «Mi identidad» y aparecerá solo. Si tienes el último recibo predial, vincúlalo ahora con la CURP o RFC del propietario y el folio.'}

@@ -81,6 +81,7 @@ test('RF-40 · historial del predial por año, completo aunque pase de una pági
   const descargar = page.getByRole('button', { name: 'Descargar CSV' })
   const encabezado = page.getByRole('columnheader', { name: 'Importe' })
   await expect(descargar).toBeDisabled()
+  expect(await descargar.evaluate((b) => b.scrollWidth <= b.clientWidth && b.scrollHeight <= b.clientHeight)).toBe(true)
 
   // Cargando → con datos: nada se mueve.
   await sinBrincos(page, { titulo, anio, descargar, encabezado }, async () => {

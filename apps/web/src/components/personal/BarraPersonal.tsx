@@ -32,7 +32,7 @@ export function BarraPersonal({ rol, permisos }: { rol: string; permisos: string
           </span>
           <span className="sr-only">, ir al inicio del personal</span>
         </Link>
-        <div className="ml-auto flex min-w-0 flex-1 items-center justify-end sm:flex-none sm:gap-2">
+        <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-2 sm:flex-none sm:gap-3">
           <NotificacionesPersonal permisos={permisos} />
           <CuentaEncabezado nombre={NOMBRE_ROL[rol] ?? rol} cerrando={cerrar.isPending} cerrar={() => cerrar.mutate()} />
         </div>

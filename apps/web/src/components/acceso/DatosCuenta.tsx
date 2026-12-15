@@ -28,12 +28,12 @@ function Verificado({ si }: { si: boolean }) {
   )
 }
 
-function Contacto({ icono: Icono, etiqueta, valor, verificado }: { icono: LucideIcon; etiqueta: string; valor: string; verificado: boolean }) {
+function Contacto({ icono: Icono, etiqueta, valor, verificado }: { icono: LucideIcon; etiqueta: string; valor: string; verificado?: boolean }) {
   return (
     <div className="flex min-w-0 flex-col gap-4 border-border py-2 sm:border-l sm:px-5 sm:first:border-l-0 sm:first:pl-0">
       <div className="flex items-center justify-between gap-3">
         <Icono className="size-6" aria-hidden />
-        <Verificado si={verificado} />
+        {verificado !== undefined && <Verificado si={verificado} />}
       </div>
       <dl className="flex flex-col gap-1">
         <dt className="text-muted-foreground">{etiqueta}</dt>
@@ -59,7 +59,7 @@ export function DatosCuenta({ datos, moral }: { datos: Datos; moral: boolean }) 
         <h2 id="contacto-cuenta" className="text-sh1">Número de celular y correo electrónico</h2>
         <p>Mantén actualizado tu número de celular y correo electrónico para facilitar la comunicación y el seguimiento de tus trámites.</p>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-0">
-          <Contacto icono={Phone} etiqueta="Número de celular" valor={celular(datos.celular)} verificado={datos.celular_verificado} />
+          <Contacto icono={Phone} etiqueta="Número de celular" valor={celular(datos.celular)} />
           <Contacto icono={Mail} etiqueta="Correo electrónico" valor={datos.correo} verificado={datos.correo_verificado} />
         </div>
       </section>

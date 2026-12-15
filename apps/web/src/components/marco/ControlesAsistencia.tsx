@@ -9,9 +9,11 @@ export function ControlesAsistencia({
   className = 'fixed right-4 bottom-4 z-20 sm:right-6 sm:bottom-6',
 }: { className?: string; mostrarAyuda?: boolean }) {
   return (
-    <div className={cn('flex flex-col items-end gap-2', className)}>
-      <BotonAccesibilidad />
-      {mostrarAyuda && <BotonAyuda />}
-    </div>
+    <>
+      <div className="fixed bottom-4 left-4 z-20 sm:bottom-6 sm:left-6">
+        <BotonAccesibilidad />
+      </div>
+      {mostrarAyuda && <div className={cn('flex items-end', className)}><BotonAyuda /></div>}
+    </>
   )
 }

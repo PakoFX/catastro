@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 
+import { Busqueda } from '@/components/marco/Buscador'
 import foto from '@/assets/coatzacoalcos-aereo.webp'
 import { CrearCuenta } from '@/components/acceso/CrearCuenta'
 import { inicioTramite, PERMISOS_MIS_PREDIOS, tieneAlgunPermiso } from '@/lib/roles'
@@ -30,6 +31,7 @@ export function Portada() {
         <p className="max-w-2xl text-[clamp(1.05rem,1.6vw,1.4rem)] leading-relaxed text-white/95">
           Consulta tu predio en el mapa, solicita tu cédula catastral o tu constancia de no adeudo y págalas en línea.
         </p>
+        <Busqueda portada nombre={nombre} />
         <div className="flex flex-wrap gap-3 pt-3">
           <a href="#tramites" className="inline-flex h-12 items-center gap-2 rounded-lg bg-white px-6 text-cta font-semibold text-brand-wine transition-colors hover:bg-app-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary-hover">
             Explorar trámites
