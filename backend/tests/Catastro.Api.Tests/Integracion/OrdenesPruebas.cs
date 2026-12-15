@@ -1450,9 +1450,9 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             new { predio = k.Predio, nuevo = k.Comprador.Valor }));
     }
 
-    /// <summary>EVE-9 (RF-MOV-02): la oposición es vecinal. Se opone el dueño de un predio colindante, dentro del plazo; un tercero no. Al vecino no le llega quién compra.</summary>
+    /// <summary>#1064 (RF-MOV-02): solo se opone el dueño vigente, dentro del plazo. El de un predio colindante no ve el aviso ni se opone, en la web ni en ventanilla.</summary>
     [Fact]
-    public async Task Eve_9_OposicionDeUnVecino()
+    public async Task Rf_Mov_02_SoloSeOponeElDueno()
     {
         var (ven, _, _) = await Con(api, Rol.Gestor);
         var k = await CasoCambio(ven);
@@ -1462,44 +1462,31 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             new { predio = k.Predio, manzana, x0 = mx + 5, y0 = my + 5, x1 = mx + 15, y1 = my + 15 });
         var (vecino, _, vecinoId) = await Con(api, Rol.Ciudadano);
         await PredioEn(manzana, vecinoId, mx + 15, my + 5, mx + 25, my + 15); // comparte el borde este
-        var (tercero, _, terceroId) = await Con(api, Rol.Ciudadano);
-        await PredioEn(manzana, terceroId, mx + 40, my + 40, mx + 50, my + 50); // en la misma manzana, sin tocarlo
-        async Task<bool> VeElAviso(HttpClient http) =>
-            (await Pedir(http, "GET", "/api/v1/predios/mios/oposiciones")).Cuerpo.EnumerateArray().Any(o => Texto(o, "folio") == k.Folio);
+        async Task<JsonElement[]> Avisos(HttpClient http) =>
+            [.. (await Pedir(http, "GET", "/api/v1/predios/mios/oposiciones")).Cuerpo.EnumerateArray().Where(o => Texto(o, "folio") == k.Folio)];
         Task Plazo(int dias) => Escenario.Sql(
             "UPDATE tramites.oposicion SET plazo = catalogo.hoy() + @dias WHERE tramite_id = (SELECT tramite_id FROM tramites.tramite WHERE folio = @folio)",
             new { dias, folio = k.Folio });
 
-        // Un tercero no ve el aviso ni se puede oponer; el comprador tampoco.
-        Assert.False(await VeElAviso(tercero));
-        Assert.Equal(HttpStatusCode.NotFound, (await Oponer(tercero, k.Folio, "No me gusta el comprador")).Estado);
+        // El vecino no ve el aviso ni se puede oponer; el comprador tampoco.
+        Assert.Empty(await Avisos(vecino));
+        Assert.Equal(HttpStatusCode.NotFound, (await Oponer(vecino, k.Folio, "El terreno invade mi predio por el lado este")).Estado);
         Assert.Equal(HttpStatusCode.NotFound, (await Oponer(k.CompradorHttp, k.Folio, "Me opongo a mi propia compra")).Estado);
-
-        // El vecino ve el aviso; fuera de plazo no se opone.
-        Assert.True(await VeElAviso(vecino));
-        // Al vecino no le llega quién compra; al dueño sí.
-        JsonElement Aviso(JsonElement lista) => lista.EnumerateArray().Single(o => Texto(o, "folio") == k.Folio);
-        var delVecino = Aviso((await Pedir(vecino, "GET", "/api/v1/predios/mios/oposiciones")).Cuerpo);
-        Assert.True(delVecino.GetProperty("vecino").GetBoolean(), delVecino.ToString());
-        Assert.Equal(JsonValueKind.Null, delVecino.GetProperty("comprador").ValueKind);
-        var delDueno = Aviso((await Pedir(k.VendedorHttp, "GET", "/api/v1/predios/mios/oposiciones")).Cuerpo);
-        Assert.False(delDueno.GetProperty("vecino").GetBoolean(), delDueno.ToString());
-        Assert.False(string.IsNullOrWhiteSpace(Texto(delDueno, "comprador")), delDueno.ToString());
-        await Plazo(-1);
-        Assert.Equal(HttpStatusCode.Conflict, (await Oponer(vecino, k.Folio, "El terreno invade mi predio por el lado este")).Estado);
+        Assert.False(await Escalar<bool>("SELECT tramites.puede_oponerse(@predio, @p)", new { predio = k.Predio, p = vecinoId.Valor }));
         Assert.Equal("activo", (await PredioCambio(k.Predio)).Estado);
 
-        // Dentro del plazo sí, y el predio pasa a controversia. Se opone una sola vez; el dueño también puede (#639).
+        // El dueño ve quién compra; fuera de plazo no se opone.
+        Assert.False(string.IsNullOrWhiteSpace(Texto(Assert.Single(await Avisos(k.VendedorHttp)), "comprador")));
+        await Plazo(-1);
+        Assert.Equal(HttpStatusCode.Conflict, (await Oponer(k.VendedorHttp, k.Folio, "Nunca vendí este predio a nadie")).Estado);
+        Assert.Equal("activo", (await PredioCambio(k.Predio)).Estado);
+
+        // Dentro del plazo sí, una sola vez, y el predio pasa a controversia.
         await Plazo(5);
-        var (e, p) = await Oponer(vecino, k.Folio, "El terreno invade mi predio por el lado este");
-        Assert.True(e == HttpStatusCode.NoContent, p.ToString());
-        Assert.Equal("en_controversia", (await PredioCambio(k.Predio)).Estado);
-        Assert.Equal(vecinoId.Valor, await Escalar<long>(
-            "SELECT persona_id FROM tramites.oposicion_presentada JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio", new { folio = k.Folio }));
-        Assert.Equal(HttpStatusCode.Conflict, (await Oponer(vecino, k.Folio, "El terreno invade mi predio por el lado este")).Estado);
-        // La del vecino no le aparece al dueño como suya.
-        Assert.False(Aviso((await Pedir(k.VendedorHttp, "GET", "/api/v1/predios/mios/oposiciones")).Cuerpo).GetProperty("opuesta").GetBoolean());
         Assert.Equal(HttpStatusCode.NoContent, (await Oponer(k.VendedorHttp, k.Folio, "Nunca vendí este predio a nadie")).Estado);
+        Assert.Equal("en_controversia", (await PredioCambio(k.Predio)).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Oponer(k.VendedorHttp, k.Folio, "Nunca vendí este predio a nadie")).Estado);
+        Assert.True(Assert.Single(await Avisos(k.VendedorHttp)).GetProperty("opuesta").GetBoolean());
     }
 
     /// <summary>
@@ -1560,8 +1547,8 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     }
 
     /// <summary>
-    /// EVE-12 (RF-MOV-02): al abrir el plazo se encola un correo para el dueño con cuenta y para el vecino con cuenta;
-    /// ninguno para el comprador, para un vecino que no ve sus predios en la web ni para un copropietario sin cuenta.
+    /// EVE-12 (RF-MOV-02): al abrir el plazo se encola un correo para el dueño con cuenta; ninguno para el
+    /// comprador, para el dueño de un predio colindante (#1064) ni para un copropietario sin cuenta.
     /// #760: igual si el cambio se pagó que si el predio es exento.
     /// </summary>
     [Theory]
@@ -1571,7 +1558,6 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     {
         var (ven, _, _) = await Con(api, Rol.Gestor);
         var (_, _, vecinoId) = await Con(api, Rol.Ciudadano);
-        var (_, _, sinWebId) = await Con(api, Rol.Ciudadano);
         var k = await CasoCambio(ven, async (predio, dueno) =>
         {
             var (manzana, mx, my) = await Manzana();
@@ -1580,13 +1566,11 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
                 new { predio, manzana, x0 = mx + 5, y0 = my + 5, x1 = mx + 15, y1 = my + 15 });
             // El dueño ya probó su identidad: ve su predio en Mis predios.
             await Escenario.Sql("UPDATE seguridad.usuario SET identidad_probada = true WHERE persona_id = @dueno", new { dueno = dueno.Valor });
-            // El vecino tiene su predio vinculado; el otro vecino no lo ve en la web y no recibe nada.
+            // El vecino ve su predio en la web, pero el cambio de al lado ya no le toca.
             var (alLado, _) = await PredioEn(manzana, vecinoId, mx + 15, my + 5, mx + 25, my + 15);
             await Escenario.Sql(
                 "INSERT INTO padron.predio_vinculado (persona_id, predio_id, propietario_id, medio) VALUES (@p, @predio, @p, 'curp')",
                 new { p = vecinoId.Valor, predio = alLado });
-            await PredioEn(manzana, sinWebId, mx + 5, my + 15, mx + 15, my + 25); // al norte
-            await Escenario.Sql("UPDATE seguridad.usuario SET identidad_probada = false WHERE persona_id = @p", new { p = sinWebId.Valor });
             // Copropietario sin cuenta: se salta sin error.
             await Escenario.Sql(
                 """
@@ -1611,8 +1595,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         }
 
         Assert.Equal(["Pidieron un cambio de propietario sobre tu predio"], await Asuntos(k.Vendedor));
-        Assert.Equal(["Pidieron un cambio de propietario junto a tu predio"], await Asuntos(vecinoId));
-        Assert.Empty(await Asuntos(sinWebId));
+        Assert.Empty(await Asuntos(vecinoId));
         Assert.Empty(await Asuntos(k.Comprador));
         var cuerpo = await Escalar<string>(
             """

@@ -67,7 +67,7 @@ test('#1065 · durante el plazo «Autorizar» está deshabilitado y dice desde c
   const autorizar = page.getByRole('button', { name: 'Autorizar', exact: true })
   await expect(autorizar).toBeDisabled({ timeout: 15_000 })
   await expect(autorizar).toHaveAccessibleDescription('Podrás autorizar a partir del 5 de enero de 2027. Quedan 12 días hábiles.')
-  await expect(page.getByText('pueden oponerse hasta el 4 de enero de 2027. Quedan 12 días hábiles.')).toBeVisible()
+  await expect(page.getByText('El propietario puede oponerse hasta el 4 de enero de 2027. Quedan 12 días hábiles.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Devolver al Gestor' })).toBeEnabled()
 
   actual = { ...orden([]), cambio, oposicion: { plazo: '2026-12-14', plazo_vencido: true, dias_habiles_restantes: 0, oposiciones: [] } }

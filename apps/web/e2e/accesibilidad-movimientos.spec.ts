@@ -77,8 +77,8 @@ async function simularMisPredios(page: Page) {
   await page.route('**/api/v1/predios/mios/oposiciones', (r) =>
     r.fulfill({
       json: [
-        { clave: '0104000010100100700002', comprador: 'Juan P. L.', folio: 'CAT-2026-000045', opuesta: false, plazo: '2026-12-30', vecino: false },
-        { clave: '0104000010100100700003', comprador: null, folio: 'CAT-2026-000046', opuesta: false, plazo: '2026-12-30', vecino: true },
+        { clave: '0104000010100100700002', comprador: 'Juan P. L.', folio: 'CAT-2026-000045', opuesta: false, plazo: '2026-12-30' },
+        { clave: '0104000010100100700003', comprador: 'Ana R. M.', folio: 'CAT-2026-000046', opuesta: true, plazo: '2026-12-30' },
       ],
     }),
   )
@@ -134,8 +134,8 @@ for (const tema of ['claro', 'oscuro'] as const) {
     await simularMisPredios(page)
     await page.goto('/mis-predios')
     await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
-    await expect(page.getByText('Cambio de propietario de tu predio', { exact: true })).toBeVisible()
-    await expect(page.getByText('Cambio de propietario junto a tu predio', { exact: true })).toBeVisible()
+    // Uno por oponerse y otro ya opuesto.
+    await expect(page.getByText('Cambio de propietario de tu predio', { exact: true })).toHaveCount(2)
     await expect(page.getByText('Superficie del plano')).toBeVisible()
     await revisar(page)
   })

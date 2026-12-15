@@ -263,9 +263,8 @@ public sealed record DetalleOrden(
     }
 }
 
-/// <summary>Cambio de propietario pedido sobre un predio tuyo o uno colindante.</summary>
-/// <param name="Comprador">Quien dice haber comprado. Solo lo ve el dueño del predio; al vecino le llega vacío.</param>
+/// <summary>Cambio de propietario pedido sobre un predio tuyo.</summary>
+/// <param name="Comprador">Quien dice haber comprado.</param>
 /// <param name="Plazo">Último día para oponerte.</param>
 /// <param name="Opuesta">Ya te opusiste; espera la resolución del Director.</param>
-/// <param name="Vecino">Lo ves porque tu predio colinda con el del cambio, no porque seas su dueño.</param>
-public sealed record OposicionAbierta(string Folio, string Clave, string? Comprador, DateOnly Plazo, bool Opuesta, bool Vecino);
+public sealed record OposicionAbierta(string Folio, string Clave, string Comprador, DateOnly Plazo, bool Opuesta);

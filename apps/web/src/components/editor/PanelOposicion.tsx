@@ -31,7 +31,7 @@ export function PanelOposicion({
       ? `${pendientes === 1 ? 'Hay una oposición' : `Hay ${pendientes} oposiciones`} sin resolver: no se puede autorizar todavía.`
       : o.plazo_vencido
         ? `El plazo terminó${o.oposiciones.length ? ' y las oposiciones están resueltas' : ' sin oposición'}: ya se puede autorizar.`
-        : `El propietario y los vecinos pueden oponerse hasta el ${formatoDia(o.plazo)}. ${cuentaRegresiva(o.dias_habiles_restantes)}.`
+        : `El propietario puede oponerse hasta el ${formatoDia(o.plazo)}. ${cuentaRegresiva(o.dias_habiles_restantes)}.`
   return (
     <section aria-labelledby="oposicion" className="flex flex-col gap-2 text-b1">
       <h2 id="oposicion" className="text-sh1 font-semibold">

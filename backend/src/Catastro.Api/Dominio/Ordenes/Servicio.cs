@@ -818,7 +818,7 @@ public static class ServicioOrdenes
         return v;
     }
 
-    /// <summary>El propietario vigente o un vecino se opone dentro del plazo; el predio pasa a controversia.</summary>
+    /// <summary>El propietario vigente se opone dentro del plazo; el predio pasa a controversia.</summary>
     public static async Task Oponerse<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, string motivo, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoPropiedad
     {
