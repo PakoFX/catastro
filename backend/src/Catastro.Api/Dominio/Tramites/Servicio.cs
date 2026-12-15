@@ -565,9 +565,9 @@ public static class ServicioTramites
         where TTx : IRepoTramites, IRepoAperturaMovimientos, IColaTrabajo
     {
         await tx.AbrirOposicion(tramite, await tx.Vencimiento(hoy, DiasHabiles.PlazoOposicion, ct), ct);
-        foreach (var (correo, clave, plazo, vecino) in await tx.AvisosOposicion(tramite, ct))
+        foreach (var (correo, clave, plazo) in await tx.AvisosOposicion(tramite, ct))
         {
-            await tx.Encolar(Correos.AvisoOposicion(correo, clave, plazo, vecino, $"{urlPublica.TrimEnd('/')}/mis-predios"), null, ct);
+            await tx.Encolar(Correos.AvisoOposicion(correo, clave, plazo, $"{urlPublica.TrimEnd('/')}/mis-predios"), null, ct);
         }
     }
 

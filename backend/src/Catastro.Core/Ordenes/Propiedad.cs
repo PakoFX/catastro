@@ -70,7 +70,7 @@ public sealed record Oposicion(DateOnly Plazo, bool PlazoVencido, int DiasHabile
         if (!PlazoVencido)
         {
             throw new Conflicto(string.Create(
-                CultureInfo.InvariantCulture, $"El propietario y los vecinos pueden oponerse hasta el {Plazo:dd/MM/yyyy}; autoriza después"));
+                CultureInfo.InvariantCulture, $"El propietario puede oponerse hasta el {Plazo:dd/MM/yyyy}; autoriza después"));
         }
     }
 
@@ -84,8 +84,8 @@ public sealed record Oposicion(DateOnly Plazo, bool PlazoVencido, int DiasHabile
         };
 }
 
-/// <summary>Lo que ve quien se puede oponer: un cambio pedido sobre su predio o uno colindante. Al vecino no le llega quién compra.</summary>
-public sealed record OposicionPendiente(string Folio, string Clave, string? Comprador, DateOnly Plazo, bool Opuesta, bool Vecino);
+/// <summary>Lo que ve quien se puede oponer: un cambio pedido sobre su predio.</summary>
+public sealed record OposicionPendiente(string Folio, string Clave, string Comprador, DateOnly Plazo, bool Opuesta);
 
 /// <summary>Qué se sabe del predio pedido. Nunca se le dice al solicitante si existe.</summary>
 public abstract record PredioCompra
@@ -114,7 +114,7 @@ public interface IRepoPropiedad
     Task<Oposicion?> OposicionParaResolver(TramiteId tramite, CancellationToken ct = default);
 
     /// <summary>
-    /// El propietario vigente o un vecino se opone, una vez por persona. <c>null</c> si se registró; si no, el motivo
+    /// El propietario vigente se opone, una vez por persona. <c>null</c> si se registró; si no, el motivo
     /// (<c>"no_encontrado"</c> cuando el trámite no es sobre un predio suyo).
     /// </summary>
     Task<string?> Oponerse(string folio, string motivo, CancellationToken ct = default);

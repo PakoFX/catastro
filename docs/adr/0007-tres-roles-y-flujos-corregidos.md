@@ -15,6 +15,7 @@ El BPMN actualizado pasaba lo del Autorizador y el Cajero al Administrador, que 
 - **Toda autorización** tiene tres salidas: autoriza, devuelve con motivo o rechaza en definitiva con motivo. Quien autoriza es quien aplica.
 - **Cambio de propietario:** por compra o donación, herencia o sentencia, con documento. No bloquea el predio ni muestra datos hasta que GES valida el documento. Aviso, 15 días hábiles, oposición y autorización de DIR por porcentajes. Se cobra.
 - **Herencia entre varios (#1064, 15 dic 2026):** cada heredero hace su trámite con su porcentaje y varios avanzan a la vez; el predio queda en copropiedad. Se descartó un solo trámite que reparte entre todos: obligaría a definir quién paga por los demás y qué pasa con quien no tiene cuenta o no está de acuerdo.
+- **Oposición solo del dueño (#1064, 15 dic 2026):** al cambio de propietario se opone el dueño vigente del predio; los dueños de predios colindantes ya no ven el aviso, no reciben correo ni se pueden oponer. Lo decidió el equipo. Las oposiciones de vecinos ya presentadas las resuelve el Director.
 - **Fusión y subdivisión:** se cobran antes de trazar. **Baja:** gratis y con causa.
 - **Zonas, manzanas, servicios y valores:** GES propone y DIR aprueba.
 - **Bien municipal, ejido o institución:** lo abre GES y lo autoriza DIR.

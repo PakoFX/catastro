@@ -666,11 +666,11 @@ public sealed partial class PgTx : IRepoAperturaMovimientos
         Conexion.ExecuteAsync(Cmd(
             "INSERT INTO tramites.oposicion (tramite_id, plazo) VALUES (@tramite, @plazo)", new { tramite = tramite.Valor, plazo }, ct));
 
-    private sealed record FilaAvisoOposicion(string Correo, string Clave, DateOnly Plazo, bool Vecino);
+    private sealed record FilaAvisoOposicion(string Correo, string Clave, DateOnly Plazo);
 
-    /// <summary>EVE-12: quién se puede oponer y tiene cuenta (0081). Cada uno con la clave, el plazo y si es vecino.</summary>
-    public async Task<IReadOnlyList<(Correo Correo, string Clave, DateOnly Plazo, bool Vecino)>> AvisosOposicion(TramiteId tramite, CancellationToken ct = default) =>
+    /// <summary>EVE-12: quién se puede oponer y tiene cuenta . Cada uno con la clave y el plazo.</summary>
+    public async Task<IReadOnlyList<(Correo Correo, string Clave, DateOnly Plazo)>> AvisosOposicion(TramiteId tramite, CancellationToken ct = default) =>
         [.. (await Conexion.QueryAsync<FilaAvisoOposicion>(Cmd(
-            "SELECT correo, clave, plazo, vecino FROM tramites.correos_aviso_oposicion(@tramite)", new { tramite = tramite.Valor }, ct)))
-            .Select(f => (Correo.Desde(f.Correo), f.Clave, f.Plazo, f.Vecino))];
+            "SELECT correo, clave, plazo FROM tramites.correos_aviso_oposicion(@tramite)", new { tramite = tramite.Valor }, ct)))
+            .Select(f => (Correo.Desde(f.Correo), f.Clave, f.Plazo))];
 }
