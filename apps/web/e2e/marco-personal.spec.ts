@@ -71,8 +71,9 @@ test('#323, #686, #982 · Ayuda y Accesibilidad flotan en el backoffice', async 
   const margen = page.viewportSize()!.width >= 640 ? '24px' : '16px'
   await expect(flotantes).toHaveCSS('right', margen)
   await expect(flotantes).toHaveCSS('bottom', margen)
+  // #1075: Accesibilidad va justo arriba de Ayuda.
   const caja = (await acceso.boundingBox())!
-  expect(caja.x + caja.width).toBeLessThan((await ayuda.boundingBox())!.x)
+  expect(caja.y + caja.height).toBeLessThanOrEqual((await ayuda.boundingBox())!.y)
   await acceso.click()
   const opciones = page.getByRole('dialog', { name: 'Accesibilidad' })
   await opciones.getByRole('button', { name: 'Agrandar texto' }).click()
