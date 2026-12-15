@@ -238,9 +238,9 @@ test('RF-MOV-01 · el alta envía la colonia, el punto, la calle del mapa y la d
   await entre2.click()
   await page.getByRole('option', { name: 'Avenida Benito Juárez · a 60 m' }).click()
   await expect(dialogo.getByText('Elige calles distintas')).toHaveCount(0)
-  // #306: tarjetas con radio; «No sé» va elegida mientras no se diga otra cosa.
+  // #306: tarjetas con radio; «Por determinar» va elegida mientras no se diga otra cosa.
   const terreno = dialogo.getByRole('group', { name: '¿Qué hay en el terreno? (opcional)' })
-  await expect(terreno.getByRole('radio', { name: /^No sé/ })).toBeChecked()
+  await expect(terreno.getByRole('radio', { name: /^Por determinar/ })).toBeChecked()
   await terreno.getByRole('radio', { name: /^Casa de 2 pisos/ }).check()
   await expect(terreno.getByRole('radio', { name: /^Casa de 2 pisos/ })).toBeChecked()
 
