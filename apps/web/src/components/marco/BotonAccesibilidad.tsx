@@ -19,8 +19,8 @@ export function BotonAccesibilidad() {
   return (
     <Popover.Root>
       <Popover.Trigger asChild>
-        <Button type="button" variant="outline" size="icon" className="size-11 rounded-full shadow-md" aria-label="Accesibilidad" title="Accesibilidad">
-          <PersonStanding className="size-6" aria-hidden />
+        <Button type="button" variant="ghost" size="icon" className="size-9 rounded-full border border-border bg-card text-primary shadow-md hover:bg-primary hover:text-primary-foreground" aria-label="Accesibilidad" title="Accesibilidad">
+          <PersonStanding className="size-5" aria-hidden />
         </Button>
       </Popover.Trigger>
       <Popover.Portal>

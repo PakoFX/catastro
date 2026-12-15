@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 
+import { Contenedor } from '@/components/marco/Contenedor'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { FormularioVerificar, extraerCodigo } from '@/components/verificador/FormularioVerificar'
@@ -22,8 +23,8 @@ function Verificar() {
   const noExiste = codigo === null || error?.status === 404
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-8 sm:px-6">
-      <h1 className="font-serif text-h1">Verificar documento</h1>
+    <Contenedor className="grid flex-1 content-start gap-6 py-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:gap-x-12 lg:py-12">
+      <h1 className="font-serif text-h1 lg:col-span-2">Verificar documento</h1>
       {noExiste ? (
         <ResultadoVerificacion verificacion={null} />
       ) : error ? (
@@ -39,6 +40,6 @@ function Verificar() {
         </div>
       )}
       <FormularioVerificar etiqueta="Verificar otro documento" />
-    </div>
+    </Contenedor>
   )
 }

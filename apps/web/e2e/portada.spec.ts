@@ -142,8 +142,14 @@ test('#920 · portada y pie enlazan los ocho trámites', async ({ page, isMobile
     ruta.fulfill({ json: [{ nombre: 'Croquis de localización', obligatorio: true, condicion: null, para: null }] }))
   await page.goto('/')
 
-  const fichas = page.getByRole('region', { name: 'Trámites en línea' })
+  // La portada solo muestra los más solicitados; los ocho están en «Ver todos los trámites».
+  const portada = page.getByRole('region', { name: 'Trámites en línea' })
   await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Inicio', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(portada.getByRole('article')).toHaveCount(3)
+  await portada.getByRole('link', { name: 'Ver todos los trámites' }).click()
+  await expect(page).toHaveURL(/\/tramites$/)
+
+  const fichas = page.getByRole('region', { name: 'Trámites en línea' })
   const pie = page.getByRole('contentinfo').getByRole('heading', { name: 'Trámites', exact: true }).locator('..')
   expect(tramitesCiudadanos).toHaveLength(8)
   await expect(fichas.getByRole('article')).toHaveCount(8)
@@ -270,7 +276,7 @@ for (const caso of [
     } }))
     await page.route('**/api/v1/predios/mios', (r) => r.fulfill({ json: caso.predios }))
     await page.route('**/api/v1/tramites/mios?**', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
-    await page.goto('/')
+    await page.goto('/tramites')
     const ficha = page.getByRole('region', { name: 'Trámites en línea' }).getByRole('article').filter({ hasText: 'Subdivisión de predio' })
     const boton = ficha.getByRole('button', { name: 'Iniciar trámite de Subdivisión de predio' })
     await expect(boton).toBeDisabled()

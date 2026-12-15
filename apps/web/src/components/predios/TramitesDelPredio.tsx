@@ -16,7 +16,7 @@ import { PERMISOS_MIS_TRAMITES, tieneAlgunPermiso } from '@/lib/roles'
 const ICONOS = { cedula: FileText, no_adeudo: FileCheck2, recibos: ReceiptText, fusion: Layers, subdivision: PanelsTopLeft, baja: MapPinOff }
 const grupo = 'grid min-w-0 gap-1 py-5 sm:py-6'
 const filas = 'grid min-w-0 divide-y divide-border'
-const boton = 'h-auto min-h-12 max-w-full justify-start px-4 text-left whitespace-normal'
+const boton = 'h-auto min-h-12 w-full px-4 text-center whitespace-normal'
 
 /** Trámites y movimientos que se pueden iniciar sobre el predio elegido. */
 export function TramitesDelPredio({
@@ -120,24 +120,24 @@ export function TramitesDelPredio({
   )
 }
 
-/** Un trámite como fila: icono, título y descripción; a la derecha (abajo en teléfono), su acción y sus requisitos. */
+/** Un trámite como fila: icono, título y descripción; a la derecha (abajo en teléfono), su acción y debajo «Ver requisitos». */
 function FilaTramite({ tipo, aviso, children }: { tipo: keyof typeof ICONOS; aviso?: ReactNode; children: ReactNode }) {
   const { titulo, descripcion } = FICHAS_SERVICIOS[tipo]
   const Icono = ICONOS[tipo]
   return (
-    <li className="grid min-w-0 gap-3 py-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:gap-6">
+    <li className="grid min-w-0 gap-3 py-4 md:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] md:items-center md:gap-8">
       <div className="flex min-w-0 items-start gap-3">
         <Icono className="mt-0.5 size-6 shrink-0 text-primary" strokeWidth={1.75} aria-hidden />
         <div className="grid min-w-0 gap-1">
           <h3 className="text-lg leading-tight font-semibold wrap-anywhere">{titulo}</h3>
-          <p className="max-w-prose text-b1 leading-relaxed text-muted-foreground">{descripcion}</p>
+          <p className="text-b1 leading-relaxed text-muted-foreground">{descripcion}</p>
           {aviso}
         </div>
       </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 pl-9 md:justify-end md:pl-0">
+      <div className="grid min-w-0 gap-1 pl-9 md:pl-0">
         {children}
         <Link to="/servicios/$tipo" params={{ tipo }}
-          className="inline-flex min-h-12 items-center gap-1 rounded-md text-sd font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">
+          className="inline-flex min-h-10 items-center justify-self-center gap-1 rounded-md text-sd font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">
           Ver requisitos<span className="sr-only"> de {titulo}</span><ArrowRight className="size-4" aria-hidden />
         </Link>
       </div>

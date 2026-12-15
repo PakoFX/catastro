@@ -13,9 +13,9 @@ const buttonVariants = cva(
           "bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-active active:text-primary-active-foreground",
         destructive:
           "bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:ring-destructive/20",
-        // SND: secundario = contorno del color principal.
+        // Secundario: fondo gris suave sin borde, texto guinda; al pasar el mouse se vuelve el guinda principal.
         outline:
-          "border-2 border-primary bg-background text-primary hover:bg-secondary hover:text-secondary-foreground active:bg-primary-active",
+          "bg-muted text-primary hover:bg-primary hover:text-primary-foreground active:bg-primary-active active:text-primary-active-foreground dark:text-foreground dark:hover:text-primary-foreground",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost:

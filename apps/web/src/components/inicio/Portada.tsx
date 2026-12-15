@@ -47,8 +47,8 @@ export function Portada() {
         </Contenedor>
         <span className="absolute bottom-0 left-0 h-1 w-full bg-progress" aria-hidden />
       </section>
-      <div className="bg-muted">
-        <Contenedor className="py-2">
+      <div className="bg-brand-wine dark:bg-card">
+        <Contenedor className="py-3 sm:py-4">
           <Busqueda portada nombre={nombre} />
         </Contenedor>
       </div>
