@@ -17,17 +17,25 @@ const caminos = opciones.flatMap((grupo) => 'opciones' in grupo
   ? grupo.opciones.map((fin) => ({ inicio: grupo.opcion, fin }))
   : [{ inicio: '', fin: grupo }])
 
-test('Las seis fichas del predio se abren en tres toques y cada salida pública tiene destino', async ({ page }) => {
+test('El asistente cubre las seis fichas del predio', () => {
+  const fichas = caminos.flatMap(({ fin }) => fin.tipo ? [fin.tipo] : [])
+  expect(fichas.sort()).toEqual([...servicioDelPredio.options].sort())
+})
+
+test('Las preguntas de orientación solo aparecen al abrir Ayuda', async ({ page }) => {
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
   await page.goto('/')
   // #955: la portada no muestra las preguntas del asistente.
   await expect(page.getByRole('heading', { name: 'Trámites en línea' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Orientación' })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: '¿Qué necesitas hacer?' })).toHaveCount(0)
-  let zona = await abrirAsistente(page)
-  test.setTimeout(90_000)
-  const fichas = []
-  for (const { inicio, fin } of caminos) {
+})
+
+for (const { inicio, fin } of caminos) {
+  test(`#972 · Ayuda sin sesión · ${fin.opcion}`, async ({ page }) => {
+    await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
+    await page.goto('/')
+    const zona = await abrirAsistente(page)
     if (inicio) await zona.getByRole('button', { name: inicio }).click()
     await zona.getByRole('button', { name: fin.opcion, exact: true }).click()
     if (fin.destino === 'otro') await expect(zona.locator('a[href^="tel:"]')).toBeVisible()
@@ -43,18 +51,15 @@ test('Las seis fichas del predio se abren en tres toques y cada salida pública 
       await zona.getByText('Crear mi cuenta', { exact: true }).click()
     }
     if (fin.tipo) {
-      fichas.push(fin.tipo)
       await zona.getByRole('link', { name: 'Ver requisitos' }).click()
       await expect(page).toHaveURL((url) => url.pathname === '/servicios/' + fin.tipo)
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-      await page.goto('/')
-      zona = await abrirAsistente(page)
     } else {
       await zona.getByRole('button', { name: 'Empezar de nuevo' }).click()
+      await expect(zona.getByRole('button', { name: inicio || fin.opcion, exact: true })).toBeVisible()
     }
-  }
-  expect(fichas.sort()).toEqual([...servicioDelPredio.options].sort())
-})
+  })
+}
 
 test('#972 · Ayuda se despliega sin bloquear la página y las opciones no se desplazan al pasar el ratón', async ({ page }, info) => {
   await page.setViewportSize({ width: info.project.name === 'telefono' ? 390 : 1280, height: 720 })
