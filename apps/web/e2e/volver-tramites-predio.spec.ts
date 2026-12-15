@@ -1,0 +1,48 @@
+import { expect, test, type Page } from '@playwright/test'
+
+// #1046: «Volver» en Trámites del predio regresa a la página de la que se llegó y dice cuál; abierta directo,
+// va a Mis predios. API simulada (page.route), sin base.
+
+const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['predio:ver:propios', 'tramite:solicitar:propios', 'predio:vincular:propios'] }
+const A = '01a1d405-582f-7a5c-aa4b-0cc1dec0070a'
+const predio = {
+  uuid: A,
+  clave: '0104000010100100700001',
+  colonia: 'Centro',
+  calle_frente: 'Hidalgo',
+  numero_postal: '12',
+  estado: 'activo',
+  superficie_m2: '100.00',
+  al_corriente: true,
+  propio: true,
+  cedula_folio: null,
+  cedula_vence: null,
+}
+
+async function simularApi(page: Page) {
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: ciudadano }))
+  await page.route('**/api/v1/predios/mios', (r) => r.fulfill({ json: [predio] }))
+  await page.route('**/api/v1/predios/mios/oposiciones', (r) => r.fulfill({ json: [] }))
+  await page.route('**/api/v1/tarifas/vigentes', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+  await page.route('**/api/v1/tramites/requisitos?*', (r) => r.fulfill({ json: [] }))
+}
+
+const titulo = (page: Page) => page.getByRole('heading', { name: 'Trámites del predio', level: 1 })
+
+test('#1046 · desde la información del trámite, «Volver» regresa a ella y lo dice', async ({ page }) => {
+  await simularApi(page)
+  await page.goto('/servicios/cedula')
+  await page.getByRole('link', { name: 'Solicitar trámite' }).click()
+  await expect(titulo(page)).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Volver a Mis predios' })).toHaveCount(0)
+
+  await page.getByRole('link', { name: 'Volver a la información del trámite' }).click()
+  await expect(page).toHaveURL((url) => url.pathname === '/servicios/cedula')
+})
+
+test('#1046 · abierta directo, «Volver a Mis predios» lleva a Mis predios con el predio', async ({ page }) => {
+  await simularApi(page)
+  await page.goto(`/mis-predios/tramites?predio=${A}`)
+  await expect(titulo(page)).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Volver a Mis predios' })).toHaveAttribute('href', `/mis-predios?predio=${A}`)
+})
