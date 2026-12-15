@@ -268,10 +268,17 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         if (t.Tipo != TipoTramite.Cedula && !Cobro.SeProponen(t.Tipo))
         {
             var siguiente = Siguiente(t);
-            var c2 = siguiente.Transicionar(EventoTramite.PasarAAutorizacion, null, null);
+            // #1068: la constancia solo certifica que el predial está al corriente: se emite sola, con la firma del sistema.
+            // Si al confirmarse el pago aparece un adeudo o el predio no tiene clave, la decide el Director.
+            var sola = t.Tipo == TipoTramite.NoAdeudo && await SeEmiteSola(tx, t.Id, ct);
+            var c2 = siguiente.Transicionar(sola ? EventoTramite.EmitirAlPagar : EventoTramite.PasarAAutorizacion, null, null);
             if (!await tx.GuardarEstadoTramite(siguiente, c2, ct))
             {
                 throw new Conflicto("el trámite cambió mientras tanto");
+            }
+            if (sola)
+            {
+                await tx.Encolar(new EmitirDocumento(t.Id), null, ct);
             }
         }
         // RF-COB-01: ya pagado, se abre la orden de trabajo (y corre el plazo de oposición en el cambio de propietario).
@@ -286,6 +293,11 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         await tx.Encolar(new EmitirRecibo(pago), null, ct);
         return null;
     }
+
+    /// <summary>#1068: las mismas condiciones con que firmaba el Director: predio con clave y sin adeudo de predial.</summary>
+    private static async Task<bool> SeEmiteSola(PgTx tx, TramiteId tramite, CancellationToken ct) =>
+        await tx.DatosEmision(tramite, ct) is { Clave: not null, SinAdeudo: true } datos
+            && !await tx.TieneAdeudoPredial(datos.PredioId, ct);
 
     /// <summary>El mismo trámite tras guardar un cambio: la versión avanzó.</summary>
     private static Tramite Siguiente(Tramite t) => new()

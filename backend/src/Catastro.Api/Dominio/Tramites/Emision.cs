@@ -56,13 +56,26 @@ public sealed partial class EmisorDocumentos(PgSistema pg, Llavero llavero, IArc
                 return ya;
             }
             datos = await tx.DatosEmision(tramite, ct) ?? throw new NoEncontrado("trámite con predio");
-            // #235: la llave de quien autorizó, con la misma regla que usó la API al dejarlo firmar. Si el servidor
-            // no la tiene, el trabajo falla y se reintenta: termina en cuanto la llave esté en la carpeta de llaves.
-            var director = datos.AutorizadoPor ?? throw new ErrorInfra($"{datos.TramiteFolio} no tiene quien lo autorizó");
-            var deDirector = await llavero.De(tx, director, ct)
-                ?? throw new ErrorInfra($"quien autorizó {datos.TramiteFolio} no tiene una llave vigente en el servidor");
-            llave = (deDirector.Id, director);
-            firmador = deDirector.Firmador;
+            if (datos.AutorizadoPor is { } director)
+            {
+                // #235: la llave de quien autorizó, con la misma regla que usó la API al dejarlo firmar. Si el servidor
+                // no la tiene, el trabajo falla y se reintenta: termina en cuanto la llave esté en la carpeta de llaves.
+                var deDirector = await llavero.De(tx, director, ct)
+                    ?? throw new ErrorInfra($"quien autorizó {datos.TramiteFolio} no tiene una llave vigente en el servidor");
+                llave = (deDirector.Id, director);
+                firmador = deDirector.Firmador;
+            }
+            else if (datos.Tipo == TipoTramite.NoAdeudo)
+            {
+                // #1068: la constancia pagada sin adeudo sale sola, con la llave del sistema, como el recibo.
+                firmador = llavero.Principal ?? throw new ErrorInfra("el servidor no tiene la llave de firma del sistema");
+                llave = await tx.LlaveVigente(firmador.Kid, ct)
+                    ?? throw new ErrorInfra($"la llave {firmador.Kid} no está vigente en seguridad.llave_firma");
+            }
+            else
+            {
+                throw new ErrorInfra($"{datos.TramiteFolio} no tiene quien lo autorizó");
+            }
             folio = await tx.ReservarFolio(datos.Tipo, ct);
             await tx.Confirmar(ct);
         }
@@ -73,6 +86,11 @@ public sealed partial class EmisorDocumentos(PgSistema pg, Llavero llavero, IArc
         var url = $"{config.UrlPublica.TrimEnd('/')}/v/{uuid}";
         var clave = datos.Clave ?? throw new ErrorInfra("el predio no tiene clave catastral");
         var impreso = Formato(datos, clave, folio, emitidoEn, vigenteHasta, url, firmador.Kid);
+        if (datos.AutorizadoPor is null)
+        {
+            // #1068: la constancia que salió sola dice que la firmó el sistema, no el Director.
+            impreso["firmado_por"] = "el sistema de Catastro Municipal";
+        }
         var (bytes, carpeta) = datos.Tipo == TipoTramite.NoAdeudo
             ? (await typst.NoAdeudo(impreso, ct), "constancias")
             : (await typst.Cedula(impreso, ct), "cedulas");
@@ -203,7 +221,7 @@ public sealed partial class EmisorDocumentos(PgSistema pg, Llavero llavero, IArc
     private static partial void Emitido(ILogger log, string folio, long tramite);
 }
 
-/// <summary>Trabajo <c>emitir_documento</c>: lo encola la firma del Director.</summary>
+/// <summary>Trabajo <c>emitir_documento</c>: lo encola la firma del Director o, en la constancia sin adeudo, el pago (#1068).</summary>
 public sealed class ManejadorEmitirDocumento(EmisorDocumentos emisor) : IManejadorTrabajo
 {
     public string Tipo => "emitir_documento";

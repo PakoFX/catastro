@@ -31,7 +31,7 @@ export const FICHAS_SERVICIOS = {
     boton: 'Constancia de no adeudo',
     requisitos: ['El predio debe estar al corriente en el impuesto predial.'],
     vigencia: '60 días naturales',
-    resultado: 'Constancia firmada digitalmente, con código QR para verificarla.',
+    resultado: 'Constancia firmada digitalmente, con código QR para verificarla. Se emite en cuanto se confirma tu pago.',
   },
   predial: {
     titulo: 'Pago del predial',
