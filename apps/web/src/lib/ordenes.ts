@@ -20,6 +20,9 @@ export const estadoOt = (e: string) => ESTADOS_OT[e] ?? { etiqueta: e, tono: 'ne
 /** `OT-2026-0042`: año de apertura y consecutivo. */
 export const folioOt = (id: number, abierta: string) => `OT-${abierta.slice(0, 4)}-${String(id).padStart(4, '0')}`
 
+/** Motivo del cambio de propietario (RF-MOV-11). */
+export const MOTIVOS_CAMBIO: Record<string, string> = { compra: 'Compra o donación', herencia: 'Herencia', sentencia: 'Sentencia' }
+
 /** «Quedan 12 días hábiles»: cuánto falta del plazo de oposición, contado por la API con el calendario. */
 export const cuentaRegresiva = (dias: number) =>
   dias === 0 ? 'Hoy es el último día del plazo' : dias === 1 ? 'Queda 1 día hábil' : `Quedan ${dias} días hábiles`

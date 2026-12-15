@@ -182,8 +182,7 @@ public sealed partial class PgTx : IRepoOrdenes
         string? TerrenoDeclarado,
         long? CercanaId,
         string? CercanaNumero,
-        int? CercanaDistancia,
-        decimal? Porcentaje);
+        int? CercanaDistancia);
 
     private sealed record FilaOrdenPredio(
         long PredioId,
@@ -210,8 +209,7 @@ public sealed partial class PgTx : IRepoOrdenes
                    coalesce(ST_XMax(ST_Expand(p.punto_referencia, 0.0012)::box2d), ST_XMax(c.geom::box2d)) AS x1,
                    coalesce(ST_YMax(ST_Expand(p.punto_referencia, 0.0012)::box2d), ST_YMax(c.geom::box2d)) AS y1,
                    ST_X(p.punto_referencia) AS px, ST_Y(p.punto_referencia) AS py, p.terreno_declarado,
-                   mc.manzana_id AS cercana_id, mc.numero AS cercana_numero, mc.distancia AS cercana_distancia,
-                   CASE WHEN t.tipo = 'cambio_propietario' THEN t.porcentaje END AS porcentaje
+                   mc.manzana_id AS cercana_id, mc.numero AS cercana_numero, mc.distancia AS cercana_distancia
               FROM tramites.orden_trabajo o
               JOIN tramites.tramite t USING (tramite_id)
               JOIN padron.persona pe ON pe.persona_id = t.titular_id
@@ -321,7 +319,47 @@ public sealed partial class PgTx : IRepoOrdenes
             propuesta is null ? null : new PropuestaManzanaOt(propuesta.Id, propuesta.Descripcion, Utc(propuesta.PropuestaEn)),
             calle is null ? null : new CalleDeclarada(calle.Calle, calle.Entre, calle.Trazo,
                 calle is { CalleDeclaradaId: { } declarada, TrazoId: { } trazo } ? declarada == trazo : null))
-        { Porcentaje = r.Porcentaje };
+        { Cambio = r.TipoTramite == "cambio_propietario" ? await CambioDeOrden(id, ct) : null };
+    }
+
+    private sealed record FilaCambioOt(string? Motivo, decimal Porcentaje, string Recibe, string? RecibeId, string? Transmite, string? TransmiteId);
+
+    /// <summary>#1063: lo que pidió el solicitante y los dueños vigentes del predio, del de mayor parte al de menor.</summary>
+    private async Task<CambioOt> CambioDeOrden(long id, CancellationToken ct)
+    {
+        var f = await Conexion.QuerySingleAsync<FilaCambioOt>(Cmd(
+            """
+            SELECT t.motivo_cambio AS motivo, coalesce(t.porcentaje, 100) AS porcentaje,
+                   coalesce(r.razon_social, concat_ws(' ', r.nombres, r.apellido_paterno, r.apellido_materno)) AS recibe,
+                   coalesce(r.curp::text, r.rfc::text) AS recibe_id,
+                   coalesce(tr.razon_social, nullif(concat_ws(' ', tr.nombres, tr.apellido_paterno, tr.apellido_materno), '')) AS transmite,
+                   coalesce(tr.curp::text, tr.rfc::text) AS transmite_id
+              FROM tramites.orden_trabajo o
+              JOIN tramites.tramite t USING (tramite_id)
+              JOIN padron.persona r ON r.persona_id = t.titular_id
+              LEFT JOIN padron.persona tr ON tr.persona_id = t.transmite_id
+             WHERE o.ot_id = @id
+            """,
+            new { id },
+            ct));
+        var duenos = await Conexion.QueryAsync<PersonaCambio>(Cmd(
+            """
+            SELECT coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS nombre,
+                   coalesce(pe.curp::text, pe.rfc::text) AS identificador, pp.porcentaje
+              FROM tramites.ot_predio op
+              JOIN padron.propietario_predio pp ON pp.predio_id = op.predio_id AND upper_inf(pp.vigencia)
+              JOIN padron.persona pe ON pe.persona_id = pp.persona_id
+             WHERE op.ot_id = @id
+             ORDER BY pp.porcentaje DESC, pp.vinculo_id
+            """,
+            new { id },
+            ct));
+        return new CambioOt(
+            f.Motivo is null ? null : EnumBd.Parse<MotivoCambio>(f.Motivo),
+            f.Porcentaje,
+            new PersonaCambio(f.Recibe, f.RecibeId),
+            f.Transmite is null ? null : new PersonaCambio(f.Transmite, f.TransmiteId),
+            [.. duenos]);
     }
 
     private sealed class FilaCalleDeclarada

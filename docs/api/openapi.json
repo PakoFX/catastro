@@ -16620,12 +16620,16 @@
                 ],
                 "description": "Con la orden en trazo y a quien traza: lo que falta en el trámite (visita, captura) para poder enviarla."
               },
-              "porcentaje": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "Cambio de propietario: parte del predio que recibe el titular, en decimal (`70.00`)."
+              "cambio": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CambioOrden",
+                    "description": "Cambio de propietario: motivo, quién transmite, quién recibe y los dueños vigentes (#1063)."
+                  }
+                ]
               },
               "calle_declarada": {
                 "oneOf": [
@@ -18330,6 +18334,73 @@
           "vecino": {
             "type": "boolean",
             "description": "Lo ves porque tu predio colinda con el del cambio, no porque seas su dueño."
+          }
+        }
+      },
+      "PersonaOrden": {
+        "type": "object",
+        "required": [
+          "nombre"
+        ],
+        "properties": {
+          "nombre": {
+            "type": "string"
+          },
+          "identificador": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "CURP o, si no tiene, RFC."
+          },
+          "porcentaje": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Parte del predio que tiene hoy, en decimal; solo en los dueños."
+          }
+        }
+      },
+      "CambioOrden": {
+        "type": "object",
+        "required": [
+          "porcentaje",
+          "recibe",
+          "duenos"
+        ],
+        "properties": {
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`compra` (incluye donación), `herencia` o `sentencia`."
+          },
+          "porcentaje": {
+            "type": "string",
+            "description": "Parte del predio que recibe el titular, en decimal (`70.00`)."
+          },
+          "recibe": {
+            "$ref": "#/components/schemas/PersonaOrden"
+          },
+          "transmite": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonaOrden",
+                "description": "`null` si no se indicó o no es un dueño vigente."
+              }
+            ]
+          },
+          "duenos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonaOrden"
+            },
+            "description": "Dueños vigentes del predio, del de mayor parte al de menor."
           }
         }
       },

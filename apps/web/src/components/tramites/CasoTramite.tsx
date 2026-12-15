@@ -26,11 +26,11 @@ import type { CasoTramiteOutput, DetalleTramiteOutput } from '@/lib/api/modelos'
 import { formatoClave, formatoDia, formatoFecha } from '@/lib/formato'
 import { motivoCaso } from '@/lib/motivo'
 import { MOTIVOS_RECHAZO_TRAMITE } from '@/lib/motivos-sugeridos'
+import { MOTIVOS_CAMBIO } from '@/lib/ordenes'
 import { DIAS_AVISO_PLAZO, estadoTramite, textoEspera, textoLleva, textoPlazo } from '@/lib/tramites'
 
 import { ChipPrioridad } from './ChipPrioridad'
 
-const MOTIVOS: Record<string, string> = { compra: 'Compra o donación', herencia: 'Herencia', sentencia: 'Sentencia' }
 export const CAUSAS_BAJA: Record<string, string> = {
   duplicado: 'Predio duplicado',
   error_registro: 'Error de registro',
@@ -51,7 +51,7 @@ export function DatosCaso({ folio }: { folio: string }) {
           <div>
             <dt className="text-muted-foreground">Motivo</dt>
             <dd className="font-semibold">
-              {MOTIVOS[c.motivo_cambio] ?? c.motivo_cambio} · {c.porcentaje ?? 100} %{c.transmite && ` · transmite ${c.transmite}`}
+              {MOTIVOS_CAMBIO[c.motivo_cambio] ?? c.motivo_cambio} · {c.porcentaje ?? 100} %{c.transmite && ` · transmite ${c.transmite}`}
             </dd>
             {c.clave_solicitada && <dd className="font-mono">{formatoClave(c.clave_solicitada)}</dd>}
           </div>
