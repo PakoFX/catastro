@@ -8827,6 +8827,61 @@
         }
       }
     },
+    "/api/v1/tramites/{folio}/avisos/leido": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "#1051: quien abre el trámite da por leídos sus avisos hasta ahora (campana del personal); dejan de contar. Permiso `tramite:ver:todos`.",
+        "operationId": "marcar_aviso_leido",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Marcado"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tramites/{folio}/enviar-observaciones": {
       "post": {
         "tags": [
@@ -12450,6 +12505,50 @@
           },
           "422": {
             "description": "Falta el motivo o el Gestor no es válido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/casos/cobros-por-autorizar": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "#1037: propuestas de cobro que esperan al Director, de la más antigua a la más nueva, con quién las propuso y si ya abrió el trámite (`leido`). Permiso `cobro:autorizar:todos`.",
+        "operationId": "cobros_por_autorizar",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CobroPorAutorizar"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso: solo el Director o el Administrador",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -22267,6 +22366,45 @@
           }
         }
       },
+      "CobroPorAutorizar": {
+        "type": "object",
+        "description": "#1037: una propuesta de cobro que espera la decisión del Director.",
+        "required": [
+          "folio",
+          "tipo",
+          "monto",
+          "propuesto_en",
+          "leido"
+        ],
+        "properties": {
+          "folio": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string"
+          },
+          "gestor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quién la propuso."
+          },
+          "monto": {
+            "type": "string",
+            "description": "Total propuesto, en pesos con dos decimales.",
+            "example": "1250.00"
+          },
+          "propuesto_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "leido": {
+            "type": "boolean",
+            "description": "El Director abrió el trámite después de la propuesta."
+          }
+        }
+      },
       "AvisoCaso": {
         "required": [
           "folio",
@@ -22325,7 +22463,8 @@
           "urgente": {
             "type": "boolean",
             "description": "#927: un caso suyo con plazo legal, vencido o con 3 días hábiles o menos; `creado_en` es su fecha límite."
-          }
+          },
+          "leido": {"type": "boolean", "description": "#1051: la persona abrió el trámite después del aviso; no cuenta en la campana. El urgente se vuelve a avisar cada día."}
         }
       },
       "GestorCaso": {

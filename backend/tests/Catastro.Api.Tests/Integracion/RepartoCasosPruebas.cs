@@ -472,6 +472,14 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         Assert.Equal((folio, false, "Se va de vacaciones"), (aviso.GetProperty("folio").GetString(), aviso.GetProperty("recibido").GetBoolean(), aviso.GetProperty("motivo").GetString()));
         Assert.Equal(HttpStatusCode.Forbidden, (await cCiu.GetAsync(U("/api/v1/casos/avisos"))).StatusCode);
 
+        // #1051: al abrir el trámite el aviso queda leído (deja de contar en la campana); solo para quien lo abrió.
+        Assert.False(aviso.GetProperty("leido").GetBoolean());
+        Assert.Equal(HttpStatusCode.NoContent, (await cGes.PostAsync(U($"/api/v1/tramites/{folio}/avisos/leido"), null)).StatusCode);
+        (_, avisos) = await Leer(await cGes.GetAsync(U("/api/v1/casos/avisos")));
+        Assert.True(Assert.Single(avisos.EnumerateArray(), x => x.GetProperty("folio").GetString() == folio).GetProperty("leido").GetBoolean());
+        Assert.Equal(HttpStatusCode.NotFound, (await cGes.PostAsync(U("/api/v1/tramites/CAT-1999-000001/avisos/leido"), null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await cCiu.PostAsync(U($"/api/v1/tramites/{folio}/avisos/leido"), null)).StatusCode);
+
         var (eg, gestores) = await Leer(await cDir.GetAsync(U("/api/v1/casos/gestores")));
         Assert.Equal(HttpStatusCode.OK, eg);
         Assert.Contains(gestores.EnumerateArray(), g => g.GetProperty("id").GetInt64() == otro.Valor && g.GetProperty("abiertos").GetInt32() >= 1);
