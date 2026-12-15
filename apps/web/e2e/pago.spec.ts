@@ -296,9 +296,13 @@ const confirmacion = { metodo: 'bank_account', monto: '969.98', completado_en: '
 const pagoConfirmado = { ...conCargo, orden: { ...conCargo.orden, estado: 'pagada' }, confirmacion }
 
 for (const caso of [
-  { tipo: 'alta', estado: 'por_autorizar', mensaje: 'El plano está en revisión para autorización de Dirección.' },
-  { tipo: 'cedula', estado: 'pagado', mensaje: /El Gestor prepara tu cédula/ },
-  { tipo: 'no_adeudo', estado: 'por_autorizar', mensaje: /Tu constancia está pendiente de firma/ },
+  // Cada tipo con sus propios pasos (lib/pasos-tramite.ts) y el que le toca según su estado.
+  { tipo: 'alta', estado: 'por_autorizar', mensaje: 'El plano está en revisión para autorización de Dirección.',
+    etiquetas: ['Expediente', 'Revisión y cobros', 'Pago', 'Visita y trazo', 'Autorización del plano'], actual: 4 },
+  { tipo: 'cedula', estado: 'pagado', mensaje: /El Gestor prepara tu cédula/,
+    etiquetas: ['Expediente', 'Revisión', 'Pago', 'Captura', 'Firma'], actual: 3 },
+  { tipo: 'no_adeudo', estado: 'por_autorizar', mensaje: /Tu constancia está pendiente de firma/,
+    etiquetas: ['Solicitud y aceptación', 'Revisión', 'Pago', 'Emisión'], actual: 3 },
 ] as const) {
   test(`#1050 · confirma el pago de ${caso.tipo} en la página y el expediente`, async ({ page }) => {
     await simularApi(page, {
@@ -317,15 +321,12 @@ for (const caso of [
         await expect(page.getByText(caso.mensaje)).toBeVisible()
         await expect(page.getByRole('link', { name: 'Ver avance del trámite' })).toHaveAttribute('href', `/mis-tramites/${FOLIO}`)
         const pasos = page.getByRole('list', { name: 'Avance del trámite' })
-        const etiquetas = caso.tipo === 'alta'
-          ? ['Datos y documentos', 'Pago', 'Visita y trazo', 'Autorización del plano']
-          : ['Datos del predio', 'Documentos', 'Pago', 'Emisión']
-        await expect(pasos.getByRole('listitem')).toContainText(etiquetas)
-        await expect(pasos.locator('[aria-current="step"]')).toContainText(etiquetas[3]!)
+        await expect(pasos.getByRole('listitem')).toContainText([...caso.etiquetas])
+        await expect(pasos.locator('[aria-current="step"]')).toContainText(caso.etiquetas[caso.actual]!)
         // #1045: los pasos anteriores dicen que están completados y el actual, que es el actual (no solo el color).
         await expect(pasos.getByRole('listitem').first()).toContainText('(completado)')
         await expect(pasos.getByRole('listitem').filter({ hasText: 'Pago' })).toContainText('(completado)')
-        await expect(pasos.locator('[aria-current="step"]')).toContainText('Paso 4: ')
+        await expect(pasos.locator('[aria-current="step"]')).toContainText(`Paso ${caso.actual + 1}: `)
         await expect(pasos.locator('[aria-current="step"]')).toContainText('(paso actual)')
       }
       const descarga = page.getByRole('link', { name: 'Descargar recibo oficial (PDF)' })
@@ -405,14 +406,14 @@ test('KAT-25: el alta pagada muestra la visita y el trazo como paso actual', asy
   await page.goto(RUTA)
   const pasos = page.getByRole('list', { name: 'Avance del trámite' })
   await expect(pasos.locator('[aria-current="step"]')).toContainText('Visita y trazo')
-  await expect(pasos.getByRole('listitem').nth(3)).toContainText('(pendiente)')
+  await expect(pasos.getByRole('listitem').nth(4)).toContainText('(pendiente)')
 })
 
 test('KAT-25: autorizar los cobros del alta precede al pago', async ({ page }) => {
   await simularApi(page, { tipo: 'alta', estado: 'por_autorizar' })
   await page.goto(RUTA)
   const pasos = page.getByRole('list', { name: 'Avance del trámite' })
-  await expect(pasos.locator('[aria-current="step"]')).toContainText('Datos y documentos')
+  await expect(pasos.locator('[aria-current="step"]')).toContainText('Revisión y cobros')
   await expect(page.getByRole('radio', { name: /Tarjeta de cr.dito/ })).toHaveCount(0)
 })
 

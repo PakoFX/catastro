@@ -16,10 +16,11 @@ const caso = {
   visitas: [],
   tipos_documento: [],
 }
-const tramite = (tipo: string) => ({
+// RF-TRA-03: el acuse sale al enviar el expediente; en «recibido» todavía no hay.
+const tramite = (tipo: string, estado = 'en_revision') => ({
   folio: FOLIO,
   tipo,
-  estado: 'recibido',
+  estado,
   fecha_solicitud: '2026-12-11T15:00:00Z',
   fecha_limite: '2027-01-15',
   titular: 'DEMO CIU',
@@ -30,9 +31,9 @@ const tramite = (tipo: string) => ({
   requisitos: [{ clave: 'INE', nombre: 'Identificación oficial', obligatorio: true, condicion: null, documento: null }],
 })
 
-async function simularApi(page: Page, tipo: string) {
+async function simularApi(page: Page, tipo: string, estado?: string) {
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: ciudadano }))
-  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite(tipo) }))
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite(tipo, estado) }))
   await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: caso }))
   await page.route(`**/api/v1/tramites/${FOLIO}/recibos`, (r) => r.fulfill({ json: [] }))
   await page.route('**/api/v1/tarifas/vigentes', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
@@ -48,6 +49,24 @@ for (const tipo of ['alta', 'cambio_propietario', 'fusion', 'subdivision', 'baja
     await expect(acuse).toHaveAttribute('href', `/api/v1/tramites/${FOLIO}/acuse/pdf`)
   })
 }
+
+test('RF-TRA-03 · antes de enviar el expediente no hay acuse, y va debajo del Historial al enviarlo', async ({ page, isMobile }) => {
+  await simularApi(page, 'cedula', 'recibido')
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  await expect(page.getByRole('heading', { name: 'Historial', exact: true })).toBeVisible()
+  await expect(page.getByText(/acuse de recibo/)).toHaveCount(0)
+
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await simularApi(page, 'cedula')
+  await page.reload()
+  const acuse = page.getByRole('link', { name: /Descargar acuse de recibo/ })
+  await expect(acuse).toBeVisible()
+  if (!isMobile) {
+    const historial = (await page.getByRole('heading', { name: 'Historial', exact: true }).boundingBox())!
+    expect((await acuse.boundingBox())!.y).toBeGreaterThan(historial.y)
+    expect((await acuse.boundingBox())!.x).toBeGreaterThanOrEqual(historial.x - 24)
+  }
+})
 
 test('#864 · RF-TRA-03 · un trámite sin acuse deja de decir «Preparando…» a los 2 minutos', async ({ page }) => {
   await page.clock.install()

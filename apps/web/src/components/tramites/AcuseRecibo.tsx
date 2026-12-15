@@ -8,7 +8,7 @@ import { getPdfAcuseQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
 const INTENTOS = 40
 
 /**
- * RF-TRA-03: el acuse de recibo firmado de la solicitud. El worker lo emite al pedir el trámite; mientras
+ * RF-TRA-03: el acuse de recibo firmado de la solicitud. El worker lo emite al enviar el expediente a revisión; mientras
  * tanto se pregunta cada 3 s (hasta 2 minutos). Listo o no, el botón ocupa lo mismo: sin brincos.
  */
 export function AcuseRecibo({ folio }: { folio: string }) {
