@@ -43,7 +43,7 @@ export function FormularioVincular({
 }: {
   probada?: boolean
   ajenos?: boolean
-  onVinculado: (predio: MiPredioOutput) => void
+  onVinculado: (predio: MiPredioOutput) => Promise<void>
   /** #638: los datos son de otra persona; el predio se verá cuando el dueño acepte. */
   onEnviada: () => void
   onCancelar: () => void
@@ -60,7 +60,7 @@ export function FormularioVincular({
       if (r.status === 202) {
         toast.success('Solicitud enviada. Verás el predio cuando el dueño acepte desde su cuenta.')
         onEnviada()
-      } else onVinculado(MiPredio.parse(r.data))
+      } else await onVinculado(MiPredio.parse(r.data))
     } catch (e) {
       const error = aplicarErrorApi(form, e)
       if (error.status === 429) form.setError('root', { message: 'Demasiados intentos. Espera una hora antes de volver a intentar.' })
@@ -98,7 +98,7 @@ export function FormularioVincular({
               className="font-mono uppercase"
             />
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button type="button" variant="outline" onClick={onCancelar}>
+              <Button type="button" variant="outline" onClick={onCancelar} disabled={form.formState.isSubmitting}>
                 Cancelar
               </Button>
               <Button type="submit" disabled={form.formState.isSubmitting}>

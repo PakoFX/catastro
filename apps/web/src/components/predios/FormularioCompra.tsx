@@ -77,7 +77,7 @@ export function FormularioCompra({
             </div>
             <Campo control={form.control} name="transmite" etiqueta="CURP o RFC de quien transmite" opcional autoComplete="off" className="font-mono uppercase" />
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button type="button" variant="outline" onClick={onCancelar}>
+              <Button type="button" variant="outline" onClick={onCancelar} disabled={form.formState.isSubmitting}>
                 Cancelar
               </Button>
               <Button type="submit" disabled={form.formState.isSubmitting}>
