@@ -259,3 +259,13 @@ test('al rechazar el trámite, el diálogo dice cuándo conviene y da motivos', 
   await dialogo.getByRole('button', { name: 'El trámite está duplicado' }).click()
   await expect(dialogo.getByLabel('Motivo')).toHaveValue('El trámite está duplicado: ya hay otro igual para este predio.')
 })
+
+test('#1076 · el encabezado muestra la cuenta sin el ícono de una foto vacía', async ({ page }) => {
+  await simular(page)
+  await page.goto('/personal/bandeja')
+  const cuenta = page.locator('[data-slot=cuenta]')
+  await expect(cuenta).toContainText('Gestor de casos')
+  // El único ícono es el de cerrar sesión.
+  await expect(cuenta.locator('svg')).toHaveCount(1)
+  await expect(cuenta.getByRole('button', { name: 'Cerrar sesión' })).toBeVisible()
+})
