@@ -83,7 +83,7 @@ test('#641 · con un movimiento en curso no se ofrece otro', async ({ page }) =>
     r.fulfill({ json: { probada: true, tipo_persona: 'fisica', estado: 'validada', documentos: [], datos: datosCuenta } }),
   )
   await page.route('**/api/v1/predios/mios', (r) =>
-    r.fulfill({ json: [{ ...mio(A, '0104000010100100700001'), movimiento_folio: 'CAT-2026-000044' }] }),
+    r.fulfill({ json: [{ ...mio(A, '0104000010100100700001'), movimiento_folio: 'CAT-2026-000044', movimiento_tipo: 'subdivision' }] }),
   )
   await page.route('**/api/v1/predios/mios/oposiciones', (r) => r.fulfill({ json: [] }))
   await page.route('**/api/v1/predios/mios/seguimientos', (r) => r.fulfill({ json: [] }))
@@ -93,7 +93,8 @@ test('#641 · con un movimiento en curso no se ofrece otro', async ({ page }) =>
   await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
   await page.goto('/mis-predios?tipo=fusion')
   const acciones = page.getByRole('region', { name: 'Acciones del predio seleccionado' })
-  await expect(acciones).toContainText('Ya hay un movimiento en curso')
+  // #1072: el mismo aviso que en la cédula y la constancia: qué movimiento es y qué hacer.
+  await expect(acciones).toContainText('Este predio tiene una subdivisión en curso: CAT-2026-000044. Podrás pedir otro movimiento cuando termine.')
   await expect(acciones.getByRole('link', { name: 'CAT-2026-000044' })).toHaveAttribute('href', '/mis-tramites/CAT-2026-000044')
   await expect(acciones.getByRole('button')).toHaveCount(0)
 })

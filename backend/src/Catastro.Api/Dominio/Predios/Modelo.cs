@@ -22,7 +22,9 @@ internal static class Texto
 /// <param name="AlCorriente">Sin adeudo predial.</param>
 /// <param name="Propio">Quien consulta es dueño vigente. Solo el dueño abre fusión, subdivisión o baja; el resto lo ve por
 /// seguimiento, instrumento notarial o vínculo.</param>
-/// <param name="MovimientoFolio">Folio de la fusión, subdivisión o baja en curso; mientras siga abierta no se pide otra (#641).</param>
+/// <param name="MovimientoFolio">Folio de la fusión, subdivisión, baja o cambio de propietario en curso: mientras siga abierto no
+/// se pide cédula ni constancia, y si es fusión, subdivisión o baja tampoco otro movimiento (#641, #1072).</param>
+/// <param name="MovimientoTipo">Tipo de ese movimiento: <c>fusion</c>, <c>subdivision</c>, <c>baja</c> o <c>cambio_propietario</c>.</param>
 public sealed record MiPredio(
     Guid Uuid,
     string? Clave,
@@ -35,13 +37,14 @@ public sealed record MiPredio(
     string? CedulaFolio,
     DateOnly? CedulaVence,
     bool Propio,
-    string? MovimientoFolio)
+    string? MovimientoFolio,
+    string? MovimientoTipo)
 {
     public static MiPredio De(PredioMio p)
     {
         ArgumentNullException.ThrowIfNull(p);
         return new(p.Uuid, p.Clave?.Valor, p.Colonia, p.CalleFrente, p.NumeroPostal, Texto.Decimal(p.SuperficieM2),
-            EnumBd.Texto(p.Estado), p.AlCorriente, p.CedulaFolio, p.CedulaVence, p.Propio, p.MovimientoFolio);
+            EnumBd.Texto(p.Estado), p.AlCorriente, p.CedulaFolio, p.CedulaVence, p.Propio, p.MovimientoFolio, p.MovimientoTipo);
     }
 }
 

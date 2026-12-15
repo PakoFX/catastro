@@ -26,10 +26,11 @@ public sealed partial class PgTx : IRepoPredios
         public DateOnly? CedulaVence { get; init; }
         public bool Propio { get; init; }
         public string? MovimientoFolio { get; init; }
+        public string? MovimientoTipo { get; init; }
 
         public PredioMio Dominio() => new(
             Uuid, ClavePredio(Clave), Colonia, CalleFrente, NumeroPostal, SuperficieM2,
-            EnumBd.Parse<EstadoPredio>(Estado), AlCorriente, CedulaFolio, CedulaVence, Propio, MovimientoFolio);
+            EnumBd.Parse<EstadoPredio>(Estado), AlCorriente, CedulaFolio, CedulaVence, Propio, MovimientoFolio, MovimientoTipo);
     }
 
     private sealed class FilaPredioFicha
@@ -122,10 +123,17 @@ public sealed partial class PgTx : IRepoPredios
                EXISTS (SELECT 1 FROM padron.propietario_predio pp
                         WHERE pp.predio_id = m.predio_id AND pp.persona_id = seguridad.dueno_actual()
                           AND upper_inf(pp.vigencia)) AS propio,
-               (SELECT max(t.folio) FROM tramites.tramite_predio tp JOIN tramites.tramite t USING (tramite_id)
-                 WHERE tp.predio_id = m.predio_id AND t.tipo IN ('fusion', 'subdivision', 'baja')
-                   AND t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado')) AS movimiento_folio
+               mov.folio AS movimiento_folio, mov.tipo AS movimiento_tipo
           FROM cartografia.v_mis_predios m
+          -- #1072: el movimiento abierto que impide pedir cédula o constancia (los mismos que revisa SolicitarTramite,
+          -- con la misma RLS); si hay varios, primero la fusión, subdivisión o baja, que también frena otro movimiento.
+          LEFT JOIN LATERAL (
+              SELECT t.folio, t.tipo::text AS tipo
+                FROM tramites.tramite_predio tp JOIN tramites.tramite t USING (tramite_id)
+               WHERE tp.predio_id = m.predio_id AND t.tipo IN ('fusion', 'subdivision', 'baja', 'cambio_propietario')
+                 AND t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado')
+               ORDER BY t.tipo = 'cambio_propietario', t.folio DESC
+               LIMIT 1) mov ON true
         """;
 
     public async Task<IReadOnlyList<PredioMio>> MisPredios(CancellationToken ct = default)
