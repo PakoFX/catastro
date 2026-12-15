@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { plegarCreditos } from '@/components/mapa/creditos'
 import { Simbologia } from '@/components/mapa/Simbologia'
-import { CENTRO, ESTILO, LIMITES, pintarCartografia, verFondo } from '@/components/mapa/estilo'
+import { type Base, CENTRO, ESTILO, LIMITES, pintarCartografia, verFondo } from '@/components/mapa/estilo'
 import { Button } from '@/components/ui/button'
 import type { Vertice } from '@/lib/ordenes'
 import { colorDeToken, useTemaOscuro } from '@/lib/tema'
@@ -32,6 +32,8 @@ export function SelectorPunto({
   const marcador = useRef<maplibregl.Marker>(null)
   const [mapa, setMapa] = useState<maplibregl.Map>()
   const [sinMapa, setSinMapa] = useState(false)
+  // Con el satelital se reconoce el terreno por el techo o el patio, no solo por la manzana.
+  const [base, setBase] = useState<Base>('plano')
   const oscuro = useTemaOscuro()
   const avisar = useRef(onChange)
   avisar.current = onChange
@@ -69,9 +71,9 @@ export function SelectorPunto({
 
   useEffect(() => {
     if (!mapa) return
-    verFondo(mapa, 'plano')
-    pintarCartografia(mapa, 'plano')
-  }, [mapa, oscuro])
+    verFondo(mapa, base)
+    pintarCartografia(mapa, base)
+  }, [mapa, base, oscuro])
 
   useEffect(() => {
     if (!mapa || caja?.length !== 4) return
@@ -99,9 +101,25 @@ export function SelectorPunto({
     <>
       <div className={`relative ${alto} overflow-hidden rounded-md border bg-muted`}>
         <div {...accesibilidad} ref={setNodo} className="size-full" role="region" aria-label="Mapa para marcar tu terreno" />
+        {!sinMapa && (
+          // El mismo selector de fondo que «Mis predios»; arriba a la izquierda, porque a la derecha van los de acercar.
+          <div role="group" aria-label="Fondo del mapa" className="absolute top-2.5 left-2.5 flex overflow-hidden rounded-sm border border-border bg-background shadow-sm">
+            {(['plano', 'satelite'] as const).map((b) => (
+              <button
+                key={b}
+                type="button"
+                aria-pressed={base === b}
+                onClick={() => setBase(b)}
+                className="min-h-11 px-3 py-1.5 text-sd font-semibold text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+              >
+                {b === 'plano' ? 'Plano' : 'Satelital'}
+              </button>
+            ))}
+          </div>
+        )}
         {sinMapa && <p role="status" className="absolute inset-0 grid place-items-center p-4 text-center text-sd">El mapa no está disponible.</p>}
       </div>
-      {!sinMapa && <Simbologia base="plano" vista="punto" />}
+      {!sinMapa && <Simbologia base={base} vista="punto" />}
       <Button type="button" variant="outline" className="justify-self-start" disabled={!value} onClick={() => onChange(null)}>
         Quitar punto
       </Button>
