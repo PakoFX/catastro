@@ -340,10 +340,10 @@ export function DialogoAlta({
                   {!sinNumero && <Campo control={form.control} name="numero" etiqueta="Número exterior" prefijo="#" autoComplete="off" />}
                   <CampoCasilla control={form.control} name="sin_numero" etiqueta="Sin número" />
                 </div>
-                <Campo control={form.control} name="interior" etiqueta="Departamento o número interior" prefijo="#" opcional autoComplete="off" />
+                <Campo control={form.control} name="interior" etiqueta="Interior o depto." prefijo="#" opcional autoComplete="off" />
               </div>
-              {/* #984: datos que no siempre hay; van dentro del domicilio. */}
-              <div className="grid gap-2 sm:grid-cols-3">
+              {/* #984: datos que no siempre hay; van dentro del domicilio. Dos por fila para que las etiquetas quepan en una línea. */}
+              <div className="grid gap-2 sm:grid-cols-2">
                 <Campo control={form.control} name="manzana" etiqueta="Manzana" prefijo="Mz" opcional autoComplete="off" />
                 <Campo control={form.control} name="lote" etiqueta="Lote" prefijo="Lt" opcional autoComplete="off" />
                 <Campo control={form.control} name="edificio" etiqueta="Edificio o torre" opcional autoComplete="off" />
