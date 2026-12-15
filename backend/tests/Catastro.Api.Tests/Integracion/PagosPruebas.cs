@@ -488,17 +488,17 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.StartsWith("%PDF-", Encoding.ASCII.GetString((await pdf.Content.ReadAsByteArrayAsync())[..5]), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.NotFound, (await cb.GetAsync(U($"/api/v1/tramites/{folio}/orden-pago"))).StatusCode);
 
-        // Llega el pago en tienda: se re-consulta a Openpay.
+        // «Ya pagué» en tienda: en el sandbox nadie paga, así que el aviso del ciudadano basta (Openpay sigue abierto).
         var id = tienda.GetProperty("openpay_id").GetString()!;
         var verificar = $"{pagos}/{id}/verificar";
-        Assert.Equal("pendiente", (await Post(ca, verificar)).Item2.GetProperty("orden").GetProperty("estado").GetString());
-        Assert.True(Falsa.FijarEstado(id, EstadoCargo.Completed));
         Assert.Equal(HttpStatusCode.NotFound, (await Post(cb, verificar)).Item1); // pago ajeno
         var (e4, p2) = await Post(ca, verificar);
         Assert.Equal((HttpStatusCode.OK, "pagada"), (e4, p2.GetProperty("orden").GetProperty("estado").GetString()));
         Assert.Equal("pagado", (await Get(ca, $"/api/v1/tramites/{folio}")).Item2.GetProperty("estado").GetString()); // la cédula pagada sigue con el Gestor (G7)
         Assert.Equal(HttpStatusCode.Conflict, (await Pagar(ca, pagos, Nueva(), new { metodo = "store" })).Item1); // ya no hay nada por pagar
         Assert.Equal(HttpStatusCode.NotFound, (await ca.GetAsync(U($"/api/v1/tramites/{folio}/orden-pago"))).StatusCode); // pagada
+        Assert.Equal(1, await RecibosEncolados(folio));
+        Assert.Equal(HttpStatusCode.OK, (await Post(ca, verificar)).Item1); // repetirlo no cobra ni emite otro recibo
         Assert.Equal(1, await RecibosEncolados(folio));
     }
 
