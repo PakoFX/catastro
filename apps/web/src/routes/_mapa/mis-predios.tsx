@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Link, createFileRoute, redirect } from '@tanstack/react-router'
 import { ArrowRight, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { useState } from 'react'
@@ -15,15 +15,13 @@ import { HistorialDelPredio } from '@/components/predios/HistorialDelPredio'
 import { ListaMisPredios } from '@/components/predios/ListaMisPredios'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { getMiIdentidadQueryKey } from '@/lib/api/endpoints/cuentas/cuentas'
-import { getMisGeometriasQueryKey, getMisGeometriasQueryOptions } from '@/lib/api/endpoints/mapa/mapa'
-import { getFichaQueryOptions, getMisPrediosQueryKey, getMisPrediosQueryOptions } from '@/lib/api/endpoints/predios/predios'
-import type { DetalleTramiteOutput, MiPredioOutput } from '@/lib/api/modelos'
+import { getMisGeometriasQueryOptions } from '@/lib/api/endpoints/mapa/mapa'
+import { getFichaQueryOptions, getMisPrediosQueryOptions } from '@/lib/api/endpoints/predios/predios'
+import type { DetalleTramiteOutput } from '@/lib/api/modelos'
 import { accionPredio } from '@/lib/asistente'
 import { servicioDelPredio } from '@/lib/fichas-servicios'
 import { useConsultaMedios } from '@/lib/pantalla'
 import { PERMISOS_MIS_PREDIOS } from '@/lib/roles'
-import { consultaSesion } from '@/lib/sesion'
 import { exigirSesion } from '@/lib/sesion-guardia'
 import { cn } from '@/lib/utils'
 
@@ -31,19 +29,21 @@ import { cn } from '@/lib/utils'
 const MARGEN_ANCHO = { top: 0, right: 0, bottom: 0, left: 432 }
 const MARGEN_ANGOSTO = { top: 0, right: 0, bottom: 280, left: 0 }
 const vistaPredio = z.enum(['ficha', 'tramites', 'historial', 'seguimiento'])
+const PANTALLA_ACCION = { alta: '/mis-predios/alta', vincular: '/mis-predios/vincular', compra: '/mis-predios/cambio-propietario' } as const
 
 export const Route = createFileRoute('/_mapa/mis-predios')({
   validateSearch: z.object({
     predio: z.uuid().optional().catch(undefined),
     tipo: servicioDelPredio.optional().catch(undefined),
     vista: vistaPredio.optional().catch(undefined),
-    // #955: el asistente llega con la acción que la persona eligió y se abre sola.
+    // #955: el asistente y los enlaces guardados llegan con la acción; cada una tiene su pantalla.
     accion: accionPredio.optional().catch(undefined),
   }),
   beforeLoad: async ({ context, location, search }) => {
     const sesion = await exigirSesion(context.queryClient, location.href, PERMISOS_MIS_PREDIOS)
+    if (search.accion) throw redirect({ to: PANTALLA_ACCION[search.accion], replace: true })
     // Los enlaces guardados que abrían el panel llevan a la página de trámites.
-    if (!search.accion && (search.tipo || search.vista === 'tramites')) {
+    if (search.tipo || search.vista === 'tramites') {
       throw redirect({ to: '/mis-predios/tramites', search: { predio: search.predio, tipo: search.tipo }, replace: true })
     }
     return sesion
@@ -58,9 +58,8 @@ export const Route = createFileRoute('/_mapa/mis-predios')({
 })
 
 function MisPredios() {
-  const { predio, vista, accion } = Route.useSearch()
+  const { predio, vista } = Route.useSearch()
   const navegar = Route.useNavigate()
-  const queryClient = useQueryClient()
   const { sesion } = Route.useRouteContext()
   const [panelVisible, mostrarPanel] = useState(true)
   const ancho = useConsultaMedios('(min-width: 64rem)')
@@ -81,14 +80,6 @@ function MisPredios() {
     navegar({ to: '/mis-tramites/$folio', params: { folio: t.folio } })
   }
 
-  async function vinculado(p: MiPredioOutput) {
-    // Vincular puede probar la identidad: sin refrescarla, el aviso «valida tu identidad» se quedaba hasta recargar.
-    const claves = [getMisPrediosQueryKey(), getMisGeometriasQueryKey(), getMiIdentidadQueryKey(), consultaSesion().queryKey]
-    await Promise.all(claves.map((queryKey) => queryClient.invalidateQueries({ queryKey })))
-    seleccionar(p.uuid)
-    toast.success('Predio vinculado')
-  }
-
   return (
     <div className="absolute inset-0 grid grid-rows-[minmax(0,1fr)_auto]">
       <MapaPredios
@@ -97,14 +88,7 @@ function MisPredios() {
         onSeleccionar={seleccionar}
         margen={ancho ? MARGEN_ANCHO : MARGEN_ANGOSTO}
       />
-      <AccionesMisPredios
-        rol={sesion.rol}
-        permisos={sesion.permisos}
-        abrir={accion}
-        onAbierta={() => navegar({ search: (s) => ({ ...s, accion: undefined }), replace: true })}
-        onSolicitado={iniciado}
-        onVinculado={vinculado}
-      />
+      <AccionesMisPredios rol={sesion.rol} permisos={sesion.permisos} onSolicitado={iniciado} />
       {/* Capa transparente: deja pasar el ratón al mapa salvo sobre el panel. En el teléfono deja ver el crédito de INEGI. */}
       <div className="pointer-events-none absolute inset-0 row-start-1 row-end-2 z-10 flex flex-col justify-end p-2 pb-8 lg:justify-start lg:p-4">
         <section

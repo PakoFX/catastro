@@ -49,7 +49,8 @@ for (const ancho of [360, 1280]) {
     await page.getByText('Agregar predios', { exact: true }).click()
     const botones = ['Agregar solicitud de predio', 'Alta a nombre de otro', 'Vincular predio']
     for (const nombre of botones) {
-      const boton = page.getByRole('button', { name: nombre, exact: true })
+      // Alta y vincular abren su pantalla (enlaces); el alta a nombre de otro sigue siendo un diálogo.
+      const boton = page.getByRole(nombre === 'Alta a nombre de otro' ? 'button' : 'link', { name: nombre, exact: true })
       await expect(boton).toBeVisible()
       const caja = (await boton.boundingBox())!
       expect(caja.x).toBeGreaterThanOrEqual(0)
