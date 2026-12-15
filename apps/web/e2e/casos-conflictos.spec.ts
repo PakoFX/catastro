@@ -246,6 +246,7 @@ test('#1049 · con todo revisado y algo rechazado, el Gestor envía las observac
   await expect(page.getByText('Observaciones enviadas al solicitante')).toBeVisible()
   expect(enviadas).toBe(true)
   await expect(page.getByRole('button', { name: 'Enviar observaciones' })).toHaveCount(0)
+})
 
 // #1037 y #1051: el Director ve en la campana los cobros por autorizar; al abrir el trámite se marca leído y el contador baja.
 test('#1037 · #1051 · el cobro por autorizar llega a la campana del Director y deja de contar al abrirlo', async ({ page }) => {
