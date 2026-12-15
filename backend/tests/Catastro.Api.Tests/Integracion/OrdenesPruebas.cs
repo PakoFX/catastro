@@ -2133,7 +2133,20 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         string Ruta(string s) => $"/api/v1/ordenes-trabajo/{ot}{s}";
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "PUT", Ruta("/trazo"), new { poligonos = new[] { await Rect(mx + 2, my + 2, mx + 42, my + 42) } })).Estado);
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", Ruta("/enviar"))).Estado);
+
+        // #1037: la diferencia por autorizar le llega al Director en la campana hasta que abre el trámite; el Gestor no la ve.
+        JsonElement? CobroDe(JsonElement l) => l.EnumerateArray().Where(c => Texto(c, "folio") == folio).Cast<JsonElement?>().SingleOrDefault();
+        var (ec, cobrosDir) = await Pedir(dir, "GET", "/api/v1/casos/cobros-por-autorizar");
+        Assert.Equal(HttpStatusCode.OK, ec);
+        Assert.False(Assert.NotNull(CobroDe(cobrosDir)).GetProperty("leido").GetBoolean());
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(ges, "GET", "/api/v1/casos/cobros-por-autorizar")).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir(dir, "POST", $"/api/v1/tramites/{folio}/avisos/leido")).Estado);
+        (_, cobrosDir) = await Pedir(dir, "GET", "/api/v1/casos/cobros-por-autorizar");
+        Assert.True(Assert.NotNull(CobroDe(cobrosDir)).GetProperty("leido").GetBoolean());
+
         Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"/api/v1/tramites/{folio}/cobros/decision", new { decision = "autoriza" })).Estado);
+        (_, cobrosDir) = await Pedir(dir, "GET", "/api/v1/casos/cobros-por-autorizar");
+        Assert.Null(CobroDe(cobrosDir));
 
         // El plazo es de 15 días hábiles (más de 14 días naturales), no las 72 h de una orden normal, y queda programado.
         var limite = await Escalar<DateTime>(

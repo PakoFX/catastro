@@ -45,6 +45,7 @@ export * from './cerrarConsultaBody.zod';
 export * from './cerrarTarifaBody.zod';
 export * from './cierreConsulta.zod';
 export * from './coberturaServicio.zod';
+export * from './cobroPorAutorizar.zod';
 export * from './cobrosTramite.zod';
 export * from './codigoAceptacion.zod';
 export * from './codigoTotp.zod';

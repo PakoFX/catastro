@@ -39,7 +39,7 @@ public sealed partial class PgTx : IRepoDevolucion
             """,
             new { id = tramite.Valor }, ct));
 
-    private sealed record FilaAvisoCaso(string Folio, string Tipo, bool Recibido, string? Por, string? Lleva, string? Motivo, DateTime CreadoEn, bool DocumentosCorregidos, bool Nuevo, bool SoltarRechazado, bool Urgente);
+    private sealed record FilaAvisoCaso(string Folio, string Tipo, bool Recibido, string? Por, string? Lleva, string? Motivo, DateTime CreadoEn, bool DocumentosCorregidos, bool Nuevo, bool SoltarRechazado, bool Urgente, bool Leido);
 
     /// <summary>
     /// #683: los casos que le dieron o le quitaron al Gestor en los últimos 3 días y siguen así. #916: también los
@@ -109,17 +109,53 @@ public sealed partial class PgTx : IRepoDevolucion
                AND t.tipo::text = ANY(@con_plazo) AND tramites.dias_habiles_hasta(t.fecha_limite) <= @urgente
              ORDER BY t.fecha_limite, t.folio LIMIT 10
             )
-            SELECT * FROM correcciones
-            UNION ALL
-            SELECT * FROM urgentes
-            UNION ALL
-            SELECT * FROM libres
-            UNION ALL
-            SELECT * FROM asignaciones
-            ORDER BY documentos_corregidos DESC, urgente DESC, nuevo DESC, creado_en DESC, folio
+            -- #1051: leído si abrió el trámite después del aviso; el urgente se vuelve a avisar cada día.
+            SELECT a.*, EXISTS (SELECT 1 FROM tramites.aviso_leido l JOIN tramites.tramite lt USING (tramite_id)
+                                 WHERE lt.folio = a.folio AND l.usuario_id = @yo
+                                   AND l.leido_en >= CASE WHEN a.urgente THEN date_trunc('day', now()) ELSE a.creado_en END) AS leido
+              FROM (SELECT * FROM correcciones
+                    UNION ALL
+                    SELECT * FROM urgentes
+                    UNION ALL
+                    SELECT * FROM libres
+                    UNION ALL
+                    SELECT * FROM asignaciones) a
+            ORDER BY leido, documentos_corregidos DESC, urgente DESC, nuevo DESC, creado_en DESC, folio
             """,
             new { yo = yo.Valor, con_plazo = Prioridades.ConPlazoLegal.Select(x => x.Texto()).ToArray(), urgente = Prioridades.UrgenteConDiasRestantes }, ct)))
-            .Select(f => new AvisoCaso(f.Folio, EnumBd.Parse<TipoTramite>(f.Tipo), f.Recibido, f.Por, f.Lleva, f.Motivo, Utc(f.CreadoEn), f.DocumentosCorregidos, f.Nuevo, f.SoltarRechazado, f.Urgente))];
+            .Select(f => new AvisoCaso(f.Folio, EnumBd.Parse<TipoTramite>(f.Tipo), f.Recibido, f.Por, f.Lleva, f.Motivo, Utc(f.CreadoEn), f.DocumentosCorregidos, f.Nuevo, f.SoltarRechazado, f.Urgente, f.Leido))];
+
+    /// <summary>#1051: quien abre el trámite da por leídos sus avisos hasta ahora. <c>false</c> si el folio no existe o no lo ve.</summary>
+    public async Task<bool> MarcarAvisoLeido(string folio, CancellationToken ct = default) =>
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            INSERT INTO tramites.aviso_leido (usuario_id, tramite_id)
+            SELECT seguridad.usuario_actual(), tramite_id FROM tramites.tramite WHERE folio = @folio
+            ON CONFLICT (usuario_id, tramite_id) DO UPDATE SET leido_en = now()
+            """,
+            new { folio },
+            ct)) == 1;
+
+    private sealed record FilaCobroPorAutorizar(string Folio, string Tipo, string? Gestor, decimal Monto, DateTime PropuestoEn, bool Leido);
+
+    /// <summary>#1037: las propuestas de cobro que esperan al Director, de la más antigua a la más nueva.</summary>
+    public async Task<IReadOnlyList<CobroPorAutorizar>> CobrosPorAutorizar(UsuarioId yo, CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaCobroPorAutorizar>(Cmd(
+            $"""
+            SELECT t.folio, t.tipo::text AS tipo, nullif({NombreDe("pp")}, '') AS gestor, o.monto, o.creado_en AS propuesto_en,
+                   EXISTS (SELECT 1 FROM tramites.aviso_leido l
+                            WHERE l.tramite_id = t.tramite_id AND l.usuario_id = @yo AND l.leido_en >= o.creado_en) AS leido
+              FROM pagos.orden_pago o
+              JOIN tramites.tramite t USING (tramite_id)
+              LEFT JOIN seguridad.usuario u ON u.usuario_id = o.propuesta_por
+              LEFT JOIN padron.persona pp ON pp.persona_id = u.persona_id
+             WHERE o.estado = 'por_autorizar'
+             ORDER BY leido, o.creado_en, t.folio
+             LIMIT 50
+            """,
+            new { yo = yo.Valor },
+            ct)))
+            .Select(f => new CobroPorAutorizar(f.Folio, EnumBd.Parse<TipoTramite>(f.Tipo), f.Gestor, f.Monto.ToString("F2", System.Globalization.CultureInfo.InvariantCulture), Utc(f.PropuestoEn), f.Leido))];
 
     /// <summary>#683: a quién se le manda correo por un movimiento del caso (solo el sistema).</summary>
     public async Task<IReadOnlyList<(string Correo, bool Recibe, string Folio)>> AvisosDeCaso(long movimiento, CancellationToken ct = default) =>
