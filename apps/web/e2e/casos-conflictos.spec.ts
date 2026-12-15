@@ -221,3 +221,29 @@ test('#859 · en observaciones el rechazo ya no se deshace', async ({ page }) =>
   await expect(page.getByText('Predial', { exact: true }).first()).toBeVisible()
   await expect(page.getByRole('button', { name: /Deshacer rechazo/ })).toHaveCount(0)
 })
+
+// #1049: rechazar ya no manda solo a observaciones; con todo revisado, el Gestor las envía juntas.
+test('#1049 · con todo revisado y algo rechazado, el Gestor envía las observaciones juntas', async ({ page }) => {
+  const { s, detalle } = await preparar(page, gestor)
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  // Con documentos por revisar todavía no se puede enviar.
+  await expect(page.getByRole('button', { name: 'Aprobar Predial' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Enviar observaciones' })).toHaveCount(0)
+
+  s.documento = 'rechazado'
+  let enviadas = false
+  await page.route(`${TRAMITE}/enviar-observaciones`, (r) => {
+    enviadas = true
+    s.estado = 'observaciones'
+    return r.fulfill({ json: detalle() })
+  })
+  await page.reload()
+  // Sigue en revisión: el rechazo se puede deshacer y las observaciones esperan al Gestor.
+  await expect(page.getByRole('button', { name: 'Deshacer rechazo de Predial' })).toBeVisible()
+  await expect(page.getByText('Falta corregir: Predial.', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: 'Enviar observaciones' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Enviar observaciones' }).click()
+  await expect(page.getByText('Observaciones enviadas al solicitante')).toBeVisible()
+  expect(enviadas).toBe(true)
+  await expect(page.getByRole('button', { name: 'Enviar observaciones' })).toHaveCount(0)
+})

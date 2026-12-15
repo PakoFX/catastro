@@ -14,6 +14,7 @@ import { Responsables } from '@/components/tramites/Responsables'
 import { FirmaDirector } from '@/components/tramites/FirmaDirector'
 import { SubirDocumento } from '@/components/tramites/SubirDocumento'
 import { DeshacerRechazo } from '@/components/tramites/DeshacerRechazo'
+import { EnviarObservaciones } from '@/components/tramites/EnviarObservaciones'
 import { RevisarDocumento } from '@/components/tramites/RevisarDocumento'
 import { HistorialConCaso } from '@/components/tramites/HistorialCaso'
 import { DecidirSoltarCaso } from '@/components/tramites/DecidirSoltarCaso'
@@ -28,7 +29,7 @@ import {
 } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
 import { consultaSesion } from '@/lib/sesion'
-import { expedienteAprobado } from '@/lib/tramites'
+import { expedienteAprobado, observacionesPorEnviar } from '@/lib/tramites'
 import { exigirPermiso } from '@/lib/sesion-guardia'
 
 export const Route = createFileRoute('/personal/bandeja/$folio')({
@@ -71,6 +72,8 @@ function TramiteBandeja() {
   // RF-MOV-10: el alta que abre el Gestor (bien municipal, ejido o institución). No basta con que pida el documento de
   // exento: el Gestor también puede pedirlo aparte en un alta ciudadana, y esa sí lleva cobros.
   const deOficio = !!t?.de_oficio
+  // #1049: con todo revisado y algo que corregir, el Gestor manda las observaciones juntas.
+  const porCorregir = puedeRevisar && t?.estado === 'en_revision' ? observacionesPorEnviar(t.requisitos) : null
   // #685: la captura de la cédula va en su propia pestaña, junto al expediente.
   const capturaCedula = !!t && (edita || puedeFirmar) && t.tipo === 'cedula' && !['recibido', 'observaciones', 'cancelado', 'vencido'].includes(t.estado)
 
@@ -108,7 +111,10 @@ function TramiteBandeja() {
           barra={
             // #685: las acciones del caso van arriba, justo debajo del estado. Ya no se quedan fijas al bajar: el panel
             // flotaba encima del expediente y del historial y tapaba lo que se estaba leyendo.
-            <CasoTramite tramite={t} gestor={puedeRevisar} director={puedeFirmar} onCambio={() => detalle.refetch()} />
+            <>
+              <CasoTramite tramite={t} gestor={puedeRevisar} director={puedeFirmar} onCambio={() => detalle.refetch()} />
+              {porCorregir && <EnviarObservaciones folio={folio} corregir={porCorregir} onEnviado={actualizar} onConflicto={recargar} />}
+            </>
           }
           captura={capturaCedula ? { titulo: 'Captura de la cédula', contenido: <CapturaCedula key={`captura-${t.estado}`} folio={folio} edita={edita} onEnviada={actualizar} />, primero: t.estado !== 'en_revision' || expedienteAprobado(t.requisitos) } : undefined}
           accionesDocumento={(r) => {
