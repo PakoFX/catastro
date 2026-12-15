@@ -80,7 +80,9 @@ function Orden() {
   // #490: centro de lo que se ve en el mapa, para el primer vértice si el ciudadano no marcó punto.
   const centroVista = useRef<Vertice | undefined>(undefined)
 
-  const editable = !!o && permisos.includes('predio:trazar:ot') && ['abierta', 'en_trazo'].includes(o.estado)
+  const traza = !!o && permisos.includes('predio:trazar:ot') && ['abierta', 'en_trazo'].includes(o.estado)
+  // #1054: el alta no se traza hasta programar la visita; la API también lo rechaza (409).
+  const editable = traza && !o.falta_para_trazar
   const decide = !!o && permisos.includes(o.tipo === 'alta' ? 'movimiento:autorizar:alta' : 'movimiento:autorizar:todos')
   const autoriza = decide && o.estado === 'por_autorizar'
   // #696: el Director también rechaza una OT que sigue abierta o en trazo.
@@ -214,6 +216,14 @@ function Orden() {
               <span className="block">Se podrá autorizar cuando el Gestor la reenvíe.</span>
             </p>
           )}
+          {traza && o.falta_para_trazar && (
+            <div role="status" className="flex flex-col items-start gap-3 rounded-md border border-warning-fg/30 bg-warning-bg p-3 text-sd text-warning-fg">
+              <p>{o.falta_para_trazar}.</p>
+              <Button asChild variant="outline" size="sm">
+                <Link to="/personal/bandeja/$folio" params={{ folio: o.tramite_folio }}>Ir al trámite a programarla</Link>
+              </Button>
+            </div>
+          )}
           {subdivision && editable && (
             <p className="text-sd text-muted-foreground">Traza un polígono por lote dentro del predio madre (línea punteada).</p>
           )}
@@ -257,6 +267,8 @@ function Orden() {
                         ? 'Revisa el área y las revisiones antes de autorizar el trazo.'
                         : o.estado === 'por_autorizar'
                           ? 'El trazo espera la autorización del Director.'
+                          : traza
+                          ? 'El trazo se habilita al programar la visita.'
                           : 'El trazo sigue en manos de quien lo dibuja.'
                   }
                 />
@@ -339,7 +351,7 @@ function Orden() {
             </div>
           )}
           {/* Al final: llega después que la orden y así no empuja el panel al cargar. */}
-          {!baja && (editable || autoriza) && <ExpedienteOrden folio={o.tramite_folio} />}
+          {!baja && (traza || autoriza) && <ExpedienteOrden folio={o.tramite_folio} />}
         </aside>
         {cambio && (
           <div className="rounded-md border bg-card p-6">

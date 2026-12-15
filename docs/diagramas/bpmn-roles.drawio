@@ -1750,7 +1750,7 @@
         <mxCell id="t_e4" parent="1" style="text;html=1;whiteSpace=wrap;align=center;verticalAlign=top;fontSize=10;spacing=0;" value="Alta sin pagar" vertex="1">
           <mxGeometry height="44" width="170" x="3905" y="151" as="geometry" />
         </mxCell>
-        <mxCell id="n_v6" parent="1" style="shape=mxgraph.bpmn.task;taskMarker=abstract;rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontSize=10;fillColor=#e1d5e7;strokeColor=#9673a6;strokeWidth=3;spacingTop=14;spacingLeft=6;spacingRight=6;" value="Visita si hace falta y trazo del plano (G2 y G3)" vertex="1">
+        <mxCell id="n_v6" parent="1" style="shape=mxgraph.bpmn.task;taskMarker=abstract;rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontSize=10;fillColor=#e1d5e7;strokeColor=#9673a6;strokeWidth=3;spacingTop=14;spacingLeft=6;spacingRight=6;" value="Programar la visita, visitar y trazar el plano (G2 y G3)" vertex="1">
           <mxGeometry height="88" width="180" x="3360" y="576" as="geometry" />
         </mxCell>
         <mxCell id="n_g5" parent="1" style="shape=mxgraph.bpmn.gateway2;html=1;perimeter=rhombusPerimeter;outlineConnect=0;outline=none;symbol=none;gwType=exclusive;fillColor=#ffffff;strokeColor=#333333;" value="" vertex="1">
@@ -3383,13 +3383,7 @@
         <mxCell id="t_e4" parent="1" style="text;html=1;whiteSpace=wrap;align=center;verticalAlign=top;fontSize=10;spacing=0;" value="Orden expirada: no se trabaja el plano" vertex="1">
           <mxGeometry height="44" width="170" x="3365" y="151" as="geometry" />
         </mxCell>
-        <mxCell id="n_g5" parent="1" style="shape=mxgraph.bpmn.gateway2;html=1;perimeter=rhombusPerimeter;outlineConnect=0;outline=none;symbol=none;gwType=exclusive;fillColor=#ffffff;strokeColor=#333333;" value="" vertex="1">
-          <mxGeometry height="56" width="56" x="3422" y="252" as="geometry" />
-        </mxCell>
-        <mxCell id="t_g5" parent="1" style="text;html=1;whiteSpace=wrap;align=center;verticalAlign=top;fontSize=10;spacing=0;" value="¿Hace falta visita al predio?" vertex="1">
-          <mxGeometry height="44" width="170" x="3365" y="309" as="geometry" />
-        </mxCell>
-        <mxCell id="n_u3" parent="1" style="shape=mxgraph.bpmn.task;taskMarker=user;rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontSize=10;fillColor=#dae8fc;strokeColor=#6c8ebf;spacingTop=14;spacingLeft=6;spacingRight=6;" value="Programa la visita (requiere_visita y fecha_visita, nuevos) y avisa al solicitante" vertex="1">
+        <mxCell id="n_u3" parent="1" style="shape=mxgraph.bpmn.task;taskMarker=user;rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontSize=10;fillColor=#dae8fc;strokeColor=#6c8ebf;spacingTop=14;spacingLeft=6;spacingRight=6;" value="Programa la visita y avisa al solicitante; desde aquí ya puede trazar (G3)" vertex="1">
           <mxGeometry height="88" width="180" x="3630" y="236" as="geometry" />
         </mxCell>
         <mxCell id="n_t2" parent="1" style="points=[[0.145,0.145,0],[0.5,0,0],[0.855,0.145,0],[1,0.5,0],[0.855,0.855,0],[0.5,1,0],[0.145,0.855,0],[0,0.5,0]];shape=mxgraph.bpmn.event;html=1;perimeter=ellipsePerimeter;outlineConnect=0;aspect=fixed;outline=eventInt;symbol=timer;fillColor=#ffe6cc;strokeColor=#d79b00;" value="" vertex="1">
@@ -3413,7 +3407,7 @@
         <mxCell id="n_v9" parent="1" style="shape=mxgraph.bpmn.task;taskMarker=abstract;rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontSize=10;fillColor=#e1d5e7;strokeColor=#9673a6;strokeWidth=3;spacingTop=14;spacingLeft=6;spacingRight=6;" value="Devolver el pago del plano, porque no se hizo (G13)" vertex="1">
           <mxGeometry height="88" width="180" x="4980" y="86" as="geometry" />
         </mxCell>
-        <mxCell id="n_v3" parent="1" style="shape=mxgraph.bpmn.task;taskMarker=abstract;rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontSize=10;fillColor=#e1d5e7;strokeColor=#9673a6;strokeWidth=3;spacingTop=14;spacingLeft=6;spacingRight=6;" value="Trazar el plano en borrador (G3)" vertex="1">
+        <mxCell id="n_v3" parent="1" style="shape=mxgraph.bpmn.task;taskMarker=abstract;rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontSize=10;fillColor=#e1d5e7;strokeColor=#9673a6;strokeWidth=3;spacingTop=14;spacingLeft=6;spacingRight=6;" value="Trazar el plano en borrador (G3); se envía con la visita ya registrada" vertex="1">
           <mxGeometry height="88" width="180" x="4710" y="236" as="geometry" />
         </mxCell>
         <mxCell id="n_g7" parent="1" style="shape=mxgraph.bpmn.gateway2;html=1;perimeter=rhombusPerimeter;outlineConnect=0;outline=none;symbol=none;gwType=exclusive;fillColor=#ffffff;strokeColor=#333333;" value="" vertex="1">
@@ -3503,14 +3497,11 @@
         <mxCell id="f19" edge="1" parent="1" source="n_t1" target="n_g4" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#333333;fontSize=10;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" value="">
           <mxGeometry relative="1" as="geometry"></mxGeometry>
         </mxCell>
-        <mxCell id="f20" edge="1" parent="1" source="n_g4" target="n_g5" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#333333;fontSize=10;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" value="Sí">
+        <mxCell id="f20" edge="1" parent="1" source="n_g4" target="n_u3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#333333;fontSize=10;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" value="Sí">
           <mxGeometry relative="1" x="0.7528" as="geometry"><Array as="points"><mxPoint x="3282" y="600" /><mxPoint x="3282" y="280" /></Array></mxGeometry>
         </mxCell>
         <mxCell id="f21" edge="1" parent="1" source="n_g4" target="n_e4" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#333333;fontSize=10;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" value="No">
           <mxGeometry relative="1" x="0.7977" as="geometry"><Array as="points"><mxPoint x="3282" y="600" /><mxPoint x="3282" y="130" /></Array></mxGeometry>
-        </mxCell>
-        <mxCell id="f22" edge="1" parent="1" source="n_g5" target="n_u3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#333333;fontSize=10;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" value="Sí">
-          <mxGeometry relative="1" x="-0.2763" as="geometry"></mxGeometry>
         </mxCell>
         <mxCell id="f24" edge="1" parent="1" source="n_u3" target="n_t2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#333333;fontSize=10;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" value="">
           <mxGeometry relative="1" as="geometry"></mxGeometry>
@@ -3572,9 +3563,6 @@
         <mxCell id="f38" edge="1" parent="1" source="n_g8" target="n_a8" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#333333;fontSize=10;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" value="Rechaza">
           <mxGeometry relative="1" x="-0.4290" as="geometry"><Array as="points"><mxPoint x="5982" y="770" /><mxPoint x="5982" y="528" /><mxPoint x="6800" y="528" /><mxPoint x="6800" y="450" /></Array></mxGeometry>
         </mxCell>
-        <mxCell id="f23" edge="1" parent="1" source="n_g5" target="n_v3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#333333;fontSize=10;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" value="No">
-          <mxGeometry relative="1" x="-0.7089" as="geometry"><Array as="points"><mxPoint x="3552" y="280" /><mxPoint x="3552" y="358" /><mxPoint x="4640" y="358" /><mxPoint x="4640" y="280" /></Array></mxGeometry>
-        </mxCell>
         <mxCell id="f33" edge="1" parent="1" source="n_g7" target="n_v5" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#333333;fontSize=10;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" value="No">
           <mxGeometry relative="1" x="-0.3844" as="geometry"><Array as="points"><mxPoint x="5180" y="280" /><mxPoint x="5180" y="678" /><mxPoint x="6252" y="678" /><mxPoint x="6252" y="770" /></Array></mxGeometry>
         </mxCell>
@@ -3584,7 +3572,7 @@
         <mxCell id="f42" edge="1" parent="1" source="n_g9" target="n_v3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#333333;fontSize=10;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" value="Devuelve">
           <mxGeometry relative="1" x="-0.6210" as="geometry"><Array as="points"><mxPoint x="6792" y="770" /><mxPoint x="6792" y="366" /><mxPoint x="4640" y="366" /><mxPoint x="4640" y="280" /></Array></mxGeometry>
         </mxCell>
-        <mxCell id="f11" edge="1" parent="1" source="n_g2" target="n_g5" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#333333;fontSize=10;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" value="Sí">
+        <mxCell id="f11" edge="1" parent="1" source="n_g2" target="n_u3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#333333;fontSize=10;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" value="Sí">
           <mxGeometry relative="1" x="-0.8066" as="geometry"><Array as="points"><mxPoint x="1400" y="130" /><mxPoint x="1400" y="216" /><mxPoint x="3290" y="216" /><mxPoint x="3290" y="280" /></Array></mxGeometry>
         </mxCell>
         <mxCell id="f30" edge="1" parent="1" source="n_v9" target="n_e3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#333333;fontSize=10;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" value="">
@@ -3613,7 +3601,7 @@
         <mxCell id="n_s1" parent="1" style="points=[[0.145,0.145,0],[0.5,0,0],[0.855,0.145,0],[1,0.5,0],[0.855,0.855,0],[0.5,1,0],[0.145,0.855,0],[0,0.5,0]];shape=mxgraph.bpmn.event;html=1;perimeter=ellipsePerimeter;outlineConnect=0;aspect=fixed;outline=standard;symbol=general;fillColor=#d5e8d4;strokeColor=#82b366;" value="" vertex="1">
           <mxGeometry height="40" width="40" x="162" y="192" as="geometry" />
         </mxCell>
-        <mxCell id="t_s1" parent="1" style="text;html=1;whiteSpace=wrap;align=center;verticalAlign=top;fontSize=10;spacing=0;" value="Abre la orden_trabajo asignada, ya pagada o exenta&lt;br&gt;&lt;i&gt;[Pantalla: Órdenes de trabajo]&lt;/i&gt;" vertex="1">
+        <mxCell id="t_s1" parent="1" style="text;html=1;whiteSpace=wrap;align=center;verticalAlign=top;fontSize=10;spacing=0;" value="Abre la orden_trabajo asignada, ya pagada o exenta; en el alta, con la visita ya programada&lt;br&gt;&lt;i&gt;[Pantalla: Órdenes de trabajo]&lt;/i&gt;" vertex="1">
           <mxGeometry height="44" width="170" x="97" y="233" as="geometry" />
         </mxCell>
         <mxCell id="n_a1" parent="1" style="shape=mxgraph.bpmn.task;taskMarker=service;rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontSize=10;fillColor=#fff2cc;strokeColor=#d6b656;spacingTop=14;spacingLeft=6;spacingRight=6;" value="Acerca el mapa a la manzana y calle; muestra plano, croquis, colindantes y predios vecinos; orden_trabajo=en_trazo" vertex="1">

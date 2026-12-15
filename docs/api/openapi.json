@@ -16620,6 +16620,13 @@
                 ],
                 "description": "Con la orden en trazo y a quien traza: lo que falta en el trámite (visita, captura) para poder enviarla."
               },
+              "falta_para_trazar": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Alta sin visita programada y a quien traza: por qué todavía no se puede trazar (#1054). `null` si ya se puede."
+              },
               "cambio": {
                 "oneOf": [
                   {

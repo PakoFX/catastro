@@ -131,8 +131,8 @@ public sealed class OrdenesModulo : IModulo
     {
         ExigirAlguno(s, Ver);
         // Quien traza ve desde que abre la orden lo que falta (visita, captura) para poder enviarla.
-        var (d, v, falta) = await ServicioOrdenes.DetalleParaEditar(pg, s.Ctx, id, s.Tiene(TrazarPermiso), ct);
-        return TypedResults.Ok(DetalleOrden.De(d, v) with { FaltaParaEnviar = falta });
+        var (d, v, falta, faltaTrazar) = await ServicioOrdenes.DetalleParaEditar(pg, s.Ctx, id, s.Tiene(TrazarPermiso), ct);
+        return TypedResults.Ok(DetalleOrden.De(d, v) with { FaltaParaEnviar = falta, FaltaParaTrazar = faltaTrazar });
     }
 
     private static async Task<Ok<ValidacionTrazoDto>> Validar(long id, Trazo t, Sesion s, Pg pg, CancellationToken ct)

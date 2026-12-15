@@ -323,16 +323,35 @@ public static class ServicioOrdenes
             ?? (tx is PgTx captura ? await Tramites.ServicioCaptura.MotivoSinCaptura(captura, t.Id, ct) : null);
     }
 
+    /// <summary>
+    /// #1054 (RF-MOV-08): el alta no se traza hasta que el Gestor programa la visita; <c>null</c> si ya se puede trazar.
+    /// La fusión, la subdivisión (#628) y el alta de oficio (RF-MOV-10) no la esperan.
+    /// </summary>
+    private static async Task<string?> FaltaParaTrazar<TTx>(TTx tx, Tramite t, CancellationToken ct)
+        where TTx : IRepoOrdenes, IRepoTramites =>
+        t.Tipo != TipoTramite.Alta || await tx.EsDeOficio(t.Id, ct) ? null : ReglasOrdenes.MotivoSinCita(await tx.UltimaVisita(t.Id, ct));
+
+    private static async Task ExigirCita<TTx>(TTx tx, DetalleOt d, CancellationToken ct)
+        where TTx : IRepoOrdenes, IRepoTramites
+    {
+        if (d.TipoTramite == TipoTramite.Alta
+            && await tx.TramiteParaActualizar(d.Resumen.TramiteFolio, ct) is { } t
+            && await FaltaParaTrazar(tx, t, ct) is { } falta)
+        {
+            throw new Conflicto(falta);
+        }
+    }
+
     /// <summary>La orden y, si tiene borrador abierto, cómo valida hoy (otro predio pudo aparecer entretanto).</summary>
     public static async Task<(DetalleOt Detalle, ValidacionOt? Validacion)> Detalle<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoOrdenes, IRepoTramites
     {
-        var (d, v, _) = await DetalleParaEditar(almacen, ctx, id, conFalta: false, ct);
+        var (d, v, _, _) = await DetalleParaEditar(almacen, ctx, id, conFalta: false, ct);
         return (d, v);
     }
 
-    /// <summary>Como <see cref="Detalle"/> y, con la orden en trazo, lo que falta en el trámite para poder enviarla.</summary>
-    public static async Task<(DetalleOt Detalle, ValidacionOt? Validacion, string? Falta)> DetalleParaEditar<TTx>(
+    /// <summary>Como <see cref="Detalle"/> y, con la orden en trazo, lo que falta en el trámite para poder enviarla y para poder trazarla.</summary>
+    public static async Task<(DetalleOt Detalle, ValidacionOt? Validacion, string? Falta, string? FaltaTrazar)> DetalleParaEditar<TTx>(
         IAlmacen<TTx> almacen, Contexto ctx, long id, bool conFalta = true, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoOrdenes, IRepoTramites
     {
@@ -341,14 +360,15 @@ public static class ServicioOrdenes
         var d = await tx.DetalleOrdenTrabajo(id, ct) ?? throw SinOrden();
         var abierta = d.Resumen.Estado is not (EstadoOt.Cerrada or EstadoOt.Cancelada);
         var v = abierta && d.Lotes().Count > 0 ? await ValidarEn(tx, d, Poligonos(d.Lotes()), ct) : null;
-        string? falta = null;
+        string? falta = null, faltaTrazar = null;
         if (conFalta && d.Resumen.Estado is EstadoOt.Abierta or EstadoOt.EnTrazo && Cobro.SeProponen(d.TipoTramite)
             && await tx.TramiteParaActualizar(d.Resumen.TramiteFolio, ct) is { } t)
         {
             falta = await FaltaParaEnviar(tx, t, ct);
+            faltaTrazar = await FaltaParaTrazar(tx, t, ct);
         }
         await tx.Confirmar(ct);
-        return (d, v, falta);
+        return (d, v, falta, faltaTrazar);
     }
 
     /// <summary>Validación en vivo mientras el editor dibuja; no guarda nada.</summary>
@@ -396,6 +416,7 @@ public static class ServicioOrdenes
         var geo = Poligonos(lotes);
         return ConOt(almacen, ctx, id, new EventoOt.Trazar(), async (tx, d, _) =>
         {
+            await ExigirCita(tx, d, ct);
             // La OT ya está bloqueada (FOR UPDATE): la comparación y el guardado no se cruzan con otro guardado.
             if (version is not null && version != d.VersionBorrador())
             {
@@ -453,6 +474,7 @@ public static class ServicioOrdenes
             {
                 throw new Conflicto("Solo se puede proponer una manzana desde una orden de alta");
             }
+            await ExigirCita(tx, d, ct); // también guarda el lote
             var v = (await ValidarEn(tx, d, [lote], ct)).Lotes[0];
             if (!v.Valida || !v.DentroMunicipio || v.Traslape is not null || v.Manzana is not null || v.SectorRural is not null)
             {

@@ -107,7 +107,7 @@ function TramiteBandeja() {
       ) : t ? (
         <FichaTramite
           tramite={t}
-          ayuda={t.estado !== 'pagado' || !['alta', 'fusion', 'subdivision'].includes(t.tipo) ? AYUDA_PERSONAL[t.estado] : deOficio ? 'Sin cobro: falta trazar el predio y enviarlo a Dirección.' : 'El pago fue confirmado: falta trazar el predio y enviarlo a Dirección.'}
+          ayuda={t.estado !== 'pagado' || !['alta', 'fusion', 'subdivision'].includes(t.tipo) ? AYUDA_PERSONAL[t.estado] : deOficio ? 'Sin cobro: falta trazar el predio y enviarlo a Dirección.' : t.tipo === 'alta' ? 'El pago fue confirmado: falta visitar el predio, trazarlo y enviarlo a Dirección.' : 'El pago fue confirmado: falta trazar el predio y enviarlo a Dirección.'}
           audiencia="personal"
           responsables={<Responsables gestor={CERRADOS.includes(t.estado) ? t.gestor : undefined} director={t.director} />}
           historial={<HistorialConCaso folio={folio} eventos={t.eventos} conRevisiones={puedeVerTodo} />}

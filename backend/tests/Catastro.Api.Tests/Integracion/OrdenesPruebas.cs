@@ -586,6 +586,13 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 
         // --- Trazo, dueño de la OT, envío -------------------------------------------------
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", Ruta("/enviar"))).Estado); // sin borrador no se envía
+        // #1054 (RF-MOV-08): sin visita programada no se traza, y el detalle de la orden lo dice; con la cita, ya.
+        (e, p) = await Pedir(ges, "PUT", Ruta("/trazo"), new { poligonos = new[] { libre } });
+        Assert.True(e == HttpStatusCode.Conflict, p.ToString());
+        Assert.StartsWith("Primero programa la visita", Texto(p, "detail"), StringComparison.Ordinal);
+        Assert.Equal(Texto(p, "detail"), Texto((await Pedir(ges, "GET", Ruta(""))).Cuerpo, "falta_para_trazar"));
+        await Visita(ges, folio, procede: null);
+        Assert.Equal(JsonValueKind.Null, (await Pedir(ges, "GET", Ruta(""))).Cuerpo.GetProperty("falta_para_trazar").ValueKind);
         (e, p) = await Pedir(ges, "PUT", Ruta("/trazo"), new { poligonos = new[] { encima } });
         Assert.True(e == HttpStatusCode.UnprocessableEntity, p.ToString());
         var (e4, d) = await Pedir(ges, "PUT", Ruta("/trazo"), new { poligonos = new[] { libre } });
@@ -609,7 +616,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "PUT", Ruta("/trazo"), new { poligonos = new[] { libre }, version = Texto(dp, "version_borrador") })).Estado);
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(otroEdi, "PUT", Ruta("/trazo"), new { poligonos = new[] { libre } })).Estado); // la OT ya es de otro editor
 
-        // EVE-4 (RF-MOV-08): sin visita, con la visita pendiente o improcedente, el plano no va al Director.
+        // EVE-4 (RF-MOV-08): con la visita pendiente o improcedente, el plano no va al Director.
         async Task<string> EnviarSinVisita()
         {
             var (ev, r) = await Pedir(ges, "POST", Ruta("/enviar"));
@@ -619,8 +626,6 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             Assert.Equal(motivo, Texto((await Pedir(ges, "GET", Ruta(""))).Cuerpo, "falta_para_enviar"));
             return motivo;
         }
-        Assert.StartsWith("Falta la visita al predio", await EnviarSinVisita(), StringComparison.Ordinal);
-        await Visita(ges, folio, procede: null);
         Assert.Equal("La visita al predio aún no tiene resultado", await EnviarSinVisita());
         var pendiente = (await Pedir(ges, "GET", $"/api/v1/tramites/{folio}/caso")).Cuerpo.GetProperty("visitas")[0].GetProperty("id").GetInt64();
         await Escenario.Sql("UPDATE tramites.visita SET programada = now() - interval '1 hour' WHERE visita_id = @pendiente", new { pendiente });
