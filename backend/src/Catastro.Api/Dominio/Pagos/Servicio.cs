@@ -87,7 +87,11 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
     /// RF-PAG-05: re-consulta el cargo y aplica lo que diga Openpay. Fallas de red o de BD lanzan y el worker
     /// reintenta con backoff. Corre como sistema.
     /// </summary>
-    public async Task<Conciliacion> ConciliarCargo(Contexto ctx, string openpayId, CancellationToken ct)
+    public Task<Conciliacion> ConciliarCargo(Contexto ctx, string openpayId, CancellationToken ct) =>
+        Conciliar(ctx, openpayId, avisado: null, ct);
+
+    /// <summary>Con <paramref name="avisado"/>, se aplica ese cargo en lugar de consultarlo a Openpay.</summary>
+    private async Task<Conciliacion> Conciliar(Contexto ctx, string openpayId, CargoPasarela? avisado, CancellationToken ct)
     {
         // Antes de llamar a Openpay: un id que no es nuestro (p. ej. el evento de prueba del panel) se cierra ya.
         PagoRegistrado previo;
@@ -103,7 +107,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             await tx.Confirmar(ct);
         }
 
-        var cargo = await pasarela.ConsultarCargo(openpayId, ct);
+        var cargo = avisado ?? await pasarela.ConsultarCargo(openpayId, ct);
         if (cargo.OpenpayId != openpayId)
         {
             throw new InvalidOperationException("Openpay respondió con un identificador de cargo distinto al consultado");
@@ -608,24 +612,29 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
     }
 
     /// <summary>
-    /// «Ya pagué»: re-consulta el cargo a Openpay (nunca se le cree al navegador) y aplica lo que diga, igual que
-    /// el webhook. Sirve en local, donde el webhook no llega.
+    /// «Ya pagué». Tarjeta: re-consulta el cargo a Openpay y aplica lo que diga, igual que el webhook. SPEI o tienda
+    /// todavía abiertos: el aviso del ciudadano basta y el cargo se da por completado con su monto, porque en el
+    /// sandbox nadie deposita ni paga en tienda (prototipo académico, decisión del equipo). La conciliación diaria
+    /// no lo regresa: un cargo completado no vuelve a «en espera» ni a cancelado.
     /// </summary>
     public async Task<Conciliacion> VerificarPago(Contexto ctx, string folio, string openpayId, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
+        CargoResumen cargo;
         await using (var tx = await pg.Iniciar(ctx, ct))
         {
             var t = await TramiteVisible(tx, folio, ct);
             var orden = await tx.OrdenDelTramite(t.Id, ct) ?? throw new NoEncontrado("pago");
-            if (!(await tx.Cargos(orden.Id, ct)).Any(c => c.OpenpayId == openpayId))
-            {
-                throw new NoEncontrado("pago");
-            }
+            cargo = (await tx.Cargos(orden.Id, ct)).FirstOrDefault(c => c.OpenpayId == openpayId)
+                ?? throw new NoEncontrado("pago");
             await tx.Confirmar(ct);
         }
+        var avisado = cargo.Metodo is MetodoPago.Spei or MetodoPago.Tienda
+            && cargo.Estado is EstadoCargo.InProgress or EstadoCargo.ChargePending
+                ? new CargoPasarela(openpayId, EstadoCargo.Completed, cargo.Monto, cargo.Referencia, cargo.UrlComprobante)
+                : null;
         // Quien pregunta ya probó que ve el pago; la conciliación corre como sistema.
-        return await ConciliarCargo(new Contexto(null, ctx.RequestId), openpayId, ct);
+        return await Conciliar(new Contexto(null, ctx.RequestId), openpayId, avisado, ct);
     }
 
     /// <summary>

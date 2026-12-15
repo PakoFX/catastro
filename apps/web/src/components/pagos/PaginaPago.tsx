@@ -149,7 +149,7 @@ export function PaginaPago({ folio, tipoTramite, cargoRetorno, onPagado }: { fol
             <InstruccionesCargo cargo={vivo} fechaLimite={p.orden?.fecha_limite} />
             <div className="flex flex-wrap gap-3">
               <Button variant="outline" disabled={verificando} onClick={() => yaPague(vivo.openpay_id)}>
-                <RefreshCw aria-hidden /> {verificando ? 'Consultando…' : 'Ya pagué: verificar'}
+                <RefreshCw aria-hidden /> {vivo.metodo === 'card' ? (verificando ? 'Consultando…' : 'Ya pagué: verificar') : verificando ? 'Confirmando…' : 'Ya pagué'}
               </Button>
               {p.orden?.estado === 'pendiente' && (
                 <Button variant="outline" asChild>

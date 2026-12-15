@@ -220,7 +220,7 @@ public sealed partial class PagosModulo : IModulo
             .WithDescription("Requiere pago:referencia:todos, rol Gestor, acceso al caso e Idempotency-Key. El correo se usa en el cargo de Openpay.")
             .Produces<CargoCreado>(201).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapPost("/tramites/{folio}/pagos/{openpay_id}/verificar", VerificarPago).WithName("verificar_pago")
-            .WithSummary("«Ya pagué»: re-consulta el cargo a Openpay y aplica lo que diga (igual que el webhook).")
+            .WithSummary("«Ya pagué»: con tarjeta re-consulta el cargo a Openpay; un SPEI o pago en tienda abierto lo da por pagado (sandbox).")
             .ProducesProblem(401).ProducesProblem(404);
         g.MapGet("/pagos/conciliacion", Reporte).WithName("reporte_conciliacion")
             .WithSummary("Cobros completados que no cuadran, cargos abiertos y la siguiente corrida.")

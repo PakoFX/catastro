@@ -199,7 +199,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 | RF-PAG-02 | Cobro con tarjeta (token de Openpay.js, nunca datos de tarjeta en el servidor) | M |
 | RF-PAG-03 | Cobro por SPEI con CLABE de referencia | M |
 | RF-PAG-04 | Cobro en efectivo en tienda (Paynet) con código de barras y fecha límite | M |
-| RF-PAG-05 | Confirmación por webhook idempotente; nunca por el redirect del navegador | M |
+| RF-PAG-05 | Confirmación por webhook idempotente; nunca por el redirect del navegador. Como en el sandbox nadie deposita ni paga en tienda, un SPEI o pago en tienda abierto se da por pagado cuando el ciudadano toca «Ya pagué» | M |
 | RF-PAG-06 | Recibo oficial con folio, conceptos, subtotal, impuestos, total, firma y QR | M |
 | RF-PAG-07 | Conciliación diaria contra la API de Openpay y cancelación con justificación | M |
 | RF-PAG-08 | Exentos (municipal, ejido, institución) no generan orden de pago | M |

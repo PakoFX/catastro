@@ -9393,7 +9393,7 @@
         "tags": [
           "pagos"
         ],
-        "summary": "«Ya pagué»: re-consulta el cargo a Openpay y aplica lo que diga (igual que el webhook).\nRegresa el estado del pago ya actualizado.",
+        "summary": "«Ya pagué»: con tarjeta re-consulta el cargo a Openpay; un SPEI o pago en tienda abierto lo da por pagado (sandbox).\nRegresa el estado del pago ya actualizado.",
         "operationId": "verificar_pago",
         "parameters": [
           {

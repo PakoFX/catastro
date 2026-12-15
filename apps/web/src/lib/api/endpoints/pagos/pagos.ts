@@ -1523,7 +1523,7 @@ export const getVerificarPagoUrl = (folio: string,
 }
 
 /**
- * @summary «Ya pagué»: re-consulta el cargo a Openpay y aplica lo que diga (igual que el webhook).
+ * @summary «Ya pagué»: con tarjeta re-consulta el cargo a Openpay; un SPEI o pago en tienda abierto lo da por pagado (sandbox).
 Regresa el estado del pago ya actualizado.
  */
 export const verificarPago = async (folio: string,
@@ -1592,7 +1592,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type VerificarPagoMutationVariables = {folio: string;openpayId: string}
 
     /**
- * @summary «Ya pagué»: re-consulta el cargo a Openpay y aplica lo que diga (igual que el webhook).
+ * @summary «Ya pagué»: con tarjeta re-consulta el cargo a Openpay; un SPEI o pago en tienda abierto lo da por pagado (sandbox).
 Regresa el estado del pago ya actualizado.
  */
 export const useVerificarPago = <TError = globalThis.Error & { info?: Problema; status?: number },
