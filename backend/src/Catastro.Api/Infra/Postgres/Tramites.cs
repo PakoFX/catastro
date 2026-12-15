@@ -197,10 +197,7 @@ public sealed partial class PgTx : IRepoTramites
             ct));
         var tramite = new TramiteId(id);
         await Encolar(new AvisarTramite(tramite, EstadoTramite.Recibido), null, ct);
-        if (nuevo.Tipo.LlevaAcuse())
-        {
-            await Encolar(new EmitirAcuse(tramite), null, ct); // RF-TRA-03: acuse firmado de la solicitud
-        }
+        // RF-TRA-03: el acuse no sale aquí sino al dejar «recibido» (GuardarEstadoTramite), con los documentos ya anexados.
         return (tramite, folio);
     }
 
@@ -301,6 +298,12 @@ public sealed partial class PgTx : IRepoTramites
                 """,
                 new { id = tramite.Id.Valor, de = cambio.De.Texto(), a = cambio.A.Texto(), u = cambio.UsuarioId?.Valor, motivo = cambio.Motivo },
                 ct));
+            // RF-TRA-03: el acuse se firma cuando el expediente deja «recibido» (enviado a revisión o completado de oficio).
+            // Antes salía al pedir el trámite y siempre decía «Sin anexar». Emitir es idempotente: una vez por trámite.
+            if (cambio.De == EstadoTramite.Recibido && cambio.A is not (EstadoTramite.Cancelado or EstadoTramite.Vencido or EstadoTramite.Rechazado) && tramite.Tipo.LlevaAcuse())
+            {
+                await Encolar(new EmitirAcuse(tramite.Id), null, ct);
+            }
             // DIO-5: desde que entra a observaciones corren sus 15 días hábiles para corregir.
             if (cambio.A == EstadoTramite.Observaciones)
             {
