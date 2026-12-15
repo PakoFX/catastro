@@ -75,7 +75,8 @@ function PaginaTramites() {
             </>
           ) : (
             <>
-              <section aria-labelledby="resumen-predio" className="grid min-w-0 gap-4 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6 lg:px-7">
+              {/* #1059: el predio y el trámite elegido van en un solo bloque. */}
+              <section aria-labelledby="resumen-predio" className="grid min-w-0 gap-4 rounded-2xl border border-border bg-card p-4 sm:p-6 lg:px-7">
                 {actual ? <ResumenPredio predio={actual} selector={predios.length > 1 ? selector : undefined} /> : (
                   <>
                     <h2 id="resumen-predio" className="text-sh1 text-primary">Elige un predio</h2>
@@ -83,10 +84,8 @@ function PaginaTramites() {
                     <div className="w-full max-w-md">{selector}</div>
                   </>
                 )}
-              </section>
-              <div className="grid min-w-0 gap-5">
                 {elegido && (
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
                     <AvisoTramiteElegido tipo={elegido} predio={actual?.uuid} />
                     <Link to="/mis-predios/tramites" search={{ predio: actual?.uuid }} replace
                       className="inline-flex min-h-12 items-center rounded-md font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">
@@ -94,6 +93,8 @@ function PaginaTramites() {
                     </Link>
                   </div>
                 )}
+              </section>
+              <div className="grid min-w-0 gap-5">
                 {actual && <TramitesDelPredio key={actual.uuid} predio={actual} predios={predios} permisos={sesion.permisos} elegido={elegido} onSolicitado={iniciado} />}
                 {!actual && predios.length > 0 && !elegido && (
                   <p className="rounded-2xl border border-dashed border-border p-5 text-b1 text-muted-foreground">Selecciona un predio para ver sus trámites.</p>

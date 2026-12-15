@@ -46,3 +46,19 @@ test('#1046 · abierta directo, «Volver a Mis predios» lleva a Mis predios con
   await expect(titulo(page)).toBeVisible()
   await expect(page.getByRole('link', { name: 'Volver a Mis predios' })).toHaveAttribute('href', `/mis-predios?predio=${A}`)
 })
+
+test('#1059 · el predio y el servicio elegido van en un bloque, y los trámites son filas de una sola tarjeta', async ({ page }) => {
+  await simularApi(page)
+  await page.goto(`/mis-predios/tramites?predio=${A}&tipo=cedula`)
+  await expect(titulo(page)).toBeVisible()
+  const resumen = page.getByRole('region', { name: 'Predio seleccionado', exact: true })
+  await expect(resumen.getByRole('status')).toContainText('Servicio elegido: Cédula catastral')
+  await expect(resumen.getByRole('link', { name: 'Ver todos los trámites' })).toBeVisible()
+
+  await resumen.getByRole('link', { name: 'Ver todos los trámites' }).click()
+  const acciones = page.getByRole('region', { name: 'Acciones del predio seleccionado' })
+  await expect(acciones.getByRole('heading', { level: 3 })).toHaveCount(6)
+  // Una sola tarjeta: ningún trámite trae su propia caja con borde.
+  await expect(acciones.getByRole('article')).toHaveCount(0)
+  expect(await acciones.locator('li').evaluateAll((filas) => filas.filter((f) => getComputedStyle(f).borderTopLeftRadius !== '0px').length)).toBe(0)
+})
