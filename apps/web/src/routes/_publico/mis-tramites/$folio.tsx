@@ -22,6 +22,7 @@ import { getTarifasVigentesQueryOptions } from '@/lib/api/endpoints/administraci
 import { getRecibosTramiteQueryOptions } from '@/lib/api/endpoints/pagos/pagos'
 import { getCasoTramiteQueryOptions, getDetalleQueryKey, getDetalleQueryOptions, getMisTramitesQueryKey } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
+import { marcarAvisoLeido } from '@/lib/avisos-leidos'
 import { PERMISOS_MIS_TRAMITES, tieneAlgunPermiso } from '@/lib/roles'
 import { exigirSesion } from '@/lib/sesion-guardia'
 import { expedienteCompleto } from '@/lib/tramites'
@@ -79,6 +80,12 @@ function MiTramite() {
     queryClient.setQueryData(getDetalleQueryKey(folio), { ...detalle.data, data: nuevo })
     await queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(getMisTramitesQueryKey()[0]) })
   }
+
+  // Abrir el expediente da por leído el aviso de la campana de su estado actual.
+  const estadoActual = t?.estado
+  useEffect(() => {
+    if (estadoActual) marcarAvisoLeido(folio, estadoActual)
+  }, [folio, estadoActual])
 
   const corrige = t?.estado === 'observaciones'
   // #993: al corregir, lo vencido se reemplaza aunque sea opcional (la API lo exige igual).
