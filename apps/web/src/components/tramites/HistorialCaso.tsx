@@ -4,7 +4,7 @@ import { getCasoTramiteQueryOptions, getRevisionesDocumentosQueryOptions } from 
 import type { EventoTramiteOutput, MovimientoCasoOutput, DocumentoRevisionOutput } from '@/lib/api/modelos'
 import { ESTADOS_DOCUMENTO } from '@/lib/tramites'
 
-import { LineaTiempo, pasosDeEventos } from './Historial'
+import { LineaTiempo, ordenarPasos, pasosDeEventos } from './Historial'
 
 const nadie = 'un Gestor que ya no está'
 
@@ -52,12 +52,14 @@ function fraseRevision(r: DocumentoRevisionOutput) {
 export function HistorialConCaso({ folio, eventos, conRevisiones = false }: { folio: string; eventos: EventoTramiteOutput[]; conRevisiones?: boolean }) {
   const movimientos = useQuery(getCasoTramiteQueryOptions(folio)).data?.data.movimientos ?? []
   const revisiones = useQuery({ ...getRevisionesDocumentosQueryOptions(folio), enabled: conRevisiones }).data?.data ?? []
-  const pasos = [
-    ...pasosDeEventos(eventos),
-    ...movimientos.map((m, i) => ({ clave: `m-${m.creado_en}-${i}`, titulo: frase(m), fecha: m.creado_en, quien: null, motivo: m.motivo && `Motivo: ${m.motivo}` })),
-    ...(conRevisiones ? revisiones : []).map((r, i) => ({
+  // #1070: a la misma hora (misma operación), primero la revisión del documento que causa el cambio, luego el estado
+  // del trámite y al final el movimiento del caso (el reparto llega al entrar a revisión).
+  const pasos = ordenarPasos([
+    (conRevisiones ? revisiones : []).map((r, i) => ({
       clave: `r-${r.documento_id}-${r.revisado_en}-${i}`, titulo: fraseRevision(r), fecha: r.revisado_en, quien: r.revisor, motivo: r.motivo && `Motivo: ${r.motivo}`,
     })),
-  ].sort((a, b) => Date.parse(a.fecha) - Date.parse(b.fecha))
+    pasosDeEventos(eventos),
+    movimientos.map((m, i) => ({ clave: `m-${m.creado_en}-${i}`, titulo: frase(m), fecha: m.creado_en, quien: null, motivo: m.motivo && `Motivo: ${m.motivo}` })),
+  ])
   return <LineaTiempo pasos={pasos} />
 }
