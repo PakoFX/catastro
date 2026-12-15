@@ -249,7 +249,7 @@ function SegundoFactor() {
   }
 
   return (
-    <LayoutAcceso>
+    <LayoutAcceso compacto>
       <header className="mx-auto flex w-full max-w-sm items-center gap-3">
         <ShieldCheck className="size-10 shrink-0 text-primary" aria-hidden />
         <h1 className="font-serif text-h2 leading-tight font-normal">

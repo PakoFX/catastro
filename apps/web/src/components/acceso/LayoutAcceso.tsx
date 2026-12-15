@@ -2,11 +2,17 @@ import { FileCheck2, Map, ReceiptText } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import fondoGuindaAcceso from '@/assets/fondo-guinda-acceso.webp'
+import { cn } from '@/lib/utils'
 
-export function LayoutAcceso({ children }: { children: ReactNode }) {
+/**
+ * Pantallas de acceso: el panel guinda a la izquierda y el formulario a la derecha, del mismo alto. `compacto` quita el
+ * alto mínimo del panel guinda para formularios cortos (el segundo factor): si no, el formulario se estiraba a su alto y
+ * quedaba un hueco grande debajo.
+ */
+export function LayoutAcceso({ children, compacto = false }: { children: ReactNode; compacto?: boolean }) {
   return (
     <div className="mx-auto grid w-full max-w-[1600px] items-stretch px-5 py-10 sm:px-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-8 lg:py-11">
-      <aside className="relative isolate hidden min-h-[36rem] flex-col justify-between gap-10 overflow-hidden rounded-xl bg-brand-wine p-10 text-white dark:bg-secondary dark:text-secondary-foreground lg:flex">
+      <aside className={cn('relative isolate hidden flex-col justify-between gap-10 overflow-hidden rounded-xl bg-brand-wine p-10 text-white dark:bg-secondary dark:text-secondary-foreground lg:flex', !compacto && 'min-h-[36rem]')}>
         <img src={fondoGuindaAcceso} alt="" className="absolute inset-0 -z-10 size-full scale-135 object-cover dark:opacity-45 dark:mix-blend-luminosity" />
         <div className="flex flex-col gap-5">
           <span className="w-fit border-b border-progress pb-2 text-sd font-bold uppercase tracking-widest">Ventanilla digital</span>
