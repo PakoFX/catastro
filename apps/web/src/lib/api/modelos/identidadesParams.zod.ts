@@ -8,7 +8,9 @@
 import * as zod from 'zod';
 
 export const IdentidadesParams = zod.object({
-  "buscar": zod.string().optional()
+  "buscar": zod.string().optional(),
+  "estado": zod.enum(['por_revisar', 'observada', 'rechazada', 'todas']).optional(),
+  "tipo": zod.enum(['fisica', 'moral']).optional()
 })
 
 export type IdentidadesParams = zod.input<typeof IdentidadesParams>;

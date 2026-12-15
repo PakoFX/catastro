@@ -92,8 +92,8 @@ public sealed class IdentidadModulo : IModulo
             .Accepts<IFormFile>("multipart/form-data").DisableAntiforgery()
             .Produces(204).ProducesProblem(409).ProducesProblem(422).ProducesProblem(429).RequireRateLimiting(LimitePorIp.Registro);
         g.MapGet("/identidades", Listar).WithName("identidades")
-            .WithSummary("Cuentas por validar; `buscar` encuentra por correo, CURP o RFC exactos. Permiso `identidad:validar:todos`.")
-            .ProducesProblem(401).ProducesProblem(403);
+            .WithSummary("Cuentas por validar; `buscar` encuentra por correo, CURP o RFC exactos. #1089: `estado` (`por_revisar`, `observada`, `rechazada` o `todas`; por omisión `por_revisar`, y `todas` si hay `buscar`) y `tipo` (`fisica` o `moral`). Permiso `identidad:validar:todos`.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
         g.MapGet("/identidades/{id:long}", Detalle).WithName("identidad")
             .WithSummary("Datos declarados, coincidencia en el padrón y documentos de una cuenta por validar.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
@@ -133,10 +133,10 @@ public sealed class IdentidadModulo : IModulo
         return TypedResults.NoContent();
     }
 
-    private static async Task<Ok<IReadOnlyList<IdentidadResumen>>> Listar(string? buscar, Sesion s, ServicioIdentidad servicio, CancellationToken ct)
+    private static async Task<Ok<IReadOnlyList<IdentidadResumen>>> Listar(string? buscar, string? estado, string? tipo, Sesion s, ServicioIdentidad servicio, CancellationToken ct)
     {
         s.Exigir(Validar);
-        return TypedResults.Ok(await servicio.Listar(s.Ctx, buscar, ct));
+        return TypedResults.Ok(await servicio.Listar(s.Ctx, buscar, estado, tipo, ct));
     }
 
     private static async Task<Ok<IdentidadDetalle>> Detalle(long id, Sesion s, ServicioIdentidad servicio, CancellationToken ct)
@@ -344,11 +344,25 @@ public sealed class ServicioIdentidad(Pg pg, IArchivos archivos, Configuracion c
         }
     }
 
-    public async Task<IReadOnlyList<IdentidadResumen>> Listar(Contexto ctx, string? buscar, CancellationToken ct)
+    /// <summary>#1089: los estados que filtra la lista del Gestor; <c>todas</c> son las que aún no se validan.</summary>
+    private static readonly string[] EstadosLista = ["por_revisar", "observada", "rechazada", "todas"];
+
+    public async Task<IReadOnlyList<IdentidadResumen>> Listar(Contexto ctx, string? buscar, string? estado, string? tipo, CancellationToken ct)
     {
+        var b = buscar?.Trim() is { Length: > 0 } t ? t : null;
+        // Sin filtro, lo que espera revisión; al buscar una cuenta, en cualquier estado (para validar en ventanilla).
+        var e = string.IsNullOrWhiteSpace(estado) ? (b is null ? "por_revisar" : "todas") : estado.Trim();
+        if (!EstadosLista.Contains(e))
+        {
+            throw new Validacion("estado", "Elige por revisar, corrección pedida, rechazadas o todas");
+        }
+        var p = string.IsNullOrWhiteSpace(tipo) ? null : tipo.Trim();
+        if (p is not (null or "fisica" or "moral"))
+        {
+            throw new Validacion("tipo", "Elige persona física o moral");
+        }
         await using var tx = await pg.Iniciar(ctx, ct);
-        var b = buscar?.Trim();
-        var l = await tx.IdentidadesPorValidar(string.IsNullOrEmpty(b) ? null : b, ct);
+        var l = await tx.IdentidadesPorValidar(b, e, p, ct);
         await tx.Confirmar(ct);
         return l;
     }
