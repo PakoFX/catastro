@@ -1,13 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link, createFileRoute, notFound } from '@tanstack/react-router'
-import { ArrowRight, FileText, MapPin } from 'lucide-react'
+import { createFileRoute, notFound } from '@tanstack/react-router'
+import { FileText, MapPin } from 'lucide-react'
 
-import { Button } from '@/components/ui/button'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { DocumentosDelCatalogo } from '@/components/servicios/DocumentosDelCatalogo'
 import { getTarifasVigentesQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
-import { accesoServicio, FICHAS_SERVICIOS, plazoTramite, tipoServicio } from '@/lib/fichas-servicios'
-import { formatoPesos } from '@/lib/formato'
+import { IniciarServicio } from '@/components/servicios/IniciarServicio'
+import { accesoServicio, FICHAS_SERVICIOS, plazoTramite, textoImporte, tipoServicio } from '@/lib/fichas-servicios'
 import { puedeAbrirServicio } from '@/lib/roles'
 import { consultaSesion } from '@/lib/sesion'
 
@@ -90,22 +89,14 @@ function DetalleServicio() {
             {!consulta && !pago && (
               <div>
                 <dt className="font-semibold">Tarifa vigente</dt>
-                <dd>{monto != null ? formatoPesos(monto) : tarifas.isPending ? 'Consultando tarifa…' : 'Importe no disponible'}</dd>
+                <dd>{textoImporte(tipo, monto, tarifas.isPending)}</dd>
               </div>
             )}
           </dl>
           {puedeIniciar && (
-            <Button asChild className="w-full">
-              {tipo === 'alta' || tipo === 'cambio_propietario' ? (
-                <Link to="/mis-predios" search={{ accion }}>{ficha.boton} <ArrowRight aria-hidden /></Link>
-              ) : pago ? (
-                <Link to="/recibos" search={{}}>{ficha.boton} <ArrowRight aria-hidden /></Link>
-              ) : (
-                <Link to="/mis-predios/tramites" search={{ tipo }}>
-                  {consulta ? 'Consultar recibos' : 'Solicitar trámite'} <ArrowRight aria-hidden />
-                </Link>
-              )}
-            </Button>
+            <IniciarServicio tipo={tipo} className="w-full">
+              {accion || pago ? ficha.boton : consulta ? 'Consultar recibos' : 'Solicitar trámite'}
+            </IniciarServicio>
           )}
         </aside>
       </div>

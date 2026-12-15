@@ -1,4 +1,5 @@
 import { tramitesCiudadanos } from '../src/lib/fichas-servicios'
+import { datosCuenta } from './datos-cuenta'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
@@ -154,7 +155,12 @@ test('#920 · portada y pie enlazan los ocho trámites', async ({ page, isMobile
   }
   await expect(fichas.getByRole('link', { name: 'Consultar recibos del predial' })).toBeVisible()
   await expect(fichas.getByRole('radio')).toHaveCount(0)
-  await expect(fichas.getByRole('link', { name: /Iniciar trámite/i })).toHaveCount(0)
+  // #1073: cada tarjeta lleva su botón para iniciar; sin sesión, la pantalla a la que lleva pide entrar.
+  await expect(fichas.getByRole('link', { name: /^Iniciar trámite/ })).toHaveCount(8)
+  await expect(fichas.getByRole('link', { name: 'Iniciar trámite de Fusión de predios' })).toHaveAttribute('href', '/mis-predios/tramites?tipo=fusion')
+  await expect(fichas.getByRole('link', { name: 'Iniciar trámite de Alta de predio' })).toHaveAttribute('href', '/mis-predios?accion=alta')
+  await expect(fichas.getByRole('article').filter({ hasText: 'Baja de predio' })).toContainText('Sin costo')
+  await expect(fichas.getByRole('article').filter({ hasText: 'Baja de predio' })).not.toContainText('Importe no disponible')
   expect(await fichas.evaluate((elemento) => elemento.scrollWidth <= elemento.clientWidth)).toBe(true)
   await fichas.getByRole('link', { name: 'Ver más sobre Fusión de predios' }).click()
   await expect(page.getByRole('heading', { name: 'Fusión de predios', level: 1 })).toBeVisible()
@@ -249,5 +255,28 @@ for (const [tipo, nombre, destino] of [
     await page.goto(`/servicios/${tipo}`)
     await expect(page.getByText(/Necesitas una cuenta con identidad confirmada/)).toBeVisible()
     await expect(page.getByRole('link', { name: nombre, exact: true })).toHaveAttribute('href', destino)
+  })
+}
+
+const ciudadanoPortada = { rol: 'CIU', nombre: 'Ana', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['predio:ver:propios', 'tramite:solicitar:propios'] }
+for (const caso of [
+  { nombre: 'sin identidad confirmada', probada: false, predios: [], motivo: 'Primero confirma tu identidad en «Mi identidad».' },
+  { nombre: 'sin predio vinculado', probada: true, predios: [], motivo: 'Primero vincula un predio a tu cuenta.' },
+] as const) {
+  test(`#1073 · ${caso.nombre}, el botón de iniciar se ve desactivado y dice por qué`, async ({ page }) => {
+    await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: ciudadanoPortada }))
+    await page.route('**/api/v1/cuentas/identidad', (r) => r.fulfill({ json: {
+      probada: caso.probada, tipo_persona: 'fisica', estado: caso.probada ? 'validada' : 'por_revisar', motivo: null, documentos: [], datos: datosCuenta,
+    } }))
+    await page.route('**/api/v1/predios/mios', (r) => r.fulfill({ json: caso.predios }))
+    await page.route('**/api/v1/tramites/mios?**', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+    await page.goto('/')
+    const ficha = page.getByRole('region', { name: 'Trámites en línea' }).getByRole('article').filter({ hasText: 'Subdivisión de predio' })
+    const boton = ficha.getByRole('button', { name: 'Iniciar trámite de Subdivisión de predio' })
+    await expect(boton).toBeDisabled()
+    await expect(boton).toHaveAccessibleDescription(caso.motivo)
+    // El alta no pide un predio vinculado.
+    const alta = page.getByRole('region', { name: 'Trámites en línea' }).getByRole('article').filter({ hasText: 'Alta de predio' })
+    if (caso.probada) await expect(alta.getByRole('link', { name: 'Iniciar trámite de Alta de predio' })).toBeVisible()
   })
 }
