@@ -68,26 +68,17 @@ export function FormularioVincular({
   }
 
   return (
-    <div className="flex flex-col gap-4">
-          <p className="text-b1 text-muted-foreground">
-            {!ajenos
-              ? 'Escribe tu CURP o RFC y copia el folio del último recibo predial de ese predio. Solo puedes vincular predios a tu nombre.'
-              : probada
-              ? 'Para el predio de otra persona: escribe su CURP o RFC y copia el folio de su último recibo predial. Lo verás cuando acepte desde su cuenta.'
-              : 'Escribe la CURP o el RFC del propietario y copia el folio del último recibo predial. Después elige «Vincular».'}
-          </p>
-        {probada === false && (
-          <p className="rounded-md border border-border bg-muted p-3 text-sd">
-            ¿No tienes el recibo? Valida tu identidad en{' '}
-            <Link to="/identidad" className="font-semibold underline">
-              Mi identidad
-            </Link>{' '}
-            y tus predios aparecerán solos, sin folio.
-          </p>
-        )}
+    <div className="grid gap-6 lg:grid-cols-2 lg:items-start lg:gap-10">
+      <div className="flex min-w-0 flex-col gap-4">
+        <p className="text-b1 text-muted-foreground">
+          {!ajenos
+            ? 'Escribe tu CURP o RFC y copia el folio del último recibo predial de ese predio. Solo puedes vincular predios a tu nombre.'
+            : probada
+            ? 'Para el predio de otra persona: escribe su CURP o RFC y copia el folio de su último recibo predial. Lo verás cuando acepte desde su cuenta.'
+            : 'Escribe la CURP o el RFC del propietario y copia el folio del último recibo predial. Después elige «Vincular».'}
+        </p>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
-            <ErrorFormulario mensaje={form.formState.errors.root?.message} />
             <Campo control={form.control} name="identificador" etiqueta={ajenos ? 'CURP o RFC del propietario' : 'Tu CURP o RFC'} autoComplete="off" className="uppercase" />
             <Campo
               control={form.control}
@@ -105,9 +96,23 @@ export function FormularioVincular({
                 Vincular
               </Button>
             </div>
+            {/* Junto al botón: no empuja el formulario ni queda fuera de la vista. */}
+            <ErrorFormulario mensaje={form.formState.errors.root?.message} className="min-h-0" />
           </form>
         </Form>
         <RevisionPorNombre folio={form.watch('folio_recibo')} abierto />
+      </div>
+      {/* En pantalla ancha, lo que ayuda a llenar el formulario va a su lado. */}
+      <div className="flex min-w-0 flex-col gap-4">
+        {probada === false && (
+          <p className="rounded-md border border-border bg-muted p-3 text-sd">
+            ¿No tienes el recibo? Valida tu identidad en{' '}
+            <Link to="/identidad" className="font-semibold underline">
+              Mi identidad
+            </Link>{' '}
+            y tus predios aparecerán solos, sin folio.
+          </p>
+        )}
         <PrediosSugeridos
           sugerencias={sugerencias.data?.data}
           cargando={sugerencias.isPending}
@@ -116,6 +121,7 @@ export function FormularioVincular({
             form.setFocus('folio_recibo')
           }}
         />
+      </div>
     </div>
   )
 }

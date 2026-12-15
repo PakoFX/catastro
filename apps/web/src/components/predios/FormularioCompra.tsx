@@ -46,13 +46,21 @@ export function FormularioCompra({
   }
 
   return (
-    <div className="flex flex-col gap-4">
-          <p className="text-b1 text-muted-foreground">
-            Confirma con el dueño que el predial esté pagado. Escribe la clave catastral, el motivo y el porcentaje que recibes. Si recibes menos del 100 %, escribe también la CURP o el RFC de quien transmite. Elige «Iniciar trámite» y sube en el expediente tu identificación y la escritura inscrita, la adjudicación o la sentencia, según el motivo. Un Gestor los revisa, realizas el pago y el dueño anterior tiene 15 días hábiles para oponerse antes de que el Director autorice.
-          </p>
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(18rem,2fr)] lg:items-start lg:gap-10">
+      {/* En pantalla ancha, los pasos del trámite van al lado del formulario; en el teléfono, primero. */}
+      <section aria-labelledby="pasos-cambio" className="rounded-xl bg-muted p-4 lg:order-last sm:p-5">
+        <h2 id="pasos-cambio" className="font-semibold">Cómo sigue</h2>
+        <ol className="mt-2 flex list-decimal flex-col gap-2 pl-5 text-sd">
+          <li>Confirma con el dueño que el predial esté pagado.</li>
+          <li>Escribe la clave catastral, el motivo y el porcentaje que recibes. Si recibes menos del 100 %, escribe también la CURP o el RFC de quien transmite.</li>
+          <li>Elige «Iniciar trámite» y sube en el expediente tu identificación y la escritura inscrita, la adjudicación o la sentencia, según el motivo.</li>
+          <li>Un Gestor revisa los documentos y realizas el pago.</li>
+          <li>El dueño anterior tiene 15 días hábiles para oponerse; después el Director autoriza.</li>
+        </ol>
+      </section>
+      <div className="min-w-0">
         <Form {...form}>
           <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
-            <ErrorFormulario mensaje={form.formState.errors.root?.message} />
             <Campo
               control={form.control}
               name="clave"
@@ -84,8 +92,11 @@ export function FormularioCompra({
                 Iniciar trámite
               </Button>
             </div>
+            {/* Junto al botón: no empuja el formulario ni queda fuera de la vista. */}
+            <ErrorFormulario mensaje={form.formState.errors.root?.message} className="min-h-0" />
           </form>
         </Form>
+      </div>
     </div>
   )
 }

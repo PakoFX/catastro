@@ -227,14 +227,10 @@ export function FormularioAlta({
 
   return (
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-4">
-            <p className="text-b1 text-muted-foreground">
-              Elige la colonia y marca el terreno en el mapa. Si no puedes ubicarlo, marca «No puedo marcarlo en el mapa». Después adjunta en el expediente de «Mis trámites» la identificación, el documento de propiedad y el croquis que se te indiquen.
-            </p>
-            {/* No se reserva lugar: el error raíz aparece arriba. */}
-            <ErrorFormulario mensaje={form.formState.errors.root?.message} className="min-h-0" />
-
-            <fieldset className="flex flex-col gap-2">
+          <form onSubmit={form.handleSubmit(enviar)} noValidate
+            className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(22rem,2fr)] lg:items-start lg:gap-8">
+            {/* El mapa se queda a la vista mientras se llena el domicilio. */}
+            <fieldset className="flex min-w-0 flex-col gap-2 lg:sticky lg:top-4">
               <legend className="mb-1 font-semibold">¿Dónde está tu terreno?</legend>
               <FormField
                 control={form.control}
@@ -274,6 +270,7 @@ export function FormularioAlta({
                             for (const c of CAMPOS_CALLE) form.setValue(c, null)
                           }}
                           caja={caja}
+                          alto="h-[60svh] min-h-80 lg:h-[max(28rem,calc(100dvh-17rem))]"
                         />
                       </FormControl>
                       <FormMessage />
@@ -285,6 +282,7 @@ export function FormularioAlta({
               <CampoCasilla control={form.control} name="sin_punto" etiqueta="No puedo marcarlo en el mapa" />
             </fieldset>
 
+            <div className="flex min-w-0 flex-col gap-6">
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-1 font-semibold">Domicilio</legend>
               {!sinPunto && punto ? (
@@ -307,7 +305,8 @@ export function FormularioAlta({
                   autoComplete="address-line1"
                 />
               )}
-              <div className="grid gap-2 sm:grid-cols-2">
+              {/* items-start: la columna del número exterior trae «Sin número» y es más alta; estirar la otra la bajaba. */}
+              <div className="grid items-start gap-2 sm:grid-cols-2">
                 <div className="flex flex-col gap-2">
                   {!sinNumero && <Campo control={form.control} name="numero" etiqueta="Número exterior" prefijo="#" autoComplete="off" />}
                   <CampoCasilla control={form.control} name="sin_numero" etiqueta="Sin número" />
@@ -341,6 +340,9 @@ export function FormularioAlta({
               />
             </fieldset>
 
+            <p className="text-sd text-muted-foreground">
+              Después adjunta en el expediente de «Mis trámites» la identificación, el documento de propiedad y el croquis que se te indiquen.
+            </p>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button type="button" variant="outline" onClick={onCancelar} disabled={form.formState.isSubmitting}>
                 Cancelar
@@ -348,6 +350,9 @@ export function FormularioAlta({
               <Button type="submit" disabled={form.formState.isSubmitting}>
                 Solicitar alta
               </Button>
+            </div>
+            {/* El error general sale junto al botón que se acaba de tocar: no empuja nada ni queda fuera de la vista. */}
+            <ErrorFormulario mensaje={form.formState.errors.root?.message} className="min-h-0" />
             </div>
           </form>
         </Form>

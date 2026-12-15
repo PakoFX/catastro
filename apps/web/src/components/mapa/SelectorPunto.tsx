@@ -14,16 +14,19 @@ export function SelectorPunto({
   value,
   onChange,
   caja,
+  alto = 'h-56',
   ...accesibilidad
 }: {
   value: Vertice | null
   onChange: (punto: Vertice | null) => void
   caja?: number[]
+  /** Clases de altura del mapa; por omisión 14 rem. */
+  alto?: string
   id?: string
   'aria-describedby'?: string
   'aria-invalid'?: boolean
 }) {
-  // Estado y no ref: dentro del diálogo el contenedor llega después del primer efecto. El ref va después de las
+  // Estado y no ref: el contenedor puede llegar después del primer efecto. El ref va después de las
   // props de FormControl, que también traen uno.
   const [nodo, setNodo] = useState<HTMLDivElement | null>(null)
   const marcador = useRef<maplibregl.Marker>(null)
@@ -43,7 +46,7 @@ export function SelectorPunto({
         center: CENTRO,
         zoom: 13,
         ...LIMITES,
-        scrollZoom: false,
+        // La rueda acerca el mapa, como en cualquier mapa: ya no va en un diálogo chico, tiene su pantalla.
         attributionControl: { compact: true },
       })
     } catch {
@@ -51,7 +54,7 @@ export function SelectorPunto({
       return
     }
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
-    // #523: en este mapa de 224 px los créditos tapan la mitad; se pliegan siempre.
+    // #523: en el teléfono los créditos tapan buena parte del mapa; se pliegan siempre.
     plegarCreditos(m, Infinity)
     m.on('style.load', () => setMapa(m))
     m.on('click', ({ lngLat }) => {
@@ -94,7 +97,7 @@ export function SelectorPunto({
 
   return (
     <>
-      <div className="relative h-56 overflow-hidden rounded-md border bg-muted">
+      <div className={`relative ${alto} overflow-hidden rounded-md border bg-muted`}>
         <div {...accesibilidad} ref={setNodo} className="size-full" role="region" aria-label="Mapa para marcar tu terreno" />
         {sinMapa && <p role="status" className="absolute inset-0 grid place-items-center p-4 text-center text-sd">El mapa no está disponible.</p>}
       </div>
