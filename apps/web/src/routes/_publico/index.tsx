@@ -1,11 +1,14 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { ArrowRight } from 'lucide-react'
 
 import { PasosCuenta } from '@/components/acceso/PasosCuenta'
 import { PasosTramite } from '@/components/inicio/PasosTramite'
 import { Portada } from '@/components/inicio/Portada'
-import { ServiciosDelPredio } from '@/components/inicio/ServiciosDelPredio'
+import { GrupoTramites } from '@/components/inicio/ServiciosDelPredio'
 import { VerificarFolio } from '@/components/inicio/VerificarFolio'
 import { Contenedor } from '@/components/marco/Contenedor'
+import { Button } from '@/components/ui/button'
+import { tramitesPrincipales } from '@/lib/fichas-servicios'
 
 export const Route = createFileRoute('/_publico/')({ component: Inicio })
 
@@ -18,7 +21,11 @@ function Inicio() {
         <section aria-labelledby="tramites" className="flex flex-col gap-6 lg:gap-8">
           <h2 id="tramites" className="text-sh1">Trámites en línea</h2>
           <PasosCuenta />
-          <ServiciosDelPredio />
+          {/* Solo los más solicitados; los demás están en «Ver todos los trámites». */}
+          <GrupoTramites nombre="Los más solicitados" tipos={tramitesPrincipales} />
+          <Button asChild className="self-center">
+            <Link to="/tramites">Ver todos los trámites<ArrowRight aria-hidden className="size-5" /></Link>
+          </Button>
         </section>
         <PasosTramite />
         <VerificarFolio />
