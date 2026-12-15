@@ -43,7 +43,8 @@ export function Encabezado() {
   })
 
   return (
-    <header className="relative z-10 bg-card text-ink dark:text-card-foreground">
+    // #1074: fijo arriba al bajar, para buscar (la lupa) y cambiar de sección desde cualquier parte de la página.
+    <header className="sticky top-0 z-30 bg-card text-ink dark:text-card-foreground">
       <div className="bg-card">
         {/* #773, #957: logotipo y cuenta siempre en el mismo renglón, la cuenta pegada a la derecha. Hasta tableta los enlaces van en una tira
             debajo que se desliza de lado; en escritorio, entre el logotipo y la cuenta, sin empujarla. */}
