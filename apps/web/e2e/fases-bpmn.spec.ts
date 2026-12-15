@@ -32,7 +32,7 @@ const caso = {
   causa_baja: null,
   falta_aceptar: false,
   visitas: [],
-  tipos_documento: [{ clave: 'CROQUIS', nombre: 'Croquis' }],
+  tipos_documento: [{ clave: 'CROQUIS', nombre: 'Croquis de localización del predio municipal, ejido o institución pública' }],
 }
 
 test('RF-CAS-01/02 · el Gestor toma el caso y pide un documento', async ({ page }) => {
@@ -52,6 +52,9 @@ test('RF-CAS-01/02 · el Gestor toma el caso y pide un documento', async ({ page
   await page.getByRole('button', { name: 'Pedir documento' }).click()
   await page.getByRole('combobox', { name: 'Documento' }).click()
   await page.getByRole('option', { name: 'Croquis' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Pedir un documento' })
+  expect(await dialogo.evaluate((nodo) => nodo.scrollWidth <= nodo.clientWidth)).toBe(true)
+  await expect(dialogo.getByRole('button', { name: 'Pedir', exact: true })).toBeInViewport()
   await page.getByLabel('Para qué se necesita').fill('Para ubicarlo')
   await page.getByRole('button', { name: 'Pedir', exact: true }).click()
   await expect(page.getByText('Documento pedido')).toBeVisible()

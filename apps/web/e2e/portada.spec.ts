@@ -10,6 +10,7 @@ test('Con sesión, la imagen de Inicio se ajusta al contenido de bienvenida', as
 
   await expect(page.getByRole('contentinfo').locator('a[href^="/servicios/"]')).toHaveCount(8)
   const portada = page.getByRole('region', { name: 'BIENVENIDO, Ana' })
+  await expect(portada.getByRole('searchbox')).toHaveAttribute('placeholder', '¿Qué quieres hacer hoy, Ana?')
   await expect(portada.getByRole('link', { name: 'Ir a mis predios' })).toBeVisible()
   const borde = (await portada.boundingBox())!
   const boton = (await portada.getByRole('link', { name: 'Ir a mis predios' }).boundingBox())!
@@ -44,7 +45,7 @@ test('Ayuda está en un botón fijo fuera del encabezado', async ({ page }) => {
   expect((await correo.boundingBox())?.width).toBe((await telefono.boundingBox())?.width)
 })
 
-test('#982 · Accesibilidad flota sobre Ayuda, abre con teclado y conserva las preferencias', async ({ page }, testInfo) => {
+test('#982 · Accesibilidad flota a la izquierda, abre con teclado y conserva las preferencias', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: testInfo.project.name === 'telefono' ? 360 : 1280, height: 800 })
   await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({ status: 401 }))
   await page.goto('/')
@@ -57,8 +58,8 @@ test('#982 · Accesibilidad flota sobre Ayuda, abre con teclado y conserva las p
   await expect(acceso).toBeInViewport({ ratio: 1 })
   const caja = (await acceso.boundingBox())!
   const cajaAyuda = (await ayuda.boundingBox())!
-  expect(caja.y + caja.height).toBeLessThan(cajaAyuda.y)
-  expect(caja.x + caja.width).toBeCloseTo(cajaAyuda.x + cajaAyuda.width)
+  expect(caja.x + caja.width).toBeLessThan(cajaAyuda.x)
+  expect(caja.x).toBeLessThanOrEqual(24)
 
   await acceso.press('Enter')
   await expect(acceso).toHaveAttribute('aria-expanded', 'true')

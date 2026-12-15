@@ -47,7 +47,7 @@ export function LineaTiempo({ pasos }: { pasos: PasoHistorial[] }) {
               <p className="text-sd text-muted-foreground">{formatoFecha(p.fecha)}</p>
               {/* Siempre presente («—» sin dato) para que la línea del tiempo no brinque cuando llega. */}
               <p className="text-sd text-muted-foreground">{p.quien ? `por ${p.quien}` : '—'}</p>
-              {p.motivo && <p className="mt-1 wrap-anywhere text-sd">{p.motivo}</p>}
+              {p.motivo && <p className="mt-1 whitespace-pre-line wrap-anywhere text-sd">{p.motivo}</p>}
             </div>
           </li>
         ))}

@@ -22,7 +22,7 @@ export function AcuseRecibo({ folio }: { folio: string }) {
   const sinAcuse = !listo && acuse.errorUpdateCount >= INTENTOS
 
   return (
-    <Button variant="outline" asChild={listo} disabled={!listo}>
+    <Button className="h-auto min-h-12 max-w-full self-start whitespace-normal" variant="outline" asChild={listo} disabled={!listo}>
       {listo ? (
         <a href={`/api/v1/tramites/${encodeURIComponent(folio)}/acuse/pdf`} target="_blank" rel="noreferrer">
           <FileCheck aria-hidden /> Descargar acuse de recibo

@@ -24,7 +24,7 @@ export function BotonAccesibilidad() {
         </Button>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content side="top" align="end" sideOffset={8} collisionPadding={8}
+        <Popover.Content side="top" align="start" sideOffset={8} collisionPadding={8}
           className="z-40 grid max-h-(--radix-popover-content-available-height) w-72 max-w-(--radix-popover-content-available-width) gap-2 overflow-y-auto rounded-lg border border-border bg-popover p-3 text-popover-foreground shadow-lg">
           <Popover.Title className="px-3 text-sh1">Accesibilidad</Popover.Title>
           <div role="group" aria-label="Tamaño del texto" className="grid gap-1">

@@ -35,12 +35,14 @@ const esquema = z.object({
  * (/mis-predios/vincular).
  */
 export function FormularioVincular({
+  identificadorPropio,
   probada,
   ajenos = false,
   onVinculado,
   onEnviada,
   onCancelar,
 }: {
+  identificadorPropio?: string | null
   probada?: boolean
   ajenos?: boolean
   onVinculado: (predio: MiPredioOutput) => Promise<void>
@@ -50,7 +52,7 @@ export function FormularioVincular({
 }) {
   const vincular = useVincular()
   const sugerencias = useSugerenciasVinculacion()
-  const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { identificador: '', folio_recibo: '' } })
+  const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { identificador: identificadorPropio ?? '', folio_recibo: '' } })
 
   async function enviar({ identificador, folio_recibo }: z.output<typeof esquema>) {
     const persona = identificador.length === 18 ? { curp: identificador } : { rfc: identificador }
@@ -71,7 +73,7 @@ export function FormularioVincular({
     <div className="grid gap-6 lg:grid-cols-2 lg:items-start lg:gap-10">
       <div className="flex min-w-0 flex-col gap-4">
         <p className="text-b1 text-muted-foreground">
-          {!ajenos
+          {identificadorPropio ? 'Tu identificador ya está completo. Copia el folio del último recibo predial. Solo puedes vincular predios a tu nombre.' : !ajenos
             ? 'Escribe tu CURP o RFC y copia el folio del último recibo predial de ese predio. Solo puedes vincular predios a tu nombre.'
             : probada
             ? 'Para el predio de otra persona: escribe su CURP o RFC y copia el folio de su último recibo predial. Lo verás cuando acepte desde su cuenta.'

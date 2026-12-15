@@ -50,7 +50,7 @@ export function EnviarARevision({
   const listo = completo && !porAceptar
   return (
     <div className={cn('flex flex-col gap-2 rounded-md p-3', listo ? 'bg-primary/10 inset-ring-2 inset-ring-primary' : 'inset-ring inset-ring-border')}>
-      <p role="status" className={cn('min-h-[3lh] text-b1', listo ? 'font-semibold text-foreground' : 'text-muted-foreground')}>
+      <p role="status" className={cn('min-h-[3lh] text-b1 md:min-h-[2lh]', listo ? 'font-semibold text-foreground' : 'text-muted-foreground')}>
         {!completo
           ? corrige ? 'Corrige los documentos que se indican para poder enviarlos.' : 'Sube los documentos obligatorios para poder enviarlo.'
           : porAceptar
@@ -59,7 +59,7 @@ export function EnviarARevision({
               ? 'Tu solicitud está lista. No hay documentos que revisar: al enviarla sigue el pago o, si tu predio es exento, la firma.'
               : `${corrige ? 'Tus correcciones están listas para enviar.' : 'Tu expediente está listo para enviar.'}${faltanOpcionales ? ' Si necesitas un opcional, súbelo antes de enviar.' : ''}`}
       </p>
-      <Button className="w-full sm:w-auto sm:self-end" disabled={!completo || porAceptar || enviar.isPending} onClick={() => void alEnviar()}>
+      <Button className="h-auto min-h-12 w-full whitespace-normal sm:w-auto sm:self-start" disabled={!completo || porAceptar || enviar.isPending} onClick={() => void alEnviar()}>
         <Send aria-hidden /> {enviar.isPending ? 'Enviando…' : sinDocumentos ? 'Enviar solicitud' : 'Enviar a revisión'}
       </Button>
     </div>

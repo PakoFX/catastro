@@ -113,6 +113,8 @@ test('La campanita del Gestor abre el expediente corregido', async ({ page }) =>
   await page.goto('/personal')
   await page.getByRole('button', { name: /Notificaciones, hay documentos corregidos/ }).click()
   const lista = page.getByRole('dialog', { name: 'Notificaciones' })
+  await lista.getByRole('button', { name: /^Trámites \(/ }).click()
+  await expect(lista.getByRole('button', { name: /^Trámites \(/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(lista).not.toHaveAttribute('aria-modal', 'true')
   await expect(page.getByRole('navigation', { name: 'Secciones' })).toBeVisible()
   await lista.getByRole('link', { name: new RegExp(`Documentos corregidos · ${FOLIO}`) }).click()

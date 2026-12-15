@@ -25,7 +25,7 @@ export function Requisitos({
         return (
           <li key={r.clave} className="flex flex-wrap items-start gap-3 py-3">
             <FileText className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
-            <div className="min-w-48 flex-1">
+            <div className="min-w-[min(100%,12rem)] flex-1 wrap-anywhere">
               <p className="text-b1">
                 {r.nombre}
                 {!r.obligatorio && <span className="text-muted-foreground"> (opcional)</span>}
@@ -56,14 +56,14 @@ export function Requisitos({
                 </p>
               )}
             </div>
-            <div className="flex flex-wrap items-center justify-end gap-2">
+            <div className="flex max-w-full flex-wrap items-center justify-end gap-2">
               {estado ? (
                 <Chip tono={estado.tono} tamano="chico">
                   {estado.etiqueta}
                 </Chip>
               ) : (
                 <Chip tono={r.obligatorio ? 'aviso' : 'neutro'} tamano="chico">
-                  {r.obligatorio ? 'Falta' : 'Opcional'}
+                  {r.obligatorio ? 'Falta anexar' : 'Opcional · sin anexar'}
                 </Chip>
               )}
               {acciones?.(r)}

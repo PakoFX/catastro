@@ -24,7 +24,7 @@ function PaginaVincular() {
   const queryClient = useQueryClient()
   const { sesion } = Route.useRouteContext()
   // #855: con la identidad probada, los predios del padrón a su nombre ya aparecen solos.
-  const probada = useQuery(getMiIdentidadQueryOptions()).data?.data.probada
+  const identidad = useQuery(getMiIdentidadQueryOptions()).data?.data
 
   async function vinculado(p: MiPredioOutput) {
     // Vincular puede probar la identidad: sin refrescarla, el aviso «valida tu identidad» se quedaba hasta recargar.
@@ -37,7 +37,7 @@ function PaginaVincular() {
   return (
     <PaginaAccionPredio titulo="Vincular un predio"
       descripcion="Agrega a tu cuenta un predio que ya está en el padrón, con la CURP o el RFC del propietario y el folio de su último recibo predial.">
-      <FormularioVincular probada={probada} ajenos={sesion.rol === 'MOR'}
+      <FormularioVincular probada={identidad?.probada} identificadorPropio={sesion.rol === 'CIU' ? identidad?.datos?.curp || identidad?.datos?.rfc : undefined} ajenos={sesion.rol === 'MOR'}
         onVinculado={vinculado}
         onEnviada={() => navegar({ to: '/mis-predios' })}
         onCancelar={() => navegar({ to: '/mis-predios' })} />

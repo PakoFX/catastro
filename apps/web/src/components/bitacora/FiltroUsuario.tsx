@@ -44,7 +44,7 @@ export function FiltroUsuario({ onCambiar }: { onCambiar: (usuario?: number) => 
   )
 }
 
-/** El filtro activo, con su botón para quitarlo. Reserva su renglón aunque no haya filtro (cero brincos). */
+/** El filtro activo, con su botón para quitarlo. */
 export function AvisoUsuario({ usuario, onQuitar }: { usuario?: number; onQuitar: () => void }) {
   // El Director lee la bitácora pero no administra usuarios: sin el detalle, se muestra el número.
   const detalle = useQuery({ ...getDetalleUsuarioQueryOptions(usuario ?? 0), enabled: !!usuario, retry: false })

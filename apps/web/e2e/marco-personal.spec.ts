@@ -72,7 +72,7 @@ test('#323, #686, #982 · Ayuda y Accesibilidad flotan en el backoffice', async 
   await expect(flotantes).toHaveCSS('right', margen)
   await expect(flotantes).toHaveCSS('bottom', margen)
   const caja = (await acceso.boundingBox())!
-  expect(caja.y + caja.height).toBeLessThan((await ayuda.boundingBox())!.y)
+  expect(caja.x + caja.width).toBeLessThan((await ayuda.boundingBox())!.x)
   await acceso.click()
   const opciones = page.getByRole('dialog', { name: 'Accesibilidad' })
   await opciones.getByRole('button', { name: 'Agrandar texto' }).click()

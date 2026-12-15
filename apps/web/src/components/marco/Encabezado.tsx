@@ -27,6 +27,7 @@ export function Encabezado() {
   const vePredios = sesion && tieneAlgunPermiso(sesion, PERMISOS_MIS_PREDIOS)
   const veTramites = sesion && tieneAlgunPermiso(sesion, PERMISOS_MIS_TRAMITES)
   const navega = !sinIdentidad
+  const inicio = !!useMatch({ from: '/_publico/', shouldThrow: false })
   const verificando = !!useMatch({ from: '/_publico/segundo-factor', shouldThrow: false })
   const navegar = useNavigate()
   const cerrar = useCerrarSesion({
@@ -68,8 +69,8 @@ export function Encabezado() {
             {personal && !verificando && <Button asChild className="shrink-0"><Link to="/personal">Ir al backoffice</Link></Button>}
           </nav>
           {!(personal && !verificando) && (
-            <div className="ml-auto flex min-w-0 flex-1 items-center justify-end lg:ml-0 lg:flex-none lg:shrink-0">
-              {!verificando && navega && <Buscador />}
+            <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-2 sm:gap-3 lg:ml-0 lg:flex-none lg:shrink-0">
+              {!inicio && !verificando && navega && <Buscador />}
               {sesion && verificando ? (
                 <Button onClick={() => cerrar.mutate()} disabled={cerrar.isPending}>
                   Cancelar inicio de sesión

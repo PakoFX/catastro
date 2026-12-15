@@ -25,6 +25,7 @@ public sealed partial class EmisorAcuses(PgSistema pg, IFirmador firmador, IArch
         var ctx = Contexto.Sistema();
         DatosAcuse datos;
         IReadOnlyList<Requisito> requisitos;
+        IReadOnlyList<DocumentoExpediente> vigentes;
         (short Id, UsuarioId Titular) llave;
         await using (var tx = await pg.Iniciar(ctx, ct))
         {
@@ -33,7 +34,7 @@ public sealed partial class EmisorAcuses(PgSistema pg, IFirmador firmador, IArch
                 return ya;
             }
             datos = await tx.DatosAcuse(tramite, ct) ?? throw new NoEncontrado("trámite");
-            (requisitos, _) = await tx.Expediente(datos.TramiteFolio, ct);
+            (requisitos, vigentes) = await tx.Expediente(datos.TramiteFolio, ct);
             llave = await tx.LlaveVigente(firmador.Kid, ct) ?? throw new ErrorInfra($"la llave {firmador.Kid} no está vigente en seguridad.llave_firma");
             await tx.Confirmar(ct);
         }
@@ -41,7 +42,7 @@ public sealed partial class EmisorAcuses(PgSistema pg, IFirmador firmador, IArch
         var folio = Acuses.Folio(datos.TramiteFolio);
         var uuid = Guid.CreateVersion7();
         var url = $"{config.UrlPublica.TrimEnd('/')}/v/{uuid}";
-        var bytes = await typst.Acuse(Formato(datos, requisitos, folio, url, firmador.Kid), ct);
+        var bytes = await typst.Acuse(Formato(datos, requisitos, folio, url, firmador.Kid, vigentes), ct);
         var sha = SHA256.HashData(bytes);
         var carga = new CargaFirmada(uuid, "acuse", folio, datos.Clave, Convert.ToHexStringLower(sha), null, firmador.Kid);
         var firma = await firmador.Firmar(carga.Canonica(), ct);
@@ -60,7 +61,7 @@ public sealed partial class EmisorAcuses(PgSistema pg, IFirmador firmador, IArch
     }
 
     /// <summary>Lo que imprime <c>acuse.typ</c>, todo ya en texto.</summary>
-    internal static JsonObject Formato(DatosAcuse d, IReadOnlyList<Requisito> requisitos, string folio, string url, string kid)
+    internal static JsonObject Formato(DatosAcuse d, IReadOnlyList<Requisito> requisitos, string folio, string url, string kid, IReadOnlyList<DocumentoExpediente>? vigentes = null)
     {
         ArgumentNullException.ThrowIfNull(d);
         ArgumentNullException.ThrowIfNull(requisitos);
@@ -82,6 +83,15 @@ public sealed partial class EmisorAcuses(PgSistema pg, IFirmador firmador, IArch
             ["requisitos"] = new JsonArray([.. requisitos.Select(r => (JsonNode)new JsonObject
             {
                 ["nombre"] = r.Nombre,
+                ["estado"] = vigentes?.FirstOrDefault(doc => doc.Clave == r.Clave)?.Estado switch
+                {
+                    null => "Sin anexar",
+                    EstadoDocumento.Pendiente => "Anexado, sin enviar",
+                    EstadoDocumento.Rechazado => "Rechazado",
+                    EstadoDocumento.Vencido => "Vencido",
+                    EstadoDocumento.AprobadoAutomatico or EstadoDocumento.AprobadoManual => "Aprobado",
+                    _ => "En revisión",
+                },
                 ["se_pide"] = r.Obligatorio ? "Obligatorio" : r.Condicion is { Length: > 0 } c ? $"Opcional: {c}" : "Opcional",
             })]),
             ["url_verificacion"] = url,
