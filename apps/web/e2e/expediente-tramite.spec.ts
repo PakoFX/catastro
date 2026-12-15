@@ -195,6 +195,14 @@ test('DIO-11 · RF-DOC-01 · con lo obligatorio completo sube la carta poder y l
   await expect(enviar).toBeDisabled()
   await expect(page.getByText('Movimiento anterior 20')).toBeVisible()
   expect((await enviar.boundingBox())!.y).toBeLessThan((await expediente.boundingBox())!.y)
+  // #1048: en escritorio, arriba a la derecha, sobre el Historial y en su misma columna.
+  if (page.viewportSize()!.width >= 768) {
+    const historial = (await page.getByRole('heading', { name: 'Historial', exact: true }).boundingBox())!
+    const boton = (await enviar.boundingBox())!
+    expect(boton.y).toBeLessThan(historial.y)
+    expect(boton.x).toBeGreaterThanOrEqual(historial.x - 24)
+    expect(boton.x).toBeGreaterThan((await expediente.boundingBox())!.x + 200)
+  }
 
   // Completar lo obligatorio activa el botón y cambia el aviso sin mover nada de la columna ni sacar el trámite de «Recibido».
   await sinBrincos(page, { aviso, expediente }, async () => {
