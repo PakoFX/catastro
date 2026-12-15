@@ -76,7 +76,7 @@ test('si se canceló el recibo oficial, el ciudadano lo ve en el botón del reci
   }
   await simularApi(page, folio, 'cedula', 'por_autorizar', { status: 200, json: pagado })
   await page.goto(`/mis-tramites/${folio}`)
-  await expect(page.getByRole('link', { name: /Recibo oficial REC-2026-0000451 · cancelado/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Descargar recibo oficial (PDF) · cancelado' })).toHaveAttribute('download', 'REC-2026-0000451.pdf')
 })
 
 test('#693 · el expediente rechazado conserva sus pagos y el estado de cada devolución', async ({ page }) => {

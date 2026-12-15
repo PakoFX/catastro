@@ -71,6 +71,41 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         return (ca, folio, predioId);
     }
 
+    [Fact]
+    public async Task Rf_Pag_01_SubdivisionMuestraElPrecioPorLoteDeLaTarifaDeLaOrden()
+    {
+        var (cliente, usuario) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        using var ca = cliente;
+        var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(usuario));
+        await Escenario.AsignarClave(predioId);
+        var (estado, tramite) = await Post(ca, "/api/v1/tramites/movimiento", new { tipo = "subdivision", predios = new[] { predio } });
+        Assert.Equal(HttpStatusCode.Created, estado);
+        var folio = tramite.GetProperty("folio").GetString()!;
+        var concepto = $"Subdivisión por lote {Nueva()}";
+        await using var bd = Dueno();
+        var historica = await bd.ExecuteScalarAsync<long>(
+            """
+            INSERT INTO catalogo.tarifa (tipo_tramite, concepto, monto, vigencia)
+            VALUES ('subdivision', @concepto, 237.50, daterange(catalogo.hoy() - 1, catalogo.hoy()))
+            RETURNING tarifa_id
+            """, new { concepto });
+        var sistema = api.Services.GetRequiredService<PgSistema>();
+        await using (var tx = await sistema.Iniciar(Contexto.Sistema()))
+        {
+            var t = await tx.TramiteParaActualizar(folio) ?? throw new InvalidOperationException("Falta la subdivisión de prueba");
+            var renglones = Cobro.Renglones([new Concepto(historica, concepto, Dinero.Nuevo(237.50m), "MXN")], [new(historica, 2)]);
+            await tx.CrearOrden(t.Id, renglones, Cobro.MontoOrden(renglones), DateTimeOffset.UtcNow.AddHours(1));
+            await tx.Confirmar();
+        }
+        var (estadoPago, pago) = await Get(ca, $"/api/v1/tramites/{folio}/pago");
+        Assert.Equal(HttpStatusCode.OK, estadoPago);
+        var renglon = Assert.Single(pago.GetProperty("conceptos").EnumerateArray());
+        Assert.Equal($"{concepto} × 2", renglon.GetProperty("descripcion").GetString());
+        Assert.Equal("237.50", renglon.GetProperty("precio_por_lote").GetString());
+        Assert.Equal("475.00", renglon.GetProperty("monto").GetString());
+        Assert.Equal("475.00", pago.GetProperty("monto").GetString());
+    }
+
     [Theory]
     [InlineData(2, false)] // Bimestres 30 y actual, ambos cobrables.
     [InlineData(1, true)] // Bimestre 31, ya prescrito.
@@ -1708,22 +1743,46 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var segundoPdf = Encoding.ASCII.GetBytes("%PDF-1.7\n% segundo recibo de prueba\n");
         await archivos.Guardar(llave, "application/pdf", segundoPdf);
         await using var c = Dueno();
+        var fechaPago = new DateTimeOffset(2026, 11, 16, 21, 39, 3, TimeSpan.Zero);
+        var segundoPago = await c.QuerySingleAsync<long>(
+            """
+            WITH orden AS (
+                INSERT INTO pagos.orden_pago (tramite_id, order_id, monto, fecha_limite, estado)
+                SELECT tramite_id, @cargo, 25, now() + interval '1 day', 'pagada'
+                  FROM tramites.tramite WHERE folio = @folio RETURNING orden_pago_id
+            )
+            INSERT INTO pagos.pago (orden_pago_id, openpay_id, metodo, estado, monto, completado_en)
+            SELECT orden_pago_id, @cargo, 'store', 'completed', 25, @fechaPago FROM orden RETURNING pago_id
+            """,
+            new { folio, cargo, fechaPago });
+        await c.ExecuteAsync(
+            """
+            INSERT INTO pagos.pago (orden_pago_id, openpay_id, metodo, estado, monto, completado_en)
+            SELECT orden_pago_id, @duplicado, 'card', 'completed', monto, @fechaPago + interval '1 minute'
+              FROM pagos.pago WHERE pago_id = @segundoPago
+            """,
+            new { segundoPago, fechaPago, duplicado = Nueva() });
+        var rutaPago = $"/api/v1/tramites/{folio}/pago";
+        var (estadoPago, pago) = await Get(ca, rutaPago);
+        Assert.Equal(HttpStatusCode.OK, estadoPago);
+        Assert.Equal(primero.Folio, pago.GetProperty("recibo").GetProperty("folio").GetString());
+        var confirmacion = pago.GetProperty("confirmacion");
+        Assert.Equal("store", confirmacion.GetProperty("metodo").GetString());
+        Assert.Equal("25.00", confirmacion.GetProperty("monto").GetString());
+        Assert.Equal(fechaPago, confirmacion.GetProperty("completado_en").GetDateTimeOffset());
+        Assert.Equal(JsonValueKind.Null, confirmacion.GetProperty("recibo").ValueKind);
+
         var segundo = await c.QuerySingleAsync<string>(
             """
-            WITH tramite AS (SELECT tramite_id, solicitante_id FROM tramites.tramite WHERE folio = @folio),
-            orden AS (
-                INSERT INTO pagos.orden_pago (tramite_id, order_id, monto, fecha_limite, estado)
-                SELECT tramite_id, @cargo, 25, now() + interval '1 day', 'pagada' FROM tramite RETURNING orden_pago_id
-            ), cargo AS (
-                INSERT INTO pagos.pago (orden_pago_id, openpay_id, metodo, estado, monto, completado_en)
-                SELECT orden_pago_id, @cargo, 'store', 'completed', 25, now() FROM orden RETURNING pago_id
-            )
             INSERT INTO pagos.recibo_oficial (pago_id, tipo_recibo, firma_autoridad, pdf_storage_key,
                                              cancelado_en, cancelado_por, motivo_cancelacion)
-            SELECT pago_id, 'Derechos catastrales', 'Prueba', @llave, now(), solicitante_id, 'Cancelación de prueba'
-              FROM cargo CROSS JOIN tramite RETURNING folio
+            SELECT @segundoPago, 'Derechos catastrales', 'Prueba', @llave, now(), solicitante_id, 'Cancelación de prueba'
+              FROM tramites.tramite WHERE folio = @folio RETURNING folio
             """,
-            new { folio, cargo, llave });
+            new { folio, segundoPago, llave });
+        var reciboConfirmado = (await Get(ca, rutaPago)).Item2.GetProperty("confirmacion").GetProperty("recibo");
+        Assert.Equal(segundo, reciboConfirmado.GetProperty("folio").GetString());
+        Assert.True(reciboConfirmado.GetProperty("cancelado").GetBoolean());
 
         (estado, lista) = await Get(ca, ruta);
         Assert.Equal(HttpStatusCode.OK, estado);

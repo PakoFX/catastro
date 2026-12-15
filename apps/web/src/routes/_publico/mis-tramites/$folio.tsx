@@ -1,7 +1,8 @@
 import { RequiereIdentidad } from '@/components/acceso/IdentidadPrimero'
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, useLocation } from '@tanstack/react-router'
+import { useEffect } from 'react'
 
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { PanelPago } from '@/components/pagos/PanelPago'
@@ -54,6 +55,15 @@ function MiTramite() {
   const t = detalle.data?.data
   const consultaTarifas = vePagos && t?.estado !== 'rechazado'
   const tarifas = useQuery({ ...getTarifasVigentesQueryOptions(), enabled: consultaTarifas })
+  const hash = useLocation({ select: (location) => location.hash })
+  const expedienteVisible = !!t && (!consultaTarifas || !tarifas.isPending)
+  const datosCasoVisibles = !!caso?.visitas.length
+  useEffect(() => {
+    // El destino puede montarse después de que el router navegue al expediente.
+    if (!expedienteVisible || (hash !== 'documento-emitido' && hash !== 'datos-del-tramite')) return
+    if (hash === 'datos-del-tramite' && !datosCasoVisibles) return
+    document.getElementById(hash)?.scrollIntoView()
+  }, [hash, expedienteVisible, datosCasoVisibles])
   const recibos = useQuery(getRecibosTramiteQueryOptions(folio, {
     query: {
       enabled: vePagos && !!t,
@@ -121,13 +131,14 @@ function MiTramite() {
           {vePagos && ['por_pagar', 'pagado', 'por_autorizar', 'emitido'].includes(t.estado) && cobrable(t.tipo) && (
             <PanelPago
               folio={folio}
-              tipoTramite={t.tipo}
               puedePagar={puedePagar && (t.estado === 'por_pagar' || (t.tipo === 'alta' && t.estado === 'por_autorizar'))}
               foliosListados={recibos.isSuccess ? recibos.data.map((r) => r.folio) : undefined}
             />
           )}
           {vePagos && <RecibosDelTramite folio={folio} consulta={recibos} />}
-          <DatosCaso folio={folio} />
+          <div id="datos-del-tramite" className="scroll-mt-24 empty:hidden">
+            <DatosCaso folio={folio} />
+          </div>
           {t.tipo === 'no_adeudo' && t.estado === 'recibido' && <AceptarConstancia folio={folio} onAceptada={actualizar} />}
           <CancelarTramite tramite={t} onCancelado={actualizar} />
         </FichaTramite>

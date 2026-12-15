@@ -12,10 +12,10 @@ import { PagoConfirmado } from './PagoConfirmado'
 import { usePagoTramite } from './usePagoTramite'
 
 /** Resumen del pago en el expediente: cuánto, si ya se pagó (con su recibo) y el acceso a la página de pago. */
-export function PanelPago({ folio, tipoTramite, puedePagar, foliosListados }: {
-  folio: string; tipoTramite: string; puedePagar: boolean; foliosListados?: readonly string[]
+export function PanelPago({ folio, puedePagar, foliosListados }: {
+  folio: string; puedePagar: boolean; foliosListados?: readonly string[]
 }) {
-  const { pago, esperaAgotada, volverAConsultar } = usePagoTramite(folio)
+  const { pago, recibo, esperaAgotada, volverAConsultar } = usePagoTramite(folio)
   const p = pago.data?.data
 
   // Un movimiento anterior a los cobros (o sin cobros autorizados) no tiene nada que pagar.
@@ -40,28 +40,30 @@ export function PanelPago({ folio, tipoTramite, puedePagar, foliosListados }: {
   const pagada = p.orden?.estado === 'pagada'
   return (
     <Panel titulo="Pago">
-      {!pagada && <ExplicacionCobro texto={p.explicacion} />}
-      <p className="flex justify-between gap-4 font-semibold">
-        <span>Total</span>
-        <span className="text-sh1">{formatoPesos(p.monto)}</span>
-      </p>
       {pagada ? (
         <PagoConfirmado
           folio={folio}
-          tipoTramite={tipoTramite}
-          recibo={p.recibo}
-          reciboEnLista={!!p.recibo && foliosListados?.includes(p.recibo.folio)}
+          pago={p}
+          recibo={recibo}
+          reciboEnLista={!!recibo && foliosListados?.includes(recibo.folio)}
           esperaAgotada={esperaAgotada}
           onVolverAConsultar={volverAConsultar}
         />
       ) : (
-        puedePagar && (
-          <Button asChild className="self-start">
-            <Link to="/mis-tramites/$folio/pago" params={{ folio }}>
-              <Lock aria-hidden /> {p.cargos.length ? 'Continuar con el pago' : `Pagar ${formatoPesos(p.monto)}`}
-            </Link>
-          </Button>
-        )
+        <>
+          <ExplicacionCobro texto={p.explicacion} />
+          <p className="flex justify-between gap-4 font-semibold">
+            <span>Total</span>
+            <span className="text-sh1">{formatoPesos(p.monto)}</span>
+          </p>
+          {puedePagar && (
+            <Button asChild className="self-start">
+              <Link to="/mis-tramites/$folio/pago" params={{ folio }}>
+                <Lock aria-hidden /> {p.cargos.length ? 'Continuar con el pago' : `Pagar ${formatoPesos(p.monto)}`}
+              </Link>
+            </Button>
+          )}
+        </>
       )}
     </Panel>
   )

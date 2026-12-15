@@ -22,7 +22,8 @@ public sealed record EventoBandeja(long Id, string Tipo, string OpenpayId, DateT
 public sealed record PaginaWebhooks(IReadOnlyList<EventoBandeja> Elementos, long Total);
 
 public sealed record ConceptoPago(string Descripcion, Dinero Monto,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DesglosePredialPago? DesglosePredial = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DesglosePredialPago? DesglosePredial = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dinero? PrecioPorLote = null);
 
 /// <summary>Detalle del saldo predial guardado en la orden, en pesos con dos decimales.</summary>
 public sealed record DesglosePredialPago(string ImporteBase, string Recargos, string Descuentos, string AbonosAnteriores)
@@ -44,6 +45,8 @@ public sealed record CargoHistorico(Dinero Monto, string Metodo, string Estado, 
 
 public sealed record ReciboTramite(string Folio, Guid Uuid, bool Cancelado);
 
+public sealed record ConfirmacionPago(string Metodo, Dinero Monto, DateTimeOffset? CompletadoEn, ReciboTramite? Recibo);
+
 public sealed record ReciboDelTramiteDto(string Folio, DateTimeOffset EmitidoEn, string Estado, string TipoRecibo, bool PdfDisponible);
 
 /// <summary>Cuánto cuesta el trámite y cómo van sus intentos de pago.</summary>
@@ -51,7 +54,8 @@ public sealed record ReciboDelTramiteDto(string Folio, DateTimeOffset EmitidoEn,
 public sealed record PagoTramite(bool Exento, Dinero Monto, IReadOnlyList<ConceptoPago> Conceptos, OrdenTramite? Orden, IReadOnlyList<CargoTramite> Cargos, ReciboTramite? Recibo, string? Explicacion,
     Dinero Subtotal, IReadOnlyList<ImpuestoPago> Impuestos, IReadOnlyList<CargoHistorico> Historial,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool VerificacionPendiente,
-    [property: JsonPropertyName("url_3ds"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Url3ds)
+    [property: JsonPropertyName("url_3ds"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Url3ds,
+    ConfirmacionPago? Confirmacion)
 {
     public static PagoTramite De(EstadoPago e, string? url3ds = null)
     {
@@ -60,7 +64,7 @@ public sealed record PagoTramite(bool Exento, Dinero Monto, IReadOnlyList<Concep
             e.Exento,
             e.Monto,
             [.. e.Conceptos.Select(c => new ConceptoPago(c.Descripcion, c.Monto,
-                c.DesglosePredial is { } d ? DesglosePredialPago.De(d) : null))],
+                c.DesglosePredial is { } d ? DesglosePredialPago.De(d) : null, c.PrecioPorLote))],
             e.Orden is { } o ? new OrdenTramite(o.Estado.Texto(), o.FechaLimite) : null,
             [.. e.Cargos.Select(c => new CargoTramite(c.OpenpayId, c.Metodo.Texto(), c.Estado.Texto(), c.Monto, c.Referencia, c.UrlComprobante, c.CreadoEn,
                 MotivoCargo(c.Metodo, c.Estado, c.ErrorCode)))],
@@ -70,7 +74,8 @@ public sealed record PagoTramite(bool Exento, Dinero Monto, IReadOnlyList<Concep
             e.Exento ? [] : ImpuestoPago.DelTramite(e.Tipo),
             e.Historial,
             e.VerificacionPendiente,
-            url3ds);
+            url3ds,
+            e.Confirmacion);
     }
 
     internal static string? MotivoCargo(MetodoPago metodo, EstadoCargo estado, int? errorCode) =>

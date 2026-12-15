@@ -15,7 +15,8 @@ export const ConceptoPago = zod.object({
   "recargos": zod.string(),
   "descuentos": zod.string(),
   "abonos_anteriores": zod.string()
-}).optional().describe('Componentes monetarios del bimestre guardados al crear la orden. El monto del concepto es el saldo neto. Se omite en órdenes antiguas sin desglose y en cobros distintos del predial.')
+}).optional().describe('Componentes monetarios del bimestre guardados al crear la orden. El monto del concepto es el saldo neto. Se omite en órdenes antiguas sin desglose y en cobros distintos del predial.'),
+  "precio_por_lote": zod.string().optional().describe('Precio unitario en MXN según la tarifa histórica del renglón de subdivisión, cuando cubre más de un lote.')
 })
 
 export type ConceptoPago = zod.input<typeof ConceptoPago>;

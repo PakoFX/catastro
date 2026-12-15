@@ -1,48 +1,63 @@
 import { CircleCheck, RefreshCw } from 'lucide-react'
+import type { ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button'
 import type { PagoTramiteOutput } from '@/lib/api/modelos'
+import { formatoFecha, formatoPesos } from '@/lib/formato'
 
 import { EnlaceRecibo } from './EnlaceRecibo'
+import { NOMBRES_METODOS_PAGO } from './metodosPago'
 
-/**
- * Pago confirmado y su recibo oficial. Si el recibo tarda más que el tope, se deja de preguntar y se ofrece
- * «Volver a consultar». El aviso mide lo que su texto: antes reservaba tres renglones y dejaba un hueco bajo «Pago confirmado.».
- */
 export function PagoConfirmado({
-  folio,
-  tipoTramite,
-  recibo,
-  reciboEnLista = false,
-  esperaAgotada,
-  onVolverAConsultar,
+  folio, pago, recibo, reciboEnLista = false, esperaAgotada, onVolverAConsultar, children,
 }: {
   folio: string
-  tipoTramite: string
+  pago: PagoTramiteOutput
   recibo: PagoTramiteOutput['recibo']
   reciboEnLista?: boolean
   esperaAgotada: boolean
   onVolverAConsultar: () => void
+  children?: ReactNode
 }) {
-  const tarda = esperaAgotada && !recibo
-  let mensaje = 'Pago confirmado.'
-  if (tipoTramite === 'alta') mensaje = 'Pago confirmado. Consulta el avance del trazo y la autorización de tu plano.'
-  if (tipoTramite === 'cedula') mensaje = 'Pago confirmado. El Gestor continúa con la captura de tu cédula.'
-  if (tipoTramite === 'no_adeudo') mensaje = 'Pago confirmado. Tu trámite pasa a firma.'
+  const confirmacion = pago.confirmacion
   return (
     <>
-      <div data-slot="pago-confirmado" className="flex items-start gap-3 rounded-md bg-success-bg p-4 text-success-fg">
-        <CircleCheck aria-hidden className="mt-0.5 size-5 shrink-0" />
-        {/* En teléfono el texto más largo ocupa tres renglones: se reservan para que nada brinque al cambiar. */}
-        <p role="status" className="max-sm:min-h-[3lh]">{tarda ? 'Tu pago ya quedó. El recibo está tardando.' : mensaje}</p>
+      <div data-slot="pago-confirmado" className="space-y-3 rounded-md bg-success-bg p-4 text-success-fg">
+        <p role="status" className="flex items-center gap-2 font-semibold">
+          <CircleCheck aria-hidden className="size-5 shrink-0" /> Pago confirmado
+        </p>
+        <dl className="grid gap-x-4 gap-y-2 text-sd sm:grid-cols-2">
+          <div className="min-w-0 sm:col-span-2">
+            <dt>Concepto</dt>
+            <dd className="font-semibold">{pago.conceptos.map(({ descripcion }) => descripcion).join(', ')}</dd>
+          </div>
+          <div>
+            <dt>Monto pagado</dt>
+            <dd className="font-semibold">{formatoPesos(confirmacion?.monto ?? pago.monto)}</dd>
+          </div>
+          <div>
+            <dt>Forma de pago</dt>
+            <dd className="font-semibold">{confirmacion ? NOMBRES_METODOS_PAGO[confirmacion.metodo] : 'Sin registro'}</dd>
+          </div>
+          <div>
+            <dt>Fecha y hora del pago</dt>
+            <dd className="font-semibold">{confirmacion?.completado_en ? formatoFecha(confirmacion.completado_en) : 'Sin registro'}</dd>
+          </div>
+          <div>
+            <dt>Folio del recibo</dt>
+            <dd className="font-semibold">{recibo?.folio ?? 'Por emitir'}{recibo?.cancelado && ' · cancelado'}</dd>
+          </div>
+        </dl>
+        {children}
       </div>
-      {tarda ? (
-        <Button variant="outline" className="self-start" onClick={onVolverAConsultar}>
-          <RefreshCw aria-hidden /> Volver a consultar
-        </Button>
-      ) : !reciboEnLista && (
-        <EnlaceRecibo folio={folio} recibo={recibo} />
-      )}
+      {esperaAgotada && !recibo ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <p role="status" className="text-sd text-muted-foreground">Tu pago ya quedó. El recibo está tardando.</p>
+          <Button variant="outline" onClick={onVolverAConsultar}>
+            <RefreshCw aria-hidden /> Volver a consultar
+          </Button>
+        </div>
+      ) : !reciboEnLista && <EnlaceRecibo folio={folio} recibo={recibo} />}
     </>
   )
 }

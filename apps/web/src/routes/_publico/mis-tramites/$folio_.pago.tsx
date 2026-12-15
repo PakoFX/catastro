@@ -37,7 +37,8 @@ function Pago() {
   const t = detalle.data?.data
   const pasoPorPago = t?.eventos.some((evento) => evento.a === 'pagado') ?? false
   const mostrarPago = t && (['por_pagar', 'pagado', 'emitido'].includes(t.estado) ||
-    t.estado === 'por_autorizar' && (t.tipo !== 'alta' || pasoPorPago))
+    t.estado === 'por_autorizar' && (t.tipo !== 'alta' || pasoPorPago) ||
+    t.estado === 'en_controversia' && t.tipo === 'cambio_propietario')
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6">
@@ -57,7 +58,7 @@ function Pago() {
           {!t ? (
             <EsqueletoPago />
           ) : mostrarPago ? (
-            <PaginaPago folio={folio} tipoTramite={t.tipo} cargoRetorno={id} onPagado={() => detalle.refetch()} />
+            <PaginaPago tramite={t} cargoRetorno={id} onPagado={() => detalle.refetch()} />
           ) : (
             <p role="status" className="rounded-md bg-muted p-4">
               {/* #762: un trámite que ya terminó (cancelado, rechazado o vencido) no espera revisión: ya no se paga. */}
