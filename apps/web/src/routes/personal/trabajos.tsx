@@ -24,6 +24,7 @@ import {
 import { EstadoTrabajo } from '@/lib/api/modelos'
 import { formatoFecha } from '@/lib/formato'
 import { exigirPermiso } from '@/lib/sesion-guardia'
+import { nombreTrabajo } from '@/lib/trabajos'
 
 const POR_PAGINA = 20
 const busqueda = z.object({
@@ -45,12 +46,6 @@ const ESTADOS = [
   { valor: 'terminado', etiqueta: 'Terminados', tono: 'exito' },
   { valor: 'descartado', etiqueta: 'Descartados', tono: 'neutro' },
 ] as const
-
-const TIPOS: Record<string, string> = {
-  enviar_correo: 'Enviar correo',
-  consultar_cargo: 'Consultar cargo en Openpay',
-  validar_documento: 'Validar documento',
-}
 
 const HORA = new Intl.DateTimeFormat('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'America/Mexico_City' })
 
@@ -130,7 +125,7 @@ function Trabajos() {
               datos?.elementos.map((t) => (
                 <TableRow key={t.id}>
                   <TableCell className="font-mono">{t.id}</TableCell>
-                  <TableCell>{TIPOS[t.tipo] ?? t.tipo}</TableCell>
+                  <TableCell>{nombreTrabajo(t.tipo)}</TableCell>
                   <TableCell>
                     <Chip tono={tono} tamano="chico">
                       {ESTADOS.find((e) => e.valor === t.estado)?.etiqueta.replace(/s$/, '')}
