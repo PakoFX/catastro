@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
 import { sinBrincos } from './sinBrincos'
@@ -95,6 +96,26 @@ test('#1062 · con menos del 100 % quien transmite es obligatorio, y el error sa
   await enviar.click()
   await expect(region.getByText('Ya tienes una solicitud abierta con esa clave')).toBeVisible()
   expect(enviado).toMatchObject({ porcentaje: 70, transmite: 'HEMR780412HVERRN04' })
+})
+
+test('#1064 · en una herencia, el formulario dice que cada heredero pide su parte', async ({ page }) => {
+  await sinPredios(page)
+  await page.route('**/api/v1/predios/mios/oposiciones', (r) => r.fulfill({ json: [] }))
+  await page.goto('/mis-predios/cambio-propietario')
+  const region = page.getByRole('region', { name: 'Cambio de propietario' })
+  await expect(region.getByText('Cada heredero pide su parte desde su cuenta', { exact: false })).toBeVisible()
+  const parte = region.getByLabel('Parte que recibes (%)')
+  await expect(parte).toHaveAccessibleDescription(/Del predio completo/)
+  const motivo = region.getByLabel('Motivo')
+  // En escritorio van lado a lado, a la misma altura.
+  if (test.info().project.name === 'escritorio') expect((await motivo.boundingBox())!.y).toBeCloseTo((await parte.boundingBox())!.y, 0)
+  const ayuda = region.getByText('Solo tu parte del predio completo. Los demás herederos piden la suya.')
+  await sinBrincos(page, { parte, transmite: region.getByLabel('CURP o RFC de quien transmite'), enviar: region.getByRole('button', { name: 'Iniciar trámite' }) }, async () => {
+    await motivo.click()
+    await page.getByRole('option', { name: 'Herencia' }).click()
+    await expect(ayuda).toBeVisible()
+  })
+  expect((await new AxeBuilder({ page }).include('main').analyze()).violations).toEqual([])
 })
 
 test('RF-MOV-01 · el alta exige colonia y omite los campos opcionales vacíos', async ({ page }) => {

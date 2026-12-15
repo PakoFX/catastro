@@ -874,6 +874,12 @@ public static class ServicioOrdenes
             }
             foreach (var p in d.Predios)
             {
+                // #1064: otro heredero puede tener su propia oposición; el predio sigue en controversia hasta la última.
+                await tx.BloquearPredio($"predio:{p.PredioId.Valor}", ct);
+                if (await tx.OtraControversia(t.Id, p.PredioId, ct))
+                {
+                    continue;
+                }
                 var estado = EnumBd.TryParse<EstadoPredio>(p.Estado, out var e) ? e : throw new Validacion("predio", "estado de predio desconocido");
                 await tx.CambiarEstadoPredio(p.PredioId, ReglasPredio.Aplicar(estado, EventoPredio.Resolver, actor), ct);
             }

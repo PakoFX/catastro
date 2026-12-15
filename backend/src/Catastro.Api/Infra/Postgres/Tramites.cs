@@ -649,8 +649,18 @@ public sealed partial class PgTx : IRepoAperturaMovimientos
     public async Task<bool> CobrosConElDirector(TramiteId tramite, CancellationToken ct = default) =>
         await PropuestaCobro(tramite, bloquear: false, ct) is { Orden.Estado: Catastro.Core.Pagos.EstadoOrdenPago.PorAutorizar };
 
-    public Task<string?> MotivoNoCambio(TramiteId tramite, CancellationToken ct = default) =>
-        Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT tramites.motivo_no_cambio(@id)", new { id = tramite.Valor }, ct));
+    public async Task<string?> MotivoNoCambio(TramiteId tramite, CancellationToken ct = default)
+    {
+        // #1064: dos herederos del mismo predio se forman (la llave de BloquearPredio); si no, los dos verían libre la misma parte.
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            SELECT pg_advisory_xact_lock(hashtext('tramite_predio'), hashtext('predio:' || predio_id))
+              FROM tramites.tramite_predio WHERE tramite_id = @id ORDER BY predio_id
+            """,
+            new { id = tramite.Valor },
+            ct));
+        return await Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT tramites.motivo_no_cambio(@id)", new { id = tramite.Valor }, ct));
+    }
 
     public Task AbrirOposicion(TramiteId tramite, DateOnly plazo, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(

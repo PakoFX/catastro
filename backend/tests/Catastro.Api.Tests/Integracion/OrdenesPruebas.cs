@@ -1770,6 +1770,77 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal([luisId.Valor], vinculos);
     }
 
+    /// <summary>#1064 (RF-MOV-11): varios herederos tramitan a la vez su parte, sin pasar entre todos de la de quien transmite.</summary>
+    [Fact]
+    public async Task Rf_Mov_11_VariosHerederosALaVez()
+    {
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        var (ana, _, anaId) = await Con(api, Rol.Ciudadano);
+        var (eva, _, evaId) = await Con(api, Rol.Ciudadano);
+        var (leo, _, leoId) = await Con(api, Rol.Ciudadano);
+        var (max, _, _) = await Con(api, Rol.Ciudadano);
+        var (predio, uuid) = await Escenario.Predio(anaId);
+        await Escenario.AsignarClave(predio);
+        var clave = await Escalar<string>("SELECT clave_catastral::text FROM cartografia.predio WHERE predio_id = @predio", new { predio });
+        var transmite = await Escalar<string>("SELECT curp::text FROM padron.persona WHERE persona_id = @p", new { p = anaId.Valor });
+        async Task<JsonElement> Solicitar(HttpClient http, string motivo, decimal porcentaje)
+        {
+            var (e, t) = await Pedir(http, "POST", "/api/v1/tramites/cambio-propietario", new { clave, motivo, porcentaje, transmite });
+            Assert.True(e == HttpStatusCode.Created, t.ToString());
+            return t;
+        }
+        Task<string?> MotivoNo(JsonElement t) => Escalar<string?>(
+            "SELECT tramites.motivo_no_cambio(tramite_id) FROM tramites.tramite WHERE folio = @folio", new { folio = Texto(t, "folio") });
+        async Task<long> PorAutorizar(HttpClient http, JsonElement t)
+        {
+            var folio = Texto(t, "folio");
+            await ExpedienteAprobado(http, ges, t);
+            await Pagar(http, folio);
+            return await Escalar<long>("SELECT ot_id FROM tramites.orden_trabajo JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio", new { folio });
+        }
+        Task<string> EstadoPredioAhora() => Escalar<string>("SELECT estado::text FROM cartografia.predio WHERE predio_id = @predio", new { predio });
+
+        var (tEva, tLeo) = (await Solicitar(eva, "herencia", 60), await Solicitar(leo, "herencia", 40));
+        var otEva = await PorAutorizar(eva, tEva);
+        // Otro heredero que pide de más, una compra y la herencia completa no van junto con la de Eva.
+        var deMas = await Solicitar(max, "herencia", 40.01m);
+        Assert.Equal("Entre todos los herederos piden más de lo que tiene quien transmite", await MotivoNo(deMas));
+        foreach (var (motivo, porcentaje) in new[] { ("compra", 10m), ("herencia", 100m) })
+        {
+            await Escenario.Sql("UPDATE tramites.tramite SET motivo_cambio = @motivo, porcentaje = @porcentaje WHERE folio = @folio",
+                new { motivo, porcentaje, folio = Texto(deMas, "folio") });
+            Assert.Equal("El predio ya tiene un movimiento en curso", await MotivoNo(deMas));
+        }
+        // Leo sí avanza sin esperar a que se autorice la de Eva.
+        var otLeo = await PorAutorizar(leo, tLeo);
+
+        // Ana se opone a las dos: resolver una no quita la controversia de la otra.
+        foreach (var t in new[] { tEva, tLeo })
+        {
+            var (eo, o) = await Pedir(ana, "POST", $"/api/v1/tramites/{Texto(t, "folio")}/oposicion", new { motivo = "No reconozco a este heredero" });
+            Assert.True(eo is HttpStatusCode.OK or HttpStatusCode.NoContent or HttpStatusCode.Created, o.ToString());
+        }
+        Task<(HttpStatusCode Estado, JsonElement Cuerpo)> Resolver(long ot) =>
+            Pedir(dir, "POST", $"/api/v1/ordenes-trabajo/{ot}/controversia", new { a_favor = "comprador", motivo = "La adjudicación lo acredita" });
+        Assert.Equal(HttpStatusCode.OK, (await Resolver(otEva)).Estado);
+        Assert.Equal("en_controversia", await EstadoPredioAhora());
+        Assert.Equal(HttpStatusCode.OK, (await Resolver(otLeo)).Estado);
+        Assert.Equal("activo", await EstadoPredioAhora());
+
+        // Con los plazos vencidos se autorizan las dos, aunque sea a la vez, y el predio queda en copropiedad.
+        await Escenario.Sql("UPDATE tramites.oposicion SET plazo = catalogo.hoy() - 1 WHERE tramite_id IN (SELECT tramite_id FROM tramites.tramite_predio WHERE predio_id = @predio)", new { predio });
+        foreach (var (e, x) in await Task.WhenAll(new[] { otEva, otLeo }.Select(ot => Pedir(dir, "POST", $"/api/v1/ordenes-trabajo/{ot}/autorizar"))))
+        {
+            Assert.True(e == HttpStatusCode.OK, x.ToString());
+        }
+        await using var c = Dueno();
+        var duenos = (await c.QueryAsync<(long, decimal)>(
+            "SELECT persona_id, porcentaje FROM padron.propietario_predio WHERE predio_id = @predio AND upper_inf(vigencia) ORDER BY porcentaje DESC", new { predio })).ToArray();
+        Assert.Equal([(evaId.Valor, 60m), (leoId.Valor, 40m)], duenos);
+        Assert.Equal(HttpStatusCode.NotFound, (await Pedir(ana, "GET", $"/api/v1/predios/{uuid}")).Estado);
+    }
+
     /// <summary>RF-COB-01: rechazar los cobros de un alta cierra el trámite y su borrador.</summary>
     [Fact]
     public async Task Rf_Cob_01_RechazarCierraElBorrador()
