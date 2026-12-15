@@ -1,7 +1,7 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 
 import maplibregl, { type FilterSpecification, type GeoJSONSource, type LngLatBoundsLike, type PointLike, type StyleSpecification } from 'maplibre-gl'
-import { LocateFixed, MousePointer2, Pentagon } from 'lucide-react'
+import { ListTree, LocateFixed, MousePointer2, Pentagon } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import {
   type GeoJSONStoreFeatures,
@@ -121,6 +121,7 @@ export function MapaEditor({
   /** Mientras el dibujo se rehace con lo que dicen `lotes`, sus borrados no son del usuario. */
   const sincronizando = useRef(false)
   const [base, setBase] = useState<Base>('plano')
+  const [verSimbologia, setVerSimbologia] = useState(false)
 
   useEffect(() => {
     const m = new maplibregl.Map({ container: nodo.current!, style: ESTILO_EDITOR, center: CENTRO, zoom: 17, ...LIMITES, attributionControl: { compact: true } })
@@ -318,6 +319,8 @@ export function MapaEditor({
     mapa.setLayoutProperty('plano-manzanas', 'visibility', 'visible')
     mapa.setPaintProperty('plano-manzanas', 'fill-opacity', base === 'plano' ? 1 : 0)
     pintarCartografia(mapa, base)
+    // Al trazar, la colonia no cruza el lote: se ve de lejos y se oculta donde empiezan las manzanas.
+    mapa.setLayerZoomRange('colonias', ZOOM.regionesHasta, ZOOM.manzanasDesde)
     // Sobre la foto, los predios existentes van en claro, como las manzanas.
     mapa.setPaintProperty('existentes', 'line-color', colorDeToken(base === 'plano' ? '--muted-foreground' : '--snd-neutro-100'))
     // En el editor el contorno de la manzana manda sobre los lotes: más grueso y desde antes.
@@ -331,8 +334,8 @@ export function MapaEditor({
   }, [mapa, oscuro, base])
 
   return (
-    <section className="grid grid-rows-[minmax(0,1fr)_auto] min-h-[420px] overflow-hidden rounded-md border border-border lg:h-full">
-      <div className="relative">
+    <section className="relative min-h-[420px] overflow-hidden rounded-md border border-border lg:h-full">
+      <div className="absolute inset-0">
         {/* MapLibre pone `position: relative` a su contenedor; por eso va dentro de la capa absoluta. */}
         <div className="absolute inset-0">
           <div
@@ -371,6 +374,18 @@ export function MapaEditor({
                 <LocateFixed aria-hidden />
               </Button>
             )}
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Simbología"
+              title="Simbología"
+              aria-expanded={verSimbologia}
+              aria-controls="simbologia-editor"
+              onClick={() => setVerSimbologia((v) => !v)}
+              className="size-11 bg-card shadow-md aria-expanded:bg-primary aria-expanded:text-primary-foreground"
+            >
+              <ListTree aria-hidden />
+            </Button>
             <div role="group" aria-label="Fondo del mapa" className="ml-auto flex overflow-hidden rounded-sm border border-border bg-background shadow-sm">
               {(['plano', 'satelite'] as const).map((b) => (
                 <button
@@ -386,6 +401,12 @@ export function MapaEditor({
             </div>
           </div>
           <div className="pointer-events-auto">{children}</div>
+          {/* La simbología flota sobre el mapa para no quitarle alto; se abre con su botón. */}
+          {verSimbologia && (
+            <div id="simbologia-editor" className="pointer-events-auto">
+              <Simbologia base={base} vista="editor" className="flex-col items-start rounded-md border border-border bg-card p-2 shadow-md" />
+            </div>
+          )}
         </div>
         {editable && (
           <p className="pointer-events-none absolute right-12 bottom-2 left-2 w-fit max-w-[calc(100%-4rem)] rounded-md bg-card/90 px-3 py-1.5 text-sd text-muted-foreground shadow-sm">
@@ -395,7 +416,6 @@ export function MapaEditor({
           </p>
         )}
       </div>
-      <Simbologia base={base} vista="editor" />
     </section>
   )
 }
