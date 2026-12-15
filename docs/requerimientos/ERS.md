@@ -183,7 +183,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 | --- | --- | --- |
 | RF-TRA-01 | Solicitar cédula catastral por predio | M |
 | RF-TRA-02 | Solicitar constancia de no adeudo por predio | M |
-| RF-TRA-03 | Folio y acuse de recibido con sello digital | M |
+| RF-TRA-03 | Folio y acuse de recibido con sello digital. El acuse se emite al enviar el expediente a revisión, con lo que se anexó (cambio del 15 dic 2026) | M |
 | RF-TRA-04 | Fecha límite a 15 días hábiles (calendario de inhábiles configurable). Un día inhábil nuevo dentro del plazo recorre la fecha límite de los trámites abiertos; quitarlo no la acorta | M |
 | RF-TRA-05 | Cédula generada en el orden exacto del formato DGCV-015 | M |
 | RF-TRA-06 | Valuación: terreno = superficie × valor unitario × coeficientes; construcción = Σ área × valor por tipo × deméritos; sin valor autorizado = provisional. La superficie es la del plano autorizado (`superficie_calc_m2`); sin plano, o en un departamento (nivel distinto de `00`, que comparte el polígono del terreno), la de la escritura. La cédula y la constancia de no adeudo imprimen esa misma superficie | M |
@@ -453,7 +453,7 @@ sequenceDiagram
     actor D as Director
     C->>A: Solicita cédula del predio (2FA)
     A->>A: valida que el predio sea suyo (RLS)
-    A-->>C: folio + acuse + lista de requisitos
+    A-->>C: folio + lista de requisitos
     C->>A: Sube documentos
     A->>W: encola validar_documento
     W->>P: CURP / INE / QR del documento
@@ -550,6 +550,7 @@ Se agregaron dos estados al PDF: `por_pagar` (expediente listo, falta el pago) y
 - La constancia, además, tiene que estar aceptada con su código (RF-TRA-12).
 - La constancia de una persona física no lleva documentos (#986; cambio del 14 dic 2026): al enviarla pasa por `en_revision` y el sistema la sigue en el mismo paso a `por_pagar` o, si el predio es exento, a `por_autorizar`. No espera a un Gestor. Si el predio debe predial, no se envía. El Director la firma o la rechaza; no hay documento que regresar.
 - El reparto de casos (RF-CAS-05) ocurre al enviar. La fecha límite (RF-TRA-04) sigue contando desde la solicitud, como dice el acuse.
+- El acuse (RF-TRA-03) se emite al enviar, no al solicitar (cambio del 15 dic 2026): antes salía con el expediente vacío y decía «Sin anexar» aunque luego se anexara todo. Ahora dice qué se anexó y en qué estado iba cada documento. Mientras el trámite está en `recibido` no hay acuse; un trámite cancelado antes de enviarse no lo tiene. El alta de oficio (RF-MOV-10) lo recibe al pasar a Dirección; el predial no lleva acuse.
 - En `observaciones` es igual (#993; cambio del 14 dic 2026): lo corregido espera, se puede cambiar o quitar, y el trámite vuelve a `en_revision` cuando el solicitante pulsa «Enviar a revisión». Lo vencido se reemplaza antes de enviar. El plazo de 15 días hábiles corre hasta el envío.
 - Si el Gestor retira lo que pidió y no queda nada por corregir, el trámite vuelve solo a `en_revision`, salvo que haya correcciones sin enviar.
 - Avanzan sin ese paso los bienes exentos que abre el Gestor (RF-MOV-10).
