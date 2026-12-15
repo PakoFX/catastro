@@ -76,14 +76,14 @@ export function DialogoFormulario({
   return (
     <Dialog open={abierto} onOpenChange={(a) => (setAbierto(a), a || form.reset())}>
       <DialogTrigger asChild>{disparador}</DialogTrigger>
-      <DialogContent>
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{titulo}</DialogTitle>
           <DialogDescription>{descripcion}</DialogDescription>
         </DialogHeader>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
-            <ErrorFormulario mensaje={form.formState.errors.root?.message} />
+          <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex min-w-0 flex-col gap-2 [&>*]:min-w-0">
+            <ErrorFormulario className="min-h-0 empty:hidden" mensaje={form.formState.errors.root?.message} />
             {campos.map((c) => (
               <Fragment key={c.nombre}>
               {c.tipo === 'buscable' ? (

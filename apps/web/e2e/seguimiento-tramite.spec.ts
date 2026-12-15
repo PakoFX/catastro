@@ -137,7 +137,7 @@ test('Tarea 6 · el renglón de quién autorizó está siempre y el Gestor no se
 
 // #995: las revisiones de documentos del personal ya van dentro del historial, justo bajo el expediente.
 for (const [quien, sesion, ruta, siguiente] of [['el ciudadano', ciudadano, `/mis-tramites/${FOLIO}`, 'Historial'], ['el Director', director, `/personal/bandeja/${FOLIO}`, 'Historial']] as const) {
-  test(`#861 · a 1280 px ${quien} ve el historial bajo el expediente y los datos cortos en la columna angosta`, async ({ page }, info) => {
+  test(`#861 · a 1280 px ${quien} ve la distribución del expediente según su rol`, async ({ page }, info) => {
     test.skip(info.project.name === 'telefono', 'En teléfono es una sola columna, sin cambios')
     await page.setViewportSize({ width: 1280, height: 900 })
     await simularApi(page, sesion, () => detalle(comoCiudadano, { gestor: null, director: null }, 'en_revision'))
@@ -147,6 +147,12 @@ for (const [quien, sesion, ruta, siguiente] of [['el ciudadano', ciudadano, `/mi
     const expediente = (await panel('Expediente').boundingBox())!
     const historial = (await panel('Historial').boundingBox())!
     const datos = (await panel('Datos de la solicitud').boundingBox())!
+    if (sesion === ciudadano) {
+      expect(datos.x).toBe(expediente.x)
+      expect(datos.y + datos.height).toBeLessThanOrEqual(expediente.y)
+      expect(historial.x).toBeGreaterThan(expediente.x + expediente.width)
+      return
+    }
     // Columna ancha: expediente e historial, uno bajo otro con el espacio de siempre (antes quedaba un hueco).
     expect(historial.x).toBe(expediente.x)
     expect(historial.width).toBe(expediente.width)

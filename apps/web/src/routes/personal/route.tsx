@@ -27,11 +27,11 @@ function Personal() {
       <div className="flex flex-1 flex-col lg:flex-row">
         <MenuPersonal permisos={sesion.permisos} />
         {/* El relleno inferior deja desplazar el final del contenido por encima de los dos botones flotantes. */}
-        <main id="contenido" className="relative min-w-0 flex-1 px-4 pt-8 pb-32 sm:px-8">
+        <main id="contenido" className="relative min-w-0 flex-1 px-4 pt-8 pb-20 sm:px-8">
           <Outlet />
         </main>
       </div>
-      <footer className="bg-footer-surface py-2 pr-20 pl-4 text-center text-sd font-semibold text-white sm:px-4">
+      <footer className="bg-footer-surface px-20 py-3 text-center text-sd font-semibold wrap-anywhere text-white">
         <p>PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL</p>
       </footer>
       <ControlesAsistencia />

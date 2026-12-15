@@ -29,9 +29,9 @@
 #let sin_documentos = d.requisitos.len() == 0
 #seccion("Documentos del expediente", if sin_documentos [Este trámite no pide documentos.] else { tabla(
   // Ancho repartido: con «auto», una condición larga aplasta los nombres y las letras se enciman (#992).
-  (2fr, 3fr),
-  ("Documento", "Se pide"),
-  d.requisitos.map(r => (r.nombre, r.se_pide)),
+  (4fr, 3fr, 5fr),
+  ("Documento", "Al emitir el acuse", "Se pide"),
+  d.requisitos.map(r => (r.nombre, r.estado, r.se_pide)),
 ) })
 
 #seccion("Sello digital", par(justify: true)[

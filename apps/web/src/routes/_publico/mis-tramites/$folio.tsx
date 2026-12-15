@@ -79,7 +79,7 @@ function MiTramite() {
   const cobrable = (tipo: string) => tarifas.isError || seCobra(tipo, tarifas.data?.data.elementos ?? [])
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6">
+    <div className="mx-auto flex w-full max-w-[1800px] flex-col gap-6 px-4 py-8 sm:px-6">
       <EnlaceRegreso to="/mis-tramites" search={{ pagina: 1 }}>Mis trámites</EnlaceRegreso>
       {/* Se espera también a las tarifas: el recuadro de pago no aparece después y empuja lo de abajo. */}
       {detalle.isError ? (

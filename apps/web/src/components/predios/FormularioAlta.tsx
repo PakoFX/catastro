@@ -85,7 +85,7 @@ type Formulario = z.input<typeof esquema>
 
 function unaPorNombre(calles: CalleCercanaOutput[]) {
   const vistas = new Set<string>()
-  return calles.filter(({ nombre, tipo_vialidad }) => {
+  return [...calles].sort((a, b) => a.distancia_m - b.distancia_m).filter(({ nombre, tipo_vialidad }) => {
     const llave = `${tipo_vialidad} ${nombre}`.toLocaleLowerCase('es')
     if (vistas.has(llave)) return false
     vistas.add(llave)
@@ -143,7 +143,7 @@ export function FormularioAlta({
   const manzanaPunto = useManzanaEnPunto({ lng, lat }, { query: { enabled: punto != null && !sinPunto, retry: false, staleTime: Infinity } })
   // La última manzana que pusimos del mapa: si la persona escribió otra, ya no se toca.
   const manzanaPuesta = useRef('')
-  // Una calle larga tiene varios registros con el mismo nombre: se ofrece una vez, la más cercana (vienen ordenadas).
+  // Una calle larga tiene varios registros con el mismo nombre: se ofrece una vez, la más cercana.
   const lista = punto && !calles.isError ? unaPorNombre(calles.data?.data ?? []) : []
   const [aviso, setAviso] = useState<string>()
   // #987: lo que la persona eligió a mano (también «la escribo» o «sin especificar»); al mover el punto no se cambia sin avisar.
@@ -290,7 +290,7 @@ export function FormularioAlta({
                             for (const c of CAMPOS_CALLE) form.setValue(c, null)
                           }}
                           caja={caja}
-                          alto="h-[60svh] min-h-80 lg:h-[max(28rem,calc(100dvh-17rem))]"
+                          alto="h-[60svh] min-h-80 lg:h-[max(30rem,calc(100dvh-14rem))]"
                         />
                       </FormControl>
                       <FormMessage />
@@ -460,7 +460,7 @@ function CallesDelPunto({ control, lista, cargando, onElegir, children }: { cont
       {campo('calle_id', 'Tu calle', 'No aparece: la escribo')}
       {/* Si no aparece, se escribe aquí mismo, antes de las «entre calles». */}
       {children}
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid items-start gap-3 xl:grid-cols-2">
         {campo('entre_1', 'Entre la calle (opcional)', 'Sin especificar')}
         {campo('entre_2', 'Y la calle (opcional)', 'Sin especificar')}
       </div>

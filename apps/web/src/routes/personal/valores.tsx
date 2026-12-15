@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { Upload } from 'lucide-react'
+import { Building2, LandPlot, MapPinned, UtilityPole, Upload } from 'lucide-react'
 import { z } from 'zod'
 
 import { AnchoPagina } from '@/components/datos/AnchoPagina'
@@ -222,9 +222,9 @@ function Proponer() {
   const base = { valor_m2: null, tipo_zona: null, servicio: null, disponible: null, numero: null, poligono: null }
   return (
     <Panel titulo="Proponer un cambio">
-      <div className="flex flex-wrap gap-3">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <DialogoFormulario
-          disparador={<Button variant="outline">Valor de suelo</Button>}
+          disparador={<Button variant="outline" className="h-auto min-h-16 justify-start whitespace-normal border border-border bg-card px-4 text-left hover:border-primary"><LandPlot aria-hidden className="size-5" />Valor de suelo</Button>}
           titulo="Valor de suelo"
           descripcion="Se aplica a las calles de la colonia."
           confirmar="Proponer"
@@ -232,7 +232,7 @@ function Proponer() {
           accion={(v) => enviar({ ...base, tipo: 'suelo', objetivo: Number(v.objetivo), valor_m2: v.valor_m2!, desde: v.desde!, motivo: v.motivo! })}
         />
         <DialogoFormulario
-          disparador={<Button variant="outline">Valor de construcción</Button>}
+          disparador={<Button variant="outline" className="h-auto min-h-16 justify-start whitespace-normal border border-border bg-card px-4 text-left hover:border-primary"><Building2 aria-hidden className="size-5" />Valor de construcción</Button>}
           titulo="Valor de construcción"
           descripcion="Se aplica a las construcciones de esa tipología."
           confirmar="Proponer"
@@ -240,7 +240,7 @@ function Proponer() {
           accion={(v) => enviar({ ...base, tipo: 'construccion', objetivo: Number(v.objetivo), valor_m2: v.valor_m2!, desde: v.desde!, motivo: v.motivo! })}
         />
         <DialogoFormulario
-          disparador={<Button variant="outline">Zona</Button>}
+          disparador={<Button variant="outline" className="h-auto min-h-16 justify-start whitespace-normal border border-border bg-card px-4 text-left hover:border-primary"><MapPinned aria-hidden className="size-5" />Zona</Button>}
           titulo="Zona de una región"
           descripcion="Vale desde que se aprueba."
           confirmar="Proponer"
@@ -261,7 +261,7 @@ function Proponer() {
           accion={(v) => enviar({ ...base, tipo: 'zona', objetivo: Number(v.objetivo), tipo_zona: v.tipo_zona!, desde: hoy, motivo: v.motivo! })}
         />
         <DialogoFormulario
-          disparador={<Button variant="outline">Servicio</Button>}
+          disparador={<Button variant="outline" className="h-auto min-h-16 justify-start whitespace-normal border border-border bg-card px-4 text-left hover:border-primary"><UtilityPole aria-hidden className="size-5" />Servicio</Button>}
           titulo="Servicio de una colonia"
           descripcion="Vale desde que se aprueba."
           confirmar="Proponer"
@@ -304,7 +304,7 @@ function Manzana({ enviar }: { enviar: (numero: number, poligono: Vertice[], mot
   return (
     <div className="flex flex-wrap items-end gap-3">
       <DialogoImportarTrazo lotesEsperados={1} titulo="Importar manzana" onAplicar={(lotes) => setPoligono(lotes[0])}>
-        <Button type="button" variant="outline">
+        <Button type="button" variant="secondary" className="h-auto min-h-12 max-w-full whitespace-normal">
           <Upload aria-hidden /> Importar manzana (KML o CSV)
         </Button>
       </DialogoImportarTrazo>
