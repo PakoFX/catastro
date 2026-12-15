@@ -58,7 +58,7 @@ test('Ayuda está en un botón fijo fuera del encabezado', async ({ page }) => {
   expect((await correo.boundingBox())?.width).toBe((await telefono.boundingBox())?.width)
 })
 
-test('#982 · Accesibilidad flota a la izquierda, abre con teclado y conserva las preferencias', async ({ page }, testInfo) => {
+test('#982, #1075 · Accesibilidad flota arriba de Ayuda, abre con teclado y conserva las preferencias', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: testInfo.project.name === 'telefono' ? 360 : 1280, height: 800 })
   await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({ status: 401 }))
   await page.goto('/')
@@ -69,10 +69,13 @@ test('#982 · Accesibilidad flota a la izquierda, abre con teclado y conserva la
   const html = page.locator('html')
   await expect(page.getByRole('banner').getByRole('button', { name: /Accesibilidad|Agrandar texto|Tema oscuro/ })).toHaveCount(0)
   await expect(acceso).toBeInViewport({ ratio: 1 })
+  // #1075: en la misma esquina, justo arriba de Ayuda y más chico.
   const caja = (await acceso.boundingBox())!
   const cajaAyuda = (await ayuda.boundingBox())!
-  expect(caja.x + caja.width).toBeLessThan(cajaAyuda.x)
-  expect(caja.x).toBeLessThanOrEqual(24)
+  expect(caja.y + caja.height).toBeLessThanOrEqual(cajaAyuda.y)
+  expect(cajaAyuda.y - (caja.y + caja.height)).toBeLessThanOrEqual(12)
+  expect(Math.round(caja.x + caja.width)).toBe(Math.round(cajaAyuda.x + cajaAyuda.width))
+  expect(caja.height).toBeLessThan(cajaAyuda.height)
 
   await acceso.press('Enter')
   await expect(acceso).toHaveAttribute('aria-expanded', 'true')
