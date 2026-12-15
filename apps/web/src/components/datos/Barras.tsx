@@ -7,7 +7,8 @@ export function Barras({ datos, titulo }: { datos: { etiqueta: string; valor: nu
       <ul className="flex flex-col gap-2.5" aria-hidden>
         {datos.map((d) => (
           <li key={d.etiqueta} className="grid grid-cols-[minmax(0,9rem)_1fr_3rem] items-center gap-3 text-sd">
-            <span className="truncate text-muted-foreground" title={d.etiqueta}>
+            {/* #1043: la etiqueta completa, en dos renglones si hace falta; cortada no se entendía. */}
+            <span className="min-w-0 break-words leading-tight text-muted-foreground">
               {d.etiqueta}
             </span>
             <span className="h-3 rounded-r-sm bg-muted">

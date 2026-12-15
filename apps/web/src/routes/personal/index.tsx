@@ -11,6 +11,7 @@ import { Panel } from '@/components/datos/Panel'
 import { TableroTramites } from '@/components/personal/TableroTramites'
 import { getResumenPanelQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
 import { getResumenTrabajosQueryOptions } from '@/lib/api/endpoints/trabajos/trabajos'
+import { nombreTabla } from '@/lib/bitacora'
 import { NOMBRE_ROL } from '@/lib/sesion'
 
 export const Route = createFileRoute('/personal/')({
@@ -106,7 +107,7 @@ function Inicio() {
           {panel.bitacora_7_dias.length === 0 ? (
             <p className="text-muted-foreground">Sin cambios esta semana.</p>
           ) : (
-            <Barras titulo="Eventos de bitácora por tabla" datos={panel.bitacora_7_dias.map((e) => ({ etiqueta: e.entidad, valor: e.total }))} />
+            <Barras titulo="Eventos de bitácora por tabla" datos={panel.bitacora_7_dias.map((e) => ({ etiqueta: nombreTabla(e.entidad), valor: e.total }))} />
           )}
         </Panel>
       )}
