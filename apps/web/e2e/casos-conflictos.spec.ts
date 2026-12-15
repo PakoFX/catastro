@@ -29,6 +29,8 @@ async function preparar(page: Page, sesion: object, estado = 'en_revision') {
   )
   await page.route(`${TRAMITE}/documentos/revisiones`, (r) => r.fulfill({ json: [] }))
   await page.route('**/api/v1/consultas?**', (r) => r.fulfill({ json: [] }))
+  // La campana del Director pregunta por lo que espera su firma.
+  await page.route('**/api/v1/tramites?**', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
   return { s, detalle }
 }
 

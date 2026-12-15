@@ -5,7 +5,7 @@ import { Panel } from '@/components/datos/Panel'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { DetalleTramiteOutput, RequisitoTramiteOutput } from '@/lib/api/modelos'
 import { formatoClave, formatoDia, formatoFecha } from '@/lib/formato'
-import { ESTADOS_DOCUMENTO, TIPOS_TRAMITE, estadoTramite } from '@/lib/tramites'
+import { TIPOS_TRAMITE, estadoTramite } from '@/lib/tramites'
 import { cn } from '@/lib/utils'
 
 import { AcuseRecibo } from './AcuseRecibo'
@@ -58,7 +58,8 @@ export function FichaTramite({
   const direccion = t.direccion?.trim()
   const clave = t.clave?.trim()
   const personal = audiencia === 'personal'
-  const acuse = TIPOS_CON_ACUSE.has(t.tipo) && <AcuseRecibo folio={t.folio} />
+  // RF-TRA-03: el acuse se firma al enviar el expediente a revisión, con los documentos que lleva; antes no existe.
+  const acuse = TIPOS_CON_ACUSE.has(t.tipo) && t.estado !== 'recibido' && <AcuseRecibo folio={t.folio} />
   const datosSolicitud = (
     <Panel titulo="Datos de la solicitud">
       <dl className="grid gap-2 text-sd @xl:grid-cols-2">
@@ -76,19 +77,6 @@ export function FichaTramite({
   )
   const lineaTiempo = (
     <Panel titulo="Historial">
-      {personal && historial && t.requisitos.length > 0 && (
-        <details className="min-w-0 rounded-lg border p-3">
-          <summary className="cursor-pointer font-semibold">Documentos y observaciones ({t.requisitos.length})</summary>
-          <ul className="mt-2 divide-y">
-            {t.requisitos.map(({ clave, nombre, documento }) => (
-              <li key={clave} className="py-2 wrap-anywhere text-sd">
-                <strong>{nombre}</strong> · {documento ? ESTADOS_DOCUMENTO[documento.estado]?.etiqueta ?? 'Anexado' : 'Sin anexar'}
-                {documento?.motivo_rechazo && <span className="block text-destructive">Observación: {documento.motivo_rechazo}</span>}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
       {historial ?? <Historial eventos={t.eventos} />}
     </Panel>
   )
@@ -136,7 +124,6 @@ export function FichaTramite({
         {envioExpediente && <div className="min-w-0 md:col-start-2 md:row-start-1">{envioExpediente}</div>}
         <div className="@container flex min-w-0 flex-col gap-6 md:col-start-1 md:row-span-2 md:row-start-1">
           {!personal && datosSolicitud}
-          {!personal && acuse}
           {captura ? (
             // forceMount: lo capturado no se pierde al cambiar de pestaña.
             <Tabs defaultValue={captura.primero ? 'captura' : 'expediente'}>
@@ -165,6 +152,8 @@ export function FichaTramite({
         </div>
         <div className="@container flex min-w-0 flex-col gap-6 md:col-start-2">
           {personal ? datosSolicitud : lineaTiempo}
+          {/* Debajo del Historial: el acuse es la constancia de lo que se envió. */}
+          {!personal && acuse}
           {personal && t.alta && <AltaDeclarada alta={t.alta} audiencia={audiencia} />}
           {children}
           {t.estado === 'emitido' && (t.tipo === 'cedula' || t.tipo === 'no_adeudo') && (

@@ -5,18 +5,43 @@ import { Popover } from 'radix-ui'
 import { CampanaNotificaciones } from '@/components/marco/CampanaNotificaciones'
 import { Button } from '@/components/ui/button'
 import { getMisTramitesQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
+import { llaveAviso, marcarAvisoLeido, useAvisosLeidos } from '@/lib/avisos-leidos'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
+import { cn } from '@/lib/utils'
+
+/** Lo que la campana avisa al ciudadano: observaciones, trámites que ya puede pagar y trámites emitidos. */
+const AVISOS = {
+  observaciones: { titulo: 'Hay observaciones', texto: 'Abre el expediente para ver qué te pidieron corregir y por qué.' },
+  por_pagar: { titulo: 'Ya puedes pagar', texto: 'Tu trámite fue aceptado. Abre el expediente para pagarlo.' },
+  emitido: { titulo: 'Tu trámite está listo', texto: 'Ya se emitió. Abre el expediente para descargar tu documento.' },
+} as const
 
 export function NotificacionesCiudadanas({ puedeConsultar }: { puedeConsultar: boolean }) {
-  const avisos = useQuery(getMisTramitesQueryOptions({ estado: 'observaciones', por_pagina: 10 }, {
-    query: { enabled: puedeConsultar, refetchInterval: 30_000 },
-  }))
-  const datos = puedeConsultar ? avisos.data?.data : undefined
-  const lista = datos?.elementos ?? []
+  // Como la campana del personal: cada 15 s, también con la pestaña en segundo plano y al volver a ella.
+  const opciones = { query: { enabled: puedeConsultar, refetchInterval: 15_000, refetchIntervalInBackground: true, refetchOnWindowFocus: 'always' as const } }
+  const leidos = useAvisosLeidos()
+  const observaciones = useQuery(getMisTramitesQueryOptions({ estado: 'observaciones', por_pagina: 10 }, opciones))
+  const porPagar = useQuery(getMisTramitesQueryOptions({ estado: 'por_pagar', por_pagina: 10 }, opciones))
+  const emitidos = useQuery(getMisTramitesQueryOptions({ estado: 'emitido', por_pagina: 10 }, opciones))
+  const consultas = [observaciones, porPagar, emitidos]
+  const avisos = {
+    isError: consultas.some((c) => c.isError),
+    isPending: consultas.some((c) => c.isPending),
+    refetch: () => Promise.all(consultas.map((c) => c.refetch())),
+  }
+  const lista = puedeConsultar ? [
+    ...(observaciones.data?.data.elementos ?? []).map((t) => ({ ...t, aviso: AVISOS.observaciones })),
+    ...(porPagar.data?.data.elementos ?? []).map((t) => ({ ...t, aviso: AVISOS.por_pagar })),
+    ...(emitidos.data?.data.elementos ?? []).map((t) => ({ ...t, aviso: AVISOS.emitido })),
+  ] : []
+  const total = consultas.reduce((suma, c) => suma + (c.data?.data.total ?? 0), 0)
+  // Lo que ya abrió se sigue viendo, atenuado, pero ya no enciende la campana.
+  const esLeido = (t: { folio: string; estado: string }) => leidos.includes(llaveAviso(t.folio, t.estado))
+  const sinLeer = lista.filter((t) => !esLeido(t))
 
   return (
     <CampanaNotificaciones descripcion="Aquí aparecen los trámites que necesitan tu atención."
-      aviso={lista.length > 0 ? 'hay trámites por corregir' : undefined}>
+      aviso={sinLeer.length > 0 ? 'hay trámites que necesitan tu atención' : undefined}>
       {!puedeConsultar ? <p>No tienes notificaciones.</p> : avisos.isError ? (
         <div className="flex flex-col items-start gap-2">
           <p role="alert">No se pudieron consultar tus notificaciones.</p>
@@ -28,17 +53,18 @@ export function NotificacionesCiudadanas({ puedeConsultar }: { puedeConsultar: b
             {lista.map((tramite) => (
               <li key={tramite.folio}>
                 <Popover.Close asChild>
-                  <Link to="/mis-tramites/$folio" params={{ folio: tramite.folio }}
-                    className="flex flex-col gap-1 rounded-sm p-3 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
-                    <span className="font-semibold">Hay observaciones · {tramite.folio}</span>
-                    <span className="text-sd text-muted-foreground">{TIPOS_TRAMITE[tramite.tipo] ?? tramite.tipo}. Abre el expediente para ver qué te pidieron corregir y por qué.</span>
+                  <Link to="/mis-tramites/$folio" params={{ folio: tramite.folio }} onClick={() => marcarAvisoLeido(tramite.folio, tramite.estado)}
+                    className={cn('flex flex-col gap-1 rounded-sm p-3 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring',
+                      esLeido(tramite) && 'opacity-70 [&_.font-semibold]:font-normal')}>
+                    <span className="font-semibold">{tramite.aviso.titulo} · {tramite.folio}</span>
+                    <span className="text-sd text-muted-foreground">{TIPOS_TRAMITE[tramite.tipo] ?? tramite.tipo}. {tramite.aviso.texto}</span>
                   </Link>
                 </Popover.Close>
               </li>
             ))}
           </ul>
         )}
-      {datos && datos.total > lista.length && (
+      {puedeConsultar && total > lista.length && (
         <Popover.Close asChild><Link to="/mis-tramites" search={{ pagina: 1 }} className="font-semibold text-primary underline">Ver mis trámites</Link></Popover.Close>
       )}
     </CampanaNotificaciones>

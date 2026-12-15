@@ -150,10 +150,11 @@ export function PaginaPago({ tramite, cargoRetorno, onPagado }: { tramite: Detal
   const elegir = (v: string) => setMetodo(v as Metodo)
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[1fr_20rem]">
+    // Las dos columnas son tarjetas con el mismo borde y relleno: los títulos quedan a la misma altura.
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
       <section
         ref={mostrandoEnCurso ? pagoEnCursoRef : undefined}
-        className="flex flex-col gap-3"
+        className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-5 shadow-sm"
         aria-labelledby={pagada ? 'pago-confirmado' : mostrarVerificacion ? 'verificar-intento' : mostrandoEnCurso ? 'pago-en-curso' : 'como-pagar'}
       >
         {pagada ? (
@@ -277,7 +278,7 @@ export function PaginaPago({ tramite, cargoRetorno, onPagado }: { tramite: Detal
 /** Mismo acomodo que la página cargada: dos columnas con alturas parecidas. */
 export function EsqueletoPago() {
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[1fr_20rem]">
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
       <Skeleton className="h-[30rem] w-full" />
       <Skeleton className="h-80 w-full" />
     </div>

@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 
+import { AvanceCaso } from '@/components/tramites/AvanceCaso'
 import { CasoTramite, DatosCaso } from '@/components/tramites/CasoTramite'
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { OrdenVentanilla } from '@/components/pagos/OrdenVentanilla'
@@ -115,6 +116,7 @@ function TramiteBandeja() {
             // #685: las acciones del caso van arriba, justo debajo del estado. Ya no se quedan fijas al bajar: el panel
             // flotaba encima del expediente y del historial y tapaba lo que se estaba leyendo.
             <>
+              {t.tipo !== 'predial' && <AvanceCaso tramite={t} />}
               <CasoTramite tramite={t} gestor={puedeRevisar} director={puedeFirmar} onCambio={() => detalle.refetch()} />
               {porCorregir && <EnviarObservaciones folio={folio} corregir={porCorregir} onEnviado={actualizar} onConflicto={recargar} />}
             </>
