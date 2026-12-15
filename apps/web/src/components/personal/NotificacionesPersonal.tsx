@@ -2,15 +2,16 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Popover } from 'radix-ui'
 import { useState } from 'react'
-import { Banknote, FileText, MessagesSquare, UserRound } from 'lucide-react'
+import { Banknote, FileSignature, FileText, MessagesSquare, UserRound } from 'lucide-react'
 
 import { CampanaNotificaciones } from '@/components/marco/CampanaNotificaciones'
 import { Button } from '@/components/ui/button'
 import {
-  getAvisosCasosQueryOptions, getCobrosPorAutorizarQueryOptions, getConsultasQueryOptions, getSolicitudesSoltarCasosQueryOptions,
+  getAvisosCasosQueryOptions, getCasosPorAutorizarQueryOptions, getCobrosPorAutorizarQueryOptions, getConsultasQueryOptions, getSolicitudesSoltarCasosQueryOptions,
 } from '@/lib/api/endpoints/tramites/tramites'
 import { formatoDia, formatoFecha, formatoPesos } from '@/lib/formato'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
+import { textoAviso } from '@/lib/avisos-texto'
 import { cn } from '@/lib/utils'
 
 // #1037, #1051: los avisos llegan solos, también con la pestaña en segundo plano, y al volver a ella.
@@ -31,32 +32,40 @@ export function NotificacionesPersonal({ permisos }: { permisos: string[] }) {
   const avisos = useQuery(getAvisosCasosQueryOptions({ query: { enabled: puedeRevisar, ...VIVO } }))
   const solicitudes = useQuery(getSolicitudesSoltarCasosQueryOptions({ query: { enabled: decideSoltar, ...VIVO } }))
   const cobros = useQuery(getCobrosPorAutorizarQueryOptions({ query: { enabled: autorizaCobros, ...VIVO } }))
+  // #1093: el Director ve los trámites que esperan su firma.
+  const firma = permisos.includes('cedula:firmar:todos')
+  const porFirmar = useQuery(getCasosPorAutorizarQueryOptions({ query: { enabled: firma, ...VIVO } }))
   // #923: las consultas que le toca contestar al Gestor (las suyas y las libres), arriba de todo.
   const dudas = useQuery(getConsultasQueryOptions({ abiertas: true }, { query: { enabled: puedeRevisar, ...VIVO } }))
   const porContestar = (dudas.data?.data ?? []).filter((c) => c.mia && c.espera_gestor)
   const lista = avisos.data?.data ?? []
   const pedidos = solicitudes.data?.data ?? []
   const propuestas = cobros.data?.data ?? []
+  const firmas = porFirmar.data?.data ?? []
+  const firmasSinLeer = firmas.filter((c) => !c.leido)
   // #1051: lo que ya abrió se sigue viendo, atenuado, pero no cuenta.
   const sinLeer = lista.filter((aviso) => !aviso.leido)
   const cobrosSinLeer = propuestas.filter((c) => !c.leido)
   const pendientes = sinLeer.some((aviso) => aviso.documentos_corregidos)
   const nuevos = sinLeer.some((aviso) => aviso.nuevo)
   const urgentes = sinLeer.some((aviso) => aviso.urgente)
-  const consultas = [puedeRevisar && avisos, puedeRevisar && dudas, decideSoltar && solicitudes, autorizaCobros && cobros].filter((c) => !!c)
-  const total = sinLeer.length + pedidos.length + porContestar.length + cobrosSinLeer.length
-  const hay = lista.length + pedidos.length + porContestar.length + propuestas.length
+  const consultas = [puedeRevisar && avisos, puedeRevisar && dudas, decideSoltar && solicitudes, autorizaCobros && cobros, firma && porFirmar]
+    .filter((c) => !!c)
+  const total = sinLeer.length + pedidos.length + porContestar.length + cobrosSinLeer.length + firmasSinLeer.length
+  const hay = lista.length + pedidos.length + porContestar.length + propuestas.length + firmas.length
   const grupos = [
     { titulo: 'Todas', cantidad: total, hay },
     { titulo: 'Consultas', cantidad: porContestar.length, hay: porContestar.length },
     { titulo: 'Solicitudes', cantidad: pedidos.length, hay: pedidos.length },
+    { titulo: 'Por firmar', cantidad: firmasSinLeer.length, hay: firmas.length },
     { titulo: 'Cobros', cantidad: cobrosSinLeer.length, hay: propuestas.length },
     { titulo: 'Trámites', cantidad: sinLeer.length, hay: lista.length },
   ].filter((g) => g.hay > 0)
   const activo = grupos.some((g) => g.titulo === filtro) ? filtro : 'Todas'
   const mostrar = (grupo: string) => activo === 'Todas' || activo === grupo
   const resumen = porContestar.length > 0 ? 'hay consultas por contestar' : pedidos.length > 0 ? 'hay solicitudes para soltar casos'
-    : cobrosSinLeer.length > 0 ? 'hay cobros por autorizar' : pendientes ? 'hay documentos corregidos por revisar' : urgentes ? 'hay casos urgentes' : nuevos ? 'hay trámites nuevos' : 'hay avisos de asignación'
+    : firmasSinLeer.length > 0 ? 'hay trámites por firmar' : cobrosSinLeer.length > 0 ? 'hay cobros por autorizar'
+    : pendientes ? 'hay correcciones por revisar' : sinLeer.some((a) => a.evento) ? 'hay novedades en tus casos' : urgentes ? 'hay casos urgentes' : nuevos ? 'hay trámites nuevos' : 'hay avisos de asignación'
 
   return (
     <CampanaNotificaciones total={total} descripcion="Abre un aviso para atenderlo en la bandeja o en Consultas."
@@ -103,6 +112,20 @@ export function NotificacionesPersonal({ permisos }: { permisos: string[] }) {
                   </Popover.Close>
                 </li>
               ))}
+              {mostrar('Por firmar') && firmas.map((c) => (
+                <li key={`firma-${c.folio}`}>
+                  <Popover.Close asChild>
+                    <Link to="/personal/bandeja/$folio" params={{ folio: c.folio }} className={cn(enlace, c.leido && leido)}>
+                      <FileSignature aria-hidden />
+                      <span className="font-semibold">Por firmar · {c.folio}{c.leido && <span className="sr-only"> (leído)</span>}</span>
+                      <span className="text-sd text-muted-foreground">
+                        {TIPOS_TRAMITE[c.tipo] ?? c.tipo}{c.gestor ? ` · lo lleva ${c.gestor}` : ''}.
+                      </span>
+                      <span className="text-sd text-muted-foreground">{formatoFecha(c.llego_en)}</span>
+                    </Link>
+                  </Popover.Close>
+                </li>
+              ))}
               {mostrar('Cobros') && propuestas.map((c) => (
                 <li key={`cobro-${c.folio}`}>
                   <Popover.Close asChild>
@@ -117,30 +140,26 @@ export function NotificacionesPersonal({ permisos }: { permisos: string[] }) {
                   </Popover.Close>
                 </li>
               ))}
-              {mostrar('Trámites') && lista.map((aviso) => (
-                <li key={`${aviso.folio}-${aviso.documentos_corregidos ?? false}-${aviso.nuevo ?? false}-${aviso.urgente ?? false}`}>
+              {mostrar('Trámites') && lista.map((aviso) => {
+                const { titulo, detalle } = textoAviso(aviso)
+                return (
+                <li key={`${aviso.folio}-${aviso.evento ?? ''}-${aviso.documentos_corregidos ?? false}-${aviso.nuevo ?? false}-${aviso.urgente ?? false}`}>
                   <Popover.Close asChild>
                     <Link to="/personal/bandeja/$folio" params={{ folio: aviso.folio }} className={cn(enlace, aviso.leido && leido)}>
                       <FileText aria-hidden />
                       <span className="font-semibold">
-                        {aviso.documentos_corregidos ? 'Documentos corregidos' : aviso.urgente ? 'Caso urgente' : aviso.nuevo ? 'Trámite nuevo'
-                          : aviso.soltar_rechazado ? 'No se aprobó soltar el caso' : aviso.recibido ? 'Caso asignado' : 'Cambio de asignación'} · {aviso.folio}
+                        {titulo} · {aviso.folio}
                         {aviso.leido && <span className="sr-only"> (leído)</span>}
                       </span>
                       <span className="text-sd text-muted-foreground">
-                        {aviso.documentos_corregidos
-                          ? 'El solicitante envió las correcciones. Abre el expediente para revisarlas.'
-                          : aviso.urgente
-                            ? `${TIPOS_TRAMITE[aviso.tipo] ?? aviso.tipo} · vence el ${formatoDia(aviso.creado_en)}.`
-                            : aviso.nuevo
-                            ? `${TIPOS_TRAMITE[aviso.tipo] ?? aviso.tipo} · ${aviso.recibido ? 'te tocó por reparto.' : 'está libre en la bandeja.'}`
-                            : aviso.motivo}
+                        {aviso.urgente && !aviso.evento ? `${TIPOS_TRAMITE[aviso.tipo] ?? aviso.tipo} · vence el ${formatoDia(aviso.creado_en)}.` : detalle}
                       </span>
                       {!aviso.urgente && <span className="text-sd text-muted-foreground">{formatoFecha(aviso.creado_en)}</span>}
                     </Link>
                   </Popover.Close>
                 </li>
-              ))}
+                )
+              })}
             </ul>
           </>
         )}
