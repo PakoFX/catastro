@@ -21,10 +21,10 @@ const TIPOS_CON_ACUSE = new Set(['cedula', 'no_adeudo', 'alta', 'cambio_propieta
 /**
  * Detalle de un trámite. `children` = acciones del trámite según quien lo ve (cancelar…);
  * `accionesDocumento` = lo que puede hacer en cada renglón del expediente (subir, revisar);
- * `envioExpediente` = acción del solicitante junto al aviso de estado;
+ * `envioExpediente` = acción del solicitante, arriba de la columna del Historial (#1048);
  * `ayuda` = texto del aviso de arriba cuando el del estado no basta;
  * `responsables` = renglones extra de la ficha que solo ve el personal (quién autorizó).
- * #685, para el personal: `barra` = estado, plazo, responsable y acciones del caso, fija arriba; `historial` = una sola
+ * #685, para el personal: `barra` = estado, plazo, responsable y acciones del caso, arriba; `historial` = una sola
  * línea del tiempo en lugar de la de estados; `captura` = un formulario largo que va en su propia pestaña, junto al
  * expediente, en vez de debajo de todo.
  */
@@ -118,7 +118,7 @@ export function FichaTramite({
         <Chip tono={estado.tono}>{estado.etiqueta}</Chip>
       </header>
 
-      <div className={cn('rounded-md bg-card p-4 inset-ring inset-ring-border', envioExpediente && 'grid gap-3')}>
+      <div className="rounded-md bg-card p-4 inset-ring inset-ring-border">
         <p role={envioExpediente ? undefined : 'status'} className={cn('text-b1', !envioExpediente && 'min-h-[3lh] sm:min-h-0')}>
           {!envioExpediente && `${estado.ayuda} `}
           Fecha límite de atención: <strong>{formatoDia(t.fecha_limite)}</strong>.
@@ -126,14 +126,15 @@ export function FichaTramite({
             El plazo cuenta solo días hábiles: no cuenta sábados, domingos ni días inhábiles.
           </span>
         </p>
-        {envioExpediente}
       </div>
 
       {barra}
 
       {/* El personal conserva la captura junto al expediente y su historial de revisiones. */}
-      <div className="grid items-start gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <div className="@container flex min-w-0 flex-col gap-6">
+      {/* #1048: el envío va arriba a la derecha, sobre el Historial; en teléfono, antes del expediente (b60940f2). */}
+      <div className="grid items-start gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] md:grid-rows-[auto_1fr]">
+        {envioExpediente && <div className="min-w-0 md:col-start-2 md:row-start-1">{envioExpediente}</div>}
+        <div className="@container flex min-w-0 flex-col gap-6 md:col-start-1 md:row-span-2 md:row-start-1">
           {!personal && datosSolicitud}
           {!personal && acuse}
           {captura ? (
@@ -162,7 +163,7 @@ export function FichaTramite({
           {personal ? lineaTiempo : t.alta && <AltaDeclarada alta={t.alta} audiencia={audiencia} />}
           {trabajo}
         </div>
-        <div className="@container flex min-w-0 flex-col gap-6">
+        <div className="@container flex min-w-0 flex-col gap-6 md:col-start-2">
           {personal ? datosSolicitud : lineaTiempo}
           {personal && t.alta && <AltaDeclarada alta={t.alta} audiencia={audiencia} />}
           {children}
