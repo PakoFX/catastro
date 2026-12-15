@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { FICHAS_SERVICIOS, tipoServicio, type TipoServicio } from './fichas-servicios'
+import { FICHAS_SERVICIOS, servicioDelPredio } from './fichas-servicios'
 
 /** #955: lo que «Mis predios» abre solo cuando llega con `?accion=`. */
 export const accionPredio = z.enum(['vincular', 'alta', 'compra'])
@@ -11,7 +11,7 @@ const final = z.object({
   texto: z.string().min(1),
   conGestor: z.string().min(1).optional(),
   destino: z.enum(['ficha', 'predio', 'pago', 'seguimiento', 'verificar', 'otro']),
-  tipo: tipoServicio.optional(),
+  tipo: servicioDelPredio.optional(),
   // #955: en «Mis predios», qué se abre solo al llegar.
   accion: accionPredio.optional(),
 }).refine((f) => (f.destino === 'ficha') === !!f.tipo).refine((f) => !f.accion || f.destino === 'predio')
@@ -22,7 +22,7 @@ const grupo = z.object({
   opciones: z.array(final).min(2),
 })
 
-function ficha(tipo: TipoServicio, opcion: string) {
+function ficha(tipo: z.infer<typeof servicioDelPredio>, opcion: string) {
   const servicio = FICHAS_SERVICIOS[tipo]
   return { opcion, destino: 'ficha', tipo, texto: servicio.titulo + '. ' + servicio.descripcion }
 }

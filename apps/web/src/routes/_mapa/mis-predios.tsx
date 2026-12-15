@@ -20,7 +20,7 @@ import { getMisGeometriasQueryKey, getMisGeometriasQueryOptions } from '@/lib/ap
 import { getFichaQueryOptions, getMisPrediosQueryKey, getMisPrediosQueryOptions } from '@/lib/api/endpoints/predios/predios'
 import type { DetalleTramiteOutput, MiPredioOutput } from '@/lib/api/modelos'
 import { accionPredio } from '@/lib/asistente'
-import { tipoServicio } from '@/lib/fichas-servicios'
+import { servicioDelPredio } from '@/lib/fichas-servicios'
 import { useConsultaMedios } from '@/lib/pantalla'
 import { PERMISOS_MIS_PREDIOS } from '@/lib/roles'
 import { consultaSesion } from '@/lib/sesion'
@@ -35,7 +35,7 @@ const vistaPredio = z.enum(['ficha', 'tramites', 'historial', 'seguimiento'])
 export const Route = createFileRoute('/_mapa/mis-predios')({
   validateSearch: z.object({
     predio: z.uuid().optional().catch(undefined),
-    tipo: tipoServicio.optional().catch(undefined),
+    tipo: servicioDelPredio.optional().catch(undefined),
     vista: vistaPredio.optional().catch(undefined),
     // #955: el asistente llega con la acción que la persona eligió y se abre sola.
     accion: accionPredio.optional().catch(undefined),
