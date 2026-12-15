@@ -251,7 +251,7 @@ for (const ruta of ['/ingreso', '/registro', '/recuperar', '/restablecer', '/ver
       await expect(panel).toBeVisible()
       const izquierda = (await panel.boundingBox())!
       const derecha = (await formulario.boundingBox())!
-      expect(izquierda.width / derecha.width).toBeCloseTo(1.5, 2)
+      expect(izquierda.width / derecha.width).toBeCloseTo(2 / 3, 2)
       expect(izquierda.height).toBeCloseTo(derecha.height, 0)
     }
     const auditoria = await new AxeBuilder({ page }).include('main').withTags(['wcag2a', 'wcag2aa']).analyze()

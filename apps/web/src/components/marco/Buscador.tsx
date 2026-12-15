@@ -86,12 +86,12 @@ export function Busqueda({ portada = false, nombre, alElegir }: { portada?: bool
   const pregunta = nombre ? `¿Qué quieres hacer hoy, ${nombre.split(' ')[0]}?` : '¿Qué quieres hacer hoy?'
   return (
     <div role="search" aria-label="Buscar en el portal" className={portada
-      ? 'w-full max-w-3xl rounded-2xl bg-card p-2 text-card-foreground shadow-lg'
+      ? 'w-full rounded-2xl bg-card p-2 text-card-foreground shadow-lg'
       : 'flex min-h-0 flex-col gap-2'}>
-      <div className="relative">
+      <div className="group relative">
         <label htmlFor={campo} className="sr-only">{portada ? pregunta : '¿Qué necesitas?'}</label>
-        <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-primary" />
-        <Input id={campo} type="search" value={consulta} autoComplete="off"
+        <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-primary" />
+        <Input id={campo} type="search" value={consulta} autoComplete="off" sinAnillo
           className="h-12 rounded-xl border-0 bg-transparent pl-11 text-base shadow-none sm:h-14 sm:text-lg"
           placeholder={portada ? pregunta : '¿Qué necesitas?'}
           onKeyDown={(e) => {

@@ -5,7 +5,7 @@ import fondoGuindaAcceso from '@/assets/fondo-guinda-acceso.webp'
 
 export function LayoutAcceso({ children }: { children: ReactNode }) {
   return (
-    <div className="mx-auto grid w-full max-w-[1300px] items-stretch px-5 py-10 sm:px-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-8 lg:py-11">
+    <div className="mx-auto grid w-full max-w-[1600px] items-stretch px-5 py-10 sm:px-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-8 lg:py-11">
       <aside className="relative isolate hidden min-h-[36rem] flex-col justify-between gap-10 overflow-hidden rounded-xl bg-brand-wine p-10 text-white dark:bg-secondary dark:text-secondary-foreground lg:flex">
         <img src={fondoGuindaAcceso} alt="" className="absolute inset-0 -z-10 size-full scale-135 object-cover dark:opacity-45 dark:mix-blend-luminosity" />
         <div className="flex flex-col gap-5">
