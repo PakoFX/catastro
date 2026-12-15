@@ -54,6 +54,49 @@ test('RF-MOV-02 · el comprador pide el cambio con la clave; el rechazo aparece 
   expect(enviada).toBe('0104000010100100700001')
 })
 
+test('#1062 · con menos del 100 % quien transmite es obligatorio, y el error sale hasta enviar', async ({ page }) => {
+  let enviado: unknown
+  await sinPredios(page)
+  await page.route('**/api/v1/predios/mios/oposiciones', (r) => r.fulfill({ json: [] }))
+  await page.route('**/api/v1/tramites/cambio-propietario', (r) => {
+    enviado = r.request().postDataJSON()
+    return r.fulfill({ status: 409, contentType: 'application/problem+json', json: { type: 'about:blank', title: 'Conflicto', status: 409, detail: 'Ya tienes una solicitud abierta con esa clave' } })
+  })
+  await page.goto('/mis-predios/cambio-propietario')
+  const region = page.getByRole('region', { name: 'Cambio de propietario' })
+  const parte = region.getByLabel('Parte que recibes (%)')
+  const transmite = region.getByLabel('CURP o RFC de quien transmite')
+  const enviar = region.getByRole('button', { name: 'Iniciar trámite' })
+  const error = region.getByText('Escribe la CURP o el RFC de quien transmite', { exact: true })
+  await region.getByLabel('Clave catastral').fill('0104000010100100700001')
+  await expect(region.getByText('(opcional)')).toBeVisible()
+
+  await sinBrincos(page, { transmite, enviar }, async () => {
+    await parte.fill('70')
+    await expect(region.getByText('Obligatorio porque recibes menos del 100 %.')).toBeVisible()
+  })
+  await expect(region.getByText('(opcional)')).toHaveCount(0)
+  await expect(transmite).toHaveAttribute('aria-required', 'true')
+  // Pasar por el campo sin escribir no lo pone en rojo.
+  await transmite.focus()
+  await transmite.blur()
+  await expect(transmite).toHaveAttribute('aria-invalid', 'false')
+  await enviar.click()
+  await expect(error).toBeVisible()
+  expect(enviado).toBeUndefined()
+
+  // Con 100 % vuelve a ser opcional y el error se quita.
+  await parte.fill('100')
+  await expect(error).toHaveCount(0)
+  await expect(region.getByText('(opcional)')).toBeVisible()
+
+  await parte.fill('70')
+  await transmite.fill('HEMR780412HVERRN04')
+  await enviar.click()
+  await expect(region.getByText('Ya tienes una solicitud abierta con esa clave')).toBeVisible()
+  expect(enviado).toMatchObject({ porcentaje: 70, transmite: 'HEMR780412HVERRN04' })
+})
+
 test('RF-MOV-01 · el alta exige colonia y omite los campos opcionales vacíos', async ({ page }) => {
   await sinPredios(page)
   await page.route('**/api/v1/predios/mios/oposiciones', (r) => r.fulfill({ json: [] }))

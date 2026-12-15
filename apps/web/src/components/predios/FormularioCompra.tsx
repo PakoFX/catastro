@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useForm } from 'react-hook-form'
+import { useEffect } from 'react'
+import { useForm, useWatch } from 'react-hook-form'
 import { z } from 'zod'
 
 import { Campo } from '@/components/acceso/Campo'
@@ -7,6 +8,7 @@ import { CampoOpciones } from '@/components/acceso/CampoOpciones'
 import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
 import { Button } from '@/components/ui/button'
 import { Form } from '@/components/ui/form'
+import { Input } from '@/components/ui/input'
 import { useSolicitarCambioPropietario } from '@/lib/api/endpoints/ordenes/ordenes'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
 import { SolicitudCambioPropietario } from '@/lib/api/modelos/solicitudCambioPropietario.zod'
@@ -30,6 +32,13 @@ export function FormularioCompra({
 }) {
   const solicitar = useSolicitarCambioPropietario()
   const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { clave: '', motivo: 'compra' as const, porcentaje: 100, transmite: '' } })
+  // #1062: con menos del 100 % hay que decir quién transmite (la API exige lo mismo).
+  const recibe = Number(useWatch({ control: form.control, name: 'porcentaje' }))
+  const parcial = recibe > 0 && recibe < 100
+  const { clearErrors } = form
+  useEffect(() => {
+    if (!parcial) clearErrors('transmite')
+  }, [parcial, clearErrors])
 
   async function enviar(datos: z.output<typeof esquema>) {
     try {
@@ -83,7 +92,19 @@ export function FormularioCompra({
               />
               <Campo control={form.control} name="porcentaje" etiqueta="Parte que recibes (%)" inputMode="decimal" />
             </div>
-            <Campo control={form.control} name="transmite" etiqueta="CURP o RFC de quien transmite" opcional autoComplete="off" className="font-mono uppercase" />
+            <Campo
+              control={form.control}
+              name="transmite"
+              etiqueta="CURP o RFC de quien transmite"
+              opcional={!parcial}
+              obligatorio={parcial}
+              ayuda={parcial ? 'Obligatorio porque recibes menos del 100 %.' : 'Solo es obligatorio si recibes menos del 100 %.'}
+              autoComplete="off"
+              className="font-mono uppercase"
+            >
+              {/* Pasar por el campo sin escribir no marca error; vacío se avisa al enviar. */}
+              {(p) => <Input {...p} onBlur={(e) => e.target.value && p.onBlur?.(e)} />}
+            </Campo>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button type="button" variant="outline" onClick={onCancelar} disabled={form.formState.isSubmitting}>
                 Cancelar
