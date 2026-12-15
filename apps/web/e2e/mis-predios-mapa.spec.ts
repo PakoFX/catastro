@@ -470,7 +470,10 @@ for (const ancho of [360, 768, 1280, 1920]) {
     await page.goto('/mis-predios')
     await page.getByRole('combobox', { name: 'Predio', exact: true }).click()
     await page.getByRole('option', { name: /Juárez 12/ }).click()
-    await page.getByRole('link', { name: 'Trámites del predio' }).click()
+    // El enlace cambia de predio al terminar de elegirlo: con varias pruebas a la vez, el clic llegaba antes.
+    const tramites = page.getByRole('link', { name: 'Trámites del predio' })
+    await expect(tramites).toHaveAttribute('href', new RegExp(`predio=${B}`))
+    await tramites.click()
 
     await expect(page).toHaveURL((url) => url.pathname === '/mis-predios/tramites' && url.searchParams.get('predio') === B)
     await expect(page.getByRole('heading', { name: 'Trámites del predio', level: 1 })).toBeVisible()
