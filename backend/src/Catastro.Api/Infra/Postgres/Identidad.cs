@@ -119,16 +119,19 @@ public sealed partial class PgTx
           LEFT JOIN padron.persona gp ON gp.persona_id = rev.persona_id
         """;
 
-    public async Task<IReadOnlyList<IdentidadResumen>> IdentidadesPorValidar(string? buscar, CancellationToken ct = default) =>
+    /// <param name="estado"><c>por_revisar</c>, <c>observada</c>, <c>rechazada</c> o <c>todas</c> (las que aún no se validan).</param>
+    /// <param name="tipo"><c>fisica</c>, <c>moral</c> o <c>null</c> para las dos.</param>
+    public async Task<IReadOnlyList<IdentidadResumen>> IdentidadesPorValidar(string? buscar, string estado, string? tipo, CancellationToken ct = default) =>
         [.. (await Conexion.QueryAsync<FilaIdentidadResumen>(Cmd(
             $"""
             {SelectIdentidad}
              WHERE NOT u.identidad_probada AND u.estado = 'verificada'
-               AND CASE WHEN @buscar::text IS NULL THEN v.estado = 'por_revisar'
-                        ELSE u.correo = @buscar::text::citext OR p.curp_declarada = upper(@buscar) OR p.rfc_declarado = upper(@buscar) END
+               AND (@estado = 'todas' OR v.estado = @estado)
+               AND (@tipo::text IS NULL OR p.tipo_persona::text = @tipo)
+               AND (@buscar::text IS NULL OR u.correo = @buscar::text::citext OR p.curp_declarada = upper(@buscar) OR p.rfc_declarado = upper(@buscar))
              ORDER BY v.enviada_en NULLS LAST, u.usuario_id LIMIT 100
             """,
-            new { buscar },
+            new { buscar, estado, tipo },
             ct))).Select(AIdentidad)];
 
     public async Task<(FilaIdentidadDetalle Detalle, IdentidadResumen Resumen)?> IdentidadDetalle(UsuarioId u, CancellationToken ct = default)

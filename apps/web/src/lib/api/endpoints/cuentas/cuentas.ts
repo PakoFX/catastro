@@ -2601,10 +2601,15 @@ export type identidadesResponse403 = {
   status: 403
 }
 
+export type identidadesResponse422 = {
+  data: Problema
+  status: 422
+}
+
 export type identidadesResponseSuccess = (identidadesResponse200) & {
   headers: Headers;
 };
-export type identidadesResponseError = (identidadesResponse401 | identidadesResponse403) & {
+export type identidadesResponseError = (identidadesResponse401 | identidadesResponse403 | identidadesResponse422) & {
   headers: Headers;
 };
 
@@ -2624,7 +2629,7 @@ export const getIdentidadesUrl = (params?: IdentidadesParams,) => {
 }
 
 /**
- * @summary Cuentas por validar; `buscar` encuentra por correo, CURP o RFC exactos. Permiso `identidad:validar:todos`.
+ * @summary Cuentas por validar; `buscar` encuentra por correo, CURP o RFC exactos. #1089: `estado` y `tipo` filtran la lista. Permiso `identidad:validar:todos`.
  */
 export const identidades = async (params?: IdentidadesParams, options?: RequestInit): Promise<identidadesResponseSuccess> => {
 
@@ -2685,7 +2690,7 @@ export type IdentidadesQueryResult = NonNullable<Awaited<ReturnType<typeof ident
 export type IdentidadesQueryError = globalThis.Error & { info?: Problema; status?: number }
 
 
-/** @summary Cuentas por validar; `buscar` encuentra por correo, CURP o RFC exactos. Permiso `identidad:validar:todos`. */
+/** @summary Cuentas por validar; `buscar` encuentra por correo, CURP o RFC exactos. #1089: `estado` y `tipo` filtran la lista. Permiso `identidad:validar:todos`. */
 export function useIdentidades<TData = Awaited<ReturnType<typeof identidades>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params: undefined |  IdentidadesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof identidades>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -2696,7 +2701,7 @@ export function useIdentidades<TData = Awaited<ReturnType<typeof identidades>>, 
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Cuentas por validar; `buscar` encuentra por correo, CURP o RFC exactos. Permiso `identidad:validar:todos`. */
+/** @summary Cuentas por validar; `buscar` encuentra por correo, CURP o RFC exactos. #1089: `estado` y `tipo` filtran la lista. Permiso `identidad:validar:todos`. */
 export function useIdentidades<TData = Awaited<ReturnType<typeof identidades>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params?: IdentidadesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof identidades>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -2707,12 +2712,12 @@ export function useIdentidades<TData = Awaited<ReturnType<typeof identidades>>, 
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Cuentas por validar; `buscar` encuentra por correo, CURP o RFC exactos. Permiso `identidad:validar:todos`. */
+/** @summary Cuentas por validar; `buscar` encuentra por correo, CURP o RFC exactos. #1089: `estado` y `tipo` filtran la lista. Permiso `identidad:validar:todos`. */
 export function useIdentidades<TData = Awaited<ReturnType<typeof identidades>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params?: IdentidadesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof identidades>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Cuentas por validar; `buscar` encuentra por correo, CURP o RFC exactos. Permiso `identidad:validar:todos`. */
+/** @summary Cuentas por validar; `buscar` encuentra por correo, CURP o RFC exactos. #1089: `estado` y `tipo` filtran la lista. Permiso `identidad:validar:todos`. */
 export function useIdentidades<TData = Awaited<ReturnType<typeof identidades>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params?: IdentidadesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof identidades>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient

@@ -11862,7 +11862,7 @@
         "tags": [
           "cuentas"
         ],
-        "summary": "Cuentas por validar; `buscar` encuentra por correo, CURP o RFC exactos. Permiso `identidad:validar:todos`.",
+        "summary": "Cuentas por validar; `buscar` encuentra por correo, CURP o RFC exactos. #1089: `estado` y `tipo` filtran la lista. Permiso `identidad:validar:todos`.",
         "operationId": "identidades",
         "parameters": [
           {
@@ -11870,6 +11870,34 @@
             "in": "query",
             "schema": {
               "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "description": "#1089: `por_revisar`, `observada`, `rechazada` o `todas` (las que aún no se validan). Por omisión `por_revisar`, y `todas` si hay `buscar`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "por_revisar",
+                "observada",
+                "rechazada",
+                "todas"
+              ]
+            },
+            "required": false
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "description": "#1089: `fisica` o `moral`; sin él, las dos.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "fisica",
+                "moral"
+              ]
             },
             "required": false
           }
@@ -11900,6 +11928,16 @@
           },
           "403": {
             "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Filtro no válido",
             "content": {
               "application/problem+json": {
                 "schema": {

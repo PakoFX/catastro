@@ -9,7 +9,8 @@ import { Chip } from '@/components/datos/Chip'
 import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
 import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
-import { BarraFiltros, FiltroTexto } from '@/components/datos/Filtro'
+import { BarraFiltros, FiltroOpciones, FiltroTexto } from '@/components/datos/Filtro'
+import { SelectorOpciones } from '@/components/datos/SelectorOpciones'
 import { Panel } from '@/components/datos/Panel'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -27,23 +28,64 @@ import { MOTIVOS_IDENTIDAD } from '@/lib/motivos-sugeridos'
 import { exigirPermiso } from '@/lib/sesion-guardia'
 
 export const Route = createFileRoute('/personal/identidades')({
-  validateSearch: z.object({ buscar: z.string().optional().catch(undefined), cuenta: z.coerce.number().int().optional().catch(undefined) }),
+  validateSearch: z.object({
+    buscar: z.string().optional().catch(undefined),
+    // #1089: sin estado, lo que espera revisión; al buscar una cuenta, en cualquier estado.
+    estado: z.enum(['por_revisar', 'observada', 'rechazada', 'todas']).optional().catch(undefined),
+    tipo: z.enum(['fisica', 'moral']).optional().catch(undefined),
+    cuenta: z.coerce.number().int().optional().catch(undefined),
+  }),
   beforeLoad: ({ context }) => exigirPermiso(context.sesion, ['identidad:validar:todos']),
   head: () => ({ meta: [{ title: 'Identidades por validar · Backoffice Catastro' }] }),
   component: Identidades,
 })
 
 /** RF-CTA-13, RF-MOR-01/02: el Gestor valida a personas morales y ciudadanos. */
+/** #1089: los mismos estados que filtra la API; «todas» son las que aún no se validan. */
+const FILTRO_ESTADO = [
+  { valor: 'por_revisar', etiqueta: 'Por revisar' },
+  { valor: 'observada', etiqueta: 'Corrección pedida' },
+  { valor: 'rechazada', etiqueta: 'Rechazadas' },
+  { valor: 'todas', etiqueta: 'Todas' },
+] as const
+
+const FILTRO_TIPO = [
+  { valor: 'fisica', etiqueta: 'Física' },
+  { valor: 'moral', etiqueta: 'Moral' },
+]
+
 function Identidades() {
-  const { buscar, cuenta } = Route.useSearch()
+  const { buscar, estado: elegido, tipo, cuenta } = Route.useSearch()
   const navegar = Route.useNavigate()
-  const lista = useQuery(getIdentidadesQueryOptions({ buscar }, { query: { placeholderData: (p) => p } }))
+  const estado = elegido ?? (buscar ? 'todas' : 'por_revisar')
+  const lista = useQuery(getIdentidadesQueryOptions({ buscar, estado, tipo }, { query: { placeholderData: (p) => p } }))
   const filas = lista.data?.data
+  const nombreEstado = FILTRO_ESTADO.find((e) => e.valor === estado)!.etiqueta.toLowerCase()
   return (
     <AnchoPagina tipo="datos">
       <EncabezadoPagina titulo="Identidades por validar" descripcion="Cuentas que mandaron sus documentos. Para validar en ventanilla, busca la cuenta." />
       <BarraFiltros>
-        <FiltroTexto etiqueta="Correo, CURP o RFC" valor={buscar} onCambiar={(v) => navegar({ search: { buscar: v } })} />
+        <SelectorOpciones
+          id="estado"
+          etiqueta="Estado"
+          valor={estado}
+          opciones={[...FILTRO_ESTADO]}
+          onCambiar={(v) => navegar({ search: (s) => ({ ...s, estado: v as typeof elegido, cuenta: undefined }) })}
+          className="w-full sm:w-48"
+        />
+        <FiltroOpciones
+          id="tipo"
+          etiqueta="Tipo de persona"
+          valor={tipo}
+          opciones={FILTRO_TIPO}
+          onCambiar={(v) => navegar({ search: (s) => ({ ...s, tipo: v as typeof tipo, cuenta: undefined }) })}
+        />
+        <FiltroTexto
+          etiqueta="Correo, CURP o RFC"
+          valor={buscar}
+          placeholder="Escribe y presiona Enter"
+          onCambiar={(v) => navegar({ search: (s) => ({ ...s, buscar: v, cuenta: undefined }) })}
+        />
       </BarraFiltros>
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         {lista.isError ? (
@@ -51,7 +93,13 @@ function Identidades() {
         ) : !filas ? (
           <Skeleton className="h-40 w-full" />
         ) : filas.length === 0 ? (
-          <p className="text-muted-foreground">{buscar ? 'No hay una cuenta sin validar con ese dato.' : 'No hay nada por revisar.'}</p>
+          <p className="text-muted-foreground">
+            {buscar
+              ? `No hay una cuenta sin validar con ese dato en «${nombreEstado}».`
+              : estado === 'por_revisar' && !tipo
+                ? 'No hay nada por revisar.'
+                : `No hay cuentas en «${nombreEstado}»${tipo ? ` de persona ${tipo === 'moral' ? 'moral' : 'física'}` : ''}.`}
+          </p>
         ) : (
           <ul className="flex flex-col gap-2">
             {filas.map((f) => (
@@ -59,7 +107,7 @@ function Identidades() {
                 <button
                   type="button"
                   aria-current={f.usuario_id === cuenta}
-                  onClick={() => navegar({ search: { buscar, cuenta: f.usuario_id } })}
+                  onClick={() => navegar({ search: (s) => ({ ...s, cuenta: f.usuario_id }) })}
                   className="flex w-full flex-col gap-1 rounded-lg border bg-card p-4 text-left hover:bg-secondary aria-[current=true]:border-primary"
                 >
                   {/* #685: el estado y cuándo la mandó, sin abrir la cuenta. */}

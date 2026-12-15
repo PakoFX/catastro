@@ -155,6 +155,17 @@ const SECCIONES: { titulo: string; preguntas: { pregunta: string; respuesta: Rea
           </div>
         ),
       },
+      {
+        pregunta: '¿Dónde quedan las que rechacé o a las que pedí corrección?',
+        respuesta: (
+          <p>
+            La lista muestra al abrirla las que esperan revisión. Para ver las otras, en <strong>Estado</strong> elige{' '}
+            <strong>Corrección pedida</strong>, <strong>Rechazadas</strong> o <strong>Todas</strong>; en{' '}
+            <strong>Tipo de persona</strong>, física o moral. Para una cuenta en particular, escribe su correo, CURP o RFC y
+            presiona Enter.
+          </p>
+        ),
+      },
     ],
   },
   {

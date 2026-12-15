@@ -1724,6 +1724,51 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     }
 
     /// <summary>
+    /// #1089: el Gestor filtra la lista por estado y tipo de persona. Sin filtro ve lo que espera revisión; al buscar una
+    /// cuenta, en cualquier estado sin validar. Un filtro que no existe es 422.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Cta_16_ElGestorFiltraIdentidadesPorEstadoYTipo()
+    {
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        async Task<string> Cuenta()
+        {
+            var correo = $"{Guid.CreateVersion7():N}@correo.mx";
+            await Pedir("POST", "/api/v1/cuentas", null, new { nombre = "ana", primer_apellido = "ruiz", curp = Escenario.CurpUnica().Valor, correo, celular = Escenario.CelularUnico(), contrasena = Clave });
+            await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) });
+            return correo;
+        }
+        async Task Decidir(string correo, string decision)
+        {
+            var id = await Escalar<long>("SELECT usuario_id FROM seguridad.usuario WHERE correo = @correo::citext", correo);
+            var revision = JsonElement.Parse(await ges.GetStringAsync(U($"/api/v1/identidades/{id}"))).GetProperty("revision").GetInt64();
+            Assert.Equal(HttpStatusCode.OK, (await ges.PostAsJsonAsync(U($"/api/v1/identidades/{id}/decision"), new { decision, motivo = "La INE no se lee", revision })).StatusCode);
+        }
+        async Task<string[]> Estados(string consulta) =>
+            [.. JsonElement.Parse(await ges.GetStringAsync(U($"/api/v1/identidades?{consulta}"))).EnumerateArray().Select(f => f.GetProperty("estado").GetString()!)];
+
+        var (observada, rechazada, sinEnviar) = (await Cuenta(), await Cuenta(), await Cuenta());
+        await Decidir(observada, "observa");
+        await Decidir(rechazada, "rechaza");
+
+        // Al buscar, sin estado, sale en cualquiera; con estado, solo si coincide.
+        Assert.Equal(["rechazada"], await Estados($"buscar={rechazada}"));
+        Assert.Equal(["rechazada"], await Estados($"buscar={rechazada}&estado=rechazada"));
+        Assert.Empty(await Estados($"buscar={rechazada}&estado=observada"));
+        Assert.Equal(["observada"], await Estados($"buscar={observada}&estado=observada"));
+        Assert.Equal(["sin_enviar"], await Estados($"buscar={sinEnviar}&estado=todas"));
+        Assert.Empty(await Estados($"buscar={sinEnviar}&estado=por_revisar"));
+        // Por tipo de persona: las tres son personas físicas.
+        Assert.Equal(["observada"], await Estados($"buscar={observada}&tipo=fisica"));
+        Assert.Empty(await Estados($"buscar={observada}&tipo=moral"));
+        // Sin nada, solo lo que espera revisión; con estado, solo ese.
+        Assert.All(await Estados(""), e => Assert.Equal("por_revisar", e));
+        Assert.All(await Estados("estado=rechazada"), e => Assert.Equal("rechazada", e));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await ges.GetAsync(U("/api/v1/identidades?estado=validada"))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await ges.GetAsync(U("/api/v1/identidades?tipo=empresa"))).StatusCode);
+    }
+
+    /// <summary>
     /// #679: en revisión, subir otra vez la INE la reemplaza. Queda una sola fila, el archivo viejo se manda a borrar y
     /// la persona no baja al final de la fila. Un Gestor que veía la versión anterior recibe 409 (#678).
     /// </summary>
