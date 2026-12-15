@@ -28,6 +28,7 @@ import {
   getRevisionesDocumentosQueryKey,
 } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
+import { useMarcarLeido } from '@/lib/avisos'
 import { consultaSesion } from '@/lib/sesion'
 import { expedienteAprobado, observacionesPorEnviar } from '@/lib/tramites'
 import { exigirPermiso } from '@/lib/sesion-guardia'
@@ -61,6 +62,8 @@ function TramiteBandeja() {
   const sesion = useQuery(consultaSesion()).data?.data
   const permisos = sesion?.permisos ?? []
   const puedeVerTodo = permisos.includes('tramite:ver:todos')
+  // #1051: abrir el trámite marca sus avisos como leídos.
+  useMarcarLeido(folio, puedeVerTodo)
   const puedeRevisar = permisos.includes('documento:revisar:todos')
   const puedeFirmar = permisos.includes('cedula:firmar:todos')
   const exento = permisos.includes('movimiento:abrir:exento')

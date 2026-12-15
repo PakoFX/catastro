@@ -246,4 +246,33 @@ test('#1049 · con todo revisado y algo rechazado, el Gestor envía las observac
   await expect(page.getByText('Observaciones enviadas al solicitante')).toBeVisible()
   expect(enviadas).toBe(true)
   await expect(page.getByRole('button', { name: 'Enviar observaciones' })).toHaveCount(0)
+
+// #1037 y #1051: el Director ve en la campana los cobros por autorizar; al abrir el trámite se marca leído y el contador baja.
+test('#1037 · #1051 · el cobro por autorizar llega a la campana del Director y deja de contar al abrirlo', async ({ page }) => {
+  const dirCobros = { ...director, permisos: [...director.permisos, 'cobro:autorizar:todos'] }
+  await preparar(page, dirCobros)
+  await page.route('**/api/v1/panel/resumen', (r) => r.fulfill({ json: {} }))
+  let leido = false
+  let marcado = 0
+  await page.route('**/api/v1/casos/cobros-por-autorizar', (r) => r.fulfill({ json: [
+    { folio: FOLIO, tipo: 'alta', gestor: 'Gema Gestora', monto: '1250.00', propuesto_en: '2026-12-14T16:00:00Z', leido },
+  ] }))
+  await page.route(`${TRAMITE}/avisos/leido`, (r) => {
+    marcado += 1
+    leido = true
+    return r.fulfill({ status: 204 })
+  })
+  await page.goto('/personal')
+  const campana = page.getByRole('button', { name: /Notificaciones, hay cobros por autorizar/ })
+  await expect(campana).toContainText('1')
+  await campana.click()
+  const lista = page.getByRole('dialog', { name: 'Notificaciones' })
+  await expect(lista.getByText(/Alta de predio · \$1,250\.00 · lo propuso Gema Gestora/)).toBeVisible()
+  await lista.getByRole('link', { name: new RegExp(`Cobro por autorizar · ${FOLIO}`) }).click()
+  await expect(page).toHaveURL(`/personal/bandeja/${FOLIO}`)
+  // Abrir el trámite lo marca leído y la campana se actualiza sola, sin recargar.
+  await expect.poll(() => marcado).toBeGreaterThan(0)
+  await expect(page.getByRole('button', { name: 'Notificaciones', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Notificaciones', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'Notificaciones' }).getByRole('link', { name: /Cobro por autorizar.*\(leído\)/ })).toBeVisible()
 })
