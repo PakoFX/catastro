@@ -197,7 +197,13 @@ test('RF-MOV-01 · el alta envía la colonia, el punto, la calle del mapa y la d
   await expect(dialogo.getByText('Según el mapa, tu terreno está en Centro.')).toBeVisible()
   // #506: con el punto, la calle sale del catálogo del mapa (o se escribe) y se eligen las «entre calles».
   const calle = dialogo.getByRole('combobox', { name: 'Tu calle' })
-  await expect(calle).toHaveText('No aparece: la escribo')
+  // #987: se eligen solas la más cercana y las dos siguientes, sin repetir la calle de otro tramo.
+  await expect(calle).toHaveText('Miguel Hidalgo · a 8 m')
+  await expect(dialogo.getByRole('combobox', { name: 'Entre la calle (opcional)' })).toHaveText('Ignacio Zaragoza · a 45 m')
+  await expect(dialogo.getByRole('combobox', { name: 'Y la calle (opcional)' })).toHaveText('Avenida Benito Juárez · a 60 m')
+  await expect(dialogo.getByText('Pusimos las calles más cercanas al punto que marcaste. Puedes cambiarlas.')).toBeVisible()
+  await calle.click()
+  await page.getByRole('option', { name: 'No aparece: la escribo' }).click()
   await expect(dialogo.getByLabel('Nombre de tu calle')).toBeVisible()
   await calle.click()
   await page.getByRole('option', { name: 'Miguel Hidalgo · a 8 m' }).click()
@@ -249,6 +255,68 @@ test('RF-MOV-01 · el alta envía la colonia, el punto, la calle del mapa y la d
   expect(cuerpo.punto[0]).toBeCloseTo(-94.46, 1)
   expect(cuerpo.punto[1]).toBeCloseTo(18.14, 1)
   await expect(page).toHaveURL(/mis-tramites\/CAT-2026-000315$/)
+})
+
+test('#987 · al mover el punto se respeta la calle elegida a mano y se avisa si ya no está cerca', async ({ page }) => {
+  await simularApi(page)
+  await page.route('**/api/v1/colonias', (r) => r.fulfill({ json: [{ id: 12, nombre: 'Centro', codigo_postal: '96400', bbox: [-94.47, 18.13, -94.45, 18.15] }] }))
+  await page.route('**/api/v1/colonias/en-punto?**', (r) => r.fulfill({ json: { id: 12, nombre: 'Centro', codigo_postal: '96400', bbox: [-94.47, 18.13, -94.45, 18.15] } }))
+  // Cada punto trae sus calles: el segundo ya no tiene la Avenida Juárez.
+  let llamada = 0
+  await page.route('**/api/v1/calles/cercanas?**', (r) => {
+    llamada++
+    const juarez = { id: 11, nombre: 'Benito Juárez', tipo_vialidad: 'Avenida', distancia_m: 60 }
+    return r.fulfill({ json: llamada === 1
+      ? [{ id: 7, nombre: 'Miguel Hidalgo', tipo_vialidad: 'Calle', distancia_m: 8 }, { id: 9, nombre: 'Ignacio Zaragoza', tipo_vialidad: 'Calle', distancia_m: 45 }, juarez]
+      : llamada === 2
+        ? [{ id: 9, nombre: 'Ignacio Zaragoza', tipo_vialidad: 'Calle', distancia_m: 5 }, { id: 7, nombre: 'Miguel Hidalgo', tipo_vialidad: 'Calle', distancia_m: 30 }, { ...juarez, distancia_m: 70 }]
+        : [{ id: 9, nombre: 'Ignacio Zaragoza', tipo_vialidad: 'Calle', distancia_m: 6 }, { id: 15, nombre: 'Morelos', tipo_vialidad: 'Calle', distancia_m: 20 }] })
+  })
+
+  await page.goto('/mis-predios')
+  await page.getByText('Agregar predios', { exact: true }).click()
+  await page.getByRole('button', { name: 'Agregar solicitud de predio', exact: true }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Dar de alta un predio' })
+  const canvas = dialogo.getByRole('region', { name: 'Mapa para marcar tu terreno' }).locator('canvas')
+  const calle = dialogo.getByRole('combobox', { name: 'Tu calle' })
+  const entre1 = dialogo.getByRole('combobox', { name: 'Entre la calle (opcional)' })
+  const entre2 = dialogo.getByRole('combobox', { name: 'Y la calle (opcional)' })
+  await canvas.click({ position: { x: 100, y: 100 } })
+  await expect(calle).toHaveText('Miguel Hidalgo · a 8 m')
+  // Elige a mano la Avenida Juárez como su calle.
+  await calle.click()
+  await page.getByRole('option', { name: 'Avenida Benito Juárez · a 60 m' }).click()
+
+  // Otro punto donde la Juárez sigue cerca: se queda, y las demás se eligen otra vez.
+  await canvas.click({ position: { x: 140, y: 120 } })
+  await expect(calle).toHaveText('Avenida Benito Juárez · a 70 m')
+  await expect(entre1).toHaveText('Ignacio Zaragoza · a 5 m')
+  await expect(entre2).toHaveText('Miguel Hidalgo · a 30 m')
+  await expect(dialogo.getByText('Pusimos las calles más cercanas al punto que marcaste. Puedes cambiarlas.')).toBeVisible()
+
+  // Otro punto donde ya no está: se pone la más cercana y se avisa.
+  await canvas.click({ position: { x: 180, y: 140 } })
+  await expect(calle).toHaveText('Ignacio Zaragoza · a 6 m')
+  await expect(entre1).toHaveText('Morelos · a 20 m')
+  await expect(entre2).toHaveText('Sin especificar')
+  await expect(dialogo.getByText('Moviste el punto y una calle que elegiste ya no queda cerca: la cambiamos. Revísala.')).toBeVisible()
+
+  // «La escribo» también es una elección: otro punto no la cambia ni esconde lo escrito.
+  await calle.click()
+  await page.getByRole('option', { name: 'No aparece: la escribo' }).click()
+  await dialogo.getByLabel('Nombre de tu calle').fill('Callejón Sin Nombre')
+  await canvas.click({ position: { x: 120, y: 160 } })
+  await expect(entre1).toHaveText('Ignacio Zaragoza · a 6 m')
+  await expect(calle).toHaveText('No aparece: la escribo')
+  await expect(dialogo.getByLabel('Nombre de tu calle')).toHaveValue('Callejón Sin Nombre')
+
+  // Sin punto, ninguna calle del mapa se queda escondida.
+  await dialogo.getByLabel('No puedo marcarlo en el mapa').check()
+  await expect(calle).toHaveCount(0)
+  // Al volver al mapa, las calles se eligen de nuevo desde cero.
+  await dialogo.getByLabel('No puedo marcarlo en el mapa').uncheck()
+  await expect(calle).toHaveText('Ignacio Zaragoza · a 6 m')
+  await expect(entre1).toHaveText('Morelos · a 20 m')
 })
 
 test('RF-MOV-01 · el alta pide el número con reglas claras y avisa si el punto cae en otra colonia', async ({ page }) => {
