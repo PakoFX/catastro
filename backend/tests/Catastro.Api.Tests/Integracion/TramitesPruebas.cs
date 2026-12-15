@@ -1511,16 +1511,10 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         Assert.True(falsa.FijarEstado(openpayId, EstadoCargo.Completed));
         Assert.Equal(HttpStatusCode.OK, (await Post(ca, $"/api/v1/tramites/{folio}/pagos/{openpayId}/verificar")).Item1);
 
-        // Vuelve a comprobarse el adeudo de hace 4 años al firmar.
-        await Escenario.Sql(
-            "UPDATE padron.historial_predial SET pagado = 0, fecha_pago = NULL WHERE predio_id = @p AND ejercicio = @e AND periodo = @b",
-            new { p = predioId, e = hace4Anos.Ejercicio, b = hace4Anos.Periodo });
+        // #1068: al corriente y pagada se emite sola; el Director ya no tiene nada que firmar. El adeudo se vuelve a
+        // comprobar al confirmarse el pago (EmisionPruebas.Issue_1068_ConAdeudoAlConfirmarseElPagoLaConstanciaEsperaAlDirector).
+        Assert.Equal("emitido", await Escenario.Escalar<string>(
+            "SELECT estado::text FROM tramites.tramite WHERE folio = @folio", new { folio }));
         Assert.Equal(HttpStatusCode.Conflict, (await Post(dir, $"/api/v1/tramites/{folio}/firmar")).Item1);
-
-        await Escenario.Sql(
-            "UPDATE padron.historial_predial SET pagado = 300, fecha_pago = catalogo.hoy() WHERE predio_id = @p AND ejercicio = @e AND periodo = @b",
-            new { p = predioId, e = hace4Anos.Ejercicio, b = hace4Anos.Periodo });
-        var (eFirmar, emitido) = await Post(dir, $"/api/v1/tramites/{folio}/firmar");
-        Assert.Equal((HttpStatusCode.OK, "emitido"), (eFirmar, emitido.GetProperty("estado").GetString()));
     }
 }

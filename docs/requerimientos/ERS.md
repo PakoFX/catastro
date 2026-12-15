@@ -521,6 +521,7 @@ stateDiagram-v2
     por_pagar --> pagado : webhook confirmado
     por_pagar --> vencido : orden expirada
     pagado --> por_autorizar : solo; la cédula y el trazo del alta, fusión o subdivisión, cuando el Gestor los envía
+    pagado --> emitido : constancia sin adeudo, sola con la firma del sistema
     por_autorizar --> pagado : Director regresa el trazo
     por_autorizar --> emitido : Director firma
     por_autorizar --> observaciones : Director regresa
@@ -540,6 +541,11 @@ stateDiagram-v2
 
 Se agregaron dos estados al PDF: `por_pagar` (expediente listo, falta el pago) y `por_autorizar` (pagado o exento, falta la firma del Director). Sin ellos, "Pagado" mezclaba dos esperas distintas.
 
+**Constancia de no adeudo sin firma del Director (#1068; cambio del 15 dic 2026).**
+- La constancia solo certifica que el predial está al corriente. Al confirmarse el pago, en la misma transacción, el sistema revisa otra vez que el predio tenga clave y no deba predial y la pasa de `pagado` a `emitido`. Se firma con la llave del sistema, la misma del recibo y el acuse, y lleva su QR. Nadie la autoriza.
+- Si al confirmarse el pago el predio debe predial o no tiene clave, pasa a `por_autorizar` y la decide el Director, como antes.
+- La exenta (no paga) y la que el Director regresó a corregir y vuelve ya pagada siguen esperando su firma.
+
 **Diferencia del alta sin pagar (#490; acordado con Pako el 10 dic 2026).**
 - Si el lote medido es más grande que lo pagado (RF-MOV-08), el Director autoriza el cobro de la diferencia y el solicitante tiene 15 días hábiles para pagarla, hasta el fin del último día.
 - Si no la paga, el trámite pasa de `por_autorizar` a `vencido`: se cancelan la orden de pago, la orden de trabajo y el borrador del predio. Lo pagado no se devuelve, porque el levantamiento ya se hizo.
@@ -548,7 +554,7 @@ Se agregaron dos estados al PDF: `por_pagar` (expediente listo, falta el pago) y
 **Envío a revisión (DIO-11; cambio del 9 dic 2026).**
 - Subir el último documento obligatorio no cambia el estado: el solicitante pulsa «Enviar a revisión». Hasta entonces el trámite sigue en `recibido` y puede subir opcionales (por ejemplo, el plano topográfico del alta) o cancelar.
 - La constancia, además, tiene que estar aceptada con su código (RF-TRA-12).
-- La constancia de una persona física no lleva documentos (#986; cambio del 14 dic 2026): al enviarla pasa por `en_revision` y el sistema la sigue en el mismo paso a `por_pagar` o, si el predio es exento, a `por_autorizar`. No espera a un Gestor. Si el predio debe predial, no se envía. El Director la firma o la rechaza; no hay documento que regresar.
+- La constancia de una persona física no lleva documentos (#986; cambio del 14 dic 2026): al enviarla pasa por `en_revision` y el sistema la sigue en el mismo paso a `por_pagar` o, si el predio es exento, a `por_autorizar`. No espera a un Gestor. Si el predio debe predial, no se envía. Ya pagada se emite sola (#1068); la exenta la firma o la rechaza el Director, y no hay documento que regresar.
 - El reparto de casos (RF-CAS-05) ocurre al enviar. La fecha límite (RF-TRA-04) sigue contando desde la solicitud, como dice el acuse.
 - En `observaciones` es igual (#993; cambio del 14 dic 2026): lo corregido espera, se puede cambiar o quitar, y el trámite vuelve a `en_revision` cuando el solicitante pulsa «Enviar a revisión». Lo vencido se reemplaza antes de enviar. El plazo de 15 días hábiles corre hasta el envío.
 - Si el Gestor retira lo que pidió y no queda nada por corregir, el trámite vuelve solo a `en_revision`, salvo que haya correcciones sin enviar.
@@ -858,7 +864,7 @@ Esta sección agrega lo que faltaba al alcance original. El modelo de datos vive
 
 - **Servicios.** `catalogo.proveedor_servicio`, `padron.contrato_servicio` (sin traslapes de vigencia por proveedor y cuenta) y `padron.recibo_servicio` (un recibo por contrato y periodo). La vista `padron.v_recibos_predio` une recibos de servicios con el historial predial; usa `security_invoker`, así que respeta RLS.
 - **Firmas.** `seguridad.llave_firma` guarda solo la clave pública, su huella, titular y vigencia. La clave privada vive en KMS/HSM y nunca entra a la BD.
-- **Documentos.** `tramites.documento_emitido` guarda UUID público, folio, SHA-256 del PDF, carga firmada, firma, llave, firmante, vigencia y sustitución. Triggers validan que la llave esté vigente y sin revocar, que el firmante sea su titular y que solo el Director firme cédulas y constancias. El registro es inmutable una vez emitido.
+- **Documentos.** `tramites.documento_emitido` guarda UUID público, folio, SHA-256 del PDF, carga firmada, firma, llave, firmante, vigencia y sustitución. Triggers validan que la llave esté vigente y sin revocar, que el firmante sea su titular y que solo el Director firme cédulas y constancias; la constancia que sale sola (#1068) usa la llave del sistema, que está a nombre de un Director (`FIRMA_TITULAR`). El registro es inmutable una vez emitido.
 - **QR.** `https://[DOMINIO]/v/<uuid>?s=<firma>`. El verificador recalcula la firma con la clave pública; no depende de la BD para probar autenticidad.
 
 ### 13.3 Integración con CFE y CMAS
@@ -955,7 +961,7 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | RF-MOV-09 | Oposición al cambio de propietario: 15 días hábiles | C6, G5 | 13 |
 | RF-MOV-11 | Cambio de propietario por compra o donación, herencia o sentencia: no bloquea el predio ni muestra datos hasta que GES valida el documento; DIR autoriza por porcentajes y quien ya no es dueño pierde el acceso. Nadie se transmite a sí mismo (#641). Herencia entre varios (#1064): cada heredero pide su parte, sobre el predio completo, en su propio trámite y desde su cuenta; las herencias parciales de la misma persona avanzan a la vez, sin pasar entre todas de lo que tiene quien transmite, y el predio queda en copropiedad. Si una está en controversia, las demás esperan a que se resuelva. La compra, la sentencia y la herencia del predio completo van de una en una. Partir el terreno es una subdivisión. Con predial pendiente (no prescrito) no se aprueba: GES rechaza el documento con ese motivo y el trámite pasa a observaciones (#701). Al solicitar solo se avisa la regla, sin decir si ese predio debe | C6, G5, D1, D4 | 13 |
 | RF-MOV-10 | GES abre el alta de un bien municipal, ejido o institución con su documento y la traza; DIR autoriza; sin cobro | G11 | 13 |
-| RF-TRA-10 | La constancia se emite con firma del Director | C3 | 13 |
+| RF-TRA-10 | La constancia se emite con firma electrónica y QR: ya pagada y sin adeudo sale sola con la llave del sistema; exenta, regresada o con adeudo al pagar, la firma el Director (#1068) | C3 | 13 |
 | RF-TRA-12 | El solicitante acepta la constancia con un código de 6 dígitos de su correo (3 envíos, 5 intentos, 30 minutos); sin aceptar no pasa a revisión | C3 | 13 |
 | RF-TRA-13 | La baja lleva causa (duplicado, error de registro, vía pública o sentencia) y el cambio de propietario pide el documento de su motivo | C5, C6 | 13 |
 | RF-PAG-09 | Pagar el predial en línea por periodos desde la adquisición; el rol interno solo consulta. Prescripción: del predial sin pagar solo se cobran los últimos 5 años, los 30 bimestres más recientes contando el actual, de hoy hacia atrás; lo anterior prescribe, no cuenta como adeudo ni detiene trámites, y se conserva en el historial (decisión de Pako, 6 dic 2026) | S9 | 14 |

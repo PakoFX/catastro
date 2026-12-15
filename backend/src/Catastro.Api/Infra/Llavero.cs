@@ -12,6 +12,9 @@ namespace Catastro.Api.Infra;
 /// </summary>
 public sealed partial class Llavero(LlaveLocal? principal, string? carpeta)
 {
+    /// <summary>La llave del sistema, con la que salen solos el recibo, el acuse y la constancia de no adeudo (#1068).</summary>
+    public LlaveLocal? Principal => principal;
+
     /// <summary>Dónde van las llaves de los demás Directores (<c>null</c> si el servidor solo tiene la principal).</summary>
     public string? Carpeta => carpeta;
 

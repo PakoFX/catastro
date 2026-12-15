@@ -1,10 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Catastro.Api.Dominio.Pagos;
 using Catastro.Api.Dominio.Tramites;
 using Catastro.Api.Infra;
 using Catastro.Api.Infra.Postgres;
+using Catastro.Api.Tests.Pagos;
 using Catastro.Core;
+using Catastro.Core.Pagos;
 using Dapper;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -293,6 +296,84 @@ public sealed class EmisionPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         // `datos_formato` es lo que imprime el PDF.
         Assert.Equal($"{esperada}.00 m² | {esperada}000.00", await Escenario.Escalar<string>(
             "SELECT (datos_formato->>'superficie') || ' | ' || valor_terreno FROM tramites.cedula_catastral WHERE tramite_id = @tramite",
+            new { tramite }));
+    }
+
+    /// <summary>
+    /// #1068: constancia con clave catastral, ya «por pagar» y con un cargo SPEI abierto; <paramref name="antesDeConfirmar"/>
+    /// corre entre el cobro y la confirmación de Openpay. Devuelve el trámite ya conciliado.
+    /// </summary>
+    private async Task<(string Folio, long Id, long PredioId)> ConstanciaPagada(Func<long, Task>? antesDeConfirmar = null)
+    {
+        var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        using var ciudadano = ca;
+        var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
+        await Escenario.AsignarClave(predioId);
+        var (e, t) = await Post(ciudadano, "/api/v1/tramites", new { tipo = "no_adeudo", predio });
+        Assert.Equal(HttpStatusCode.Created, e);
+        var folio = t.GetProperty("folio").GetString()!;
+        await using var c = new NpgsqlConnection(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!));
+        var id = await c.ExecuteScalarAsync<long>(
+            "UPDATE tramites.tramite SET estado = 'por_pagar' WHERE folio = @folio RETURNING tramite_id", new { folio });
+        using var pedir = new HttpRequestMessage(HttpMethod.Post, U($"/api/v1/tramites/{folio}/pagos"))
+        {
+            Content = JsonContent.Create(new { metodo = "bank_account" }),
+        };
+        pedir.Headers.Add("Idempotency-Key", Guid.CreateVersion7().ToString());
+        var (ePago, spei) = await Leer(await ciudadano.SendAsync(pedir));
+        Assert.True(ePago is HttpStatusCode.OK or HttpStatusCode.Created, $"pago: {ePago}");
+        var openpay = spei.GetProperty("openpay_id").GetString()!;
+        if (antesDeConfirmar is not null)
+        {
+            await antesDeConfirmar(predioId);
+        }
+        ((PasarelaFalsa)api.Services.GetRequiredService<IPasarelaPago>()).FijarEstado(openpay, EstadoCargo.Completed);
+        await api.Services.GetRequiredService<ServicioPagos>().ConciliarCargo(Contexto.Sistema(), openpay, CancellationToken.None);
+        return (folio, id, predioId);
+    }
+
+    [Fact]
+    public async Task Issue_1068_LaConstanciaPagadaSinAdeudoSeEmiteSolaConLaLlaveDelSistema()
+    {
+        var (folio, tramite, _) = await ConstanciaPagada();
+        await using var c = new NpgsqlConnection(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!));
+        var (estado, autorizo) = await c.QuerySingleAsync<(string, long?)>(
+            "SELECT estado::text, autorizado_por FROM tramites.tramite WHERE tramite_id = @tramite", new { tramite });
+        Assert.Equal(("emitido", (long?)null), (estado, autorizo)); // nadie la autoriza
+        Assert.True(await c.ExecuteScalarAsync<bool>(
+            "SELECT EXISTS (SELECT 1 FROM auditoria.cola_trabajo WHERE tipo = 'emitir_documento' AND (payload->>'tramite_id')::bigint = @tramite)",
+            new { tramite }), "la emisión va al outbox en la transacción del pago");
+
+        // La llave del sistema, como la del recibo: a nombre de un Director (FIRMA_TITULAR).
+        var (_, dir) = await Escenario.ClienteCon(api, Rol.Director);
+        var correo = await c.ExecuteScalarAsync<string>("SELECT correo::text FROM seguridad.usuario WHERE usuario_id = @u", new { u = dir.Valor });
+        var kid = $"sistema-{Guid.CreateVersion7():N}";
+        var ruta = Path.Combine(Path.GetTempPath(), $"{kid}.key");
+        await LlaveLocal.Registrar(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!), ruta, kid, correo!, TextWriter.Null);
+        var sistema = LlaveLocal.DesdeArchivo(ruta, kid);
+        File.Delete(ruta);
+        var emisor = new EmisorDocumentos(
+            api.Services.GetRequiredService<PgSistema>(), new Llavero(sistema, null), api.Services.GetRequiredService<IArchivos>(),
+            new Typst(NullLogger<Typst>.Instance), api.Services.GetRequiredService<Configuracion>(), NullLogger<EmisorDocumentos>.Instance);
+        var constancia = await emisor.Emitir(new TramiteId(tramite));
+        Assert.StartsWith("NAD-", constancia.Folio, StringComparison.Ordinal);
+        await FirmadoCon(constancia.Uuid, dir, sistema);
+        Assert.Equal(constancia, await emisor.Emitir(new TramiteId(tramite))); // idempotente
+        Assert.Equal(HttpStatusCode.Conflict, (await Post((await Escenario.ClienteCon(api, Rol.Director)).Item1, $"/api/v1/tramites/{folio}/firmar")).Item1);
+    }
+
+    [Fact]
+    public async Task Issue_1068_ConAdeudoAlConfirmarseElPagoLaConstanciaEsperaAlDirector()
+    {
+        // El adeudo aparece entre el cobro y la confirmación (una carga de Tesorería, por ejemplo).
+        var (_, tramite, _) = await ConstanciaPagada(predioId => Escenario.Sql(
+            "INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base, pagado) VALUES (@predioId, extract(year FROM now())::smallint, 1, 300, 0)",
+            new { predioId }));
+        await using var c = new NpgsqlConnection(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!));
+        Assert.Equal("por_autorizar", await c.ExecuteScalarAsync<string>(
+            "SELECT estado::text FROM tramites.tramite WHERE tramite_id = @tramite", new { tramite }));
+        Assert.False(await c.ExecuteScalarAsync<bool>(
+            "SELECT EXISTS (SELECT 1 FROM auditoria.cola_trabajo WHERE tipo = 'emitir_documento' AND (payload->>'tramite_id')::bigint = @tramite)",
             new { tramite }));
     }
 

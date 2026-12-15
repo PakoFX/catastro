@@ -1,6 +1,6 @@
 # ADR-0007 · Tres roles de personal y flujos corregidos
 
-**Estado:** aceptada · 1 dic 2026 (Pako). Cambia parte de [ADR-0006](0006-roles-y-flujos-bpmn.md).
+**Estado:** aceptada · 1 dic 2026 (Pako). Cambia parte de [ADR-0006](0006-roles-y-flujos-bpmn.md). El 15 dic 2026 (#1068) la constancia de no adeudo pagada y sin adeudo dejó de esperar la firma de DIR: sale sola con la llave del sistema, como el recibo (ERS §8.1).
 
 ## Contexto
 
