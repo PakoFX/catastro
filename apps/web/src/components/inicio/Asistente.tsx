@@ -38,6 +38,7 @@ function rutaDe({ destino, tipo, accion }: Respuesta): string | undefined {
 function Resultado({ respuesta }: { respuesta: Respuesta }) {
   const { destino, tipo, texto, accion } = respuesta
   const predio = useSearch({ strict: false, select: (search) => search.predio || undefined })
+  const [registroAbierto, mostrarRegistro] = useState(false)
   const cuenta = useQuery(consultaSesion())
   const sesion = cuenta.data?.data
   const personal = sesion && esPersonal(sesion.rol)
@@ -102,13 +103,14 @@ function Resultado({ respuesta }: { respuesta: Respuesta }) {
         </div>
       )}
       {volver && (
-        <details className="group overflow-hidden rounded-xl border border-border bg-card">
-          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 bg-primary px-3 py-2 font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+        <div className="overflow-hidden rounded-xl border border-border bg-card">
+          <button type="button" aria-expanded={registroAbierto} onClick={() => mostrarRegistro((actual) => !actual)}
+            className="group flex min-h-12 w-full cursor-pointer items-center gap-2 bg-primary px-3 py-2 font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none">
             <UserRoundPlus className="size-5 shrink-0" aria-hidden /> Crear mi cuenta
-            <ChevronDown className="ml-auto size-4 shrink-0 group-open:rotate-180" aria-hidden />
-          </summary>
-          <div className="p-3"><OpcionesDeRegistro /></div>
-        </details>
+            <ChevronDown className="ml-auto size-4 shrink-0 group-aria-expanded:rotate-180" aria-hidden />
+          </button>
+          {registroAbierto && <div className="p-3"><OpcionesDeRegistro /></div>}
+        </div>
       )}
       <div className="flex flex-wrap gap-2">
         {volver ? (

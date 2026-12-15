@@ -43,12 +43,16 @@ for (const { inicio, fin } of caminos) {
       const ruta = fin.destino === 'otro' ? '/ayuda' : '/verificar'
       await expect(zona.locator('a[href^="/"]').first()).toHaveAttribute('href', ruta)
     } else {
-      await zona.getByText('Crear mi cuenta', { exact: true }).click()
+      const registro = zona.getByRole('button', { name: 'Crear mi cuenta', exact: true })
+      await registro.click()
+      await expect(registro).toHaveAttribute('aria-expanded', 'true')
+      await zona.getByRole('link', { name: /Persona física/ }).hover()
       await expect(zona.getByRole('link', { name: /Persona física/ })).toHaveAttribute('href', '/registro?tipo=fisica')
       await expect(zona.getByRole('link', { name: /Persona moral/ })).toHaveAttribute('href', '/registro?tipo=moral')
       // #955: sin cuenta, «Ya tengo cuenta» entra y regresa a la acción elegida.
       await expect(zona.getByRole('link', { name: 'Ya tengo cuenta' })).toHaveAttribute('href', /^\/ingreso\?volver=/)
-      await zona.getByText('Crear mi cuenta', { exact: true }).click()
+      await registro.click()
+      await expect(registro).toHaveAttribute('aria-expanded', 'false')
     }
     if (fin.tipo) {
       await zona.getByRole('link', { name: 'Ver requisitos' }).click()
