@@ -867,6 +867,19 @@ public sealed partial class PgTx : IRepoPropiedad
             ct));
     }
 
+    public Task<bool> OtraControversia(TramiteId tramite, PredioId predio, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM tramites.oposicion_presentada x
+                  JOIN tramites.tramite t USING (tramite_id)
+                  JOIN tramites.tramite_predio tp USING (tramite_id)
+                 WHERE tp.predio_id = @predio AND t.tramite_id <> @tramite AND x.a_favor IS NULL
+                   AND t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado'))
+            """,
+            new { tramite = tramite.Valor, predio = predio.Valor },
+            ct));
+
     public Task CambiarEstadoPredio(PredioId predio, EstadoPredio estado, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
             "UPDATE cartografia.predio SET estado = @estado::text::catalogo.estado_predio WHERE predio_id = @predio",

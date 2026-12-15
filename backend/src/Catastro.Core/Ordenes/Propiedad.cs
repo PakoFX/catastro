@@ -123,6 +123,9 @@ public interface IRepoPropiedad
 
     Task GuardarResolucion(OposicionPresentada oposicion, UsuarioId usuario, CancellationToken ct = default);
 
+    /// <summary>#1064: otro trámite abierto sobre el predio (otro heredero) tiene una oposición sin resolver.</summary>
+    Task<bool> OtraControversia(TramiteId tramite, PredioId predio, CancellationToken ct = default);
+
     Task CambiarEstadoPredio(PredioId predio, EstadoPredio estado, CancellationToken ct = default);
 
     /// <summary>

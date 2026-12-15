@@ -34,6 +34,7 @@ export function FormularioCompra({
   const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { clave: '', motivo: 'compra' as const, porcentaje: 100, transmite: '' } })
   // #1062: con menos del 100 % hay que decir quién transmite (la API exige lo mismo).
   const recibe = Number(useWatch({ control: form.control, name: 'porcentaje' }))
+  const motivo = useWatch({ control: form.control, name: 'motivo' })
   const parcial = recibe > 0 && recibe < 100
   const { clearErrors } = form
   useEffect(() => {
@@ -66,6 +67,10 @@ export function FormularioCompra({
           <li>Un Gestor revisa los documentos y realizas el pago.</li>
           <li>El dueño anterior tiene 15 días hábiles para oponerse; después el Director autoriza.</li>
         </ol>
+        <h3 className="mt-4 font-semibold">Si la herencia es entre varios</h3>
+        <p className="mt-1 text-sd">
+          Cada heredero pide su parte desde su cuenta, y los trámites pueden avanzar al mismo tiempo. El predio queda a nombre de todos. Para partir el terreno, después se pide una subdivisión.
+        </p>
       </section>
       <div className="min-w-0">
         <Form {...form}>
@@ -79,7 +84,7 @@ export function FormularioCompra({
               inputMode="numeric"
               className="font-mono"
             />
-            <div className="grid gap-x-4 sm:grid-cols-2">
+            <div className="grid items-start gap-x-4 sm:grid-cols-2">
               <CampoOpciones
                 control={form.control}
                 name="motivo"
@@ -90,7 +95,16 @@ export function FormularioCompra({
                   { valor: 'sentencia', etiqueta: 'Sentencia' },
                 ]}
               />
-              <Campo control={form.control} name="porcentaje" etiqueta="Parte que recibes (%)" inputMode="decimal" />
+              {/* Los dos textos caben en el espacio reservado: cambiar el motivo no mueve lo de abajo. */}
+              <div className="**:data-[slot=form-description]:min-h-10">
+                <Campo
+                  control={form.control}
+                  name="porcentaje"
+                  etiqueta="Parte que recibes (%)"
+                  ayuda={motivo === 'herencia' ? 'Solo tu parte del predio completo. Los demás herederos piden la suya.' : 'Del predio completo.'}
+                  inputMode="decimal"
+                />
+              </div>
             </div>
             <Campo
               control={form.control}
