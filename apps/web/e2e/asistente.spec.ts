@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
 import { opciones } from '../src/lib/asistente'
-import { tipoServicio } from '../src/lib/fichas-servicios'
+import { servicioDelPredio } from '../src/lib/fichas-servicios'
 import { datosCuenta, datosMoral } from './datos-cuenta'
 
 /** #955: el asistente ya no está en la portada; se abre con «¿Te ayudo?». */
@@ -17,7 +17,7 @@ const caminos = opciones.flatMap((grupo) => 'opciones' in grupo
   ? grupo.opciones.map((fin) => ({ inicio: grupo.opcion, fin }))
   : [{ inicio: '', fin: grupo }])
 
-test('Las seis fichas se abren en tres toques y cada salida pública tiene destino', async ({ page }) => {
+test('Las seis fichas del predio se abren en tres toques y cada salida pública tiene destino', async ({ page }) => {
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
   await page.goto('/')
   // #955: la portada no muestra las preguntas del asistente.
@@ -48,7 +48,7 @@ test('Las seis fichas se abren en tres toques y cada salida pública tiene desti
       await zona.getByRole('button', { name: 'Empezar de nuevo' }).click()
     }
   }
-  expect(fichas.sort()).toEqual([...tipoServicio.options].sort())
+  expect(fichas.sort()).toEqual([...servicioDelPredio.options].sort())
 })
 
 for (const probada of [false, true]) {
