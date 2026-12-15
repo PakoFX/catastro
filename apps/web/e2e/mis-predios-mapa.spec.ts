@@ -293,6 +293,13 @@ test('el alta llena sola la manzana del punto y respeta la que la persona escrib
   const caja = (await entre1.boundingBox())!
   expect(caja.x + caja.width).toBeLessThanOrEqual(columna.x + columna.width + 1)
 
+  // El fondo satelital se elige sin marcar otro punto.
+  const satelital = alta.getByRole('group', { name: 'Fondo del mapa' }).getByRole('button', { name: 'Satelital' })
+  await satelital.click()
+  await expect(satelital).toHaveAttribute('aria-pressed', 'true')
+  expect(llamada).toBe(1)
+  await expect(manzana).toHaveValue('025')
+
   // Otro punto: cambia con él.
   await canvas.click({ position: { x: 140, y: 120 } })
   await expect(manzana).toHaveValue('028')
