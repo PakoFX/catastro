@@ -45,7 +45,7 @@ Después de actualizarte desde `develop` (`AGENTS.md`, «Antes de empezar a trab
 
 1. **Busca al dueño** en las tablas de `docs/tareas/README.md`: por requisito de la ERS, carpeta, pantalla, componente o prueba. Lo visual es de Kat y la lógica, del área dueña. Si toca a dos, va con el dueño de la lógica y mencionas al otro en el cuerpo. Si no aparece, sigue la sección 7 del README: nada se queda sin dueño.
 2. **Busca que no exista ya:** `gh issue list --state all --search "<palabras clave>"`. Si existe, comenta lo nuevo en ese issue.
-3. **Si es de otra persona:** si el arreglo es chico (unas 30 líneas o menos, sin migración, sin rediseñar su pantalla y sin cambiar lo que ella decidió), arréglalo tú en tu PR y avísale en un issue o comentario. Si es más grande, créale el issue asignado:
+3. **Si es de otra persona:** si el arreglo es chico (unas 30 líneas o menos, sin migración, sin rediseñar su pantalla y sin cambiar lo que ella decidió), arréglalo tú en tu PR y avísale en un issue o comentario. Un cambio de flujo o de regla de negocio que pidió tu persona lo haces tú aunque sea grande (AGENTS.md, regla 2) y solo le avisas al dueño. Si es más grande, créale el issue asignado:
    ```bash
    gh issue create \
      --title "<Título corto que diga el problema>" \
