@@ -54,6 +54,8 @@ test('RF-CAS-01/02 · el Gestor toma el caso y pide un documento', async ({ page
   await page.getByRole('option', { name: 'Croquis' }).click()
   const dialogo = page.getByRole('dialog', { name: 'Pedir un documento' })
   expect(await dialogo.evaluate((nodo) => nodo.scrollWidth <= nodo.clientWidth)).toBe(true)
+  const valor = dialogo.getByRole('combobox', { name: 'Documento' }).locator('[data-slot=select-value]')
+  expect(await valor.evaluate((nodo) => nodo.scrollHeight <= nodo.clientHeight && nodo.scrollWidth <= nodo.clientWidth)).toBe(true)
   await expect(dialogo.getByRole('button', { name: 'Pedir', exact: true })).toBeInViewport()
   await page.getByLabel('Para qué se necesita').fill('Para ubicarlo')
   await page.getByRole('button', { name: 'Pedir', exact: true }).click()
