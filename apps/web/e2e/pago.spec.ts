@@ -47,8 +47,9 @@ const conCargo = { ...sinCargo, orden: { estado: 'pendiente', fecha_limite: '202
 /** API simulado. `esperar` retiene las respuestas del trámite y del pago hasta que se suelte. */
 async function simularApi(
   page: Page,
-  { esperar, pagoInicial = sinCargo, tipo = 'cedula', estado = detalle.estado, eventos = detalle.eventos }: {
-    esperar?: Promise<void>; pagoInicial?: object; tipo?: 'cedula' | 'predial' | 'alta'; estado?: string; eventos?: { a: string; creado_en: string }[]
+  { esperar, pagoInicial = sinCargo, tipo = 'cedula', estado = detalle.estado, eventos = detalle.eventos, visitas = [] }: {
+    esperar?: Promise<void>; pagoInicial?: object; tipo?: string; estado?: string; eventos?: { a: string; creado_en: string }[]
+    visitas?: { id: number; programada: string; procede?: boolean }[]
   } = {},
 ) {
   let pago = pagoInicial
@@ -59,7 +60,7 @@ async function simularApi(
     await r.fulfill({ json: { ...detalle, tipo, estado, eventos } })
   })
   await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) =>
-    r.fulfill({ json: { mio: false, falta_aceptar: false, visitas: [], tipos_documento: [] } }),
+    r.fulfill({ json: { mio: false, falta_aceptar: false, visitas, tipos_documento: [] } }),
   )
   await page.route('**/api/v1/tarifas/vigentes', (r) => r.fulfill({
     json: { elementos: [{ tipo_tramite: tipo, concepto: 'Derechos catastrales', monto: '969.98', unidad_cobro: 'MXN', vigencia_desde: '2026-01-01' }], total: 1 },
@@ -290,25 +291,31 @@ test('RF-PAG-02 · los errores de la tarjeta no empujan nada', async ({ page }) 
   )
 })
 
+const reciboConfirmado = { folio: 'REC-2026-0000005', uuid: '01a1d405-582f-7a5c-aa4b-0cc1dec0060d', cancelado: false }
+const confirmacion = { metodo: 'bank_account', monto: '969.98', completado_en: '2026-11-16T21:39:03Z', recibo: reciboConfirmado }
+const pagoConfirmado = { ...conCargo, orden: { ...conCargo.orden, estado: 'pagada' }, confirmacion }
+
 for (const caso of [
-  { tipo: 'alta', estado: 'por_autorizar', mensaje: 'Pago confirmado. Consulta el avance del trazo y la autorización de tu plano.' },
-  { tipo: 'cedula', estado: 'pagado', mensaje: 'Pago confirmado. El Gestor continúa con la captura de tu cédula.' },
+  { tipo: 'alta', estado: 'por_autorizar', mensaje: 'El plano está en revisión para autorización de Dirección.' },
+  { tipo: 'cedula', estado: 'pagado', mensaje: /El Gestor prepara tu cédula/ },
+  { tipo: 'no_adeudo', estado: 'por_autorizar', mensaje: /Tu constancia está pendiente de firma/ },
 ] as const) {
-  test(`JES-9 · confirma el pago de ${caso.tipo} en la página y el expediente`, async ({ page }) => {
+  test(`#1050 · confirma el pago de ${caso.tipo} en la página y el expediente`, async ({ page }) => {
     await simularApi(page, {
       tipo: caso.tipo,
       estado: caso.estado,
       eventos: [{ a: 'pagado', creado_en: '2026-12-09T12:00:00Z' }],
-      pagoInicial: {
-        ...conCargo,
-        orden: { ...conCargo.orden, estado: 'pagada' },
-        recibo: { folio: 'REC-2026-0000005', uuid: '01a1d405-582f-7a5c-aa4b-0cc1dec0060d', cancelado: false },
-      },
+      pagoInicial: pagoConfirmado,
     })
     for (const ruta of [RUTA, `/mis-tramites/${FOLIO}`]) {
       await page.goto(ruta)
-      await expect(page.getByText(caso.mensaje, { exact: true })).toBeVisible()
+      const aviso = page.locator('[data-slot="pago-confirmado"]')
+      await expect(aviso).toContainText('Transferencia SPEI')
+      await expect(aviso).toContainText('16 nov 2026')
+      await expect(aviso).toContainText(reciboConfirmado.folio)
       if (ruta === RUTA) {
+        await expect(page.getByText(caso.mensaje)).toBeVisible()
+        await expect(page.getByRole('link', { name: 'Ver avance del trámite' })).toHaveAttribute('href', `/mis-tramites/${FOLIO}`)
         const pasos = page.getByRole('list', { name: 'Avance del trámite' })
         const etiquetas = caso.tipo === 'alta'
           ? ['Datos y documentos', 'Pago', 'Visita y trazo', 'Autorización del plano']
@@ -317,13 +324,81 @@ for (const caso of [
         await expect(pasos.locator('[aria-current="step"]')).toContainText(etiquetas[3]!)
         // #1045: los pasos anteriores dicen que están completados y el actual, que es el actual (no solo el color).
         await expect(pasos.getByRole('listitem').first()).toContainText('(completado)')
+        await expect(pasos.getByRole('listitem').filter({ hasText: 'Pago' })).toContainText('(completado)')
         await expect(pasos.locator('[aria-current="step"]')).toContainText('Paso 4: ')
         await expect(pasos.locator('[aria-current="step"]')).toContainText('(paso actual)')
       }
-      await expect(page.getByRole('link', { name: /Recibo oficial REC-2026-0000005/ })).toBeVisible()
+      const descarga = page.getByRole('link', { name: 'Descargar recibo oficial (PDF)' })
+      await expect(descarga).toHaveAttribute('href', `/api/v1/tramites/${FOLIO}/recibos/${reciboConfirmado.folio}/pdf`)
+      await expect(descarga).toHaveAttribute('download', `${reciboConfirmado.folio}.pdf`)
     }
   })
 }
+
+for (const [tipo, nombre] of [['cedula', 'cédula'], ['no_adeudo', 'constancia']] as const) {
+  test(`#1050 · dirige a la ${nombre} ya emitida`, async ({ page }) => {
+    await simularApi(page, { tipo, estado: 'emitido', pagoInicial: pagoConfirmado })
+    await page.route(`**/api/v1/tramites/${FOLIO}/documento-emitido`, (r) =>
+      r.fulfill({ json: { estado: 'vigente', folio: 'DOC-0001', uuid: reciboConfirmado.uuid } }),
+    )
+    await page.goto(RUTA)
+    await page.getByRole('link', { name: `Ver mi ${nombre}` }).click()
+    await expect(page).toHaveURL(`/mis-tramites/${FOLIO}#documento-emitido`)
+    await expect(page.locator('#documento-emitido').getByRole('link', { name: new RegExp(`Descargar ${nombre}`) })).toBeInViewport()
+  })
+}
+
+test('#1050 · informa cuándo se programará la visita', async ({ page }) => {
+  await simularApi(page, { tipo: 'fusion', estado: 'pagado', pagoInicial: pagoConfirmado })
+  await page.goto(RUTA)
+  await expect(page.getByText(/Un Gestor programará la visita a tu terreno/)).toBeVisible()
+})
+
+test('#1050 · después de una visita procedente el Gestor continúa con el trazo', async ({ page }) => {
+  await simularApi(page, {
+    tipo: 'alta', estado: 'pagado', pagoInicial: pagoConfirmado,
+    visitas: [
+      { id: 2, programada: '2026-12-11T15:00:00Z', procede: true },
+      { id: 1, programada: '2026-12-10T15:00:00Z', procede: false },
+    ],
+  })
+  await page.goto(RUTA)
+  await expect(page.getByText('El Gestor continúa con el trazo para enviarlo a autorización.')).toBeVisible()
+})
+
+test('#1060 · muestra el precio por lote, el total y la fecha de pago de una subdivisión', async ({ page }) => {
+  await simularApi(page, {
+    tipo: 'subdivision', estado: 'pagado', visitas: [{ id: 1, programada: '2026-12-10T15:00:00Z' }],
+    pagoInicial: {
+      ...pagoConfirmado, ...desgloseDerechos('500.00'),
+      conceptos: [{ descripcion: 'Subdivisión (por lote) × 2', monto: '500.00', precio_por_lote: '250.00' }],
+      confirmacion: { ...confirmacion, metodo: 'store', monto: '500.00' },
+    },
+  })
+  await page.goto(RUTA)
+  const orden = page.getByRole('complementary').filter({ hasText: 'Orden de pago' })
+  await expect(orden).toContainText('$250.00 por lote')
+  await expect(orden).toContainText('$500.00')
+  await expect(orden).toContainText('Pagado el')
+  await expect(orden).toContainText('16 nov 2026')
+  await expect(orden).not.toContainText('Pagar antes de')
+  await expect(page.locator('[data-slot="pago-confirmado"]')).toContainText('Efectivo en tienda')
+  await expect(page.getByText(/Tu visita está programada para el 10 dic 2026/)).toBeVisible()
+  await page.route(`**/api/v1/tramites/${FOLIO}/recibos/${reciboConfirmado.folio}/pdf`, (r) =>
+    r.fulfill({ contentType: 'application/pdf', body: '%PDF-1.7' }),
+  )
+  const descarga = page.waitForEvent('download')
+  await page.getByRole('link', { name: 'Descargar recibo oficial (PDF)' }).click()
+  expect((await descarga).suggestedFilename()).toBe(`${reciboConfirmado.folio}.pdf`)
+  await page.getByRole('link', { name: 'Ver detalles de la visita' }).click()
+  await expect(page.locator('#datos-del-tramite')).toBeInViewport()
+})
+
+test('#1050 · el cambio de propietario explica el periodo de oposición', async ({ page }) => {
+  await simularApi(page, { tipo: 'cambio_propietario', estado: 'pagado', pagoInicial: pagoConfirmado })
+  await page.goto(RUTA)
+  await expect(page.getByText(/periodo de oposición de 15 días hábiles/)).toBeVisible()
+})
 
 test('KAT-25: el alta pagada muestra la visita y el trazo como paso actual', async ({ page }) => {
   await simularApi(page, { tipo: 'alta', estado: 'pagado' })
@@ -539,7 +614,7 @@ test('RF-PAG-02 · cambiar de SPEI a tarjeta y completar el pago muestra Pago co
   await page.getByRole('button', { name: /Pagar \$969\.98/ }).click()
   expect((await solicitud).postDataJSON()).toEqual({ metodo: 'card', source_id: 'token-demo', device_session_id: 'sesion-demo' })
 
-  await expect(page.getByRole('link', { name: /Recibo oficial REC-2026-0000099/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Descargar recibo oficial (PDF)' })).toHaveAttribute('download', 'REC-2026-0000099.pdf')
   await expect(page.getByText('000000000000000001')).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Pago en curso' })).toHaveCount(0)
 })

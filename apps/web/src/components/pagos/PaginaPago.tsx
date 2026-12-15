@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import type { CargoCreadoOutput } from '@/lib/api/modelos'
+import type { CargoCreadoOutput, DetalleTramiteOutput } from '@/lib/api/modelos'
 import { formatoPesos } from '@/lib/formato'
 import { tarjetaDisponible } from '@/lib/openpay'
 
@@ -16,6 +16,7 @@ import { SelloOpenpay } from './LogosPago'
 import { OpcionPago } from './OpcionPago'
 import { PagoConfirmado } from './PagoConfirmado'
 import { ResumenOrden } from './ResumenOrden'
+import { SiguientePasoPago } from './SiguientePasoPago'
 import { usePagar } from './usePagar'
 import { usePagoTramite } from './usePagoTramite'
 
@@ -31,8 +32,9 @@ function otroMetodo(actual: string): Metodo {
  * RF-PAG-01..04 (prototipo Pago): elegir método a la izquierda, orden de pago y botón a la
  * derecha. El pago se confirma re-consultando a Openpay, nunca por lo que diga el navegador.
  */
-export function PaginaPago({ folio, tipoTramite, cargoRetorno, onPagado }: { folio: string; tipoTramite: string; cargoRetorno?: string; onPagado: () => void }) {
-  const { pago, verificando, yaPague, consultarIntento, refrescar, esperaAgotada, volverAConsultar } = usePagoTramite(folio, onPagado)
+export function PaginaPago({ tramite, cargoRetorno, onPagado }: { tramite: DetalleTramiteOutput; cargoRetorno?: string; onPagado: () => void }) {
+  const { folio } = tramite
+  const { pago, recibo, verificando, yaPague, consultarIntento, refrescar, esperaAgotada, volverAConsultar } = usePagoTramite(folio, onPagado)
   const pagar = usePagar(folio)
   const [metodo, setMetodo] = useState<Metodo>(tarjetaDisponible ? 'card' : 'bank_account')
   const [tokenizando, setTokenizando] = useState(false)
@@ -157,7 +159,9 @@ export function PaginaPago({ folio, tipoTramite, cargoRetorno, onPagado }: { fol
         {pagada ? (
           <>
             <h2 id="pago-confirmado" className="sr-only">Pago confirmado</h2>
-            <PagoConfirmado folio={folio} tipoTramite={tipoTramite} recibo={p.recibo} esperaAgotada={esperaAgotada} onVolverAConsultar={volverAConsultar} />
+            <PagoConfirmado folio={folio} pago={p} recibo={recibo} esperaAgotada={esperaAgotada} onVolverAConsultar={volverAConsultar}>
+              <SiguientePasoPago tramite={tramite} />
+            </PagoConfirmado>
           </>
         ) : mostrarVerificacion ? (
           <>

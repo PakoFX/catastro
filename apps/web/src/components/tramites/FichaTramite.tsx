@@ -167,7 +167,11 @@ export function FichaTramite({
           {personal ? datosSolicitud : lineaTiempo}
           {personal && t.alta && <AltaDeclarada alta={t.alta} audiencia={audiencia} />}
           {children}
-          {t.estado === 'emitido' && (t.tipo === 'cedula' || t.tipo === 'no_adeudo') && <DocumentoEmitido folio={t.folio} tipo={t.tipo} audiencia={audiencia} />}
+          {t.estado === 'emitido' && (t.tipo === 'cedula' || t.tipo === 'no_adeudo') && (
+            <div id="documento-emitido" className="scroll-mt-24">
+              <DocumentoEmitido folio={t.folio} tipo={t.tipo} audiencia={audiencia} />
+            </div>
+          )}
           {personal && acuse}
         </div>
       </div>

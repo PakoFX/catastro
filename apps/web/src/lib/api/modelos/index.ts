@@ -61,6 +61,7 @@ export * from './coloniaServicios.zod';
 export * from './conceptoPago.zod';
 export * from './conceptoTarifaFila.zod';
 export * from './conceptosTarifaParams.zod';
+export * from './confirmacionPago.zod';
 export * from './confirmarEfirmaBody.zod';
 export * from './confirmarEfirmaSolicitud.zod';
 export * from './confirmarTotp.zod';

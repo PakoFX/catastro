@@ -16295,6 +16295,37 @@
           },
           "desglose_predial": {
             "$ref": "#/components/schemas/DesglosePredialPago"
+          },
+          "precio_por_lote": {
+            "type": "string",
+            "description": "Precio unitario en MXN según la tarifa histórica del renglón de subdivisión, cuando cubre más de un lote."
+          }
+        }
+      },
+      "ConfirmacionPago": {
+        "type": "object",
+        "description": "Cobro que respalda la orden pagada que se muestra.",
+        "required": ["metodo", "monto", "completado_en", "recibo"],
+        "properties": {
+          "metodo": {
+            "type": "string",
+            "enum": ["card", "bank_account", "store"]
+          },
+          "monto": {
+            "type": "string",
+            "description": "Importe confirmado en MXN."
+          },
+          "completado_en": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Fecha de confirmación del cargo, si consta en el registro."
+          },
+          "recibo": {
+            "oneOf": [
+              { "type": "null" },
+              { "$ref": "#/components/schemas/ReciboTramite" }
+            ],
+            "description": "Recibo de este cobro cuando ya se emitió."
           }
         }
       },
@@ -18921,6 +18952,13 @@
           "verificacion_pendiente": {
             "type": "boolean",
             "description": "Hay un intento de cargo cuyo resultado se debe verificar antes de volver a pagar."
+          },
+          "confirmacion": {
+            "oneOf": [
+              { "type": "null" },
+              { "$ref": "#/components/schemas/ConfirmacionPago" }
+            ],
+            "description": "Confirmación correspondiente a la orden devuelta, cuando está pagada y se identifica su cobro."
           },
           "url_3ds": {
             "type": "string",

@@ -33,7 +33,8 @@ export const PagoTramite = zod.object({
   "recargos": zod.string(),
   "descuentos": zod.string(),
   "abonos_anteriores": zod.string()
-}).optional().describe('Componentes monetarios del bimestre guardados al crear la orden. El monto del concepto es el saldo neto. Se omite en órdenes antiguas sin desglose y en cobros distintos del predial.')
+}).optional().describe('Componentes monetarios del bimestre guardados al crear la orden. El monto del concepto es el saldo neto. Se omite en órdenes antiguas sin desglose y en cobros distintos del predial.'),
+  "precio_por_lote": zod.string().optional().describe('Precio unitario en MXN según la tarifa histórica del renglón de subdivisión, cuando cubre más de un lote.')
 })),
   "exento": zod.boolean().describe('Bien municipal, ejido o institución: no genera orden de pago (RF-PAG-08).'),
   "monto": zod.string().describe('Total a pagar en MXN, incluidos los impuestos que correspondan.'),
@@ -54,6 +55,16 @@ export const PagoTramite = zod.object({
 }).describe('Recibo oficial firmado; llega unos segundos después de que el pago se completa.')]).optional(),
   "explicacion": zod.string().nullish().describe('Por qué se cobra la diferencia de un alta: el terreno medido es más grande que la escritura (#490).'),
   "verificacion_pendiente": zod.boolean().optional().describe('Hay un intento de cargo cuyo resultado se debe verificar antes de volver a pagar.'),
+  "confirmacion": zod.union([zod.null(),zod.object({
+  "metodo": zod.enum(['card', 'bank_account', 'store']),
+  "monto": zod.string().describe('Importe confirmado en MXN.'),
+  "completado_en": zod.iso.datetime({"offset":true}).nullable().describe('Fecha de confirmación del cargo, si consta en el registro.'),
+  "recibo": zod.union([zod.null(),zod.object({
+  "cancelado": zod.boolean(),
+  "folio": zod.string(),
+  "uuid": zod.uuid().describe('UUID público que va en el QR (`/v/{uuid}`).')
+})]).describe('Recibo de este cobro cuando ya se emitió.')
+}).describe('Cobro que respalda la orden pagada que se muestra.')]).optional().describe('Confirmación correspondiente a la orden devuelta, cuando está pagada y se identifica su cobro.'),
   "url_3ds": zod.string().optional().describe('En una verificación, enlace del cargo de tarjeta pendiente cuando Openpay lo devuelve.')
 }).describe('Cuánto cuesta el trámite y cómo van sus intentos de pago.')
 

@@ -3,9 +3,15 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
 import { getPagoTramiteQueryKey, getPagoTramiteQueryOptions, getRecibosTramiteQueryKey, useVerificarIntentoPago, useVerificarPago } from '@/lib/api/endpoints/pagos/pagos'
+import type { PagoTramiteOutput } from '@/lib/api/modelos'
 
 import { errorCobro } from './errorCobro'
 import { TOPE_MS, intervaloRecibo } from './esperaRecibo'
+
+function reciboDeOrden(pago?: PagoTramiteOutput) {
+  // Durante una actualización, una API anterior todavía devuelve solo el recibo del trámite.
+  return pago?.confirmacion === undefined ? pago?.recibo : pago.confirmacion?.recibo
+}
 
 /**
  * Estado de pago del trámite y la re-consulta a Openpay («Ya pagué» o regreso del 3DS).
@@ -18,10 +24,11 @@ export function usePagoTramite(folio: string, onPagado?: () => void) {
   const [ronda, setRonda] = useState(0)
   const pago = useQuery({
     ...getPagoTramiteQueryOptions(folio),
-    refetchInterval: (q) => intervaloRecibo(q.state.data?.data.orden?.estado === 'pagada', !!q.state.data?.data.recibo, agotada),
+    refetchInterval: (q) => intervaloRecibo(q.state.data?.data.orden?.estado === 'pagada', !!reciboDeOrden(q.state.data?.data), agotada),
   })
-  const esperando = pago.data?.data.orden?.estado === 'pagada' && !pago.data.data.recibo
-  const folioRecibo = pago.data?.data.recibo?.folio
+  const recibo = reciboDeOrden(pago.data?.data)
+  const esperando = pago.data?.data.orden?.estado === 'pagada' && !recibo
+  const folioRecibo = recibo?.folio
   useEffect(() => {
     if (folioRecibo) void queryClient.invalidateQueries({ queryKey: getRecibosTramiteQueryKey(folio) })
   }, [folio, folioRecibo, queryClient])
@@ -73,6 +80,6 @@ export function usePagoTramite(folio: string, onPagado?: () => void) {
     return r.data
   }
 
-  return { pago, verificando: verificar.isPending || verificarIntento.isPending, yaPague, consultarIntento,
+  return { pago, recibo, verificando: verificar.isPending || verificarIntento.isPending, yaPague, consultarIntento,
     refrescar, esperaAgotada: esperando && agotada, volverAConsultar }
 }

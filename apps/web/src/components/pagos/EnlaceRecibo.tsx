@@ -13,11 +13,10 @@ export function EnlaceRecibo({ folio, recibo }: { folio: string; recibo: PagoTra
       </p>
     )
   return (
-    <Button variant="outline" asChild>
-      <a href={`/api/v1/tramites/${encodeURIComponent(folio)}/recibo`} target="_blank" rel="noreferrer">
-        <FileText aria-hidden /> Recibo oficial {recibo.folio}
+    <Button variant="outline" className="h-auto min-h-12 self-start whitespace-normal" asChild>
+      <a href={`/api/v1/tramites/${encodeURIComponent(folio)}/recibos/${encodeURIComponent(recibo.folio)}/pdf`} download={`${recibo.folio}.pdf`}>
+        <FileText aria-hidden /> Descargar recibo oficial (PDF)
         {recibo.cancelado && ' · cancelado'}
-        <span className="sr-only"> (PDF, se abre en otra pestaña)</span>
       </a>
     </Button>
   )

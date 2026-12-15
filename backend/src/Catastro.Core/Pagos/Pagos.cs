@@ -156,6 +156,7 @@ public sealed record CargoPasarela(
 public sealed record Concepto(long TarifaId, string Descripcion, Dinero Monto, string Unidad, long? HistorialId = null)
 {
     public DesglosePredial? DesglosePredial { get; init; }
+    public Dinero? PrecioPorLote { get; init; }
     public decimal? BaseM2 { get; init; }
     public decimal? BloqueM2 { get; init; }
 }

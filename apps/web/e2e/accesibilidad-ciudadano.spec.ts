@@ -178,7 +178,7 @@ for (const tema of ['claro', 'oscuro'] as const) {
     await simularApi(page)
     await page.goto(`/mis-tramites/${EMITIDO}`)
     await expect(page.getByText('por Director', { exact: true })).toBeVisible({ timeout: 15_000 })
-    await expect(page.getByRole('link', { name: /Recibo oficial REC-2026-0000606/ })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Descargar recibo oficial (PDF)' })).toHaveAttribute('download', 'REC-2026-0000606.pdf')
     await revisar(page)
   })
 
