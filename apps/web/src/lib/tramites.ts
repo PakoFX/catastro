@@ -81,3 +81,17 @@ export const ESTADOS_DOCUMENTO: Record<string, { etiqueta: string; tono: Tono }>
   rechazado: { etiqueta: 'Rechazado', tono: 'error' },
   vencido: { etiqueta: 'Vencido', tono: 'error' },
 }
+
+const POR_REVISAR = ['pendiente', 'validando', 'en_revision_manual']
+const NO_ENTREGADO = ['rechazado', 'vencido']
+
+/**
+ * #1049: lo que el Gestor manda junto al solicitante al terminar la revisión: los documentos rechazados y los
+ * obligatorios que faltan. `null` mientras quede algo por revisar o si no hay nada que corregir; es la misma regla con
+ * la que la API deja enviar las observaciones (`Documentos.Situacion`).
+ */
+export function observacionesPorEnviar(requisitos: { nombre: string; obligatorio: boolean; documento?: { estado: string } | null }[]) {
+  if (requisitos.some((r) => POR_REVISAR.includes(r.documento?.estado ?? ''))) return null
+  const corregir = requisitos.filter((r) => r.documento?.estado === 'rechazado' || (r.obligatorio && (!r.documento || NO_ENTREGADO.includes(r.documento.estado))))
+  return corregir.length > 0 ? corregir.map((r) => r.nombre) : null
+}
