@@ -326,15 +326,16 @@ export function FormularioAlta({
                 />
               )}
               {/* items-start: la columna del número exterior trae «Sin número» y es más alta; estirar la otra la bajaba. */}
-              <div className="grid items-start gap-2 sm:grid-cols-2">
+              <div className="grid items-start gap-x-2 gap-y-5 sm:grid-cols-2">
                 <div className="flex flex-col gap-2">
                   {!sinNumero && <Campo control={form.control} name="numero" etiqueta="Número exterior" prefijo="#" autoComplete="off" />}
                   <CampoCasilla control={form.control} name="sin_numero" etiqueta="Sin número" />
                 </div>
                 <Campo control={form.control} name="interior" etiqueta="Interior o depto." prefijo="#" opcional autoComplete="off" />
               </div>
-              {/* #984: datos que no siempre hay; van dentro del domicilio. Dos por fila para que las etiquetas quepan en una línea. */}
-              <div className="grid items-start gap-2 sm:grid-cols-2">
+              {/* #984: datos que no siempre hay; van dentro del domicilio. Dos por fila para que las etiquetas quepan en una línea.
+                  mt-3: la casilla «Sin número» no trae renglón de error y quedaba pegada a «Manzana» (#1041). */}
+              <div className="mt-3 grid items-start gap-2 sm:grid-cols-2">
                 <Campo control={form.control} name="manzana" etiqueta="Manzana" prefijo="Mz" opcional autoComplete="off"
                   ayuda={manzana !== '' && manzana === manzanaPuesta.current ? 'Tomada del mapa; cámbiala si no es.' : undefined} />
                 <Campo control={form.control} name="lote" etiqueta="Lote" prefijo="Lt" opcional autoComplete="off" />

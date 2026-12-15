@@ -422,6 +422,10 @@ test('RF-MOV-01 · el alta pide el número con reglas claras y avisa si el punto
   await numero.fill('12-A')
   await numero.blur()
   await expect(dialogo.getByText(/Escribe el número, p\. ej\./)).toHaveCount(0)
+  // #1041: la casilla no queda pegada al campo de abajo (Manzana en escritorio, Interior en teléfono).
+  const casilla = (await dialogo.getByText('Sin número', { exact: true }).boundingBox())!
+  const abajo = await Promise.all(['Manzana (opcional)', 'Interior o depto. (opcional)'].map(async (t) => (await dialogo.getByText(t, { exact: true }).boundingBox())!.y))
+  expect(Math.min(...abajo.filter((y) => y > casilla.y)) - (casilla.y + casilla.height)).toBeGreaterThanOrEqual(16)
   await dialogo.getByLabel('Sin número').check()
   await expect(dialogo.getByLabel('Número exterior')).toHaveCount(0)
   await dialogo.getByLabel(/Interior o depto/).fill('B')
