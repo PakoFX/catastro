@@ -163,7 +163,7 @@ function Orden() {
           region={dibujandoManzana ? regionManzana : null}
           onDeshacer={dibujandoManzana ? undefined : deshacer}
         >
-          <div className="flex items-center gap-3 rounded-lg border bg-card px-4 py-2.5 shadow-md">
+          <div className="pointer-events-none! flex items-center gap-3 rounded-lg border bg-card px-4 py-2.5 shadow-md">
             <Chip tono={e.tono} tamano="chico">{e.etiqueta}</Chip>
             <span className="text-sd">
               {dibujandoManzana ? 'Trazando la manzana propuesta' : baja

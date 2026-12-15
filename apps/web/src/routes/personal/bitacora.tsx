@@ -106,9 +106,10 @@ function Bitacora() {
             )}
             <CampoFecha id="f-desde" etiqueta="Desde" valor={b.desde} onCambiar={(desde) => filtrar({ desde })} />
             <CampoFecha id="f-hasta" etiqueta="Hasta" valor={b.hasta} onCambiar={(hasta) => filtrar({ hasta })} />
-            <FiltroUsuario onCambiar={(usuario) => filtrar({ usuario })} />
+            {b.usuario != null
+              ? <AvisoUsuario usuario={b.usuario} onQuitar={() => filtrar({ usuario: undefined })} />
+              : <FiltroUsuario onCambiar={(usuario) => filtrar({ usuario })} />}
           </BarraFiltros>
-          {b.usuario != null && <AvisoUsuario usuario={b.usuario} onQuitar={() => filtrar({ usuario: undefined })} />}
           {b.vista === 'cambios' && <VerificarCadena />}
           {b.vista === 'cambios' ? (
             <TablaCambios filtros={{ entidad: b.entidad, desde: b.desde, hasta: b.hasta, usuario: b.usuario, pagina: b.pagina }} onPagina={pagina} />
