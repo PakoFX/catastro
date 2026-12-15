@@ -17,7 +17,7 @@ export function OpcionesDeRegistro({ onElegir }: { onElegir?: () => void }) {
     <ul className="grid gap-2">
       {opciones.map(({ tipo, icono: Icono, titulo, descripcion }) => (
         <li key={tipo} className="min-w-0">
-          <Link to="/registro" search={{ tipo }} onClick={onElegir}
+          <Link to="/registro" preload={false} search={{ tipo }} onClick={onElegir}
             className="flex min-h-16 items-center gap-3 rounded-lg border border-border bg-card px-3 py-2 text-foreground transition-colors hover:border-primary/40 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none">
             <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
               <Icono className="size-5" aria-hidden />
