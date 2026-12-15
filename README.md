@@ -206,6 +206,8 @@ Sin llaves de Openpay la API selecciona la pasarela ficticia. Para usarla en una
 
 Para desactivar el modo, reinicia con `PASARELA_COMPLETAR=0`. SPEI y tienda vuelven a generar referencias pendientes. Las referencias ficticias creadas antes de activar el modo se pueden cerrar con `make pagar FOLIO=CAT-…` en local o test. Tarjeta requiere las llaves públicas para tokenizar con Openpay.js y se prueba con el flujo de Openpay Sandbox.
 
+Para probar un cambio de propietario completo sin esperar los 15 días hábiles de oposición, `make vencer-plazo FOLIO=CAT-…` termina el plazo (solo local o test).
+
 ### Comandos
 
 `make` sin argumentos muestra la ayuda completa.

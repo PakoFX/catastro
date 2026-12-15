@@ -155,12 +155,13 @@ public sealed record OposicionRecibida(
 
 /// <param name="Plazo">Último día para oponerse.</param>
 /// <param name="Oposiciones">Las que llegaron, una por persona.</param>
-public sealed record OposicionOrden(DateOnly Plazo, bool PlazoVencido, OposicionRecibida[] Oposiciones)
+/// <param name="DiasHabilesRestantes">Días hábiles que faltan para el último día del plazo; 0 ese día o ya vencido.</param>
+public sealed record OposicionOrden(DateOnly Plazo, bool PlazoVencido, int DiasHabilesRestantes, OposicionRecibida[] Oposiciones)
 {
     public static OposicionOrden De(Oposicion o)
     {
         ArgumentNullException.ThrowIfNull(o);
-        return new(o.Plazo, o.PlazoVencido, [.. o.Presentadas.Select(x => new OposicionRecibida(
+        return new(o.Plazo, o.PlazoVencido, o.DiasHabilesRestantes, [.. o.Presentadas.Select(x => new OposicionRecibida(
             x.Id, x.Por, x.Motivo, x.En, x.AFavor is { } a ? EnumBd.Texto(a) : null, x.MotivoResolucion, x.Espera?.Tipo, x.Espera?.Motivo, x.Espera?.Hasta))]);
     }
 }
@@ -204,6 +205,9 @@ public sealed record DetalleOrden(
     /// <summary>Con la orden en trazo, lo que falta en el trámite (visita, captura) para poder enviarla; <c>null</c> si nada.</summary>
     public string? FaltaParaEnviar { get; init; }
 
+    /// <summary>Cambio de propietario: parte del predio que recibe el titular, en decimal (<c>70.00</c>).</summary>
+    public string? Porcentaje { get; init; }
+
     /// <summary>Huella del borrador guardado; el editor la devuelve al guardar (<see cref="Trazo.Version"/>).</summary>
     public string VersionBorrador { get; init; } = "";
 
@@ -228,7 +232,7 @@ public sealed record DetalleOrden(
             d.Cercana,
             d.PropuestaManzana,
             d.CalleDeclarada)
-        { VersionBorrador = d.VersionBorrador() };
+        { VersionBorrador = d.VersionBorrador(), Porcentaje = d.Porcentaje is { } x ? TextoOrden.Decimal(x) : null };
     }
 }
 

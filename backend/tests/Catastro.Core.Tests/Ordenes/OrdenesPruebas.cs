@@ -115,7 +115,7 @@ public class OrdenesPruebas
 
     private static OposicionPresentada Presentada(long id = 1) => new(id, "ANA", "No vendí", DateTimeOffset.UnixEpoch);
 
-    private static Oposicion Oposicion(bool vencido, params OposicionPresentada[] presentadas) => new(new DateOnly(2026, 11, 20), vencido, presentadas);
+    private static Oposicion Oposicion(bool vencido, params OposicionPresentada[] presentadas) => new(new DateOnly(2026, 11, 20), vencido, 0, presentadas);
 
     /// <summary>#639: resolver una oposición no corta el plazo de los demás, y hacen falta todas a favor del comprador.</summary>
     [Fact]

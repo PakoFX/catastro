@@ -278,6 +278,9 @@ public sealed record DetalleOt(
     PropuestaManzanaOt? PropuestaManzana = null,
     CalleDeclarada? CalleDeclarada = null)
 {
+    /// <summary>Cambio de propietario: parte del predio que recibe el titular del trámite (RF-MOV-11).</summary>
+    public decimal? Porcentaje { get; init; }
+
     /// <summary>Renglón que guarda el trazo: la madre en una subdivisión, el resultado en lo demás.</summary>
     public PredioOt? Trazo()
     {

@@ -203,6 +203,13 @@ function Orden() {
               Regresado por el Director: {o.observaciones}
             </p>
           )}
+          {/* #1065: «Devuelta al Gestor» sale solo si el Director la devolvió; se dice por qué y qué sigue. */}
+          {o.observaciones && o.estado === 'devuelta' && (
+            <p role="status" className="rounded-md border border-warning-fg/30 bg-warning-bg p-3 text-sd text-warning-fg">
+              El Director la devolvió al Gestor: {o.observaciones}
+              <span className="block">Se podrá autorizar cuando el Gestor la reenvíe.</span>
+            </p>
+          )}
           {subdivision && editable && (
             <p className="text-sd text-muted-foreground">Traza un polígono por lote dentro del predio madre (línea punteada).</p>
           )}
