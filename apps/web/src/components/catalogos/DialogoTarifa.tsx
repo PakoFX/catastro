@@ -68,7 +68,6 @@ export function DialogoTarifa({ onHecho, fijo }: { onHecho: () => void; fijo?: {
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
-            <ErrorFormulario mensaje={form.formState.errors.root?.message} />
             {!fijo && (<>
             <FormField
               control={form.control}
@@ -98,6 +97,7 @@ export function DialogoTarifa({ onHecho, fijo }: { onHecho: () => void; fijo?: {
               <Campo control={form.control} name="monto" etiqueta={fijo ? 'Precio nuevo (MXN)' : 'Monto (MXN)'} inputMode="decimal" className="font-mono" />
               <Campo control={form.control} name="vigente_desde" etiqueta="Vigente desde" type="date" />
             </div>
+            <ErrorFormulario enDialogo mensaje={form.formState.errors.root?.message} />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setAbierto(false)}>Cancelar</Button>
               <Button type="submit" disabled={form.formState.isSubmitting}>Publicar</Button>

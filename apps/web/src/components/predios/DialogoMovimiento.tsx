@@ -86,7 +86,6 @@ export function DialogoMovimiento({
           <DialogDescription>{t.descripcion}</DialogDescription>
         </DialogHeader>
         <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-3">
-          <ErrorFormulario mensaje={form.formState.errors.root?.message} />
           {tipo === 'baja' && (
             <fieldset className="flex flex-col gap-2" aria-describedby="causa-error">
               <legend className="mb-1 font-semibold">Causa</legend>
@@ -129,6 +128,7 @@ export function DialogoMovimiento({
           <p id="predios-error" role="alert" className="min-h-[19px] text-sd text-destructive">
             {form.formState.errors.predios?.message}
           </p>
+          <ErrorFormulario enDialogo mensaje={form.formState.errors.root?.message} />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setAbierto(false)}>
               Cancelar

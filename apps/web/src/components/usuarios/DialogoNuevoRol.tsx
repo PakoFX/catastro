@@ -69,7 +69,6 @@ export function DialogoNuevoRol({ roles, onCreado }: { roles: Rol[]; onCreado: (
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
-            <ErrorFormulario mensaje={form.formState.errors.root?.message} />
             <div className="grid gap-x-4 sm:grid-cols-[8rem_1fr]">
               <Campo control={form.control} name="clave" etiqueta="Clave" className="font-mono uppercase" maxLength={3} autoComplete="off" />
               <Campo control={form.control} name="nombre" etiqueta="Nombre" autoComplete="off" />
@@ -99,6 +98,7 @@ export function DialogoNuevoRol({ roles, onCreado }: { roles: Rol[]; onCreado: (
                 </FormItem>
               )}
             />
+            <ErrorFormulario enDialogo mensaje={form.formState.errors.root?.message} />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setAbierto(false)}>
                 Cancelar

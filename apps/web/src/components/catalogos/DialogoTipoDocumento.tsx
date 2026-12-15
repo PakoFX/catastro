@@ -75,7 +75,6 @@ export function DialogoTipoDocumento({ inicial, disparador, onHecho }: { inicial
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
-            <ErrorFormulario mensaje={form.formState.errors.root?.message} />
             <div className="grid gap-x-4 sm:grid-cols-[10rem_1fr]">
               <Campo control={form.control} name="clave" etiqueta="Clave" className="font-mono uppercase" disabled={!!inicial} autoComplete="off" />
               <Campo control={form.control} name="nombre" etiqueta="Nombre" autoComplete="off" />
@@ -86,6 +85,7 @@ export function DialogoTipoDocumento({ inicial, disparador, onHecho }: { inicial
             </div>
             <Campo control={form.control} name="vigencia_dias" etiqueta="Antigüedad máxima (días)" opcional inputMode="numeric" ayuda="Vacío: no vence." />
             <CampoCasilla control={form.control} name="requiere_ambos_lados" etiqueta="Se sube por ambos lados" />
+            <ErrorFormulario enDialogo mensaje={form.formState.errors.root?.message} />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setAbierto(false)}>
                 Cancelar

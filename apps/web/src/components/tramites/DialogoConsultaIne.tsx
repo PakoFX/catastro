@@ -147,7 +147,7 @@ export function DialogoConsultaIne({
             </p>
             <Campo control={form.control} name="curp" etiqueta="CURP del frente" autoComplete="off" maxLength={18} />
             <Campo control={form.control} name="nombre" etiqueta="Nombre completo del frente" autoComplete="off" />
-            <ErrorFormulario mensaje={form.formState.errors.root?.message} />
+            <ErrorFormulario enDialogo mensaje={form.formState.errors.root?.message} />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => cambiar(false)}>
                 Cancelar
