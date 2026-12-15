@@ -214,7 +214,7 @@ test('RF-MOV-01 · el alta envía la colonia, el punto, la calle del mapa y la d
   // Elegida del mapa, ya no se escribe: solo el número.
   await expect(dialogo.getByLabel('Nombre de tu calle')).toHaveCount(0)
   const exterior = dialogo.getByLabel('Número exterior', { exact: true })
-  const interior = dialogo.getByLabel('Número interior (opcional)', { exact: true })
+  const interior = dialogo.getByLabel('Departamento o número interior (opcional)', { exact: true })
   await expect(exterior.locator('..').getByText('#', { exact: true })).toBeVisible()
   await expect(interior.locator('..').getByText('#', { exact: true })).toBeVisible()
   await exterior.fill('12')
@@ -375,12 +375,16 @@ test('RF-MOV-01 · el alta pide el número con reglas claras y avisa si el punto
   await expect(dialogo.getByText(/Escribe el número, p\. ej\./)).toHaveCount(0)
   await dialogo.getByLabel('Sin número').check()
   await expect(dialogo.getByLabel('Número exterior')).toHaveCount(0)
-  await dialogo.getByLabel(/Número interior/).fill('B')
+  await dialogo.getByLabel(/número interior/).fill('B')
+  // #984: manzana, lote y edificio son opcionales y van dentro del domicilio.
+  await dialogo.getByLabel('Manzana (opcional)').fill('3')
+  await dialogo.getByLabel('Lote (opcional)').fill('5')
+  await dialogo.getByLabel('Edificio o torre (opcional)').fill('Torre B')
 
   const solicitud = page.waitForRequest((r) => r.url().endsWith('/api/v1/tramites/alta') && r.method() === 'POST')
   await dialogo.getByRole('button', { name: 'Solicitar alta' }).click()
   const cuerpo = (await solicitud).postDataJSON()
-  expect(cuerpo).toMatchObject({ colonia_id: 34, superficie_m2: '120.5', domicilio: 'Prolongación Hidalgo S/N int. B', calle_id: null })
+  expect(cuerpo).toMatchObject({ colonia_id: 34, superficie_m2: '120.5', domicilio: 'Prolongación Hidalgo S/N Mz 3 Lt 5 edif. Torre B int. B', calle_id: null })
   await expect(page).toHaveURL(/mis-tramites\/CAT-2026-000316$/)
 
   // Un punto fuera de toda colonia lo dice y deja elegirla.

@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useCallesCercanas, useColoniaEnPunto, useColonias } from '@/lib/api/endpoints/mapa/mapa'
 import { useSolicitarAlta } from '@/lib/api/endpoints/ordenes/ordenes'
 import type { CalleCercanaOutput, DetalleTramiteOutput } from '@/lib/api/modelos'
+import { componerDomicilio } from '@/lib/domicilio'
 import { aplicarErrorApi } from '@/lib/formulario'
 import { OPCIONES_TERRENO } from '@/lib/terreno'
 
@@ -28,6 +29,7 @@ type CampoCalle = (typeof CAMPOS_CALLE)[number]
 /** Número exterior: lleva al menos un dígito (12, 12-A, 1200 B, Mz 3 Lt 5). Sin número se marca aparte. */
 const NUMERO = /^(?=.*\d)[\p{L}\d][\p{L}\d .#/-]{0,19}$/u
 const INTERIOR = /^[\p{L}\d][\p{L}\d .#/-]{0,9}$/u
+const EDIFICIO = /^[\p{L}\d][\p{L}\d .#/-]{0,29}$/u
 const letras = (t: string) => [...t].filter((c) => /[\p{L}\p{N}]/u.test(c)).length
 const idCalle = z.number().int().nullable()
 
@@ -60,6 +62,9 @@ const esquema = z
     numero: z.string().trim(),
     sin_numero: z.boolean(),
     interior: z.string().trim(),
+    manzana: z.string().trim(),
+    lote: z.string().trim(),
+    edificio: z.string().trim(),
     entre_1: idCalle,
     entre_2: idCalle,
   })
@@ -70,6 +75,9 @@ const esquema = z
     if (v.calle_id == null && letras(v.calle_escrita) < 3) falta('calle_escrita', 'Escribe el nombre de tu calle')
     if (!v.sin_numero && !NUMERO.test(v.numero)) falta('numero', 'Escribe el número, p. ej. 12, 12-A o Mz 3 Lt 5; si no tiene, marca «Sin número»')
     if (v.interior && !INTERIOR.test(v.interior)) falta('interior', 'Hasta 10 letras o números, p. ej. 3 o B')
+    if (v.manzana && !INTERIOR.test(v.manzana)) falta('manzana', 'Hasta 10 letras o números, p. ej. 3 o 12-B')
+    if (v.lote && !INTERIOR.test(v.lote)) falta('lote', 'Hasta 10 letras o números, p. ej. 5')
+    if (v.edificio && !EDIFICIO.test(v.edificio)) falta('edificio', 'Hasta 30 letras o números, p. ej. Torre B')
     const calles = [v.calle_id, v.entre_1, v.entre_2].filter((x) => x != null)
     if (new Set(calles).size !== calles.length) falta('entre_2', 'Elige calles distintas')
   })
@@ -84,12 +92,6 @@ function unaPorNombre(calles: CalleCercanaOutput[]) {
     vistas.add(llave)
     return true
   })
-}
-
-/** El domicilio que se guarda: la calle (del mapa o escrita), el número y, si hay, el interior. */
-export function componerDomicilio(calle: string, numero: string, sinNumero: boolean, interior: string) {
-  const exterior = sinNumero ? 'S/N' : numero.trim()
-  return [calle.trim(), exterior, interior.trim() ? `int. ${interior.trim()}` : ''].filter(Boolean).join(' ')
 }
 
 /**
@@ -123,6 +125,9 @@ export function DialogoAlta({
       numero: '',
       sin_numero: false,
       interior: '',
+      manzana: '',
+      lote: '',
+      edificio: '',
       entre_1: null,
       entre_2: null,
     },
@@ -221,7 +226,7 @@ export function DialogoAlta({
           tipo_predio: v.tipo_predio,
           superficie_m2: v.superficie_m2,
           colonia_id: v.colonia_id,
-          domicilio: componerDomicilio(nombreCalle, v.numero, v.sin_numero, v.interior),
+          domicilio: componerDomicilio(nombreCalle, v.numero, v.sin_numero, v),
           punto: v.sin_punto ? undefined : (v.punto ?? undefined),
           terreno: v.terreno === SIN_DECLARAR ? undefined : v.terreno,
           calle_id: v.calle_id,
@@ -335,7 +340,13 @@ export function DialogoAlta({
                   {!sinNumero && <Campo control={form.control} name="numero" etiqueta="Número exterior" prefijo="#" autoComplete="off" />}
                   <CampoCasilla control={form.control} name="sin_numero" etiqueta="Sin número" />
                 </div>
-                <Campo control={form.control} name="interior" etiqueta="Número interior" prefijo="#" opcional autoComplete="off" />
+                <Campo control={form.control} name="interior" etiqueta="Departamento o número interior" prefijo="#" opcional autoComplete="off" />
+              </div>
+              {/* #984: datos que no siempre hay; van dentro del domicilio. */}
+              <div className="grid gap-2 sm:grid-cols-3">
+                <Campo control={form.control} name="manzana" etiqueta="Manzana" prefijo="Mz" opcional autoComplete="off" />
+                <Campo control={form.control} name="lote" etiqueta="Lote" prefijo="Lt" opcional autoComplete="off" />
+                <Campo control={form.control} name="edificio" etiqueta="Edificio o torre" opcional autoComplete="off" />
               </div>
             </fieldset>
 
