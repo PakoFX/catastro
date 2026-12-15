@@ -214,7 +214,7 @@ test('RF-MOV-01 · el alta envía la colonia, el punto, la calle del mapa y la d
   // Elegida del mapa, ya no se escribe: solo el número.
   await expect(dialogo.getByLabel('Nombre de tu calle')).toHaveCount(0)
   const exterior = dialogo.getByLabel('Número exterior', { exact: true })
-  const interior = dialogo.getByLabel('Departamento o número interior (opcional)', { exact: true })
+  const interior = dialogo.getByLabel('Interior o depto. (opcional)', { exact: true })
   await expect(exterior.locator('..').getByText('#', { exact: true })).toBeVisible()
   await expect(interior.locator('..').getByText('#', { exact: true })).toBeVisible()
   await exterior.fill('12')
@@ -375,7 +375,7 @@ test('RF-MOV-01 · el alta pide el número con reglas claras y avisa si el punto
   await expect(dialogo.getByText(/Escribe el número, p\. ej\./)).toHaveCount(0)
   await dialogo.getByLabel('Sin número').check()
   await expect(dialogo.getByLabel('Número exterior')).toHaveCount(0)
-  await dialogo.getByLabel(/número interior/).fill('B')
+  await dialogo.getByLabel(/Interior o depto/).fill('B')
   // #984: manzana, lote y edificio son opcionales y van dentro del domicilio.
   await dialogo.getByLabel('Manzana (opcional)').fill('3')
   await dialogo.getByLabel('Lote (opcional)').fill('5')
