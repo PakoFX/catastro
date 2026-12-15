@@ -1,6 +1,14 @@
 import { z } from 'zod'
 
-export const tipoServicio = z.enum(['cedula', 'no_adeudo', 'recibos', 'fusion', 'subdivision', 'baja'])
+export const gruposTramites = [
+  { nombre: 'Documentos y pagos', tipos: ['cedula', 'no_adeudo', 'predial'] },
+  { nombre: 'Registro y propiedad', tipos: ['alta', 'cambio_propietario'] },
+  { nombre: 'Cambios al predio', tipos: ['fusion', 'subdivision', 'baja'] },
+] as const
+
+export const tramitesCiudadanos = gruposTramites.flatMap(({ tipos }) => [...tipos])
+export const tipoServicio = z.enum([...tramitesCiudadanos, 'recibos'] as const)
+export const servicioDelPredio = tipoServicio.exclude(['alta', 'cambio_propietario', 'predial'])
 export type TipoServicio = z.infer<typeof tipoServicio>
 
 export const requisitoRepresentacionPredioAjeno = 'Instrumento público o carta poder notariada, si el predio es de otra persona.'
@@ -22,6 +30,27 @@ export const FICHAS_SERVICIOS = {
     requisitos: ['El predio debe estar al corriente en el impuesto predial.'],
     vigencia: '60 días naturales',
     resultado: 'Constancia firmada digitalmente, con código QR para verificarla.',
+  },
+  predial: {
+    titulo: 'Pago del predial',
+    descripcion: 'Revisa cuánto debes de impuesto predial y elige cómo pagarlo.',
+    boton: 'Pagar mi predial',
+    requisitos: ['Selecciona el predio y revisa el saldo antes de pagar.'],
+    resultado: 'Podrás consultar tu recibo cuando se confirme el pago.',
+  },
+  alta: {
+    titulo: 'Alta de predio',
+    descripcion: 'Registra un terreno o vivienda que aún no tiene clave catastral.',
+    boton: 'Registrar mi predio',
+    requisitos: ['Ubica el terreno en el mapa e indica su dirección.'],
+    resultado: 'Al autorizar el alta, Catastro asigna una clave al predio.',
+  },
+  cambio_propietario: {
+    titulo: 'Cambio de propietario',
+    descripcion: 'Registra a tu nombre un predio que compraste.',
+    boton: 'Cambiar el propietario',
+    requisitos: ['Ten a la mano la clave catastral y los datos de la compraventa.', 'Catastro debe resolver las oposiciones antes de autorizar el cambio.'],
+    resultado: 'Al autorizar el cambio, Catastro actualiza los datos del propietario.',
   },
   recibos: {
     titulo: 'Recibos del predial',
@@ -60,3 +89,13 @@ export const FICHAS_SERVICIOS = {
   resultado: string
   vigencia?: string
 }>
+
+export function accesoServicio(tipo: TipoServicio) {
+  return tipo === 'alta' || tipo === 'cambio_propietario'
+    ? 'Necesitas una cuenta con identidad confirmada.'
+    : 'Necesitas una cuenta con identidad confirmada y un predio vinculado.'
+}
+
+export function plazoTramite(tipo: TipoServicio) {
+  return tipo === 'cambio_propietario' ? '15 días hábiles para presentar oposiciones' : 'Hasta 15 días hábiles'
+}

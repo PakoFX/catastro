@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { DocumentosDelCatalogo } from '@/components/servicios/DocumentosDelCatalogo'
 import { getTarifasVigentesQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
-import { FICHAS_SERVICIOS, tipoServicio } from '@/lib/fichas-servicios'
+import { accesoServicio, FICHAS_SERVICIOS, plazoTramite, tipoServicio } from '@/lib/fichas-servicios'
 import { formatoPesos } from '@/lib/formato'
 import { puedeAbrirServicio } from '@/lib/roles'
 import { consultaSesion } from '@/lib/sesion'
@@ -28,10 +28,12 @@ function DetalleServicio() {
   const { tipo } = Route.useParams()
   const ficha = FICHAS_SERVICIOS[tipo]
   const consulta = tipo === 'recibos'
+  const pago = tipo === 'predial'
+  const accion = tipo === 'alta' ? 'alta' : tipo === 'cambio_propietario' ? 'compra' : undefined
   const cuenta = useQuery(consultaSesion())
   const sesion = cuenta.data?.data
   const puedeIniciar = !cuenta.isPending && (!sesion || puedeAbrirServicio(sesion, tipo))
-  const tarifas = useQuery({ ...getTarifasVigentesQueryOptions(), enabled: !consulta })
+  const tarifas = useQuery({ ...getTarifasVigentesQueryOptions(), enabled: !consulta && !pago })
   const monto = tarifas.data?.data.elementos.find((tarifa) => tarifa.tipo_tramite === tipo)?.monto
 
   return (
@@ -47,7 +49,8 @@ function DetalleServicio() {
             <h2 id="requisitos" className="flex items-center gap-3 text-sh1 font-semibold text-primary">
               <FileText aria-hidden className="size-5 shrink-0" /> {consulta ? 'Qué necesitas' : 'Requisitos'}
             </h2>
-            {consulta ? (
+            <p className="mt-4">{accesoServicio(tipo)}</p>
+            {consulta || pago ? (
               <ul className="mt-4 list-disc space-y-2 pl-5 text-b1">
                 {ficha.requisitos.map((requisito) => <li key={requisito}>{requisito}</li>)}
               </ul>
@@ -62,9 +65,15 @@ function DetalleServicio() {
               <MapPin aria-hidden className="size-5 shrink-0" /> Cómo hacerlo en línea
             </h2>
             <ol className="mt-4 list-decimal space-y-2 pl-5 text-b1">
-              <li>Inicia sesión y elige el predio en la página «Trámites del predio».</li>
-              <li>Presiona «{ficha.boton}».</li>
-              <li>{consulta ? 'Elige el año para consultar o descargar el historial.' : 'Completa la solicitud, adjunta los documentos que pida el expediente y sigue el trámite desde Mis trámites.'}</li>
+              <li>{accion ? 'Inicia sesión para abrir el formulario en Mis predios.' : 'Inicia sesión y elige tu predio.'}</li>
+              {pago ? <li>Revisa el saldo y elige cómo pagar.</li> : consulta ? (
+                <li>Elige el año para consultar o descargar el historial.</li>
+              ) : (
+                <>
+                  {!accion && <li>Presiona «{ficha.boton}».</li>}
+                  <li>Completa la solicitud, adjunta los documentos y sigue el trámite desde Mis trámites.</li>
+                </>
+              )}
             </ol>
           </section>
         </div>
@@ -75,9 +84,10 @@ function DetalleServicio() {
               <dt className="font-semibold">Resultado</dt>
               <dd>{ficha.resultado}</dd>
             </div>
-            {!consulta && <div><dt className="font-semibold">Plazo máximo</dt><dd>15 días hábiles</dd></div>}
+            {pago && <div><dt className="font-semibold">Importe</dt><dd>Según tu saldo. El tiempo de confirmación depende del medio de pago.</dd></div>}
+            {!consulta && !pago && <div><dt className="font-semibold">Plazo</dt><dd>{plazoTramite(tipo)}</dd></div>}
             {'vigencia' in ficha && <div><dt className="font-semibold">Vigencia</dt><dd>{ficha.vigencia}</dd></div>}
-            {!consulta && (
+            {!consulta && !pago && (
               <div>
                 <dt className="font-semibold">Tarifa vigente</dt>
                 <dd>{monto != null ? formatoPesos(monto) : tarifas.isPending ? 'Consultando tarifa…' : 'Importe no disponible'}</dd>
@@ -86,9 +96,15 @@ function DetalleServicio() {
           </dl>
           {puedeIniciar && (
             <Button asChild className="w-full">
-              <Link to="/mis-predios/tramites" search={{ tipo }}>
-                {consulta ? 'Consultar recibos' : 'Solicitar trámite'} <ArrowRight aria-hidden />
-              </Link>
+              {tipo === 'alta' || tipo === 'cambio_propietario' ? (
+                <Link to="/mis-predios" search={{ accion }}>{ficha.boton} <ArrowRight aria-hidden /></Link>
+              ) : pago ? (
+                <Link to="/recibos" search={{}}>{ficha.boton} <ArrowRight aria-hidden /></Link>
+              ) : (
+                <Link to="/mis-predios/tramites" search={{ tipo }}>
+                  {consulta ? 'Consultar recibos' : 'Solicitar trámite'} <ArrowRight aria-hidden />
+                </Link>
+              )}
             </Button>
           )}
         </aside>

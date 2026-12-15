@@ -2,10 +2,11 @@ import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 /** Tarjeta de un trámite en la portada: icono, título, descripción y el enlace a su ficha. */
-export function FichaServicio({ titulo, descripcion, icono: Icono, enlace }: {
+export function FichaServicio({ titulo, descripcion, icono: Icono, children, enlace }: {
   titulo: string
   descripcion: string
   icono: LucideIcon
+  children: ReactNode
   enlace: ReactNode
 }) {
   return (
@@ -13,8 +14,9 @@ export function FichaServicio({ titulo, descripcion, icono: Icono, enlace }: {
       <span className="grid size-12 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">
         <Icono aria-hidden className="size-6" strokeWidth={1.75} />
       </span>
-      <h3 className="text-xl leading-tight font-bold">{titulo}</h3>
+      <h4 className="text-xl leading-tight font-bold">{titulo}</h4>
       <p className="flex-1 leading-relaxed text-muted-foreground">{descripcion}</p>
+      {children}
       <div className="text-cta font-semibold text-primary [&_a]:rounded-sm [&_a]:underline-offset-4 [&_a]:hover:underline [&_a]:focus-visible:outline-2 [&_a]:focus-visible:outline-offset-2 [&_a]:focus-visible:outline-ring">
         {enlace}
       </div>

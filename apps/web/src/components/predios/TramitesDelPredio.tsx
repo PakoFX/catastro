@@ -112,7 +112,7 @@ export function TramitesDelPredio({
   )
 }
 
-function TarjetaTramite({ tipo, children }: { tipo: TipoServicio; children: ReactNode }) {
+function TarjetaTramite({ tipo, children }: { tipo: keyof typeof ICONOS; children: ReactNode }) {
   const { titulo, descripcion } = FICHAS_SERVICIOS[tipo]
   const Icono = ICONOS[tipo]
   const horizontal = tipo === 'recibos'

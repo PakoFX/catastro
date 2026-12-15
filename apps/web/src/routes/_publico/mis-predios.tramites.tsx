@@ -15,7 +15,7 @@ import { TramitesDelPredio } from '@/components/predios/TramitesDelPredio'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { DetalleTramiteOutput, MiPredioOutput } from '@/lib/api/modelos'
 import { getMisPrediosQueryOptions } from '@/lib/api/endpoints/predios/predios'
-import { tipoServicio } from '@/lib/fichas-servicios'
+import { servicioDelPredio } from '@/lib/fichas-servicios'
 import { formatoClave, formatoDireccion, formatoSuperficie } from '@/lib/formato'
 import { PERMISOS_MIS_PREDIOS, puedeAbrirServicio } from '@/lib/roles'
 import { exigirSesion } from '@/lib/sesion-guardia'
@@ -23,7 +23,7 @@ import { exigirSesion } from '@/lib/sesion-guardia'
 export const Route = createFileRoute('/_publico/mis-predios/tramites')({
   validateSearch: z.object({
     predio: z.uuid().optional().catch(''),
-    tipo: tipoServicio.optional().catch(undefined),
+    tipo: servicioDelPredio.optional().catch(undefined),
   }),
   beforeLoad: ({ context, location }) => exigirSesion(context.queryClient, location.href, PERMISOS_MIS_PREDIOS),
   head: () => ({ meta: [{ title: 'Trámites del predio · Catastro Coatzacoalcos' }] }),
