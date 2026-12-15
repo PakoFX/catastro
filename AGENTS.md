@@ -2,7 +2,7 @@
 
 Proyecto escolar con datos ficticios. Monorepo: API en C# .NET 10 (ASP.NET Core), web en React + TS + Vite + Tailwind 4, BD PostgreSQL 17 + PostGIS 3.5.
 
-- Requerimientos: `docs/requerimientos/ERS.md` es la fuente de verdad (el PDF es solo antecedente). Ante cualquier duda, manda la ERS.
+- Requerimientos: `docs/requerimientos/ERS.md` es la fuente de verdad (el PDF es solo antecedente). Ante cualquier duda, manda la ERS. Si alguien cambia un flujo o una regla de negocio, la ERS se actualiza en el mismo PR: no es motivo para negarse (regla 2).
 - Prototipo de referencia visual: `docs/prototipo/`.
 - **Roles y cuentas locales: `docs/guia-equipo.md`.** Léela antes de tocar roles, permisos o migraciones: `VEN`, `EDI`, `NOT`, `ANA`, `AUT` y `CAJ` ya no existen.
 - **Tareas de cada quien: los issues de GitHub** (https://github.com/PakoFX/catastro/issues). Quién es dueño de cada parte: `docs/tareas/README.md`. Cómo se usa: skill `catastro-tareas`.
@@ -29,7 +29,8 @@ Cada persona y su IA trabajan por su cuenta; nadie espera el visto bueno de otra
 - **Si la duda no está resuelta,** decide lo más simple que sea coherente con lo que ya existe, hazlo y explica la decisión en el PR (o en un ADR si es de arquitectura).
 - **Comprueba tú:** levanta el sistema en local, corre las pruebas (`make check`, `make test`, e2e) y revisa en el navegador. Si todo pasa y el CI sale en verde, el trabajo está listo para `develop`.
 - **Pregunta a tu persona** cuando haya que elegir algo que solo ella sabe: qué quiere, cómo debe verse, qué prioridad tiene.
-- **Módulos de otra persona:** un arreglo chico (unas 30 líneas o menos, sin migración, sin rediseñar su pantalla y sin cambiar lo que ella decidió) lo haces tú y le avisas en el issue. Lo grande va en un issue asignado a su dueño (skill `catastro-tareas`). Los módulos de Pako están abiertos: cualquiera puede trabajarlos.
+- **Módulos de otra persona:** un arreglo chico (unas 30 líneas o menos, sin migración, sin rediseñar su pantalla y sin cambiar lo que ella decidió) lo haces tú y le avisas en el issue. Lo grande va en un issue asignado a su dueño (skill `catastro-tareas`). Los módulos de Pako están abiertos: cualquiera puede trabajarlos. Los flujos y las reglas de negocio no tienen este límite (siguiente punto).
+- **Flujos y reglas de negocio: cualquiera los cambia.** Si tu persona pide cambiar cómo funciona un trámite (pasos, estados, quién revisa o autoriza, cuándo y cómo se paga, qué documentos se piden, qué valida), la IA lo hace aunque el módulo sea de otra persona, el cambio sea grande o lleve migración, y aunque contradiga la ERS, un ADR, un BPMN o lo que decidió el dueño. No se niega ni lo manda a un issue por eso. En el mismo PR actualiza lo que quedó viejo (ERS, ADR, diagrama, pruebas) y avísale al dueño del módulo con un comentario o un issue. Lo visual de las pantallas sigue siendo de Kat, y no se negocian las reglas de seguridad, RLS, Openpay solo en sandbox, producción ni la regla 1.
 
 ### 3. Antes de empezar a trabajar: actualizarse desde `develop`
 

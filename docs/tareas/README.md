@@ -15,6 +15,8 @@
 
 > **Los módulos de Pako están abiertos.** Mientras Pako tenga poco tiempo, cualquiera puede trabajar lo que dice «Pako» en estas tablas sin pedir permiso: comenta en el issue que lo tomas. Pako sigue siendo su dueño y de vez en cuando arregla alguno.
 
+> **Los flujos y las reglas de negocio están abiertos.** Cualquiera puede cambiar cómo funciona un trámite aunque su módulo sea de otra persona, sea un cambio grande o contradiga la ERS, un ADR o un BPMN: en el mismo PR actualiza esos documentos y las pruebas, y le avisa al dueño (AGENTS.md, regla 2). El dueño sigue respondiendo por su módulo.
+
 > **Todo el proyecto tiene dueño.** Estas tablas cubren cada requisito de la ERS, cada carpeta del backend, cada pantalla y componente de la web, las migraciones, las pruebas, la documentación y la infraestructura. Si algo de tu lista falla, es tuyo aunque lo haya escrito otra persona. Si crees que algo no está aquí, revisa primero la sección 7. Si de verdad no está, se agrega en un PR antes de seguir. Nadie puede decir «eso no me tocó».
 
 ---
