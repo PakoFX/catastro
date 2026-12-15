@@ -90,6 +90,9 @@ public sealed class TramitesModulo : IModulo
         g.MapPost("/{folio}/documentos/{id:long}/deshacer-rechazo", DeshacerRechazo).WithName("deshacer_rechazo_documento")
             .WithSummary("Ventanilla deshace un rechazo hecho por error: el documento vuelve a revisión mientras el trámite siga en revisión.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
+        g.MapPost("/{folio}/enviar-observaciones", EnviarObservaciones).WithName("enviar_observaciones")
+            .WithSummary("Ventanilla termina la revisión y manda al solicitante todas las observaciones juntas (#1049). Solo con todos los documentos revisados y algo rechazado o faltante.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapGet("/{folio}/documentos/revisiones", RevisionesDocumentos).WithName("revisiones_documentos")
             .WithSummary("Historial de aprobaciones y rechazos manuales de los documentos del trámite.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
@@ -195,6 +198,12 @@ public sealed class TramitesModulo : IModulo
     {
         s.Exigir(Revisar);
         return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.DeshacerRechazo(pg, s.Ctx, folio, new DocumentoId(id), ct)));
+    }
+
+    private static async Task<Ok<DetalleTramiteDto>> EnviarObservaciones(string folio, Sesion s, Pg pg, CancellationToken ct)
+    {
+        s.Exigir(Revisar);
+        return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.EnviarObservaciones(pg, s.Ctx, folio, ct)));
     }
 
     private static async Task<Ok<IReadOnlyList<DocumentoRevisionDto>>> RevisionesDocumentos(string folio, Sesion s, Pg pg, CancellationToken ct)

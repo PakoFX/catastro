@@ -505,7 +505,9 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         Assert.Equal(HttpStatusCode.OK, (await Post(ven, Revision("INE"), new { aprobar = true })).Item1);
         var (er, r) = await Post(ven, Revision("ESCRITURA"), new { aprobar = true, titular_documento = Texto(t, "titular") });
         Assert.True(er == HttpStatusCode.OK, r.ToString());
-        Assert.Equal("observaciones", r.GetProperty("estado").GetString());
+        // #1049: con todo revisado sigue en revisión hasta que el Gestor manda las observaciones.
+        Assert.Equal("en_revision", r.GetProperty("estado").GetString());
+        r = await Escenario.EnviarObservaciones(ven, folio);
         var motivo = Texto(r.GetProperty("eventos").EnumerateArray().Last(), "motivo");
         Assert.NotNull(motivo);
         Assert.Contains("falta entregarlo", motivo, StringComparison.Ordinal);
@@ -549,12 +551,21 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         Assert.Equal("rechazado", Texto(Documento(r, "INE"), "estado"));
         Assert.Equal("en_revision", Texto(r, "estado"));
 
-        // Revisado lo demás, el trámite pasa a observaciones con el motivo; ahí ya no se revisa nada.
+        // #1049: revisado lo demás, sigue en revisión: el Gestor todavía puede rechazar lo que ya aprobó.
         var (ee, r2) = await Post(ges, Revision("ESCRITURA"), new { aprobar = true, titular_documento = Texto(t, "titular") });
         Assert.True(ee == HttpStatusCode.OK, r2.ToString());
-        Assert.Equal("observaciones", Texto(r2, "estado"));
-        Assert.Contains("La copia no se lee", Texto(r2.GetProperty("eventos").EnumerateArray().Last(), "motivo"), StringComparison.Ordinal);
+        Assert.Equal("en_revision", Texto(r2, "estado"));
+        var (ec, r3) = await Post(ges, Revision("ESCRITURA"), new { aprobar = false, motivo = "Falta la última hoja" });
+        Assert.True(ec == HttpStatusCode.OK, r3.ToString());
+        Assert.Equal("en_revision", Texto(r3, "estado"));
+
+        // Las dos observaciones van juntas; ya en observaciones no se revisa nada.
+        var o = await Escenario.EnviarObservaciones(ges, folio);
+        var motivo = Texto(o.GetProperty("eventos").EnumerateArray().Last(), "motivo");
+        Assert.Contains("La copia no se lee", motivo, StringComparison.Ordinal);
+        Assert.Contains("Falta la última hoja", motivo, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.Conflict, (await Post(ges, Revision("ESCRITURA"), new { aprobar = false, motivo = "Me equivoqué" })).Item1);
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(ges, $"/api/v1/tramites/{folio}/enviar-observaciones")).Item1);
     }
 
     /// <summary>
@@ -604,6 +615,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
             new { aprobar = false, motivo = "La copia no se lee" })).Item1);
         Assert.Equal(HttpStatusCode.OK, (await Post(ges, R($"/documentos/{Documento(t, "ESCRITURA").GetProperty("id").GetInt64()}/revision"),
             new { aprobar = true, titular_documento = Texto(t, "titular") })).Item1);
+        await Escenario.EnviarObservaciones(ges, folio);
         var (_, d) = await Get(ges, R(""));
         Assert.Equal(0, d.GetProperty("corregidos").GetInt32());
 
@@ -643,7 +655,8 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         Assert.Equal(HttpStatusCode.OK, (await Post(ges, $"/api/v1/tramites/{folio}/documentos/{ine}/revision", new { aprobar = false, motivo = "La copia no se lee" })).Item1);
         var (_, o) = await Post(ges, $"/api/v1/tramites/{folio}/documentos/{Documento(t, "ESCRITURA").GetProperty("id").GetInt64()}/revision",
             new { aprobar = true, titular_documento = Texto(t, "titular") });
-        Assert.Equal("observaciones", Texto(o, "estado"));
+        Assert.Equal("en_revision", Texto(o, "estado"));
+        await Escenario.EnviarObservaciones(ges, folio);
         Assert.Equal(HttpStatusCode.Conflict, (await Post(ges, $"/api/v1/tramites/{folio}/documentos/{ine}/deshacer-rechazo")).Item1);
     }
 
@@ -696,7 +709,8 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         static string? Estado(JsonElement d, string clave) => Texto(Documento(d, clave), "estado");
         Assert.Equal(HttpStatusCode.OK, (await Post(ges, R($"/documentos/{Id(t, "INE")}/revision"), new { aprobar = false, motivo = "La copia no se lee" })).Item1);
         (_, t) = await Post(ges, R($"/documentos/{Id(t, "ESCRITURA")}/revision"), new { aprobar = false, motivo = "Falta la última hoja" });
-        Assert.Equal("observaciones", Texto(t, "estado"));
+        Assert.Equal("en_revision", Texto(t, "estado"));
+        t = await Escenario.EnviarObservaciones(ges, folio);
         var rechazada = Id(t, "INE");
 
         // Corrige uno de los dos: no se puede enviar y dice cuál falta.
@@ -976,7 +990,8 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         var (er, tr) = await Post(ven, Revision(ine), new { aprobar = true });
         Assert.Equal((HttpStatusCode.OK, "en_revision"), (er, tr.GetProperty("estado").GetString()));
         (_, t) = await Post(ven, Revision(escritura), new { aprobar = false, motivo = "La escritura está ilegible" });
-        Assert.Equal("observaciones", t.GetProperty("estado").GetString());
+        Assert.Equal("en_revision", t.GetProperty("estado").GetString());
+        t = await Escenario.EnviarObservaciones(ven, folio);
         Assert.Equal("La escritura está ilegible", Documento(t, "ESCRITURA").GetProperty("motivo_rechazo").GetString());
 
         async Task<bool> HayCorreccion(HttpClient quien)
@@ -1287,7 +1302,9 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         // El primero (dueño del caso) aprueba uno; el segundo rechaza el otro.
         Assert.Equal(HttpStatusCode.OK, (await Post(ges1, Revision(ine), new { aprobar = true })).Item1);
         var (e, observado) = await Post(ges2, Revision(escritura), new { aprobar = false, motivo = "La escritura está ilegible" });
-        Assert.Equal((HttpStatusCode.OK, "observaciones"), (e, observado.GetProperty("estado").GetString()));
+        Assert.Equal((HttpStatusCode.OK, "en_revision"), (e, observado.GetProperty("estado").GetString()));
+        // #1049 (ADR-0008): el segundo también manda las observaciones sin tomar el caso.
+        await Escenario.EnviarObservaciones(ges2, folio);
 
         // El caso sigue siendo del primero, aunque el segundo haya movido el estado.
         var (_, caso1) = await Get(ges1, $"/api/v1/tramites/{folio}/caso");

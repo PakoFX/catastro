@@ -1390,7 +1390,8 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True(ea == HttpStatusCode.Conflict, aprobar.ToString());
         Assert.Contains("Hay predial pendiente: rechaza el documento", aprobar.ToString(), StringComparison.Ordinal);
         (e, t) = await Pedir(ges, "POST", Revision(documentos[^1]), new { aprobar = false, motivo = "El predio tiene predial pendiente" });
-        Assert.True((e, Texto(t, "estado")) == (HttpStatusCode.OK, "observaciones"), t.ToString());
+        Assert.True((e, Texto(t, "estado")) == (HttpStatusCode.OK, "en_revision"), t.ToString());
+        await Escenario.EnviarObservaciones(ges, folio);
         (_, t) = await Pedir(cc, "GET", $"/api/v1/tramites/{folio}");
         Assert.Contains("El predio tiene predial pendiente", t.ToString(), StringComparison.Ordinal);
     }

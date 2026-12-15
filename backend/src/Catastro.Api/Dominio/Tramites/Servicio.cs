@@ -502,13 +502,53 @@ public static class ServicioTramites
                 var aprobar = await tx.TramiteExento(t.Id, ct) ? EventoTramite.AprobarExento : EventoTramite.AprobarExpediente;
                 cambio = t.Transicionar(aprobar, actor, null);
                 break;
+            // #1049: con algo rechazado el trámite sigue en revisión: el Gestor puede seguir aprobando o rechazando
+            // (también lo ya aprobado, #766) y manda todas las observaciones juntas con EnviarObservaciones.
             case false:
-                cambio = t.Transicionar(EventoTramite.Observar, actor, s.Observaciones);
-                break;
             default:
                 break;
         }
         if (cambio is not null && !await tx.GuardarEstadoTramite(t, cambio, ct))
+        {
+            throw CambioMientras();
+        }
+        var d = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
+        await tx.Confirmar(ct);
+        return d;
+    }
+
+    /// <summary>
+    /// #1049 (RF-DOC-05): el Gestor termina la revisión y manda al solicitante todas las observaciones juntas: lo
+    /// rechazado con su motivo y lo obligatorio que falta. Solo con todo revisado y algo que corregir; con todo aprobado
+    /// el trámite ya avanzó solo al revisar el último documento.
+    /// </summary>
+    public static async Task<DetalleTramite> EnviarObservaciones<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirActor();
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+        if (t.Estado != EstadoTramite.EnRevision)
+        {
+            throw new Conflicto("El trámite ya no está en revisión");
+        }
+        if (t.SolicitanteId == actor.UsuarioId)
+        {
+            throw new SeparacionFunciones("nadie revisa su propio trámite");
+        }
+        await ServicioCasos.LlevarDocumento(tx, t, actor, ct);
+        var (requisitos, vigentes) = await tx.Expediente(folio, ct);
+        var s = Documentos.Situacion(requisitos, vigentes);
+        switch (s.Dictamen)
+        {
+            case null:
+                throw new Conflicto("Aún hay documentos por revisar; revísalos antes de enviar las observaciones");
+            case true:
+                throw new Conflicto("No hay nada que corregir: el expediente está completo y aprobado");
+        }
+        if (!await tx.GuardarEstadoTramite(t, t.Transicionar(EventoTramite.Observar, actor, s.Observaciones), ct))
         {
             throw CambioMientras();
         }
