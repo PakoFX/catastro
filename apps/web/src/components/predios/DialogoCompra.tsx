@@ -60,7 +60,7 @@ export function DialogoCompra({
         <DialogHeader>
           <DialogTitle>Cambio de propietario</DialogTitle>
           <DialogDescription>
-            Confirma con el dueño que el predial esté pagado. Escribe la clave catastral, el motivo y el porcentaje que recibes. Si recibes menos del 100 %, escribe también la CURP o el RFC de quien transmite. Elige «Iniciar trámite» y sube en el expediente tu identificación y la escritura inscrita, la adjudicación o la sentencia, según el motivo. Un Gestor los revisa, realizas el pago y el dueño anterior tiene 15 días hábiles para oponerse antes de que el Director autorice.
+            Confirma con el dueño que el predial esté pagado. Escribe la clave catastral, el motivo y el porcentaje que recibes. Si recibes menos del 100 %, escribe también la CURP o el RFC de quien transmite. Elige «Iniciar trámite» y sube en el expediente la escritura inscrita, la adjudicación o la sentencia, según el motivo. Un Gestor los revisa, realizas el pago y el dueño anterior tiene 15 días hábiles para oponerse antes de que el Director autorice.
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>

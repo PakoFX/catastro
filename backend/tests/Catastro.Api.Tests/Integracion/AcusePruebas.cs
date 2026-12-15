@@ -116,6 +116,18 @@ public sealed class AcusePruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Contains("/Count 1/", System.Text.Encoding.Latin1.GetString(pdf), StringComparison.Ordinal);
     }
 
+    /// <summary>#986: la constancia de una persona física no pide documentos; el acuse lo dice en lugar de una tabla vacía.</summary>
+    [Fact]
+    public async Task Rf_Tra_03_ElAcuseSinDocumentosSeImprime()
+    {
+        var datos = new DatosAcuse(
+            new TramiteId(1), "CAT-2026-000001", TipoTramite.NoAdeudo, new DateTimeOffset(2026, 12, 14, 18, 0, 0, TimeSpan.Zero), new DateOnly(2027, 1, 15),
+            null, null, "Avenida Ignacio Zaragoza 404", "Centro", "DEMO CIU", "DEMO CIU", null);
+        var pdf = await new Typst(NullLogger<Typst>.Instance).Acuse(
+            EmisorAcuses.Formato(datos, [], "ACU-CAT-2026-000001", "https://ejemplo/verificar", "kid"));
+        Assert.Contains("/Count 1/", System.Text.Encoding.Latin1.GetString(pdf), StringComparison.Ordinal);
+    }
+
     /// <summary>#677: el alta y los movimientos también encolan su acuse, y sale con el nombre del trámite y sin clave si no la hay.</summary>
     [Fact]
     public async Task Rf_Tra_03_AltaYSubdivisionTambienLlevanAcuse()

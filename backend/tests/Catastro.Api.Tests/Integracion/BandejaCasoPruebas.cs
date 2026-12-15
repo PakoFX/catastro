@@ -104,10 +104,10 @@ public sealed class BandejaCasoPruebas(ApiDePrueba api) : IClassFixture<ApiDePru
             var folio = t.GetProperty("folio").GetString()!;
             if (documento is { } espera)
             {
-                using var form = new MultipartFormDataContent("XLIMITEX") { { new StringContent("INE"), "tipo" } };
+                using var form = new MultipartFormDataContent("XLIMITEX") { { new StringContent("ESCRITURA"), "tipo" } };
                 var archivo = new ByteArrayContent(Pdf);
                 archivo.Headers.ContentType = new("application/pdf");
-                form.Add(archivo, "archivo", "ine.pdf");
+                form.Add(archivo, "archivo", "escritura.pdf");
                 var (es, ps) = await Leer(await cCiu.PostAsync(U($"/api/v1/tramites/{folio}/documentos"), form));
                 Assert.True(es == HttpStatusCode.OK, ps.ToString());
                 await Escenario.Sql(
@@ -140,9 +140,7 @@ public sealed class BandejaCasoPruebas(ApiDePrueba api) : IClassFixture<ApiDePru
         Assert.Equal(["urgente", "urgente", "alta", "alta", "normal"], filas.Select(f => f.GetProperty("prioridad").GetString() ?? "").ToArray());
         Assert.Equal([16, 13, 9, 1, 0], filas.Select(f => f.GetProperty("dias_transcurridos").GetInt32()).ToArray());
         Assert.Equal(3, filas[3].GetProperty("documento_esperando").GetInt32());
-        // El nuevo puede traer el INE de la identidad, recién llegado: 0 días esperando, sin subir de prioridad.
-        var esperaNuevo = filas[4].GetProperty("documento_esperando");
-        Assert.True(esperaNuevo.ValueKind == JsonValueKind.Null || esperaNuevo.GetInt32() == 0, filas[4].ToString());
+        Assert.Equal(0, filas[4].GetProperty("documento_esperando").GetInt32()); // sin documentos, nada espera
         // «Recientes»: del más nuevo al más viejo, como antes; un orden desconocido no se acepta.
         Assert.Equal([nuevo, conDocumento, aLaMitad, porVencer, vencido],
             (await Bandeja("&orden=recientes")).Select(f => f.GetProperty("folio").GetString() ?? "").ToArray());

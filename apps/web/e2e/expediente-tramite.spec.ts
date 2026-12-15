@@ -50,7 +50,7 @@ async function subirInePdf(page: Page, archivo: { name: string; mimeType: string
 }
 const foto = { name: 'ine.heic', mimeType: 'image/heic', buffer: Buffer.from('ftypheic') }
 
-test('RF-DOC-08 · la INE de Mi identidad cubre el requisito sin subirla otra vez', async ({ page }) => {
+test('RF-DOC-08 · en un trámite anterior a #986, la INE de Mi identidad cubre el requisito sin subirla otra vez', async ({ page }) => {
   await simularApi(page, () => ({ ...alta, requisitos: [
     { ...alta.requisitos[0], documento: { id: 1, estado: 'pendiente', mime: 'application/pdf', bytes: 1200, subido_en: '2026-12-09T15:05:00Z', de_mi_identidad: true } },
     alta.requisitos[1],
@@ -58,6 +58,30 @@ test('RF-DOC-08 · la INE de Mi identidad cubre el requisito sin subirla otra ve
   await page.goto(`/mis-tramites/${FOLIO}`)
   await expect(page.getByText(/Ya lo entregaste en «Mi identidad»/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Enviar a revisión' })).toBeEnabled()
+})
+
+test('#986 · la constancia sin documentos se envía sola y sigue el pago', async ({ page }) => {
+  let estado = 'recibido'
+  let aceptada = false
+  const actual = () => ({ ...alta, tipo: 'no_adeudo', estado, predial: 'al_corriente', requisitos: [] })
+  await simularApi(page, actual)
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: { ...caso, falta_aceptar: !aceptada } }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/enviar-revision`, (r) => {
+    estado = 'por_pagar'
+    return r.fulfill({ json: actual() })
+  })
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  await expect(page.getByText('Este trámite no pide documentos.', { exact: true })).toBeVisible()
+  await expect(page.getByText('PDF, JPG o PNG de hasta 15 MB.')).toHaveCount(0)
+  await expect(page.getByText(/Acepta tu solicitud con el código de tu correo/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Enviar solicitud' })).toBeDisabled()
+
+  aceptada = true
+  await page.reload()
+  await expect(page.getByText(/No hay documentos que revisar/)).toBeVisible()
+  await page.getByRole('button', { name: 'Enviar solicitud' }).click()
+  await expect(page.getByText(`Trámite ${FOLIO} enviado: ya puedes pagarlo`)).toBeVisible()
+  await expect(page.getByText('Por pagar', { exact: true }).first()).toBeVisible()
 })
 
 test('#918 · la escritura aprobada en un trámite anterior del predio ya viene y dice de cuál', async ({ page }) => {

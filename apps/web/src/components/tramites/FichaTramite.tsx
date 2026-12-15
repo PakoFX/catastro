@@ -59,9 +59,13 @@ export function FichaTramite({
   const clave = t.clave?.trim()
   const expediente = (
     <Panel titulo="Expediente">
-      <Requisitos folio={t.folio} requisitos={t.requisitos} acciones={accionesDocumento} />
+      {t.requisitos.length > 0 ? (
+        <Requisitos folio={t.folio} requisitos={t.requisitos} acciones={accionesDocumento} />
+      ) : (
+        <p className="pb-3">Este trámite no pide documentos.</p>
+      )}
       <PredialConsultado predial={t.predial} />
-      <p className="mt-3 text-sd text-muted-foreground">PDF, JPG o PNG de hasta 15 MB.</p>
+      {t.requisitos.length > 0 && <p className="mt-3 text-sd text-muted-foreground">PDF, JPG o PNG de hasta 15 MB.</p>}
     </Panel>
   )
   return (

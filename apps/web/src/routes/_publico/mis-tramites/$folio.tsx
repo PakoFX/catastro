@@ -96,6 +96,7 @@ function MiTramite() {
               porAceptar={porAceptar}
               corrige={corrige}
               faltanOpcionales={t.requisitos.some((r) => !r.obligatorio && !r.documento)}
+              sinDocumentos={t.requisitos.length === 0}
               onEnviado={actualizar}
             />
           )}

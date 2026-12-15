@@ -77,7 +77,7 @@ function MisPredios() {
   const seleccionar = (uuid: string) => navegar({ search: (s) => ({ ...s, predio: uuid }), replace: true })
 
   function iniciado(t: DetalleTramiteOutput) {
-    toast.success(`Trámite ${t.folio} recibido; ahora sube tus documentos`)
+    toast.success(`Trámite ${t.folio} recibido; ${t.requisitos.length > 0 ? 'ahora sube tus documentos' : 'ahora acéptalo y envíalo'}`)
     navegar({ to: '/mis-tramites/$folio', params: { folio: t.folio } })
   }
 

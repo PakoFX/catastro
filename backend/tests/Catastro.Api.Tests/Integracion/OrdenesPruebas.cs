@@ -1265,7 +1265,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var ot = await Escalar<long>(
             "SELECT o.ot_id FROM tramites.orden_trabajo o JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio", new { folio });
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir(dir, "POST", $"/api/v1/ordenes-trabajo/{ot}/devolver", new { motivo = "La identificación no coincide" })).Estado);
-        var (e2, c) = await Pedir(ges, "POST", $"/api/v1/tramites/{folio}/documentos-solicitados", new { clave = "INE", motivo = "La copia no se lee; súbela otra vez" });
+        var (e2, c) = await Pedir(ges, "POST", $"/api/v1/tramites/{folio}/documentos-solicitados", new { clave = "ESCRITURA", motivo = "La copia no se lee; súbela otra vez" });
         Assert.True(e2 == HttpStatusCode.OK, c.ToString());
 
         // El solicitante no responde: a los 60 días naturales ya pasaron los 15 hábiles.
@@ -1316,7 +1316,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True((await PedirCambio(otro, inventada)).Item1 is HttpStatusCode.Created or HttpStatusCode.UnprocessableEntity);
         Assert.Null(await Escalar<string?>("SELECT cartografia.motivo_no_movimiento('baja', ARRAY[@predio]::bigint[])", new { predio }));
         var claves = t.GetProperty("requisitos").EnumerateArray().Select(r => Texto(r, "clave")).ToList();
-        Assert.True(claves.Contains("INE") && claves.Contains("ESCRITURA"), t.ToString());
+        Assert.True(claves.Contains("ESCRITURA") && !claves.Contains("INE"), t.ToString());
 
         var folio = Texto(t, "folio");
         if (exento)
@@ -2455,11 +2455,11 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 
         // RF-CAS-02
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "POST", R("/documentos-solicitados"), new { clave = "NO_EXISTE", motivo = "Falta algo" })).Estado);
-        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", R("/documentos-solicitados"), new { clave = "INE", motivo = "Ya está" })).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", R("/documentos-solicitados"), new { clave = "ESCRITURA", motivo = "Ya está" })).Estado);
         // MIG-10 (#309): solo se piden requisitos del trámite; el croquis no lo es. #989: la carta poder tampoco, para una persona física.
         await Escenario.AgregarOpcional(folio, "PLANO_TOPOGRAFICO");
         var pedibles = (await Pedir(ges, "GET", R("/caso"))).Cuerpo.GetProperty("tipos_documento").EnumerateArray().Select(d => Texto(d, "clave")).ToList();
-        Assert.Equal(["PLANO_TOPOGRAFICO"], pedibles); // la INE y la escritura ya están
+        Assert.Equal(["PLANO_TOPOGRAFICO"], pedibles); // la escritura ya está
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "POST", R("/documentos-solicitados"), new { clave = "CROQUIS", motivo = "Para ubicar la colindancia" })).Estado);
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", R("/documentos-solicitados"), new { clave = "PLANO_TOPOGRAFICO", motivo = "Para ubicar la colindancia" })).Estado);
         (_, t) = await Pedir(cc, "GET", R(""));
@@ -3139,10 +3139,6 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (_, t) = await Pedir(cc, "POST", "/api/v1/tramites", new { tipo = "no_adeudo", predio = uuid });
         var folio = Texto(t, "folio");
         var ruta = $"/api/v1/tramites/{folio}/aceptacion";
-        foreach (var k in t.GetProperty("requisitos").EnumerateArray().Where(r => r.GetProperty("obligatorio").GetBoolean()).Select(r => Texto(r, "clave")).ToList())
-        {
-            Assert.Equal("recibido", Texto(await Subir(cc, folio, k), "estado"));
-        }
         Assert.Equal(HttpStatusCode.NotFound, (await Pedir(otro, "POST", $"{ruta}/codigo")).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(cc, "POST", ruta, new { codigo = "000000" })).Estado); // todavía no hay código
         Assert.Equal(HttpStatusCode.Accepted, (await Pedir(cc, "POST", $"{ruta}/codigo")).Estado);
@@ -3151,7 +3147,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(cc, "POST", ruta, new { codigo = codigo == "111111" ? "222222" : "111111" })).Estado);
         var (e, d) = await Pedir(cc, "POST", ruta, new { codigo });
         Assert.True((e, Texto(d, "estado")) == (HttpStatusCode.OK, "recibido"), d.ToString());
-        await Escenario.EnviarARevision(cc, folio);
+        await Escenario.EnviarARevision(cc, folio, queda: "por_pagar"); // #986: sin documentos que revisar
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(cc, "POST", $"{ruta}/codigo")).Estado);
     }
 

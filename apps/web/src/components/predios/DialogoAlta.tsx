@@ -249,7 +249,7 @@ export function DialogoAlta({
         <DialogHeader>
           <DialogTitle>Dar de alta un predio</DialogTitle>
           <DialogDescription>
-            Para predios que aún no están en el padrón. Elige la colonia y marca el terreno en el mapa. Si no puedes ubicarlo, marca «No puedo marcarlo en el mapa». Completa el domicilio e indica el tipo de predio y su superficie según la escritura. Elige «Solicitar alta» y adjunta en el expediente de «Mis trámites» la identificación, el documento de propiedad y el croquis que se te indiquen. Un Gestor revisará los documentos y trazará el predio.
+            Para predios que aún no están en el padrón. Elige la colonia y marca el terreno en el mapa. Si no puedes ubicarlo, marca «No puedo marcarlo en el mapa». Completa el domicilio e indica el tipo de predio y su superficie según la escritura. Elige «Solicitar alta» y adjunta en el expediente de «Mis trámites» el documento de propiedad y el croquis que se te indiquen. Un Gestor revisará los documentos y trazará el predio.
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
