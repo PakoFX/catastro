@@ -196,8 +196,12 @@ for (const caso of [
         const etiquetas = caso.tipo === 'alta'
           ? ['Datos y documentos', 'Pago', 'Visita y trazo', 'Autorización del plano']
           : ['Datos del predio', 'Documentos', 'Pago', 'Emisión']
-        await expect(pasos.getByRole('listitem')).toHaveText(etiquetas)
-        await expect(pasos.locator('[aria-current="step"]')).toHaveText(etiquetas[3]!)
+        await expect(pasos.getByRole('listitem')).toContainText(etiquetas)
+        await expect(pasos.locator('[aria-current="step"]')).toContainText(etiquetas[3]!)
+        // #1045: los pasos anteriores dicen que están completados y el actual, que es el actual (no solo el color).
+        await expect(pasos.getByRole('listitem').first()).toContainText('(completado)')
+        await expect(pasos.locator('[aria-current="step"]')).toContainText('Paso 4: ')
+        await expect(pasos.locator('[aria-current="step"]')).toContainText('(paso actual)')
       }
       await expect(page.getByRole('link', { name: /Recibo oficial REC-2026-0000005/ })).toBeVisible()
     }
@@ -208,14 +212,15 @@ test('KAT-25: el alta pagada muestra la visita y el trazo como paso actual', asy
   await simularApi(page, { tipo: 'alta', estado: 'pagado' })
   await page.goto(RUTA)
   const pasos = page.getByRole('list', { name: 'Avance del trámite' })
-  await expect(pasos.locator('[aria-current="step"]')).toHaveText('Visita y trazo')
+  await expect(pasos.locator('[aria-current="step"]')).toContainText('Visita y trazo')
+  await expect(pasos.getByRole('listitem').nth(3)).toContainText('(pendiente)')
 })
 
 test('KAT-25: autorizar los cobros del alta precede al pago', async ({ page }) => {
   await simularApi(page, { tipo: 'alta', estado: 'por_autorizar' })
   await page.goto(RUTA)
   const pasos = page.getByRole('list', { name: 'Avance del trámite' })
-  await expect(pasos.locator('[aria-current="step"]')).toHaveText('Datos y documentos')
+  await expect(pasos.locator('[aria-current="step"]')).toContainText('Datos y documentos')
   await expect(page.getByRole('radio', { name: /Tarjeta de cr.dito/ })).toHaveCount(0)
 })
 
