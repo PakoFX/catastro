@@ -150,6 +150,8 @@ function Cuenta({ id }: { id: number }) {
   if (!d) return <Skeleton className="h-64 w-full" />
   const estado = ESTADOS_IDENTIDAD[d.resumen.estado] ?? ESTADOS_IDENTIDAD.sin_enviar!
   const rechazada = d.resumen.estado === 'rechazada'
+  // #1091: ya se pidió corrección; otra vez solo cuando la persona suba lo corregido.
+  const esperaCorreccion = d.resumen.estado === 'observada'
   return (
     <Panel titulo={d.resumen.nombre}>
       <Chip tono={estado.tono} tamano="chico">
@@ -215,12 +217,25 @@ function Cuenta({ id }: { id: number }) {
           documentos, o valídala aquí si vino a ventanilla. El motivo queda en la bitácora.
         </p>
       )}
+      {esperaCorreccion && (
+        <p id="espera-correccion" role="status" className="rounded-md bg-muted p-3 text-sd">
+          Ya pediste corrección. «Pedir corrección» se habilita cuando la persona suba sus documentos corregidos.
+        </p>
+      )}
       {d.resumen.estado !== 'validada' && (
         <div className="flex flex-wrap gap-3">
           {DECISIONES.filter((x) => (x.decision !== 'valida' || !renapo(d.renapo).bloquea) && (x.decision !== 'rechaza' || !rechazada)).map((x) => (
             <DialogoMotivo
               key={x.decision}
-              disparador={<Button variant={x.variante}>{x.boton}</Button>}
+              disparador={
+                x.decision === 'observa' && esperaCorreccion ? (
+                  <Button variant={x.variante} disabled aria-describedby="espera-correccion">
+                    {x.boton}
+                  </Button>
+                ) : (
+                  <Button variant={x.variante}>{x.boton}</Button>
+                )
+              }
               titulo={`${x.boton}: ${d.resumen.nombre}`}
               descripcion={x.descripcion}
               cuando={x.decision === 'observa' ? 'Úsalo si la cuenta puede corregirlo con otro archivo.' : x.decision === 'rechaza' ? 'Solo si no tiene arreglo. Si basta con otro archivo, usa «Pedir corrección».' : undefined}
