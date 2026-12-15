@@ -17,6 +17,7 @@ import { interpretarError } from '@/lib/api/cliente'
 import { getCobrosTramiteQueryKey, getCobrosTramiteQueryOptions, useDecidirCobros, useProponerCobros } from '@/lib/api/endpoints/pagos/pagos'
 import type { CobrosTramiteOutput } from '@/lib/api/modelos'
 import { SolicitudCobros, solicitudCobrosRenglonesItemCantidadMax } from '@/lib/api/modelos/solicitudCobros.zod'
+import { errorCantidad } from '@/lib/cobros'
 import { formatoPesos } from '@/lib/formato'
 import { MOTIVOS_DEVOLVER_COBROS, MOTIVOS_RECHAZO_TRAMITE } from '@/lib/motivos-sugeridos'
 
@@ -99,7 +100,11 @@ export function CobrosMovimiento({ folio, propone, autoriza, onCambio }: { folio
   const total = subtotales.reduce<bigint | null>((suma, subtotal) =>
     suma === null || subtotal === null ? null : suma + subtotal, 0n)
   const totalVisible = total === null ? 'No disponible' : pesosDeCentavos(total)
+  const errores = c.tarifas.map((t) => errorCantidad(cantidades[t.tarifa_id], solicitudCobrosRenglonesItemCantidadMax))
   const permiteEnviar = solicitud.success && renglones.length > 0 && total !== null && !proponer.isPending
+  // #1042: el botón desactivado dice por qué.
+  const motivoBloqueo = errores.some(Boolean) ? 'Corrige las cantidades marcadas.'
+    : renglones.length === 0 ? 'Escribe la cantidad de al menos un concepto.' : undefined
   const devuelto = propone && c.listo && p?.estado === 'cancelada' ? p.observaciones : undefined
   return (
     <Panel titulo="Cobros">
@@ -169,6 +174,7 @@ export function CobrosMovimiento({ folio, propone, autoriza, onCambio }: { folio
           )}
           {c.tarifas.map((t, indice) => {
             const subtotal = subtotales[indice]
+            const fallo = errores[indice]
             return (
               <div key={t.tarifa_id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_6rem] items-end gap-x-3 gap-y-2 rounded-md border border-border p-3">
                 <div className="min-w-0">
@@ -180,6 +186,8 @@ export function CobrosMovimiento({ folio, propone, autoriza, onCambio }: { folio
                   <Input
                     id={`cobro-${t.tarifa_id}`}
                     aria-labelledby={`cantidad-${t.tarifa_id} concepto-${t.tarifa_id}`}
+                    aria-invalid={fallo ? true : undefined}
+                    aria-describedby={fallo ? `error-cobro-${t.tarifa_id}` : undefined}
                     type="number"
                     min={0}
                     max={solicitudCobrosRenglonesItemCantidadMax}
@@ -191,6 +199,7 @@ export function CobrosMovimiento({ folio, propone, autoriza, onCambio }: { folio
                     }}
                   />
                 </div>
+                {fallo && <p id={`error-cobro-${t.tarifa_id}`} className="col-span-2 text-sd text-destructive">{fallo}</p>}
                 <p className="col-span-2 flex justify-between gap-2 text-sd">
                   <span>Subtotal</span>
                   <span className="font-semibold tabular-nums">{subtotal == null ? '—' : pesosDeCentavos(subtotal)}</span>
@@ -205,6 +214,7 @@ export function CobrosMovimiento({ folio, propone, autoriza, onCambio }: { folio
           <p role="alert" className="min-h-5 text-sd text-destructive">
             {error}
           </p>
+          {!proponer.isPending && motivoBloqueo && <p className="text-sd text-muted-foreground">{motivoBloqueo}</p>}
           <Button type="submit" disabled={!permiteEnviar}>
             Proponer cobros
           </Button>
