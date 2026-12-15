@@ -256,6 +256,11 @@ public sealed class ServicioIdentidad(Pg pg, IArchivos archivos, Configuracion c
             {
                 throw new Conflicto("Tu solicitud fue rechazada; acude al Catastro");
             }
+            // #1091: ya enviados, los documentos esperan al Gestor; se cambian solo si pide corrección.
+            if (f.Estado == "por_revisar")
+            {
+                throw new Conflicto("Tus documentos ya están en revisión. Si el Gestor te pide corregir alguno, aquí podrás subirlo de nuevo");
+            }
             return Requeridos(f.TipoPersona).Contains(clave) ? f : throw new Validacion("tipo", "Ese documento no se pide");
         }
 
@@ -281,9 +286,9 @@ public sealed class ServicioIdentidad(Pg pg, IArchivos archivos, Configuracion c
             }
             await tx2.GuardarDocumentoIdentidad(u, clave, llave, SHA256.HashData(datos), mime, datos.Length, ct);
             var subidos = await tx2.DocumentosIdentidad(u, ct);
-            // Observada: basta con subir de nuevo lo corregido para volver a revisión. En revisión, cambiar un archivo
-            // no la manda al final de la fila (#679); si un Gestor la está viendo, su decisión recibe 409 (#678).
-            if (f.Estado != "por_revisar" && Requeridos(f.TipoPersona).All(subidos.ContainsKey))
+            // Observada: basta con subir de nuevo lo corregido para volver a revisión; si un Gestor la está viendo, su
+            // decisión recibe 409 (#678). En revisión ya no se sube nada (#1091).
+            if (Requeridos(f.TipoPersona).All(subidos.ContainsKey))
             {
                 await tx2.EnviarIdentidad(u, ct);
             }
@@ -424,6 +429,11 @@ public sealed class ServicioIdentidad(Pg pg, IArchivos archivos, Configuracion c
             throw new Conflicto(f.Estado == "observada"
                 ? "Otro Gestor ya decidió sobre esta identidad; vuelve a revisarla"
                 : "Los documentos cambiaron; vuelve a revisarlos");
+        }
+        // #1091: pedir corrección otra vez no tiene sentido hasta que la persona suba lo corregido.
+        if (f.Estado == "observada" && estado == "observada")
+        {
+            throw new Conflicto("Ya pediste corrección; espera a que la persona suba sus documentos corregidos");
         }
         var completos = Requeridos(f.TipoPersona).All((await tx.DocumentosIdentidad(u, ct)).ContainsKey);
         if (estado == "validada" && f.TipoPersona == "moral" && !completos)
