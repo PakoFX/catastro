@@ -400,7 +400,8 @@ export function MapaEditor({
               ))}
             </div>
           </div>
-          <div className="pointer-events-auto">{children}</div>
+          {/* El aviso de la orden solo informa: los clics pasan al mapa (en teléfono queda sobre el área de trazo). */}
+          <div>{children}</div>
           {/* La simbología flota sobre el mapa para no quitarle alto; se abre con su botón. */}
           {verSimbologia && (
             <div id="simbologia-editor" className="pointer-events-auto">
