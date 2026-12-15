@@ -197,6 +197,8 @@ export * from './listarTrabajosParams.zod';
 export * from './listarUsuariosParams.zod';
 export * from './listarWebhooksParams.zod';
 export * from './manzanaCercana.zod';
+export * from './manzanaEnPunto.zod';
+export * from './manzanaEnPuntoParams.zod';
 export * from './mensajeConsulta.zod';
 export * from './miIdentidad.zod';
 export * from './miPredio.zod';

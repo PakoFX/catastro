@@ -1583,6 +1583,69 @@
         }
       }
     },
+    "/api/v1/manzanas/en-punto": {
+      "get": {
+        "tags": [
+          "mapa"
+        ],
+        "summary": "La manzana de un punto (la que lo contiene o la que queda a 15 m o menos), para llenarla sola al marcar el terreno en el alta. Público.",
+        "operationId": "manzana_en_punto",
+        "parameters": [
+          {
+            "name": "lng",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            },
+            "example": -94.4358
+          },
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            },
+            "example": 18.1401
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManzanaEnPunto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cuentas": {
       "post": {
         "tags": [
@@ -14890,6 +14953,14 @@
               "$ref": "#/components/schemas/MensajeConsulta"
             }
           }
+        }
+      },
+      "ManzanaEnPunto": {
+        "type": "object",
+        "description": "La manzana del catastro donde cae un punto, para llenarla sola en el alta.",
+        "required": ["numero"],
+        "properties": {
+          "numero": { "type": "string", "description": "Número de la manzana en su región, de tres dígitos (como lo muestra el mapa: «Mz 025»).", "example": "025" }
         }
       },
       "MensajeConsulta": {

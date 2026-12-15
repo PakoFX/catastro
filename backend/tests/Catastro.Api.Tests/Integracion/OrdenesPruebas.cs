@@ -2178,6 +2178,30 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         new { codigo = $"P{Guid.CreateVersion7():N}", nombre, x0, y0, x1, y1 });
 
     /// <summary>
+    /// El alta llena sola la manzana del punto: la que lo contiene o, si cayó en la calle, la que queda a 15 m o menos.
+    /// Más lejos no hay manzana (404) y fuera del municipio es un error de validación.
+    /// </summary>
+    [Fact]
+    public async Task LaManzanaDelAltaSaleDelPunto()
+    {
+        var (id, x, y) = await Manzana();
+        var numero = await Escalar<string>("SELECT numero::text FROM cartografia.manzana WHERE manzana_id = @id", new { id });
+        var dentro = (await Rect(x + 25, y + 25, x + 26, y + 26))[0];
+        var enLaCalle = (await Rect(x + 52, y + 25, x + 52.5, y + 25.5))[0];
+        // Fuera de la cuadrícula de manzanas de prueba (que deja 10 m entre una y otra).
+        var lejos = (await Rect(329050, 2003900, 329051, 2003901))[0];
+
+        using var anonimo = api.CreateClient();
+        string EnPunto(double[] p) => string.Create(CultureInfo.InvariantCulture, $"/api/v1/manzanas/en-punto?lng={p[0]}&lat={p[1]}");
+        var (estado, manzana) = await Pedir(anonimo, "GET", EnPunto(dentro));
+        Assert.Equal(HttpStatusCode.OK, estado);
+        Assert.Equal(numero, Texto(manzana, "numero"));
+        Assert.Equal(numero, Texto((await Pedir(anonimo, "GET", EnPunto(enLaCalle))).Cuerpo, "numero"));
+        Assert.Equal(HttpStatusCode.NotFound, (await Pedir(anonimo, "GET", EnPunto(lejos))).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(anonimo, "GET", "/api/v1/manzanas/en-punto?lng=0&lat=0")).Estado);
+    }
+
+    /// <summary>
     /// RF-MOV-01: la colonia del alta sale del punto que marca el ciudadano. Si elige otra que no le queda cerca, se le
     /// dice cuál es; en la orilla (50 m o menos) se respeta la que eligió. Las dos colonias van en una franja al oeste
     /// donde ninguna otra prueba marca puntos.

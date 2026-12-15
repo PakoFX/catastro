@@ -261,6 +261,48 @@ test('RF-MOV-01 · el alta envía la colonia, el punto, la calle del mapa y la d
   await expect(page).toHaveURL(/mis-tramites\/CAT-2026-000315$/)
 })
 
+test('el alta llena sola la manzana del punto y respeta la que la persona escribe', async ({ page }) => {
+  await simularApi(page)
+  await page.route('**/api/v1/colonias', (r) => r.fulfill({ json: [{ id: 12, nombre: 'Centro', codigo_postal: '96400', bbox: [-94.47, 18.13, -94.45, 18.15] }] }))
+  await page.route('**/api/v1/colonias/en-punto?**', (r) => r.fulfill({ json: { id: 12, nombre: 'Centro', codigo_postal: '96400', bbox: [-94.47, 18.13, -94.45, 18.15] } }))
+  await page.route('**/api/v1/calles/cercanas?**', (r) => r.fulfill({ json: [
+    { id: 7, nombre: 'Miguel Hidalgo', tipo_vialidad: 'Calle', distancia_m: 8 },
+    // Un nombre largo no se sale de su columna.
+    { id: 9, nombre: 'Francisco Florentino Domínguez Ramírez', tipo_vialidad: 'Calle', distancia_m: 40 },
+    { id: 11, nombre: 'Privada Framboyanes', tipo_vialidad: 'Privada', distancia_m: 55 },
+  ] }))
+  // Cada punto cae en otra manzana; el tercero, en ninguna.
+  let llamada = 0
+  await page.route('**/api/v1/manzanas/en-punto?**', (r) => {
+    llamada++
+    return llamada === 1 ? r.fulfill({ json: { numero: '025' } })
+      : llamada === 2 ? r.fulfill({ json: { numero: '028' } })
+      : r.fulfill({ status: 404, contentType: 'application/problem+json', json: { type: 'about:blank', title: 'No encontrado', status: 404 } })
+  })
+
+  await page.goto('/mis-predios/alta')
+  const alta = page.getByRole('region', { name: 'Dar de alta un predio' })
+  const canvas = alta.getByRole('region', { name: 'Mapa para marcar tu terreno' }).locator('canvas')
+  const manzana = alta.getByLabel('Manzana (opcional)')
+  await canvas.click({ position: { x: 100, y: 100 } })
+  await expect(manzana).toHaveValue('025')
+  await expect(alta.getByText('Tomada del mapa; cámbiala si no es.')).toBeVisible()
+  const entre1 = alta.getByRole('combobox', { name: 'Entre la calle (opcional)' })
+  await expect(entre1).toHaveText(/Francisco Florentino/)
+  const columna = (await entre1.locator('xpath=..').boundingBox())!
+  const caja = (await entre1.boundingBox())!
+  expect(caja.x + caja.width).toBeLessThanOrEqual(columna.x + columna.width + 1)
+
+  // Otro punto: cambia con él.
+  await canvas.click({ position: { x: 140, y: 120 } })
+  await expect(manzana).toHaveValue('028')
+  // Escrita a mano, ya no se toca aunque se mueva el punto.
+  await manzana.fill('7')
+  await canvas.click({ position: { x: 180, y: 140 } })
+  await expect.poll(() => llamada).toBe(3)
+  await expect(manzana).toHaveValue('7')
+})
+
 test('#987 · al mover el punto se respeta la calle elegida a mano y se avisa si ya no está cerca', async ({ page }) => {
   await simularApi(page)
   await page.route('**/api/v1/colonias', (r) => r.fulfill({ json: [{ id: 12, nombre: 'Centro', codigo_postal: '96400', bbox: [-94.47, 18.13, -94.45, 18.15] }] }))

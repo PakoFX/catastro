@@ -25,6 +25,7 @@ import {
   ColeccionPredios,
   ColoniaMapa,
   GeoPredio,
+  ManzanaEnPunto,
   TeselaMvt
 } from '../../modelos';
 import type {
@@ -34,6 +35,8 @@ import type {
   ColoniaEnPuntoParams,
   ColoniaMapaOutput,
   GeoPredioOutput,
+  ManzanaEnPuntoOutput,
+  ManzanaEnPuntoParams,
   Problema,
   TeselaParams
 } from '../../modelos';
@@ -460,6 +463,150 @@ export function useColoniaEnPunto<TData = Awaited<ReturnType<typeof coloniaEnPun
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getColoniaEnPuntoQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type manzanaEnPuntoResponse200 = {
+  data: ManzanaEnPuntoOutput
+  status: 200
+}
+
+export type manzanaEnPuntoResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type manzanaEnPuntoResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type manzanaEnPuntoResponseSuccess = (manzanaEnPuntoResponse200) & {
+  headers: Headers;
+};
+export type manzanaEnPuntoResponseError = (manzanaEnPuntoResponse404 | manzanaEnPuntoResponse422) & {
+  headers: Headers;
+};
+
+export const getManzanaEnPuntoUrl = (params: ManzanaEnPuntoParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${entorno.VITE_API_URL}/api/v1/manzanas/en-punto?${stringifiedParams}` : `${entorno.VITE_API_URL}/api/v1/manzanas/en-punto`
+}
+
+/**
+ * @summary La manzana de un punto (la que lo contiene o la que queda a 15 m o menos), para llenarla sola al marcar el terreno en el alta. Público.
+ */
+export const manzanaEnPunto = async (params: ManzanaEnPuntoParams, options?: RequestInit): Promise<manzanaEnPuntoResponseSuccess> => {
+
+  const res = await fetch(getManzanaEnPuntoUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: manzanaEnPuntoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : manzanaEnPuntoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? ManzanaEnPunto.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as manzanaEnPuntoResponseSuccess
+}
+
+
+
+
+
+export const getManzanaEnPuntoQueryKey = (params?: ManzanaEnPuntoParams,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/manzanas/en-punto`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getManzanaEnPuntoQueryOptions = <TData = Awaited<ReturnType<typeof manzanaEnPunto>>, TError = globalThis.Error & { info?: Problema; status?: number }>(params: ManzanaEnPuntoParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof manzanaEnPunto>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getManzanaEnPuntoQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof manzanaEnPunto>>> = ({ signal }) => manzanaEnPunto(params, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof manzanaEnPunto>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ManzanaEnPuntoQueryResult = NonNullable<Awaited<ReturnType<typeof manzanaEnPunto>>>
+export type ManzanaEnPuntoQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary La manzana de un punto (la que lo contiene o la que queda a 15 m o menos), para llenarla sola al marcar el terreno en el alta. Público. */
+export function useManzanaEnPunto<TData = Awaited<ReturnType<typeof manzanaEnPunto>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: ManzanaEnPuntoParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof manzanaEnPunto>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof manzanaEnPunto>>,
+          TError,
+          Awaited<ReturnType<typeof manzanaEnPunto>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary La manzana de un punto (la que lo contiene o la que queda a 15 m o menos), para llenarla sola al marcar el terreno en el alta. Público. */
+export function useManzanaEnPunto<TData = Awaited<ReturnType<typeof manzanaEnPunto>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: ManzanaEnPuntoParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof manzanaEnPunto>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof manzanaEnPunto>>,
+          TError,
+          Awaited<ReturnType<typeof manzanaEnPunto>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary La manzana de un punto (la que lo contiene o la que queda a 15 m o menos), para llenarla sola al marcar el terreno en el alta. Público. */
+export function useManzanaEnPunto<TData = Awaited<ReturnType<typeof manzanaEnPunto>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: ManzanaEnPuntoParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof manzanaEnPunto>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary La manzana de un punto (la que lo contiene o la que queda a 15 m o menos), para llenarla sola al marcar el terreno en el alta. Público. */
+export function useManzanaEnPunto<TData = Awaited<ReturnType<typeof manzanaEnPunto>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: ManzanaEnPuntoParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof manzanaEnPunto>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getManzanaEnPuntoQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
