@@ -244,7 +244,7 @@ function Bloque({ titulo, casos, vacio, destino = 'caso', mostrarMotivo, mostrar
           {casos.slice(0, CASOS_VISIBLES).map((t) => (
             <li key={t.folio} className="flex min-w-0 flex-col gap-1 py-2 text-sd">
               {destino === 'orden' && t.orden ? (
-                <Link to="/personal/ordenes/$id" params={{ id: t.orden.id }} className={enlace}>Abrir orden de {t.folio}</Link>
+                <Link to="/personal/ordenes/$id" params={{ id: t.orden.id }} search={{ folio: t.folio }} className={enlace}>Abrir orden de {t.folio}</Link>
               ) : <Link to="/personal/bandeja/$folio" params={{ folio: t.folio }} className={enlace}>{t.folio}</Link>}
               <span className="wrap-anywhere text-muted-foreground">{TIPOS_TRAMITE[t.tipo] ?? t.tipo} · {t.titular}</span>
               {destino === 'orden' && t.orden?.oposicion_hasta && <p>Espera el plazo de oposición, hasta el {formatoDia(t.orden.oposicion_hasta)}</p>}

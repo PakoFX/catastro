@@ -9,10 +9,16 @@ export const EnlaceRegreso = createLink(function Enlace({
   className,
   onClick,
   textoRegreso = 'Regresar',
+  usarHistorial = true,
   ...props
-}: ComponentProps<'a'> & { /** Lo que dice cuando regresa con el historial; sin él, «Regresar». */ textoRegreso?: string }) {
+}: ComponentProps<'a'> & {
+  /** Lo que dice cuando regresa con el historial; sin él, «Regresar». */
+  textoRegreso?: string
+  /** En false va siempre a `to`, aunque haya historial (p. ej. «Regresar al trámite»). */
+  usarHistorial?: boolean
+}) {
   const { history } = useRouter()
-  const puedeRegresar = useCanGoBack()
+  const puedeRegresar = useCanGoBack() && usarHistorial
 
   return (
     <a
