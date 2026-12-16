@@ -139,8 +139,9 @@ function MiTramite() {
               foliosListados={recibos.isSuccess ? recibos.data.map((r) => r.folio) : undefined}
             />
           )}
-          {/* #921: un trámite que no se cobra (la baja) no lleva el recuadro vacío: hacía creer que faltaba pagar. */}
-          {vePagos && cobrable(t.tipo) && <RecibosDelTramite folio={folio} consulta={recibos} />}
+          {/* #921: el recuadro va si el trámite pasó por el pago o si de verdad tiene recibos. Vacío en una baja (gratis) o
+              en lo que venció o se canceló sin pagar, hacía creer que faltaba pagar. */}
+          {vePagos && (t.eventos.some((e) => e.a === 'pagado') || !!recibos.data?.length) && <RecibosDelTramite folio={folio} consulta={recibos} />}
           <div id="datos-del-tramite" className="scroll-mt-24 empty:hidden">
             <DatosCaso folio={folio} />
           </div>
