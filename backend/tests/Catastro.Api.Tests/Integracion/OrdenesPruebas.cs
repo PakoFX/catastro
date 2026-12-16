@@ -1922,6 +1922,14 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         (e, d) = await Pedir(dir, "POST", $"/api/v1/ordenes-trabajo/{k.Ot}/autorizar");
         Assert.True((e, Texto(d, "estado")) == (HttpStatusCode.OK, "cerrada"), d.ToString());
         Assert.Equal(new[] { k.Comprador.Valor }, (await PredioCambio(k.Predio)).Propietarios);
+        // #921: el dueño de antes se entera por correo de que se autorizó; el comprador ya recibe el aviso de su trámite.
+        async Task<long> Autorizados(PersonaId persona) => await Escalar<long>(
+            """
+            SELECT count(*) FROM auditoria.cola_trabajo c JOIN seguridad.usuario u ON c.payload ->> 'para' = u.correo::text
+             WHERE c.tipo = 'enviar_correo' AND u.persona_id = @persona AND c.payload ->> 'asunto' = 'Se autorizó el cambio de propietario de tu predio'
+            """,
+            new { persona = persona.Valor });
+        Assert.Equal((1L, 0L), (await Autorizados(k.Vendedor), await Autorizados(k.Comprador)));
     }
 
     /// <summary>RF-MOV-11: solo se cierra la parte que se transmite; quien ya no es dueño deja de ver el predio.</summary>
