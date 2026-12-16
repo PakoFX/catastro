@@ -3,7 +3,11 @@ import { datosCuenta } from './datos-cuenta'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
-test('Con sesión, la imagen de Inicio se ajusta al contenido de bienvenida', async ({ page }) => {
+test('#1126 · con sesión, la portada mide lo mismo que sin sesión y no trae botones', async ({ page }) => {
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
+  await page.goto('/')
+  const sinSesion = (await page.getByRole('region', { name: 'El Catastro de Coatzacoalcos a tu alcance' }).boundingBox())!
+  await page.unrouteAll()
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: {
     rol: 'CIU', elevada: false, segundo_factor: false, tiene_efirma: false, nombre: 'Ana', permisos: ['predio:ver:propios'],
   } }))
@@ -21,16 +25,16 @@ test('Con sesión, la imagen de Inicio se ajusta al contenido de bienvenida', as
   // La búsqueda va abajito, dentro de la foto.
   expect(barra.y).toBeGreaterThan(hero.y)
   expect(hero.y + hero.height - (barra.y + barra.height)).toBeGreaterThanOrEqual(24)
-  expect(hero.y + hero.height - (barra.y + barra.height)).toBeLessThanOrEqual(40)
+  expect(hero.y + hero.height - (barra.y + barra.height)).toBeLessThanOrEqual(48)
   expect(barra.x).toBe(margenLateral)
   expect(barra.width).toBe(viewport.width - margenLateral * 2)
   const tramites = (await page.getByRole('heading', { name: 'Trámites en línea' }).boundingBox())!
   expect(tramites.y - (barra.y + barra.height)).toBeLessThanOrEqual(96)
   await campo.click()
   expect(await campo.evaluate((elemento) => getComputedStyle(elemento).boxShadow)).not.toContain('oklab(')
-  await expect(portada.getByRole('link', { name: 'Ir a mis predios' })).toBeVisible()
-  const boton = (await portada.getByRole('link', { name: 'Ir a mis predios' }).boundingBox())!
-  expect(barra.y - (boton.y + boton.height)).toBeGreaterThanOrEqual(24)
+  await expect(portada.getByRole('link')).toHaveCount(0)
+  // Mide lo mismo; en el teléfono, el título largo de sin sesión puede sumarle un par de píxeles.
+  expect(Math.abs(hero.height - sinSesion.height)).toBeLessThanOrEqual(4)
 
   // Al escribir, los resultados flotan sobre lo de abajo: la foto no crece.
   await campo.fill('cedula')
