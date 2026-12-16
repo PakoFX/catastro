@@ -280,14 +280,14 @@ public static class ServicioOrdenes
         }
         var origen = d.TipoTramite == TipoTramite.Subdivision ? d.Trazo()?.PredioId : null;
         // Un polígono que se cruza consigo mismo no se compara con nada más (GEOS truena).
-        var (encimados, dentro) = cada.All(v => v.Valida) && (lotes.Count > 1 || origen is not null)
+        var (encimados, dentro, hueco) = cada.All(v => v.Valida) && (lotes.Count > 1 || origen is not null)
             ? await tx.RevisarLotes(origen, lotes, ct)
-            : (false, null);
+            : (false, null, null);
         // EVE-3: la fusión debe ser la unión de sus predios, no cualquier polígono editado.
         var union = d.TipoTramite == TipoTramite.Fusion && lotes.Count == 1 && cada.All(v => v.Valida)
             ? await tx.DiferenciaConUnion(excluir, lotes[0], ct)
             : null;
-        return ReglasOrdenes.Evaluar(d.TipoTramite, cada, encimados, dentro, d.SuperficieReferencia(), union);
+        return ReglasOrdenes.Evaluar(d.TipoTramite, cada, encimados, dentro, d.SuperficieReferencia(), union, hueco);
     }
 
     public static async Task<IReadOnlyList<ResumenOt>> Listar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, IReadOnlyList<EstadoOt> estados, CancellationToken ct = default)

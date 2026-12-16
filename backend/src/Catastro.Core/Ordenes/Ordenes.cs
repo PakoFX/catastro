@@ -366,8 +366,9 @@ public static class ReglasOrdenes
     /// Reglas de conjunto sobre la validación de cada lote. <paramref name="encimados"/>: algún par de lotes
     /// comparte interior. ponytail (Rust): tolerancia fija de 1 m² o 0.5 % para cuadrar la subdivisión.
     /// <paramref name="union"/>: en la fusión (RF-MOV-03, EVE-3), cuánto se aparta el trazo de la unión de los predios.
+    /// <paramref name="huecoM2"/>: en la subdivisión (#1067), lo que la unión de los lotes deja sin cubrir de la madre.
     /// </summary>
-    public static ValidacionOt Evaluar(TipoTramite tipo, IReadOnlyList<ValidacionTrazo> lotes, bool encimados, bool? dentroOrigen, decimal referenciaM2, DiferenciaUnion? union = null)
+    public static ValidacionOt Evaluar(TipoTramite tipo, IReadOnlyList<ValidacionTrazo> lotes, bool encimados, bool? dentroOrigen, decimal referenciaM2, DiferenciaUnion? union = null, decimal? huecoM2 = null)
     {
         ArgumentNullException.ThrowIfNull(lotes);
         var area = lotes.Sum(l => l.AreaM2);
@@ -384,6 +385,9 @@ public static class ReglasOrdenes
             : primero.P is { } p ? (varios ? $"Lote {primero.I + 1}: {p}" : p)
             : encimados ? "Los lotes se enciman entre sí"
             : dentroOrigen == false ? "Los lotes salen del predio madre"
+            : subdivision && huecoM2 > tolerancia ? string.Create(
+                CultureInfo.InvariantCulture,
+                $"Los lotes dejan sin cubrir {Math.Round(huecoM2.Value, 2):0.##} m² del predio madre")
             : fusion is { } f && f.FaltaM2 > tolerancia ? string.Create(
                 CultureInfo.InvariantCulture,
                 $"El trazo deja fuera {Math.Round(f.FaltaM2, 2):0.##} m² de los predios que se fusionan")
@@ -472,7 +476,8 @@ public interface IRepoOrdenes
     Task CrearSectorRural(long ot, CancellationToken ct = default);
 
     /// <summary>¿Algún par de lotes comparte interior? ¿Quedan dentro de <paramref name="origen"/>?</summary>
-    Task<(bool Encimados, bool? Dentro)> RevisarLotes(PredioId? origen, IReadOnlyList<string> lotes, CancellationToken ct = default);
+    /// <summary>#1067: si los lotes se enciman, si caben en la madre y cuántos m² de la madre dejan sin cubrir.</summary>
+    Task<(bool Encimados, bool? Dentro, decimal? HuecoM2)> RevisarLotes(PredioId? origen, IReadOnlyList<string> lotes, CancellationToken ct = default);
 
     /// <summary>Lista vacía = descartar el borrador.</summary>
     Task GuardarLotes(long ot, PredioId predio, IReadOnlyList<string> lotes, CancellationToken ct = default);
