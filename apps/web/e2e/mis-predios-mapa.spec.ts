@@ -254,7 +254,7 @@ test('RF-MOV-01 · el alta envía la colonia, el punto, la calle del mapa y la d
   const solicitud = page.waitForRequest((r) => r.url().endsWith('/api/v1/tramites/alta') && r.method() === 'POST')
   await dialogo.getByRole('button', { name: 'Solicitar alta' }).press('Enter')
   const cuerpo = (await solicitud).postDataJSON()
-  expect(cuerpo).toMatchObject({ colonia_id: 12, domicilio: 'Miguel Hidalgo 12 int. B', superficie_m2: '120', terreno: 'casa_2', calle_id: 7, entre_calles: [9, 11], punto: [expect.any(Number), expect.any(Number)] })
+  expect(cuerpo).toMatchObject({ colonia_id: 12, domicilio: 'Miguel Hidalgo 12 int. B', numero_exterior: '12', superficie_m2: '120', terreno: 'casa_2', calle_id: 7, entre_calles: [9, 11], punto: [expect.any(Number), expect.any(Number)] })
   expect(cuerpo).not.toHaveProperty('entre_1')
   expect(cuerpo.punto[0]).toBeCloseTo(-94.46, 1)
   expect(cuerpo.punto[1]).toBeCloseTo(18.14, 1)
@@ -438,6 +438,7 @@ test('RF-MOV-01 · el alta pide el número con reglas claras y avisa si el punto
   await dialogo.getByRole('button', { name: 'Solicitar alta' }).click()
   const cuerpo = (await solicitud).postDataJSON()
   expect(cuerpo).toMatchObject({ colonia_id: 34, superficie_m2: '120.5', domicilio: 'Prolongación Hidalgo S/N Mz 3 Lt 5 edif. Torre B int. B', calle_id: null })
+  expect(cuerpo).not.toHaveProperty('numero_exterior') // #1173: «Sin número»
   await expect(page).toHaveURL(/mis-tramites\/CAT-2026-000316$/)
 
   // Un punto fuera de toda colonia lo dice y deja seguir (#1139).

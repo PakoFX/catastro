@@ -20298,6 +20298,14 @@
             },
             "description": "Hasta dos calles del catálogo entre las que está el terreno (#506)."
           },
+          "numero_exterior": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El número exterior de `domicilio`, aparte: al autorizar queda como número del predio. Hasta 20 caracteres y con al menos un dígito; si no tiene número, se omite (#1173).",
+            "example": "1200"
+          },
           "punto": {
             "type": [
               "array",

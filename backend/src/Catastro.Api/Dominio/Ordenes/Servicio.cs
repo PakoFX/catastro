@@ -19,7 +19,8 @@ namespace Catastro.Api.Dominio.Ordenes;
 /// <summary>Lo que declara el ciudadano al dar de alta su predio.</summary>
 /// <param name="CalleId">#506: calle del catálogo del mapa; sin ella, el domicilio queda como referencia.</param>
 /// <param name="EntreCalles">#506: hasta dos calles del catálogo entre las que está el terreno.</param>
-public sealed record DatosAlta(string TipoPredio, decimal? SuperficieM2, long? Colonia, string Domicilio, double[]? Punto = null, string? Terreno = null, long? CalleId = null, long[]? EntreCalles = null);
+/// <param name="NumeroExterior">#1173: número exterior declarado; al autorizar pasa a la ficha del predio.</param>
+public sealed record DatosAlta(string TipoPredio, decimal? SuperficieM2, long? Colonia, string Domicilio, double[]? Punto = null, string? Terreno = null, long? CalleId = null, long[]? EntreCalles = null, string? NumeroExterior = null);
 
 /// <summary>
 /// Casos de uso del editor cartográfico (RF-EDI-01..04), del alta en línea (RF-MOV-01), de los movimientos
@@ -100,7 +101,7 @@ public static class ServicioOrdenes
         {
             throw new Conflicto($"Ya pediste el alta de este predio: {abierta}. Si es otro predio, cambia el domicilio o el punto en el mapa");
         }
-        var predio = await tx.CrearPredioEnTramite(s.TipoPredio, superficie, s.Colonia, domicilio, s.Punto, s.Terreno, s.CalleId, s.EntreCalles, ct);
+        var predio = await tx.CrearPredioEnTramite(s.TipoPredio, superficie, s.Colonia, domicilio, s.Punto, s.Terreno, s.CalleId, s.EntreCalles, s.NumeroExterior, ct);
         var d = await CrearYDetallar(tx, reloj, TipoTramite.Alta, actor.UsuarioId, actor.PersonaId, [predio], ct);
         await tx.Confirmar(ct);
         return d;
@@ -115,6 +116,12 @@ public static class ServicioOrdenes
         if (s.EntreCalles is { } entre && (entre.Length > 2 || entre.Distinct().Count() != entre.Length || (s.CalleId is { } c && entre.Contains(c))))
         {
             throw new Validacion("entre_calles", "Elige hasta dos calles distintas de la tuya");
+        }
+        // #1173: la misma regla de la pantalla (12, 12-A, Mz 3 Lt 5).
+        if (s.NumeroExterior is { } n && (n.Length > 20 || !n.Any(char.IsAsciiDigit) || !char.IsLetterOrDigit(n[0])
+            || n.Any(x => !char.IsLetterOrDigit(x) && x is not (' ' or '.' or '#' or '/' or '-'))))
+        {
+            throw new Validacion("numero_exterior", "Escribe el número, por ejemplo 12, 12-A o Mz 3 Lt 5");
         }
         if (s.TipoPredio is not ("urbano" or "suburbano" or "rural"))
         {
