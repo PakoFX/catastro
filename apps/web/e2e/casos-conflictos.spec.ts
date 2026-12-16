@@ -365,3 +365,15 @@ test('#1122 · aprobar un documento se confirma y Enter aprueba', async ({ page 
   await expect(page.getByText('Predial: aprobado')).toBeVisible()
   expect(revisiones).toBe(1)
 })
+
+// #1138: si el ciudadano cancela mientras el Gestor tiene el caso abierto, se ve sin recargar y ya no dice «Te toca…».
+test('#1138 · el caso cancelado por el ciudadano se actualiza solo en la Bandeja', async ({ page }) => {
+  await page.clock.install()
+  const { s } = await preparar(page, gestor)
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await expect(page.getByRole('status').filter({ hasText: 'Te toca: revisar 1 documento' })).toBeVisible()
+  s.estado = 'cancelado'
+  await page.clock.runFor(31_000)
+  await expect(page.getByRole('status').filter({ hasText: 'Terminado: cancelado.' })).toBeVisible()
+  await expect(page.getByText(/Te toca/)).toHaveCount(0)
+})
