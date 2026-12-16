@@ -3,17 +3,19 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.6.0
+ * OpenAPI spec version: 1.7.0
  */
 import * as zod from 'zod';
 
 export const solicitudCobrosRenglonesItemCantidadMax = 1000;
 
+export const solicitudCobrosRenglonesItemImporteRegExp = new RegExp('^\\d{1,6}(\\.\\d{1,2})?$');
 
 export const SolicitudCobros = zod.object({
   "renglones": zod.array(zod.object({
   "tarifa_id": zod.int(),
-  "cantidad": zod.int().min(1).max(solicitudCobrosRenglonesItemCantidadMax)
+  "cantidad": zod.int().min(1).max(solicitudCobrosRenglonesItemCantidadMax).nullish().describe('Cuántos bloques, en lo que se cobra por unidad.'),
+  "importe": zod.string().regex(solicitudCobrosRenglonesItemImporteRegExp).nullish().describe('#1119: cuánto se cobra, en pesos con hasta dos decimales, en lo demás.')
 }))
 })
 

@@ -1,27 +1,45 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
 
 import {
-  getAvisosCasosQueryKey, getCasosPorAutorizarQueryKey, getCobrosPorAutorizarQueryKey, useMarcarAvisoLeido,
+  getAvisosCasosQueryKey, getAvisosLeidosQueryKey, getCasosPorAutorizarQueryKey, getCobrosPorAutorizarQueryKey,
+  useMarcarAvisoLeido, useMarcarAvisoNoLeido, useMarcarAvisosLeidos,
 } from '@/lib/api/endpoints/tramites/tramites'
 
-/**
- * #1051: el personal que abre un trámite da por leídos sus avisos: el contador de la campana baja sin recargar. Si
- * falla no se avisa: el aviso solo sigue contando y se intenta otra vez la próxima vez que lo abra.
- */
-export function useMarcarLeido(folio: string, activo: boolean) {
+/** Las campanas (personal y ciudadano) vuelven a pedir lo que cambió al marcar leído o no leído. */
+function useRefrescarCampanas() {
   const queryClient = useQueryClient()
-  const { mutate } = useMarcarAvisoLeido({
-    mutation: {
-      onSuccess: () => {
-        void queryClient.invalidateQueries({ queryKey: getAvisosCasosQueryKey() })
-        void queryClient.invalidateQueries({ queryKey: getCobrosPorAutorizarQueryKey() })
-        void queryClient.invalidateQueries({ queryKey: getCasosPorAutorizarQueryKey() })
-      },
-      onError: () => {},
-    },
-  })
+  return useCallback(() => {
+    for (const queryKey of [getAvisosCasosQueryKey(), getCobrosPorAutorizarQueryKey(), getCasosPorAutorizarQueryKey(), getAvisosLeidosQueryKey()]) {
+      void queryClient.invalidateQueries({ queryKey })
+    }
+  }, [queryClient])
+}
+
+/**
+ * #1051, #1117: quien abre un trámite da por leídos sus avisos: el contador de la campana baja sin recargar. Si falla
+ * no se avisa: el aviso solo sigue contando y se intenta otra vez la próxima vez que lo abra. `estado` vuelve a
+ * marcarlo si el trámite cambia mientras está abierto (el aviso del ciudadano depende del estado).
+ */
+export function useMarcarLeido(folio: string, activo: boolean, estado?: string) {
+  const refrescar = useRefrescarCampanas()
+  const { mutate } = useMarcarAvisoLeido({ mutation: { onSuccess: refrescar, onError: () => {} } })
   useEffect(() => {
     if (activo) mutate({ folio })
-  }, [folio, activo, mutate])
+  }, [folio, activo, estado, mutate])
+}
+
+/** #1117: marcar un aviso como leído o no leído sin abrirlo, y «Marcar todas como leídas». */
+export function useMarcarAvisos() {
+  const refrescar = useRefrescarCampanas()
+  const mutation = { onSuccess: refrescar }
+  const leida = useMarcarAvisoLeido({ mutation })
+  const noLeida = useMarcarAvisoNoLeido({ mutation })
+  const todas = useMarcarAvisosLeidos({ mutation })
+  return {
+    marcar: (folio: string, leido: boolean) => (leido ? leida : noLeida).mutate({ folio }),
+    todas: (folios: string[]) => todas.mutate({ data: { folios: folios.slice(0, 100) } }),
+    ocupado: leida.isPending || noLeida.isPending || todas.isPending,
+    fallo: leida.isError || noLeida.isError || todas.isError,
+  }
 }

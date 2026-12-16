@@ -200,9 +200,11 @@ public sealed class ServicioAjenos(Pg pg, IReloj reloj)
     {
         var datos = new SolicitudAlta(c.TipoPredio, c.SuperficieM2, c.ColoniaId, c.Domicilio).Datos();
         ServicioOrdenes.ValidarAlta(datos);
+        // Solo el alta propia del ciudadano puede ir sin superficie (#1139).
+        var superficie = datos.SuperficieM2 ?? throw new Validacion("superficie_m2", "Escribe la superficie de la escritura en m²");
         var (fisica, moral) = Persona(c.Titular);
         var titular = await tx.CrearPersonaProvisional(fisica, moral, ct);
-        var predio = await tx.CrearPredioEnTramite(datos.TipoPredio, Math.Round(datos.SuperficieM2, 2), datos.Colonia, datos.Domicilio.Trim(), datos.Punto, datos.Terreno, null, null, ct);
+        var predio = await tx.CrearPredioEnTramite(datos.TipoPredio, Math.Round(superficie, 2), datos.Colonia, datos.Domicilio.Trim(), datos.Punto, datos.Terreno, null, null, null, ct);
         var hoy = reloj.Hoy();
         var inhabiles = await tx.DiasInhabiles(hoy, hoy.AddDays(45), ct);
         var (_, folio) = await tx.CrearTramite(

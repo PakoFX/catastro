@@ -144,22 +144,41 @@ public sealed record PredioSugerido(string? Colonia, string TipoPredio, string? 
 
 /// <summary>Fila de «mis predios» (<c>cartografia.v_mis_predios</c>).</summary>
 /// <param name="Propio">Quien consulta es dueño vigente; si no, lo ve por seguimiento, instrumento o vínculo (EVE-1).</param>
-/// <param name="MovimientoFolio">Folio de la fusión, subdivisión, baja o cambio de propietario en curso (#641, #1072).</param>
-/// <param name="MovimientoTipo">Tipo de ese movimiento (<c>fusion</c>, <c>subdivision</c>, <c>baja</c> o <c>cambio_propietario</c>).</param>
+/// <param name="MovimientoFolio">Folio del alta, fusión, subdivisión, baja o cambio de propietario en curso que pidió quien consulta (#641, #1072).</param>
+/// <param name="MovimientoTipo">Tipo de ese movimiento. Sin folio, es un cambio de propietario que pidió otra persona (#1135).</param>
+/// <param name="Impedimento">Por qué no se inicia ningún trámite del predio (#1135): ver <see cref="ImpedimentosPredio"/>.</param>
 public sealed record PredioMio(
     Guid Uuid,
     ClaveCatastral? Clave,
     string? Colonia,
     string? CalleFrente,
     string? NumeroPostal,
-    decimal SuperficieM2,
+    decimal? SuperficieM2,
     EstadoPredio Estado,
     bool AlCorriente,
     string? CedulaFolio,
     DateOnly? CedulaVence,
     bool Propio,
     string? MovimientoFolio,
-    string? MovimientoTipo);
+    string? MovimientoTipo,
+    string? Impedimento);
+
+/// <summary>#1135: un predio que aún no está a nombre de nadie no admite trámites. Aquí se dice por qué y qué hacer.</summary>
+public static class ImpedimentosPredio
+{
+    /// <summary>Su alta no se ha autorizado.</summary>
+    public const string Alta = "alta";
+
+    /// <summary>Ya está en el padrón, pero sin dueño vigente.</summary>
+    public const string SinDueno = "sin_dueno";
+
+    public static string Motivo(string impedimento) => impedimento switch
+    {
+        Alta => "Este predio aún no está a tu nombre: podrás hacer trámites cuando se autorice su alta",
+        SinDueno => "Este predio no tiene dueño en el padrón: acude a Catastro para regularizarlo y poder hacer trámites",
+        _ => throw new ArgumentOutOfRangeException(nameof(impedimento), impedimento, "Impedimento desconocido"),
+    };
+}
 
 /// <summary>Tesela vectorial y la versión del mapa con la que se armó (llave de la caché de teselas).</summary>
 public sealed record TeselaMvt(long Version, byte[] Mvt);
@@ -173,10 +192,12 @@ public sealed record FichaPredio
     public required TipoPredio TipoPredio { get; init; }
     public required UsoPredio Uso { get; init; }
     public required TipoRegistro TipoRegistro { get; init; }
-    public required decimal SuperficieM2 { get; init; }
+    public required decimal? SuperficieM2 { get; init; }
     public required decimal? SuperficieCalcM2 { get; init; }
     public required string? Zona { get; init; }
     public required string? Region { get; init; }
+    /// <summary>Nombre de la región catastral (la AGEB de INEGI), si lo tiene.</summary>
+    public string? NombreRegion { get; init; }
     public required string? Manzana { get; init; }
     public required string? Colonia { get; init; }
     public required string? CodigoPostal { get; init; }

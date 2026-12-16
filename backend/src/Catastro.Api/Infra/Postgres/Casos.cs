@@ -161,25 +161,45 @@ public sealed partial class PgTx : IRepoDevolucion
                     SELECT * FROM cobros
                     UNION ALL
                     SELECT * FROM oposiciones) a
-            ORDER BY leido, documentos_corregidos DESC, urgente DESC, nuevo DESC, creado_en DESC, folio
+            -- #1120: del más reciente al más viejo (el urgente cuenta como de hoy); lo leído no cambia el orden.
+            ORDER BY CASE WHEN a.urgente AND a.evento IS NULL THEN date_trunc('day', now()) ELSE a.creado_en END DESC, a.folio DESC
             """,
             new { yo = yo.Valor, con_plazo = Prioridades.ConPlazoLegal.Select(x => x.Texto()).ToArray(), urgente = Prioridades.UrgenteConDiasRestantes }, ct)))
             .Select(f => new AvisoCaso(f.Folio, EnumBd.Parse<TipoTramite>(f.Tipo), f.Recibido, f.Por, f.Lleva, f.Motivo, Utc(f.CreadoEn), f.DocumentosCorregidos, f.Nuevo, f.SoltarRechazado, f.Urgente, f.Leido, f.Evento))];
 
     /// <summary>#1051: quien abre el trámite da por leídos sus avisos hasta ahora. <c>false</c> si el folio no existe o no lo ve.</summary>
-    public async Task<bool> MarcarAvisoLeido(string folio, CancellationToken ct = default) =>
-        await Conexion.ExecuteAsync(Cmd(
+    /// <summary>
+    /// #1051, #1117: da por leídos (o, con <paramref name="leido"/> en falso, por no leídos) los avisos de los trámites que
+    /// la persona ve. Leído guarda la hora y el estado del trámite; no leído pone la hora en -infinity, así ningún aviso
+    /// cuenta como leído. Devuelve cuántos trámites marcó (RLS: los que no ve no cuentan).
+    /// </summary>
+    public Task<int> MarcarAvisos(IReadOnlyList<string> folios, bool leido, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
             """
-            INSERT INTO tramites.aviso_leido (usuario_id, tramite_id)
-            SELECT seguridad.usuario_actual(), tramite_id FROM tramites.tramite WHERE folio = @folio
-            ON CONFLICT (usuario_id, tramite_id) DO UPDATE SET leido_en = now()
+            INSERT INTO tramites.aviso_leido (usuario_id, tramite_id, leido_en, estado)
+            SELECT seguridad.usuario_actual(), tramite_id,
+                   CASE WHEN @leido THEN now() ELSE '-infinity'::timestamptz END, CASE WHEN @leido THEN estado END
+              FROM tramites.tramite WHERE folio = ANY(@folios)
+            ON CONFLICT (usuario_id, tramite_id) DO UPDATE SET leido_en = EXCLUDED.leido_en, estado = EXCLUDED.estado
             """,
-            new { folio },
-            ct)) == 1;
+            new { folios = folios.ToArray(), leido },
+            ct));
+
+    /// <summary>#1117: en qué estado leyó cada trámite quien consulta (la campana del ciudadano), del más reciente al más viejo.</summary>
+    public async Task<IReadOnlyList<AvisoLeido>> AvisosLeidos(CancellationToken ct = default) =>
+        [.. await Conexion.QueryAsync<AvisoLeido>(Cmd(
+            """
+            SELECT t.folio, l.estado::text AS estado
+              FROM tramites.aviso_leido l JOIN tramites.tramite t USING (tramite_id)
+             WHERE l.usuario_id = seguridad.usuario_actual() AND l.estado IS NOT NULL
+             ORDER BY l.leido_en DESC LIMIT 200
+            """,
+            null,
+            ct))];
 
     private sealed record FilaCasoPorAutorizar(string Folio, string Tipo, string? Gestor, DateTime LlegoEn, bool Leido);
 
-    /// <summary>#1093: los trámites en «por autorizar», del que más espera al más nuevo; los no leídos primero.</summary>
+    /// <summary>#1093: los trámites en «por autorizar», del más reciente al más viejo (#1120).</summary>
     public async Task<IReadOnlyList<CasoPorAutorizar>> CasosPorAutorizar(UsuarioId yo, CancellationToken ct = default) =>
         [.. (await Conexion.QueryAsync<FilaCasoPorAutorizar>(Cmd(
             $"""
@@ -192,7 +212,7 @@ public sealed partial class PgTx : IRepoDevolucion
               LEFT JOIN seguridad.usuario u ON u.usuario_id = t.asignado_a
               LEFT JOIN padron.persona pg ON pg.persona_id = u.persona_id
              WHERE t.estado = 'por_autorizar'
-             ORDER BY leido, llego.en, t.folio
+             ORDER BY llego.en DESC, t.folio DESC
              LIMIT 50
             """,
             new { yo = yo.Valor },
@@ -201,7 +221,7 @@ public sealed partial class PgTx : IRepoDevolucion
 
     private sealed record FilaCobroPorAutorizar(string Folio, string Tipo, string? Gestor, decimal Monto, DateTime PropuestoEn, bool Leido);
 
-    /// <summary>#1037: las propuestas de cobro que esperan al Director, de la más antigua a la más nueva.</summary>
+    /// <summary>#1037: las propuestas de cobro que esperan al Director, de la más reciente a la más vieja (#1120).</summary>
     public async Task<IReadOnlyList<CobroPorAutorizar>> CobrosPorAutorizar(UsuarioId yo, CancellationToken ct = default) =>
         [.. (await Conexion.QueryAsync<FilaCobroPorAutorizar>(Cmd(
             $"""
@@ -213,7 +233,7 @@ public sealed partial class PgTx : IRepoDevolucion
               LEFT JOIN seguridad.usuario u ON u.usuario_id = o.propuesta_por
               LEFT JOIN padron.persona pp ON pp.persona_id = u.persona_id
              WHERE o.estado = 'por_autorizar'
-             ORDER BY leido, o.creado_en, t.folio
+             ORDER BY o.creado_en DESC, t.folio DESC
              LIMIT 50
             """,
             new { yo = yo.Valor },
@@ -361,7 +381,7 @@ public sealed partial class PgTx : IRepoDevolucion
             return null;
         }
         var visitas = (await Conexion.QueryAsync<FilaVisita>(Cmd(
-            "SELECT visita_id, programada, nota, procede, resultado, realizada_en FROM tramites.visita WHERE tramite_id = @id ORDER BY visita_id DESC",
+            "SELECT visita_id, programada, nota, procede, resultado, realizada_en FROM tramites.visita WHERE tramite_id = @id ORDER BY programada DESC NULLS LAST, visita_id DESC",
             new { id = f.TramiteId },
             ct))).Select(v => new VisitaTramite(v.VisitaId, Utc(v.Programada), v.Nota, v.Procede, v.Resultado, v.RealizadaEn is { } r ? Utc(r) : null)).ToList();
         IReadOnlyList<TipoDocumentoCaso> tipos = f.DatosDePersonal
@@ -528,13 +548,25 @@ public sealed partial class PgTx : IRepoDevolucion
                        AND x.subido_en >= s.pedido_en)
         """;
 
+    /// <summary>#1055: la primera entrada al estado habilita la visita, aunque el Director devuelva el trámite después.</summary>
+    public async Task<DateTimeOffset> FechaMinimaVisita(TramiteId tramite, EstadoTramite requerido, CancellationToken ct = default) =>
+        Utc(await Conexion.QuerySingleAsync<DateTime>(Cmd(
+            """
+            -- Al minuto: la pantalla elige horas sin segundos.
+            SELECT date_trunc('minute', coalesce((SELECT min(e.creado_en) FROM tramites.tramite_evento e
+                              WHERE e.tramite_id = t.tramite_id AND e.a_estado = @estado::catalogo.estado_tramite),
+                            t.fecha_solicitud))
+              FROM tramites.tramite t WHERE t.tramite_id = @id
+            """,
+            new { id = tramite.Valor, estado = requerido.Texto() }, ct)));
+
     /// <summary>La visita sin resultado y para cuándo es; <c>null</c> si no hay.</summary>
     public async Task<(long Id, DateTimeOffset Programada)?> VisitaPendiente(TramiteId tramite, CancellationToken ct = default) =>
         await Conexion.QuerySingleOrDefaultAsync<(long Id, DateTime Programada)?>(Cmd(
             "SELECT visita_id, programada FROM tramites.visita WHERE tramite_id = @id AND procede IS NULL ORDER BY visita_id DESC LIMIT 1",
             new { id = tramite.Valor }, ct)) is { } v ? (v.Id, Utc(v.Programada)) : null;
 
-    /// <summary>#628: cambia la fecha de una visita que todavía no llega.</summary>
+    /// <summary>#1055: se puede corregir la fecha mientras la visita no tenga resultado.</summary>
     public Task ReprogramarVisita(long visita, DateTimeOffset fecha, string? nota, UsuarioId por, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
             "UPDATE tramites.visita SET programada = @fecha, nota = @nota, programada_por = @por WHERE visita_id = @visita AND procede IS NULL",

@@ -3,14 +3,14 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.6.0
+ * OpenAPI spec version: 1.7.0
  */
 import * as zod from 'zod';
 
 
 
 export const SugerenciaCobro = zod.object({
-  "superficie_declarada_m2": zod.string(),
+  "superficie_declarada_m2": zod.string().nullish().describe('Null si en el alta no se declaró (#1139).'),
   "renglones": zod.array(zod.object({
   "tarifa_id": zod.int(),
   "cantidad": zod.int().min(1),

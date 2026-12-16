@@ -31,11 +31,14 @@ function Inicio() {
   const cola = consultaCola.data?.data
   const verTrabajo = (rol === 'GES' || rol === 'DIR' || rol === 'ADM') && puede('tramite:ver:todos')
   const cargaUsuarios = consultaPanel.isPending && puede('usuario:administrar:todos')
-  const cargaSolicitudes = consultaPanel.isPending && puede('bitacora:leer:todos')
+  // #1129: las solicitudes y la latencia del servidor son del Administrador; al Gestor y al Director no les sirven.
+  const verServidor = rol === 'ADM'
+  const solicitudes = verServidor ? panel?.solicitudes_24h : undefined
+  const cargaSolicitudes = verServidor && consultaPanel.isPending && puede('bitacora:leer:todos')
   const cargaCola = verCola && consultaCola.isPending
 
   const usuarios = panel?.usuarios
-  const hayIndicadores = !!(usuarios || panel?.solicitudes_24h || cola || cargaUsuarios || cargaSolicitudes || cargaCola)
+  const hayIndicadores = !!(usuarios || solicitudes || cola || cargaUsuarios || cargaSolicitudes || cargaCola)
   const porRol = Object.entries(
     (usuarios?.por_rol_estado ?? []).reduce<Record<string, number>>((a, f) => ({ ...a, [f.rol]: (a[f.rol] ?? 0) + f.total }), {}),
   )
@@ -62,18 +65,18 @@ function Inicio() {
               <li><Indicador titulo="Altas en 30 días" valor={usuarios ? altas30 : undefined} icono={UserPlus} /></li>
             </>
           )}
-          {(panel?.solicitudes_24h || cargaSolicitudes) && (
+          {(solicitudes || cargaSolicitudes) && (
             <>
               <li>
                 <Indicador
                   titulo="Solicitudes en 24 h"
-                  valor={panel?.solicitudes_24h?.total}
+                  valor={solicitudes?.total}
                   icono={Activity}
-                  detalle={panel?.solicitudes_24h ? `${panel.solicitudes_24h.errores_5xx} con error del servidor` : undefined}
+                  detalle={solicitudes ? `${solicitudes.errores_5xx} con error del servidor` : undefined}
                 />
               </li>
               <li>
-                <Indicador titulo="Latencia p95" valor={cargaSolicitudes ? undefined : panel?.solicitudes_24h?.p95_ms == null ? '—' : `${panel.solicitudes_24h.p95_ms} ms`} icono={Gauge} />
+                <Indicador titulo="Latencia p95" valor={cargaSolicitudes ? undefined : solicitudes?.p95_ms == null ? '—' : `${solicitudes.p95_ms} ms`} icono={Gauge} />
               </li>
             </>
           )}

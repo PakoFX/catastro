@@ -8,15 +8,17 @@ namespace Catastro.Api.Dominio.Ordenes;
 // los cuerpos de propiedad.rs y zona.rs). Superficies como texto decimal ("250.00"); coordenadas [lng, lat] WGS84.
 
 /// <param name="TipoPredio"><c>urbano</c>, <c>suburbano</c> o <c>rural</c>.</param>
-/// <param name="SuperficieM2">Superficie según la escritura, como texto decimal (<c>"250.00"</c>).</param>
+/// <param name="SuperficieM2">Superficie según la escritura, como texto decimal (<c>"250.00"</c>). Opcional: si falta, se mide en la visita (#1139).</param>
+/// <param name="ColoniaId">Con un punto que no cae en ninguna colonia puede faltar: queda por definir (#1139).</param>
 /// <param name="Domicilio">Calle y número. Con <c>calle_id</c>, la calle es la del catálogo; sin ella, es una referencia.</param>
 /// <param name="CalleId">#506: calle del catálogo del mapa (<c>GET /calles/cercanas</c>).</param>
 /// <param name="EntreCalles">#506: hasta dos calles del catálogo entre las que está el terreno.</param>
-public sealed record SolicitudAlta(string TipoPredio, string SuperficieM2, long? ColoniaId, string Domicilio, double[]? Punto = null, string? Terreno = null, long? CalleId = null, long[]? EntreCalles = null)
+/// <param name="NumeroExterior">#1173: el número de <c>domicilio</c>, aparte; al autorizar queda en la ficha del predio. Sin número, falta.</param>
+public sealed record SolicitudAlta(string TipoPredio, string? SuperficieM2, long? ColoniaId, string Domicilio, double[]? Punto = null, string? Terreno = null, long? CalleId = null, long[]? EntreCalles = null, string? NumeroExterior = null)
 {
     public DatosAlta Datos() => new(
         TipoPredio,
-        decimal.TryParse(SuperficieM2, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var s)
+        string.IsNullOrWhiteSpace(SuperficieM2) ? null : decimal.TryParse(SuperficieM2, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var s)
             ? s
             : throw new Validacion("superficie_m2", "El dato no tiene el formato esperado"),
         ColoniaId,
@@ -24,7 +26,8 @@ public sealed record SolicitudAlta(string TipoPredio, string SuperficieM2, long?
         Punto,
         Terreno,
         CalleId,
-        EntreCalles);
+        EntreCalles,
+        string.IsNullOrWhiteSpace(NumeroExterior) ? null : NumeroExterior.Trim());
 }
 
 /// <param name="Tipo"><c>fusion</c>, <c>subdivision</c> o <c>baja</c>.</param>
@@ -37,7 +40,12 @@ public sealed record SolicitudMovimiento(string Tipo, Guid[] Predios, string? Ca
 public sealed record Trazo(double[][][] Poligonos, string? Version = null);
 
 /// <summary>Manzana propuesta para un lote que aún no tiene cobertura, con ambos trazos en WGS84.</summary>
-public sealed record SolicitudManzanaOt(long Objetivo, int Numero, double[][] Lote, double[][] Poligono, string Motivo);
+/// <param name="Region">Región <c>existente</c> (por omisión), <c>ampliar</c> o <c>nueva</c>. Para una nueva se toma la zona de Objetivo y se usa la manzana 001.</param>
+/// <param name="TipoZona">Obligatorio para una región nueva. Elige <c>urbana</c>, <c>suburbana</c> o <c>rural</c>.</param>
+/// <param name="NombreRegion">Nombre opcional de la región nueva, de hasta 120 caracteres.</param>
+public sealed record SolicitudManzanaOt(
+    long Objetivo, int Numero, double[][] Lote, double[][] Poligono, string Motivo,
+    string? Region = null, string? TipoZona = null, string? NombreRegion = null);
 
 /// <param name="Clave">Clave catastral de 22 dígitos (los espacios se ignoran).</param>
 /// <param name="Motivo"><c>compra</c> (o donación), <c>herencia</c> o <c>sentencia</c>; por omisión <c>compra</c>.</param>
@@ -63,6 +71,8 @@ internal static class TextoOrden
 {
     public static string Decimal(decimal d) => d.ToString(CultureInfo.InvariantCulture);
 
+    public static string? Decimal(decimal? d) => d?.ToString(CultureInfo.InvariantCulture);
+
     /// <summary>Uno o varios estados separados por coma; por omisión las abiertas.</summary>
     public static IReadOnlyList<EstadoOt> Estados(string? texto) =>
         [.. (texto ?? "abierta,en_trazo,por_autorizar").Split(',').Select(e =>
@@ -76,7 +86,7 @@ public sealed record ValidacionLote(bool Valida, string AreaM2, bool DentroMunic
 /// <summary>RF-EDI-03 / RF-MOV-04: cómo valida el trazo completo.</summary>
 /// <param name="Valida">Sin problema: se puede guardar y enviar.</param>
 /// <param name="AreaM2">Suma de los lotes en m² (UTM 15N).</param>
-/// <param name="ReferenciaM2">Escritura (alta), suma de los predios (fusión) o predio madre (subdivisión).</param>
+/// <param name="ReferenciaM2">Escritura (alta; null si no se declaró), suma de los predios (fusión) o predio madre (subdivisión).</param>
 /// <param name="DentroMunicipio">Todos los lotes dentro del municipio.</param>
 /// <param name="Manzana">Manzana del primer lote.</param>
 /// <param name="SectorRural">Número previsto para un alta rural sin manzana. Se asigna al autorizar.</param>
@@ -87,7 +97,7 @@ public sealed record ValidacionLote(bool Valida, string AreaM2, bool DentroMunic
 public sealed record ValidacionTrazoDto(
     bool Valida,
     string AreaM2,
-    string ReferenciaM2,
+    string? ReferenciaM2,
     bool DentroMunicipio,
     string? Manzana,
     string? SectorRural,
@@ -136,7 +146,7 @@ public sealed record ResumenOrden(
 /// <summary>Predio de la orden con su papel.</summary>
 /// <param name="Rol"><c>origen</c> (cambia o se da de baja) o <c>resultado</c> (queda).</param>
 /// <param name="Contorno">Geometría vigente: anillos <c>[lng, lat]</c>, uno por parte.</param>
-public sealed record PredioOrden(Guid Uuid, string Rol, string? Clave, string Estado, string SuperficieM2, IReadOnlyList<double[][]> Contorno);
+public sealed record PredioOrden(Guid Uuid, string Rol, string? Clave, string Estado, string? SuperficieM2, IReadOnlyList<double[][]> Contorno);
 
 public sealed record ZonaOrden(string? Actual, string Propuesta, string Motivo);
 
@@ -229,7 +239,7 @@ public sealed record DetalleOrden(
     /// <summary>Con la orden en trazo, lo que falta en el trámite (visita, captura) para poder enviarla; <c>null</c> si nada.</summary>
     public string? FaltaParaEnviar { get; init; }
 
-    /// <summary>Alta sin visita programada: por qué todavía no se puede trazar (#1054); <c>null</c> si ya se puede.</summary>
+    /// <summary>Alta sin visita procedente: por qué todavía no se puede trazar (#1054); <c>null</c> si ya se puede.</summary>
     public string? FaltaParaTrazar { get; init; }
 
     /// <summary>Cambio de propietario: motivo, quién transmite, quién recibe y los dueños vigentes (#1063).</summary>

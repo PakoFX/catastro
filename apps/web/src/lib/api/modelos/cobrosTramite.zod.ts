@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.6.0
+ * OpenAPI spec version: 1.7.0
  */
 import * as zod from 'zod';
 
@@ -14,7 +14,8 @@ export const CobrosTramite = zod.object({
   "tarifas": zod.array(zod.object({
   "tarifa_id": zod.int(),
   "concepto": zod.string(),
-  "monto": zod.string().describe('Importe de una unidad.')
+  "monto": zod.string().describe('Importe de una unidad; en lo que se propone con importe (#1119), el precio de referencia.'),
+  "por_unidad": zod.boolean().describe('Se cobra por bloque de superficie: se propone con cantidad. Si no, con importe en pesos (#1119).')
 })),
   "propuesta": zod.union([zod.null(),zod.object({
   "estado": zod.string().describe('`por_autorizar`, `pendiente`, `pagada`, `expirada` o `cancelada` (devuelta o rechazada).'),
@@ -33,7 +34,7 @@ export const CobrosTramite = zod.object({
   "observaciones": zod.string().nullish().describe('Motivo del Director si la devolvió o rechazó.')
 })]).optional(),
   "sugerencia": zod.union([zod.null(),zod.object({
-  "superficie_declarada_m2": zod.string(),
+  "superficie_declarada_m2": zod.string().nullish().describe('Null si en el alta no se declaró (#1139).'),
   "renglones": zod.array(zod.object({
   "tarifa_id": zod.int(),
   "cantidad": zod.int().min(1),

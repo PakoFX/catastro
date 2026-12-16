@@ -318,20 +318,6 @@ public static class ServicioAdministracion
         await tx.Confirmar(ct);
     }
 
-    /// <summary>RF-46: quita la e.firma registrada para que el personal la vuelva a enrolar.</summary>
-    public static async Task ReiniciarEfirma<TTx>(IAlmacen<TTx> a, Contexto ctx, UsuarioId id, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoAdministracion, IRepoSesiones
-    {
-        ArgumentNullException.ThrowIfNull(a);
-        await using var tx = await a.Iniciar(ctx, ct);
-        var o = await tx.ObjetivoAdmin(id, ct) ?? throw new NoEncontrado("usuario");
-        ReglasAdministracion.ValidarReinicioEfirma(o);
-        await tx.QuitarEfirmaUsuario(id, ct);
-        await tx.RevocarSesionesDeUsuario(id, ct);
-        await tx.RegistrarEventoBitacora("REINICIAR_EFIRMA", Usuario, Id(id), "{}", ct);
-        await tx.Confirmar(ct);
-    }
-
     /// <summary>
     /// #703 (RF-43): la llave con la que un Director firma. La privada queda en un archivo de la carpeta de llaves del
     /// servidor y nunca entra a la base; aquí se registra la pública.

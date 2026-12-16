@@ -164,8 +164,11 @@ public sealed record Concepto(long TarifaId, string Descripcion, Dinero Monto, s
 /// <summary>Componentes monetarios del padrón en el momento en que se seleccionó el bimestre.</summary>
 public sealed record DesglosePredial(decimal ImporteBase, decimal Recargos, decimal Descuentos, decimal AbonosAnteriores);
 
-/// <summary>Un renglón que propone el Gestor: tarifa vigente del tipo de trámite y cuántas veces se cobra.</summary>
-public sealed record RenglonCobro(long TarifaId, int Cantidad);
+/// <summary>
+/// Un renglón que propone el Gestor: tarifa vigente del tipo de trámite y cuántas veces se cobra o, desde #1119, el
+/// importe en pesos que escribe el Gestor (con cantidad 1). Lo que se cobra por bloque de superficie sigue con cantidad.
+/// </summary>
+public sealed record RenglonCobro(long TarifaId, int Cantidad, Dinero? Importe = null);
 
 /// <summary>La orden más reciente de un movimiento, como la ven el Gestor y el Director (RF-COB-01).</summary>
 public sealed record PropuestaCobro(OrdenPago Orden, UsuarioId? Autor, string? Observaciones, IReadOnlyList<Concepto> Conceptos);
@@ -181,6 +184,12 @@ public enum DecisionCobro
 public static class Cobro
 {
     public const int CantidadMaximaRenglon = 1000;
+
+    /// <summary>#1119: tope del importe que escribe el Gestor en un renglón.</summary>
+    public static readonly Dinero ImporteMaximoRenglon = Dinero.Nuevo(999_999.99m);
+
+    /// <summary>#1119: lo que se cobra por bloque de superficie se propone con cantidad; lo demás, con importe.</summary>
+    public static bool PorUnidad(Concepto tarifa) => tarifa?.BloqueM2 is not null;
 
     /// <summary>Movimientos cuyos cobros propone el Gestor y autoriza el Director antes de trabajar.</summary>
     public static bool SeProponen(TipoTramite t) => t is TipoTramite.Alta or TipoTramite.Fusion or TipoTramite.Subdivision;
@@ -200,6 +209,15 @@ public static class Cobro
         return [.. pedidos.Select(p =>
         {
             var t = tarifas.FirstOrDefault(x => x.TarifaId == p.TarifaId) ?? throw new Validacion("renglones", "Hay un concepto que no es de este trámite");
+            if (p.Importe is { } importe)
+            {
+                // #1119: el Gestor escribe cuánto se cobra; el Director lo revisa al autorizar (ADR-0007).
+                return PorUnidad(t) ? throw new Validacion("renglones", $"«{t.Descripcion}» se cobra por bloque: escribe la cantidad")
+                    : p.Cantidad != 1 ? throw new Validacion("renglones", "Escribe el importe o la cantidad, no los dos")
+                    : importe == Dinero.Cero ? throw new Validacion("renglones", "El importe debe ser mayor que $0.00")
+                    : importe.CompareTo(ImporteMaximoRenglon) > 0 ? throw new Validacion("renglones", "El importe máximo de un concepto es $999,999.99")
+                    : t with { Monto = importe };
+            }
             return p.Cantidad is < 1 or > CantidadMaximaRenglon
                 ? throw new Validacion("renglones", $"La cantidad va de 1 a {CantidadMaximaRenglon}")
                 : t with { Monto = t.Monto.Multiplicar(p.Cantidad), Descripcion = p.Cantidad == 1 ? t.Descripcion : $"{t.Descripcion} × {p.Cantidad}" };

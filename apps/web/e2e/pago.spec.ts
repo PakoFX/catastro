@@ -690,7 +690,7 @@ test('RF-PAG-09 · predial muestra sus propios pasos y en confirmación lleva a 
   const aviso = page.locator('[data-slot="pago-confirmado"]')
   await expect(aviso).toContainText('Pago confirmado')
   await expect(aviso).toContainText('Tu pago quedó aplicado al adeudo predial.')
-  await expect(aviso.getByRole('link', { name: 'Ir a Mis recibos' })).toHaveAttribute('href', '/recibos')
+  await expect(aviso.getByRole('link', { name: 'Ir a Pagos del predial' })).toHaveAttribute('href', '/recibos')
   await expect(page.getByRole('link', { name: 'Descargar recibo oficial (PDF)' })).toHaveAttribute('href', `/api/v1/tramites/${FOLIO}/recibos/${reciboConfirmado.folio}/pdf`)
   await expect(page.getByRole('link', { name: 'Ver avance del trámite' })).toHaveCount(0)
 })

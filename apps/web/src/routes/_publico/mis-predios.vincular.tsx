@@ -3,6 +3,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { toast } from 'sonner'
 
 import { RequiereIdentidad } from '@/components/acceso/IdentidadPrimero'
+import { useRegresar } from '@/components/datos/EnlaceRegreso'
 import { FormularioVincular } from '@/components/predios/FormularioVincular'
 import { PaginaAccionPredio } from '@/components/predios/PaginaAccionPredio'
 import { getMiIdentidadQueryKey, getMiIdentidadQueryOptions } from '@/lib/api/endpoints/cuentas/cuentas'
@@ -21,6 +22,7 @@ export const Route = createFileRoute('/_publico/mis-predios/vincular')({
 
 function PaginaVincular() {
   const navegar = Route.useNavigate()
+  const regresar = useRegresar()
   const queryClient = useQueryClient()
   const { sesion } = Route.useRouteContext()
   // #855: con la identidad probada, los predios del padrón a su nombre ya aparecen solos.
@@ -42,7 +44,7 @@ function PaginaVincular() {
       <FormularioVincular identificadorPropio={sesion.rol === 'CIU' ? identidad?.datos?.curp || identidad?.datos?.rfc : undefined} ajenos={sesion.rol === 'MOR'}
         onVinculado={vinculado}
         onEnviada={() => navegar({ to: '/mis-predios' })}
-        onCancelar={() => navegar({ to: '/mis-predios' })} />
+        onCancelar={() => regresar(() => navegar({ to: '/mis-predios' }))} />
     </PaginaAccionPredio>
   )
 }

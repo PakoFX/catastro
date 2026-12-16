@@ -47,7 +47,7 @@ for (const ancho of [360, 1280]) {
     await simularApi(page)
     await page.goto('/mis-predios')
     await page.getByText('Agregar predios', { exact: true }).click()
-    const botones = ['Agregar solicitud de predio', 'Alta a nombre de otro', 'Vincular predio']
+    const botones = ['Alta de predio', 'Alta a nombre de otro', 'Vincular predio']
     for (const nombre of botones) {
       // Alta y vincular abren su pantalla (enlaces); el alta a nombre de otro sigue siendo un diálogo.
       const boton = page.getByRole(nombre === 'Alta a nombre de otro' ? 'button' : 'link', { name: nombre, exact: true })
@@ -71,7 +71,7 @@ test('#773 · a 360 px el encabezado del ciudadano ocupa dos renglones y conserv
   await page.goto('/')
   const encabezado = page.getByRole('banner')
   const menu = encabezado.getByRole('navigation', { name: 'Principal' })
-  await expect(menu.getByRole('link')).toHaveText(['Inicio', 'Verificar documento', 'Mis predios', 'Mis trámites', 'Mis recibos', 'Mi identidad'])
+  await expect(menu.getByRole('link')).toHaveText(['Inicio', 'Verificar documento', 'Mis predios', 'Mis trámites', 'Pagos del predial', 'Mi identidad'])
   const cerrar = encabezado.getByRole('button', { name: 'Cerrar sesión' })
   await expect(cerrar).toBeVisible()
   await expect(encabezado.getByText(moral.nombre, { exact: true })).toBeVisible()

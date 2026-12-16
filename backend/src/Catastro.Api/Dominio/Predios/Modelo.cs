@@ -16,6 +16,8 @@ internal static class Texto
 {
     /// <summary>Decimal de la BD como texto con su escala (como <c>rust_decimal</c> con <c>serde-with-str</c>).</summary>
     public static string Decimal(decimal d) => d.ToString(CultureInfo.InvariantCulture);
+
+    public static string? Decimal(decimal? d) => d?.ToString(CultureInfo.InvariantCulture);
 }
 
 /// <summary>Fila de «mis predios».</summary>
@@ -24,38 +26,42 @@ internal static class Texto
 /// seguimiento, instrumento notarial o vínculo.</param>
 /// <param name="MovimientoFolio">Folio de la fusión, subdivisión, baja o cambio de propietario en curso: mientras siga abierto no
 /// se pide cédula ni constancia, y si es fusión, subdivisión o baja tampoco otro movimiento (#641, #1072).</param>
-/// <param name="MovimientoTipo">Tipo de ese movimiento: <c>fusion</c>, <c>subdivision</c>, <c>baja</c> o <c>cambio_propietario</c>.</param>
+/// <param name="MovimientoTipo">Tipo de ese movimiento: <c>alta</c>, <c>fusion</c>, <c>subdivision</c>, <c>baja</c> o
+/// <c>cambio_propietario</c>; este último sin folio si lo pidió otra persona (#1135).</param>
+/// <param name="Impedimento">Por qué no se inicia ningún trámite: <c>alta</c> (sin autorizar) o <c>sin_dueno</c> (#1135).</param>
 public sealed record MiPredio(
     Guid Uuid,
     string? Clave,
     string? Colonia,
     string? CalleFrente,
     string? NumeroPostal,
-    string SuperficieM2,
+    string? SuperficieM2,
     string Estado,
     bool AlCorriente,
     string? CedulaFolio,
     DateOnly? CedulaVence,
     bool Propio,
     string? MovimientoFolio,
-    string? MovimientoTipo)
+    string? MovimientoTipo,
+    string? Impedimento)
 {
     public static MiPredio De(PredioMio p)
     {
         ArgumentNullException.ThrowIfNull(p);
         return new(p.Uuid, p.Clave?.Valor, p.Colonia, p.CalleFrente, p.NumeroPostal, Texto.Decimal(p.SuperficieM2),
-            EnumBd.Texto(p.Estado), p.AlCorriente, p.CedulaFolio, p.CedulaVence, p.Propio, p.MovimientoFolio, p.MovimientoTipo);
+            EnumBd.Texto(p.Estado), p.AlCorriente, p.CedulaFolio, p.CedulaVence, p.Propio, p.MovimientoFolio, p.MovimientoTipo, p.Impedimento);
     }
 }
 
 /// <summary>Ficha del predio para el panel lateral del mapa.</summary>
 /// <param name="Exento">Exento de pago (dominio público, ejido, institución).</param>
-/// <param name="SuperficieM2">Superficie legal (documento).</param>
+/// <param name="SuperficieM2">Superficie legal (documento); null si el alta en trámite no la declaró (#1139).</param>
 /// <param name="SuperficieCalcM2">Superficie calculada en UTM 15N.</param>
 /// <param name="ValorAutorizado">Sin valor autorizado la cédula sale con valor provisional (RF-TRA-06).</param>
 /// <param name="Titular">Titular de mayor porción + «y copropietario(s)» (RF-VIN-04).</param>
 /// <param name="CedulaFolio">Folio de la cédula catastral vigente, si la hay.</param>
 /// <param name="CedulaVence">Fin de la vigencia de esa cédula.</param>
+/// <param name="NombreRegion">Nombre de la región catastral (la AGEB de INEGI, p. ej. «AGEB 019-0»), si lo tiene.</param>
 public sealed record FichaPredioDto(
     Guid Uuid,
     string? Clave,
@@ -64,7 +70,7 @@ public sealed record FichaPredioDto(
     string Uso,
     string TipoRegistro,
     bool Exento,
-    string SuperficieM2,
+    string? SuperficieM2,
     string? SuperficieCalcM2,
     string? Zona,
     string? Region,
@@ -79,7 +85,8 @@ public sealed record FichaPredioDto(
     Dinero SaldoPredial,
     bool AlCorriente,
     string? CedulaFolio,
-    DateOnly? CedulaVence)
+    DateOnly? CedulaVence,
+    string? NombreRegion = null)
 {
     public static FichaPredioDto De(FichaPredio f)
     {
@@ -88,7 +95,7 @@ public sealed record FichaPredioDto(
             EnumBd.Texto(f.TipoRegistro), f.TipoRegistro.EsExento(), Texto.Decimal(f.SuperficieM2),
             f.SuperficieCalcM2 is { } s ? Texto.Decimal(s) : null, f.Zona, f.Region, f.Manzana, f.Colonia,
             f.CodigoPostal, f.CalleFrente, f.NumeroPostal, f.ValorSueloM2, f.ValorAutorizado, f.Titular,
-            f.SaldoPredial, f.AlCorriente, f.CedulaFolio, f.CedulaVence);
+            f.SaldoPredial, f.AlCorriente, f.CedulaFolio, f.CedulaVence, f.NombreRegion);
     }
 }
 

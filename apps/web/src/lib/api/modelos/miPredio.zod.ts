@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.6.0
+ * OpenAPI spec version: 1.7.0
  */
 import * as zod from 'zod';
 
@@ -15,11 +15,12 @@ export const MiPredio = zod.object({
   "clave": zod.string().nullish(),
   "colonia": zod.string().nullish(),
   "estado": zod.string(),
-  "movimiento_folio": zod.string().nullish().describe('Folio de la fusión, subdivisión, baja o cambio de propietario en curso: mientras siga abierto no se pide cédula ni constancia, y si es fusión, subdivisión o baja tampoco otro movimiento.'),
-  "movimiento_tipo": zod.union([zod.literal('fusion'),zod.literal('subdivision'),zod.literal('baja'),zod.literal('cambio_propietario'),zod.literal(null)]).nullish().describe('Tipo del movimiento en curso de `movimiento_folio`; `null` si no hay.'),
+  "impedimento": zod.union([zod.literal('alta'),zod.literal('sin_dueno'),zod.literal(null)]).nullish().describe('Por qué no se inicia ningún trámite del predio: su alta no se ha autorizado (`alta`) o no tiene dueño en el padrón (`sin_dueno`); `null` si los admite.'),
+  "movimiento_folio": zod.string().nullish().describe('Folio del alta, fusión, subdivisión, baja o cambio de propietario en curso que pidió quien consulta: mientras siga abierto no se pide cédula, constancia ni otro movimiento.'),
+  "movimiento_tipo": zod.union([zod.literal('alta'),zod.literal('fusion'),zod.literal('subdivision'),zod.literal('baja'),zod.literal('cambio_propietario'),zod.literal(null)]).nullish().describe('Tipo del movimiento en curso; `null` si no hay. Con `movimiento_folio` en `null`, es un cambio de propietario que pidió otra persona: solo frena los movimientos.'),
   "numero_postal": zod.string().nullish(),
   "propio": zod.boolean().describe('Quien consulta es dueño vigente. Solo el dueño abre fusión, subdivisión o baja; el resto lo ve por seguimiento, instrumento notarial o vínculo.'),
-  "superficie_m2": zod.string(),
+  "superficie_m2": zod.string().nullish().describe('Null si en el alta no se declaró (#1139).'),
   "uuid": zod.uuid()
 }).describe('Fila de «mis predios».')
 

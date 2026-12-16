@@ -219,7 +219,7 @@ public enum RolOt
     Resultado,
 }
 
-/// <param name="SuperficieM2">Calculada (UTM 15N) si ya tiene geometría; la de la escritura si no.</param>
+/// <param name="SuperficieM2">Calculada (UTM 15N) si ya tiene geometría; la de la escritura si no; null si no se declaró (#1139).</param>
 /// <param name="Contorno">Geometría vigente: anillos <c>[lng, lat]</c> sin vértice de cierre, uno por parte.</param>
 /// <param name="Lotes">Borrador del editor: un polígono por lote.</param>
 public sealed record PredioOt(
@@ -228,7 +228,7 @@ public sealed record PredioOt(
     RolOt Rol,
     string? Clave,
     string Estado,
-    decimal SuperficieM2,
+    decimal? SuperficieM2,
     IReadOnlyList<double[][]> Contorno,
     IReadOnlyList<double[][]> Lotes);
 
@@ -310,9 +310,12 @@ public sealed record DetalleOt(
     /// <summary>Los predios de la propia OT no cuentan como traslape (la madre, los que se fusionan).</summary>
     public IReadOnlyList<PredioId> Excluir() => [.. Predios.Select(p => p.PredioId)];
 
-    /// <summary>Contra qué se compara el área trazada: la escritura (alta), la suma de los que se fusionan o la madre.</summary>
-    public decimal SuperficieReferencia() =>
-        Predios.Where(p => TipoTramite != TipoTramite.Subdivision || p.Rol == RolOt.Origen).Sum(p => p.SuperficieM2);
+    /// <summary>Contra qué se compara el área trazada: la escritura (alta), la suma de los que se fusionan o la madre. Null: no se declaró (#1139).</summary>
+    public decimal? SuperficieReferencia()
+    {
+        var medidas = Predios.Where(p => TipoTramite != TipoTramite.Subdivision || p.Rol == RolOt.Origen).Select(p => p.SuperficieM2).ToArray();
+        return Array.Exists(medidas, m => m is null) ? null : medidas.Sum();
+    }
 }
 
 /// <summary>La visita más reciente de un trámite (RF-CAS-03).</summary>
@@ -333,7 +336,7 @@ public sealed record DiferenciaUnion(decimal FaltaM2, decimal SobraM2);
 public sealed record ValidacionOt(
     IReadOnlyList<ValidacionTrazo> Lotes,
     decimal AreaM2,
-    decimal ReferenciaM2,
+    decimal? ReferenciaM2,
     bool? DentroOrigen,
     bool? Cuadra,
     string? Problema)
@@ -355,9 +358,14 @@ public static class ReglasOrdenes
         _ => null,
     };
 
-    /// <summary>#1054: el plano del alta se traza con la visita ya programada (<c>null</c> = puede trazarse).</summary>
-    public static string? MotivoSinCita(EstadoVisita visita) =>
-        visita == EstadoVisita.SinVisita ? "Primero programa la visita al predio; después podrás trazar" : null;
+    /// <summary>#1054: el plano del alta se traza con lo visto en campo, después de una visita procedente (<c>null</c> = puede trazarse).</summary>
+    public static string? MotivoParaTrazar(EstadoVisita visita) => visita switch
+    {
+        EstadoVisita.SinVisita => "Primero programa la visita al predio y registra su resultado; después podrás trazar",
+        EstadoVisita.Pendiente => "Primero registra el resultado de la visita al predio; después podrás trazar",
+        EstadoVisita.Improcedente => "La visita al predio resultó improcedente: programa otra; cuando proceda podrás trazar",
+        _ => null,
+    };
 
     /// <summary>Tolerancia para cuadrar superficies: 0.5 % de la referencia, y al menos 1 m².</summary>
     public static decimal Tolerancia(decimal referenciaM2) => Math.Max(referenciaM2 * 0.005m, 1m);
@@ -368,11 +376,13 @@ public static class ReglasOrdenes
     /// <paramref name="union"/>: en la fusión (RF-MOV-03, EVE-3), cuánto se aparta el trazo de la unión de los predios.
     /// <paramref name="huecoM2"/>: en la subdivisión (#1067), lo que la unión de los lotes deja sin cubrir de la madre.
     /// </summary>
-    public static ValidacionOt Evaluar(TipoTramite tipo, IReadOnlyList<ValidacionTrazo> lotes, bool encimados, bool? dentroOrigen, decimal referenciaM2, DiferenciaUnion? union = null, decimal? huecoM2 = null)
+    public static ValidacionOt Evaluar(TipoTramite tipo, IReadOnlyList<ValidacionTrazo> lotes, bool encimados, bool? dentroOrigen, decimal? referencia, DiferenciaUnion? union = null, decimal? huecoM2 = null)
     {
         ArgumentNullException.ThrowIfNull(lotes);
         var area = lotes.Sum(l => l.AreaM2);
         var subdivision = tipo == TipoTramite.Subdivision;
+        // Solo un alta puede no tener referencia, y ahí no se compara nada contra ella.
+        var referenciaM2 = referencia ?? 0m;
         var tolerancia = Tolerancia(referenciaM2);
         bool? cuadra = subdivision ? Math.Abs(area - referenciaM2) <= tolerancia : null;
         var fusion = tipo == TipoTramite.Fusion ? union : null;
@@ -398,7 +408,7 @@ public static class ReglasOrdenes
                 CultureInfo.InvariantCulture,
                 $"La suma de los lotes ({Math.Round(area, 2)} m²) no cuadra con el predio madre ({Math.Round(referenciaM2, 2)} m²)")
             : null;
-        return new ValidacionOt(lotes, area, referenciaM2, dentroOrigen, cuadra, problema);
+        return new ValidacionOt(lotes, area, referencia, dentroOrigen, cuadra, problema);
     }
 }
 
@@ -431,8 +441,14 @@ public sealed record UbicacionClave(long ManzanaId, string Zona, string Region, 
 /// </summary>
 public interface IRepoOrdenes
 {
+    /// <summary>#1130: folio del alta abierta de quien consulta con los mismos datos del predio, o <c>null</c>.</summary>
+    Task<string?> AltaIgualAbierta(UsuarioId usuario, string tipoPredio, decimal? superficieM2, long? colonia, string domicilio, double[]? punto, CancellationToken ct = default);
+
     /// <summary>RF-MOV-01: predio en trámite (sin geometría ni clave) que solo ve quien lo pide.</summary>
-    Task<PredioId> CrearPredioEnTramite(string tipoPredio, decimal superficieM2, long? colonia, string domicilio, double[]? punto, string? terreno, long? calle, long[]? entreCalles, CancellationToken ct = default);
+    Task<PredioId> CrearPredioEnTramite(string tipoPredio, decimal? superficieM2, long? colonia, string domicilio, double[]? punto, string? terreno, long? calle, long[]? entreCalles, string? numeroExterior, CancellationToken ct = default);
+
+    /// <summary>#1139: si el punto está en el municipio (límite de INEGI, con 50 m de tolerancia).</summary>
+    Task<bool> EnMunicipio(double lng, double lat, CancellationToken ct = default);
 
     /// <summary>
     /// RF-MOV-01: la colonia del punto que marcó el ciudadano: la que lo contiene o, en un hueco entre colonias, la que
@@ -456,8 +472,12 @@ public interface IRepoOrdenes
     /// </summary>
     Task<DiferenciaUnion> DiferenciaConUnion(IReadOnlyList<PredioId> predios, string geojson, CancellationToken ct = default);
 
-    /// <summary>RF-MOV-08 (EVE-4): cómo quedó la visita más reciente del trámite.</summary>
+    /// <summary>RF-MOV-08 (EVE-4): cómo quedó la visita más reciente del trámite (por su fecha, #1055).</summary>
     Task<EstadoVisita> UltimaVisita(TramiteId tramite, CancellationToken ct = default);
+
+    /// <summary>#628 / #1055: el último resultado registrado (por la fecha de la visita) fue «no procede». Una visita
+    /// pendiente programada después no lo borra: hace falta que otra visita proceda.</summary>
+    Task<bool> UltimoResultadoImprocedente(TramiteId tramite, CancellationToken ct = default);
 
     /// <summary>RF-MOV-03/04/05: por qué no procede el movimiento sobre estos predios (<c>null</c> = procede).</summary>
     Task<string?> MotivoNoMovimiento(TipoTramite tipo, IReadOnlyList<PredioId> predios, CancellationToken ct = default);
@@ -504,5 +524,11 @@ public interface IRepoOrdenes
     Task AplicarZona(TramiteId tramite, PredioId predio, TipoZona zona, string causa, CancellationToken ct = default);
 
     /// <summary>RF-MOV-05: baja sin borrar nada; cierra la propiedad vigente y deja la ficha.</summary>
+    /// <summary>
+    /// #1158, #1168: el predio del alta o de la fusión y los lotes de la subdivisión reciben su predial del año, desde el bimestre en curso.
+    /// Lo que el predio ya tenía no cambia.
+    /// </summary>
+    Task GenerarPredial(TramiteId tramite, CancellationToken ct = default);
+
     Task DarDeBajaPredio(TramiteId tramite, PredioId predio, string causa, CancellationToken ct = default);
 }

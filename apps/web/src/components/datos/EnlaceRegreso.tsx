@@ -9,10 +9,16 @@ export const EnlaceRegreso = createLink(function Enlace({
   className,
   onClick,
   textoRegreso = 'Regresar',
+  usarHistorial = true,
   ...props
-}: ComponentProps<'a'> & { /** Lo que dice cuando regresa con el historial; sin él, «Regresar». */ textoRegreso?: string }) {
+}: ComponentProps<'a'> & {
+  /** Lo que dice cuando regresa con el historial; sin él, «Regresar». */
+  textoRegreso?: string
+  /** En false va siempre a `to`, aunque haya historial (p. ej. «Regresar al trámite»). */
+  usarHistorial?: boolean
+}) {
   const { history } = useRouter()
-  const puedeRegresar = useCanGoBack()
+  const puedeRegresar = useCanGoBack() && usarHistorial
 
   return (
     <a
@@ -34,3 +40,13 @@ export const EnlaceRegreso = createLink(function Enlace({
     </a>
   )
 })
+
+/**
+ * #1128: «Cancelar» de un formulario hace lo mismo que el enlace de regreso: vuelve a la página anterior; abierto
+ * directo, hace `abiertoDirecto`.
+ */
+export function useRegresar() {
+  const router = useRouter()
+  const puedeRegresar = useCanGoBack()
+  return (abiertoDirecto: () => void) => (puedeRegresar ? router.history.back() : abiertoDirecto())
+}

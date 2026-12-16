@@ -14,6 +14,15 @@ public static class ServicioTramites
 {
     private static Conflicto CambioMientras() => new("El trámite cambió mientras tanto; vuelve a cargarlo");
 
+    /// <summary>#1135: el predio sobre el que se pide un trámite. Si aún no está a nombre de nadie, 409 con el motivo.</summary>
+    public static async Task<PredioParaTramite> ExigirPredioParaTramite(this IRepoTramites tx, Guid predio, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(tx);
+        return await tx.ImpedimentoPredio(predio, ct) is { } impedimento
+            ? throw new Conflicto(ImpedimentosPredio.Motivo(impedimento))
+            : await tx.PredioParaTramite(predio, ct) ?? throw new NoEncontrado("predio");
+    }
+
     /// <summary>
     /// RF-TRA-01/02/04: cédula o no adeudo sobre un predio que el actor ve (RLS), a nombre del titular
     /// principal, con fecha límite a 15 días hábiles.
@@ -32,7 +41,7 @@ public static class ServicioTramites
         await using var tx = await almacen.Iniciar(ctx, ct);
         // RF-CTA-16: antes que buscar el predio, que la RLS oculta a la cuenta sin validar (sería un 404 sin motivo).
         await tx.ExigirIdentidad(actor, ct);
-        var p = await tx.PredioParaTramite(predio, ct) ?? throw new NoEncontrado("predio");
+        var p = await tx.ExigirPredioParaTramite(predio, ct);
         await tx.BloquearPredio($"predio:{p.PredioId.Valor}", ct);
         if (await tx.TramiteAbierto(p.PredioId, tipo, ct) is { } folioAbierto)
         {
@@ -723,7 +732,7 @@ public static class ServicioTramites
             return $"El trámite está en «{t.Estado.Texto()}»; no se envía a firma";
         }
         // #628: con una visita que no procedió, la cédula no va a firma.
-        if (tx is Infra.Postgres.PgTx visita && await visita.UltimaVisita(t.Id, ct) == Core.Ordenes.EstadoVisita.Improcedente)
+        if (tx is Infra.Postgres.PgTx visita && await visita.UltimoResultadoImprocedente(t.Id, ct))
         {
             return Core.Ordenes.ReglasOrdenes.MotivoVisita(Core.Ordenes.EstadoVisita.Improcedente);
         }
@@ -779,6 +788,38 @@ public static class ServicioTramites
     /// RF-TRA-03: el PDF del acuse de recibo: (folio, bytes). RLS decide quién ve el trámite: un trámite ajeno
     /// es 404, igual que si no existiera; mientras el worker no lo emite, también 404.
     /// </summary>
+    /// <summary>#1140: en qué va el acuse del trámite (listo, preparando, fallido o sin acuse).</summary>
+    public static async Task<EstadoAcuse> ConsultarAcuse<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites, IRepoAcuses
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var t = await tx.TramiteVisible(folio, ct) ?? throw new NoEncontrado("trámite");
+        var estado = Acuses.Estado(await tx.AcuseDelTramite(t, ct), await tx.TrabajoAcuse(t, ct));
+        await tx.Confirmar(ct);
+        return estado;
+    }
+
+    /// <summary>
+    /// #1140: si el acuse falló, se encola otro intento (emitir es idempotente: nunca sale dos veces). En cualquier otro
+    /// estado no hace nada, así que repetirlo no llena la cola.
+    /// </summary>
+    public static async Task<EstadoAcuse> ReintentarAcuse<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites, IRepoAcuses, IColaTrabajo
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var t = await tx.TramiteVisible(folio, ct) ?? throw new NoEncontrado("trámite");
+        var estado = Acuses.Estado(await tx.AcuseDelTramite(t, ct), await tx.TrabajoAcuse(t, ct));
+        if (estado == EstadoAcuse.Fallido)
+        {
+            await tx.Encolar(new EmitirAcuse(t), null, ct);
+            estado = EstadoAcuse.Preparando;
+        }
+        await tx.Confirmar(ct);
+        return estado;
+    }
+
     public static async Task<(string Folio, byte[] Pdf)> PdfAcuse<TTx>(IAlmacen<TTx> almacen, IArchivos archivos, Contexto ctx, string folio, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoTramites, IRepoAcuses
     {

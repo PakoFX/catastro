@@ -166,6 +166,12 @@ test('La notificación ciudadana de observaciones abre el motivo del rechazo', a
   await dialogo.getByRole('link', { name: new RegExp(`Hay observaciones · ${FOLIO}`) }).click()
   await expect(page).toHaveURL(`/mis-tramites/${FOLIO}`)
   await expect(page.getByText('La identificación está borrosa.')).toBeVisible()
+  // #1121: solo «Motivo:» en negritas y rojo; el texto del motivo, en el color normal.
+  const motivo = page.getByText('La identificación está borrosa.')
+  const etiqueta = motivo.locator('strong', { hasText: 'Motivo:' })
+  await expect(etiqueta).toHaveCSS('font-weight', '700')
+  const [colorTexto, colorEtiqueta] = await Promise.all([motivo.evaluate((e) => getComputedStyle(e).color), etiqueta.evaluate((e) => getComputedStyle(e).color)])
+  expect(colorTexto).not.toBe(colorEtiqueta)
   await expect(page.getByRole('button', { name: 'Subir versión corregida Identificación oficial' })).toBeVisible()
 })
 
@@ -459,4 +465,144 @@ test('#993 · RF-CAS-02 · en observaciones lo corregido no se envía solo: se c
   await enviar.click()
   await expect(page.getByText(`Trámite ${FOLIO} enviado a revisión`)).toBeVisible()
   await expect(enviar).toHaveCount(0)
+})
+
+// #1117: lo leído del ciudadano viene de la base: «Sin leer» arriba, «Leídas» abajo, se marca y desmarca sin abrirlo.
+test('#1117 · la campana del ciudadano separa lo leído y lo marca sin abrirlo', async ({ page }) => {
+  const OTRO = 'CAT-2026-000778'
+  const estados: Record<string, string> = { [FOLIO]: 'observaciones', [OTRO]: 'por_pagar' }
+  let leidos = [{ folio: FOLIO, estado: 'observaciones' }]
+  let todas: unknown = null
+  await simularApi(page, () => alta)
+  await page.route('**/api/v1/tramites/mios?**', (r) => {
+    const estado = new URL(r.request().url()).searchParams.get('estado')
+    const elementos = Object.entries(estados).filter(([, e]) => e === estado).map(([folio, e]) => ({ ...alta, folio, estado: e }))
+    return r.fulfill({ json: { elementos, total: elementos.length } })
+  })
+  await page.route('**/api/v1/avisos/leidos', (r) => {
+    if (r.request().method() === 'GET') return r.fulfill({ json: leidos })
+    todas = r.request().postDataJSON()
+    leidos = Object.entries(estados).map(([folio, estado]) => ({ folio, estado }))
+    return r.fulfill({ status: 204 })
+  })
+  await page.route('**/api/v1/tramites/*/avisos/leido', (r) => {
+    const folio = new URL(r.request().url()).pathname.split('/')[4]
+    leidos = leidos.filter((l) => l.folio !== folio)
+    if (r.request().method() === 'POST') leidos.push({ folio, estado: estados[folio] })
+    return r.fulfill({ status: 204 })
+  })
+  await page.goto('/mis-tramites')
+  await page.getByRole('button', { name: 'Notificaciones, hay trámites que necesitan tu atención' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Notificaciones' })
+  const sinLeer = dialogo.getByRole('region', { name: /^Sin leer/ })
+  const leidas = dialogo.getByRole('region', { name: /^Leídas/ })
+  await expect(sinLeer.getByRole('link')).toHaveText([new RegExp(`Ya puedes pagar · ${OTRO}`)])
+  await expect(leidas.getByRole('link')).toHaveText([new RegExp(`Hay observaciones · ${FOLIO}`)])
+
+  await sinLeer.getByRole('button', { name: `Marcar ${OTRO} como leída` }).click()
+  await expect(sinLeer).toHaveCount(0)
+  await expect(leidas.getByRole('link')).toHaveCount(2)
+  await expect(page.getByRole('button', { name: 'Notificaciones', exact: true })).toBeVisible()
+
+  await leidas.getByRole('button', { name: `Marcar ${FOLIO} como no leída` }).click()
+  await expect(sinLeer.getByRole('link')).toHaveText([new RegExp(`Hay observaciones · ${FOLIO}`)])
+
+  await dialogo.getByRole('button', { name: 'Marcar todas como leídas' }).click()
+  await expect(sinLeer).toHaveCount(0)
+  expect(todas).toEqual({ folios: [FOLIO] })
+})
+
+test('El detalle ciudadano muestra «Ver mi predio en el mapa» cuando el trámite en revisión tiene predio_uuid', async ({ page }) => {
+  const predioUuid = '01950000-0000-7000-8000-000000000001'
+  let predio: string | null = predioUuid
+  await simularApi(page, () => ({ ...enRevision({ puede: false, hasta: null, motivo: null }), predio_uuid: predio }))
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  const enlace = page.getByRole('link', { name: 'Ver mi predio en el mapa' })
+  await expect(enlace).toBeVisible()
+  await expect(enlace).toHaveAttribute('href', new RegExp(`/mis-predios\\?predio=${predioUuid}`))
+
+  predio = null
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Expediente' })).toBeVisible()
+  await expect(enlace).toHaveCount(0)
+})
+
+test('#921 · el expediente dice en qué paso va el trámite y qué sigue, en palabras sencillas', async ({ page }) => {
+  const eventos = [...alta.eventos, { de: 'por_pagar', a: 'pagado', motivo: null, creado_en: '2026-12-10T15:00:00Z', quien: 'Sistema' }]
+  await simularApi(page, () => ({ ...alta, estado: 'pagado', eventos }))
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  const pasos = page.getByRole('list', { name: 'Avance del trámite' })
+  await expect(pasos.locator('[aria-current="step"]')).toContainText('Visita y trazo')
+  const aviso = page.getByRole('status').filter({ hasText: 'Fecha límite de atención' })
+  await expect(aviso).toContainText('visitará tu terreno para medirlo')
+})
+
+test('#921 · rechazado, el motivo va arriba y ya no se muestra la fecha límite ni los pasos', async ({ page }) => {
+  const eventos = [...alta.eventos, { de: 'en_revision', a: 'rechazado', motivo: 'La escritura es de otro predio', creado_en: '2026-12-10T15:00:00Z', quien: 'Gestor de casos' }]
+  await simularApi(page, () => ({ ...alta, estado: 'rechazado', eventos, cancelacion: { puede: false, hasta: null, motivo: null } }))
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  const aviso = page.getByRole('status').filter({ hasText: 'El trámite no procede' })
+  await expect(aviso).toContainText('Motivo: La escritura es de otro predio')
+  await expect(aviso).not.toContainText('Fecha límite')
+  await expect(page.getByRole('list', { name: 'Avance del trámite' })).toHaveCount(0)
+})
+
+test('#921 · la campana avisa al ciudadano de la visita a su predio, igual que el correo, y al abrirla se da por leída', async ({ page }) => {
+  const pagada = { ...alta, estado: 'pagado' }
+  await simularApi(page, () => pagada)
+  const visita = { id: 4, programada: '2026-12-18T16:00:00Z', nota: null, procede: null, resultado: null, realizada_en: null }
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: { ...caso, visitas: [visita] } }))
+  await page.route('**/api/v1/tramites/mios?**', (r) => {
+    const elementos = new URL(r.request().url()).searchParams.get('estado') === 'pagado' ? [pagada] : []
+    return r.fulfill({ json: { elementos, total: elementos.length } })
+  })
+  await page.goto('/mis-tramites')
+  await page.getByRole('button', { name: 'Notificaciones, hay trámites que necesitan tu atención' }).click()
+  const aviso = page.getByRole('dialog', { name: 'Notificaciones' }).getByRole('link', { name: new RegExp(`Programamos una visita · ${FOLIO}`) })
+  await expect(aviso).toContainText('Personal de Catastro irá a tu predio el')
+  await aviso.click()
+  await expect(page).toHaveURL(`/mis-tramites/${FOLIO}`)
+  await expect(page.getByRole('button', { name: 'Notificaciones' })).toBeVisible()
+})
+
+test('#921 · vencido, lo que no se envió no se ve pendiente, y se puede pedir de nuevo', async ({ page }) => {
+  const eventos = [...alta.eventos, { de: 'observaciones', a: 'vencido', motivo: 'Venció el plazo', creado_en: '2026-12-30T15:00:00Z', quien: 'Sistema' }]
+  const documento = { id: 1, estado: 'pendiente', mime: 'application/pdf', bytes: 1200, subido_en: '2026-12-09T15:05:00Z' }
+  await simularApi(page, () => ({ ...alta, tipo: 'cedula', estado: 'vencido', eventos, cancelacion: { puede: false, hasta: null, motivo: null },
+    requisitos: [{ ...alta.requisitos[0], documento }, alta.requisitos[1]] }))
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: { ...ciudadano, permisos: [...ciudadano.permisos, 'pago:pagar:propios'] } }))
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  await expect(page.getByText('No se envió', { exact: true })).toBeVisible()
+  await expect(page.getByText('Listo · falta enviar')).toHaveCount(0)
+  await page.getByRole('link', { name: 'Pedirlo de nuevo' }).click()
+  await expect(page).toHaveURL('/servicios/cedula')
+})
+
+test('#921 · lo que venció sin pagarse no muestra un recuadro de recibos vacío', async ({ page }) => {
+  await simularApi(page, () => ({ ...alta, tipo: 'cedula', estado: 'vencido', cancelacion: { puede: false, hasta: null, motivo: null } }))
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: { ...ciudadano, permisos: [...ciudadano.permisos, 'pago:pagar:propios'] } }))
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  await expect(page.getByRole('heading', { name: 'Historial' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Recibos oficiales' })).toHaveCount(0)
+})
+
+// #1117: Kat pidió lo más reciente arriba: la campana del ciudadano no agrupa por tipo de aviso, va por fecha.
+test('#1117 · la campana del ciudadano pone arriba el trámite más reciente', async ({ page }) => {
+  const VIEJO = 'CAT-2026-000700'
+  const NUEVO = 'CAT-2026-000799'
+  const tramites = [
+    { ...alta, folio: VIEJO, estado: 'observaciones', fecha_solicitud: '2026-12-01T15:00:00Z' },
+    { ...alta, folio: NUEVO, estado: 'emitido', fecha_solicitud: '2026-12-15T15:00:00Z' },
+  ]
+  await simularApi(page, () => alta)
+  await page.route('**/api/v1/tramites/mios?**', (r) => {
+    const estado = new URL(r.request().url()).searchParams.get('estado')
+    const elementos = tramites.filter((t) => t.estado === estado)
+    return r.fulfill({ json: { elementos, total: elementos.length } })
+  })
+  await page.route('**/api/v1/avisos/leidos', (r) => r.fulfill({ json: [] }))
+  await page.goto('/mis-tramites')
+  await page.getByRole('button', { name: /^Notificaciones/ }).click()
+  const sinLeer = page.getByRole('dialog', { name: 'Notificaciones' }).getByRole('region', { name: /^Sin leer/ })
+  await expect(sinLeer.getByRole('link')).toHaveText([new RegExp(NUEVO), new RegExp(VIEJO)])
 })

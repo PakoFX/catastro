@@ -19,14 +19,14 @@ type Tono = 'exito' | 'aviso' | 'error' | 'info' | 'neutro' | 'exito-fuerte' | '
  */
 export const ESTADOS_TRAMITE: Record<string, { etiqueta: string; tono: Tono; ayuda: string }> = {
   recibido: { etiqueta: 'Recibido', tono: 'neutro', ayuda: 'Sube los documentos que se piden abajo.' },
-  en_revision: { etiqueta: 'En revisión', tono: 'info', ayuda: 'El Gestor revisa tu expediente y, si aplica, propone los cobros.' },
-  observaciones: { etiqueta: 'Con observaciones', tono: 'aviso-fuerte', ayuda: 'Corrige lo que se indica y vuelve a enviar.' },
-  por_pagar: { etiqueta: 'Por pagar', tono: 'aviso', ayuda: 'Falta el pago; nadie trabaja el trámite hasta que se confirme.' },
-  pagado: { etiqueta: 'Pagado', tono: 'exito', ayuda: 'Pago confirmado; sigue la revisión final y la firma.' },
+  en_revision: { etiqueta: 'En revisión', tono: 'info', ayuda: 'Un Gestor de Catastro revisa los documentos y, si el trámite se cobra, calcula cuánto se paga.' },
+  observaciones: { etiqueta: 'Con observaciones', tono: 'aviso-fuerte', ayuda: 'Hay documentos por corregir: abajo dice cuál y por qué. Sube el corregido y vuelve a enviarlo.' },
+  por_pagar: { etiqueta: 'Por pagar', tono: 'aviso', ayuda: 'Los documentos están aprobados y solo falta el pago. El trámite sigue en cuanto se confirme.' },
+  pagado: { etiqueta: 'Pagado', tono: 'exito', ayuda: 'El pago está confirmado; Catastro termina el trámite y Dirección lo firma.' },
   por_autorizar: { etiqueta: 'Por autorizar', tono: 'info-fuerte', ayuda: 'Dirección revisa y firma el documento.' },
   emitido: { etiqueta: 'Emitido', tono: 'exito-fuerte', ayuda: 'Tu documento está listo para descargar.' },
-  rechazado: { etiqueta: 'Rechazado', tono: 'error', ayuda: 'El trámite no procede; revisa el motivo.' },
-  vencido: { etiqueta: 'Vencido', tono: 'cerrado', ayuda: 'Se agotó el plazo.' },
+  rechazado: { etiqueta: 'Rechazado', tono: 'error', ayuda: 'El trámite no procede por el motivo que se indica.' },
+  vencido: { etiqueta: 'Vencido', tono: 'cerrado', ayuda: 'El plazo terminó sin que se completara; se puede pedir de nuevo.' },
   cancelado: { etiqueta: 'Cancelado', tono: 'cerrado', ayuda: 'Lo cancelaste.' },
 }
 
@@ -65,6 +65,68 @@ export const textoEspera = (dias: number) =>
 
 export const estadoTramite = (e: string) => ESTADOS_TRAMITE[e] ?? { etiqueta: e, tono: 'neutro' as const, ayuda: '' }
 
+const MOVIMIENTOS = ['alta', 'fusion', 'subdivision']
+const TE_AVISAMOS = 'No tienes que hacer nada; te avisaremos por correo.'
+
+/**
+ * #921: qué pasa ahora y qué le toca hacer a quien pidió el trámite, en palabras sencillas y según su tipo (pensado
+ * también para adultos mayores). Cada texto dice quién trabaja el trámite, si le toca hacer algo y cómo se va a enterar.
+ */
+export function ayudaSolicitante(tipo: string, estado: string): string {
+  const movimiento = MOVIMIENTOS.includes(tipo)
+  switch (estado) {
+    case 'en_revision':
+      return movimiento
+        ? 'Un Gestor de Catastro revisa tus documentos y calcula cuánto vas a pagar. Cuando termine, te avisaremos por correo para que pagues.'
+        : `Un Gestor de Catastro revisa tus documentos. ${TE_AVISAMOS} Si algo no está bien, el correo te dice qué corregir.`
+    case 'por_pagar':
+      return 'Tus documentos están aprobados. Solo falta pagar: abajo están el monto y las formas de pago. El trámite sigue en cuanto se confirme tu pago.'
+    case 'pagado':
+    case 'por_autorizar':
+    case 'en_controversia':
+      return queSigue(tipo, estado)
+    case 'emitido':
+      return terminado(tipo)
+    case 'cancelado':
+      return 'Cancelaste este trámite. Si lo necesitas, puedes pedirlo de nuevo.'
+    default:
+      return estadoTramite(estado).ayuda
+  }
+}
+
+function queSigue(tipo: string, estado: string) {
+  switch (tipo) {
+    case 'alta':
+      return estado === 'pagado'
+        ? 'Recibimos tu pago. Ahora personal de Catastro visitará tu terreno para medirlo; la fecha y la hora te llegan por correo y aparecen abajo, en «Datos del trámite». Después, la Dirección autoriza el plano.'
+        : `La Dirección de Catastro revisa el plano de tu terreno para registrarlo. ${TE_AVISAMOS}`
+    case 'fusion':
+    case 'subdivision':
+      return estado === 'pagado'
+        ? `Recibimos tu pago. Ahora Catastro dibuja en el mapa ${tipo === 'fusion' ? 'cómo queda el predio unido' : 'los lotes nuevos'} y después la Dirección lo autoriza. ${TE_AVISAMOS}`
+        : `La Dirección de Catastro revisa el plano para autorizarlo. ${TE_AVISAMOS}`
+    case 'cambio_propietario':
+      return estado === 'en_controversia'
+        ? `El dueño actual del predio se opuso al cambio. La Dirección de Catastro revisa el caso y decide. ${TE_AVISAMOS}`
+        : `Recibimos tu pago. Le avisamos al dueño actual del predio: tiene 15 días hábiles para oponerse si no lo vendió. Si no se opone, la Dirección autoriza el cambio. ${TE_AVISAMOS}`
+    case 'baja':
+      return `La Dirección de Catastro revisa la baja para autorizarla. ${TE_AVISAMOS}`
+    case 'no_adeudo':
+      return `Tu constancia se está preparando; si hace falta, la firma la Dirección. ${TE_AVISAMOS}`
+    default:
+      return estado === 'pagado'
+        ? `Recibimos tu pago. Catastro prepara tu documento y después lo firma la Dirección. ${TE_AVISAMOS}`
+        : `Tu documento espera la firma de la Dirección de Catastro. ${TE_AVISAMOS}`
+  }
+}
+
+// Los movimientos (alta, fusión, subdivisión, baja, cambio) terminados los dice `FichaTramite`, con el enlace al predio.
+function terminado(tipo: string) {
+  return tipo === 'predial'
+    ? 'Listo: tu pago quedó registrado. Tu recibo está abajo.'
+    : 'Listo: tu documento está más abajo, en este expediente. Descárgalo cuando quieras.'
+}
+
 /** DIO-11: lo obligatorio está entregado y nada rechazado ni vencido; es la misma regla con la que la API deja enviar a revisión. */
 export const expedienteCompleto = (requisitos: { obligatorio: boolean; documento?: { estado: string } | null }[]) =>
   requisitos.every((r) => (r.documento ? r.documento.estado !== 'rechazado' && !(r.obligatorio && r.documento.estado === 'vencido') : !r.obligatorio))
@@ -98,3 +160,6 @@ export function observacionesPorEnviar(requisitos: { nombre: string; obligatorio
   const corregir = requisitos.filter((r) => r.documento?.estado === 'rechazado' || (r.obligatorio && (!r.documento || NO_ENTREGADO.includes(r.documento.estado))))
   return corregir.length > 0 ? corregir.map((r) => r.nombre) : null
 }
+
+/** #1138: en la Bandeja, lo que cambia sin que el Gestor haga nada (el ciudadano cancela, paga o corrige) se ve sin recargar. */
+export const AL_DIA = { refetchInterval: 30_000, refetchOnWindowFocus: 'always' } as const

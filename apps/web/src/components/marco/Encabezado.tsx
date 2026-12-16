@@ -65,7 +65,7 @@ export function Encabezado() {
             {navega && <Link to="/verificar" className={enlace} activeProps={{ className: 'active' }}>Verificar documento</Link>}
             {vePredios && navega && <Link to="/mis-predios" search={{}} className={enlace} activeProps={{ className: 'active' }}>Mis predios</Link>}
             {veTramites && navega && <Link to="/mis-tramites" search={{ pagina: 1 }} className={enlace} activeProps={{ className: 'active' }}>Mis trámites</Link>}
-            {vePredios && navega && <Link to="/recibos" search={{}} className={enlace} activeProps={{ className: 'active' }}>Mis recibos</Link>}
+            {vePredios && navega && <Link to="/recibos" search={{}} className={enlace} activeProps={{ className: 'active' }}>Pagos del predial</Link>}
             {(vePredios || sinIdentidad) && !personal && <Link to="/identidad" className={enlace} activeProps={{ className: 'active' }}>Mi identidad</Link>}
             {personal && !verificando && <Button asChild className="shrink-0"><Link to="/personal">Ir al backoffice</Link></Button>}
           </nav>

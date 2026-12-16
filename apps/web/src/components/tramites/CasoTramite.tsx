@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useReducer } from 'react'
 import { toast } from 'sonner'
 
 import { Chip } from '@/components/datos/Chip'
@@ -22,7 +23,7 @@ import {
   useSoltarCaso,
   useTomarCaso,
 } from '@/lib/api/endpoints/tramites/tramites'
-import type { CasoTramiteOutput, DetalleTramiteOutput } from '@/lib/api/modelos'
+import { ResultadoVisita, SolicitudVisita, type CasoTramiteOutput, type DetalleTramiteOutput } from '@/lib/api/modelos'
 import { formatoClave, formatoDia, formatoFecha } from '@/lib/formato'
 import { motivoCaso } from '@/lib/motivo'
 import { MOTIVOS_RECHAZO_TRAMITE } from '@/lib/motivos-sugeridos'
@@ -53,7 +54,12 @@ export function DatosCaso({ folio }: { folio: string }) {
             <dd className="font-semibold">
               {MOTIVOS_CAMBIO[c.motivo_cambio] ?? c.motivo_cambio} · {c.porcentaje ?? 100} %{c.transmite && ` · transmite ${c.transmite}`}
             </dd>
-            {c.clave_solicitada && <dd className="font-mono">{formatoClave(c.clave_solicitada)}</dd>}
+          </div>
+        )}
+        {c.clave_solicitada && (
+          <div>
+            <dt className="text-muted-foreground">Clave catastral del predio</dt>
+            <dd className="font-mono font-semibold">{formatoClave(c.clave_solicitada)}</dd>
           </div>
         )}
         {c.causa_baja && (
@@ -64,15 +70,28 @@ export function DatosCaso({ folio }: { folio: string }) {
         )}
         {c.visitas.map((v) => (
           <div key={v.id}>
-            <dt className="text-muted-foreground">Visita</dt>
+            <dt className="text-muted-foreground">Visita al predio</dt>
             <dd className="font-semibold">{formatoFecha(v.programada)}</dd>
-            {v.nota && <dd>{v.nota}</dd>}
-            <dd>{v.resultado ? `${v.procede ? 'Procede' : 'No procede'}: ${v.resultado}` : 'Programada'}</dd>
+            {v.nota && <dd>Nota: {v.nota}</dd>}
+            <dd>{v.resultado ? `Resultado: ${v.procede ? 'procede' : 'no procede'}. ${v.resultado}` : 'Todavía no se realiza.'}</dd>
           </div>
         ))}
       </dl>
     </Panel>
   )
+}
+
+/** Habilita el resultado al llegar la hora aunque el expediente siga abierto. */
+function useVisitaVencida(programada?: string | null) {
+  const [, actualizar] = useReducer((n: number) => n + 1, 0)
+  const falta = programada ? Date.parse(programada) - Date.now() : null
+  useEffect(() => {
+    if (falta == null || falta <= 0) return
+    // Una cita puede quedar a 90 días, más de lo que admite un solo temporizador.
+    const reloj = window.setTimeout(actualizar, Math.min(falta, 86_400_000))
+    return () => window.clearTimeout(reloj)
+  }, [falta])
+  return falta != null && falta <= 0
 }
 
 /** RF-CAS-01..04: el Gestor toma el caso, pide documentos, programa visitas y rechaza; el Director también rechaza. */
@@ -92,6 +111,8 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
     useReenviarAAutorizacion(),
   ]
   const c = consulta.data?.data
+  const pendiente = c?.visitas.find((v) => v.procede == null)
+  const yaLlego = useVisitaVencida(pendiente?.programada)
   if (CERRADOS.includes(t.estado)) return null
   if (consulta.isError) return <ErrorConsulta consulta={consulta} />
   if (!c) return <Skeleton className="h-36 w-full" />
@@ -127,10 +148,8 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
   const propio = gestor && t.cancelacion != null
   const trabajable = gestor && !propio && (c.mio || !c.asignado)
   const movimiento = ['alta', 'fusion', 'subdivision'].includes(t.tipo)
-  const pendiente = c.visitas.find((v) => v.procede == null)
-  // #628: antes de su fecha la visita solo se puede mover; después, solo registrar su resultado.
-  const porLlegar = !!pendiente?.programada && new Date(pendiente.programada) > new Date()
-  const llevaVisita = t.tipo !== 'no_adeudo' && (movimiento ? ['pagado', 'por_autorizar'] : ['en_revision', 'por_autorizar']).includes(t.estado)
+  const tituloVisita = pendiente ? 'Cambiar fecha de visita' : 'Programar visita'
+  const llevaVisita = t.tipo !== 'no_adeudo' && (movimiento ? ['pagado', 'por_autorizar'] : ['en_revision', 'pagado', 'por_autorizar']).includes(t.estado)
   // RF-CAS-04 (#236): baja o cambio de propietario que el Director devolvió; el Gestor pide lo que falte y lo reenvía.
   // Las demás devoluciones (cobros, trazo, cédula, constancia; MIG-9) solo muestran el motivo.
   const devuelto = t.orden?.estado === 'devuelta'
@@ -228,22 +247,23 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
             accion={conConflicto(async (v: Record<string, string>) => listo((await retirar.mutateAsync({ folio, clave: v.clave! })).data, 'Petición retirada'))}
           />
         )}
-        {trabajable && llevaVisita && (!pendiente || porLlegar) && (
+        {trabajable && llevaVisita && (
           <DialogoFormulario
-            disparador={<Button variant="outline">{porLlegar ? 'Cambiar fecha de visita' : 'Programar visita'}</Button>}
-            titulo={porLlegar ? 'Cambiar fecha de visita' : 'Programar visita'}
-            descripcion={`${porLlegar ? `Está programada para el ${formatoFecha(pendiente.programada)}. ` : ''}Días hábiles, de 8:00 a 15:00. El solicitante ve la fecha y recibe un aviso.`}
+            disparador={<Button variant="outline">{tituloVisita}</Button>}
+            titulo={tituloVisita}
+            descripcion={`${pendiente ? `La visita figura para el ${formatoFecha(pendiente.programada)}. ` : ''}Días hábiles de 8:00 a 15:00, hora de Coatzacoalcos. Solo se avisa por correo si la fecha es futura.`}
             confirmar="Programar"
             campos={[
-              { nombre: 'fecha', etiqueta: 'Fecha y hora', tipo: 'datetime-local' },
+              { nombre: 'fecha', etiqueta: 'Fecha y hora', tipo: 'datetime-local', ayuda: 'Si la visita ya se hizo, elige su fecha y registra el resultado.' },
               { nombre: 'nota', etiqueta: 'Indicaciones', tipo: 'area', opcional: true },
             ]}
-            accion={conConflicto(async (v: Record<string, string>) =>
-              listo((await programar.mutateAsync({ folio, data: { fecha: new Date(v.fecha!).toISOString(), nota: v.nota || null } })).data, 'Visita programada'),
-            )}
+            accion={conConflicto(async (v: Record<string, string>) => {
+              const data = SolicitudVisita.parse({ fecha: new Date(`${v.fecha}-06:00`).toISOString(), nota: v.nota || null })
+              await listo((await programar.mutateAsync({ folio, data })).data, 'Fecha de visita guardada')
+            })}
           />
         )}
-        {trabajable && pendiente && !porLlegar && (
+        {trabajable && pendiente && yaLlego && (
           <DialogoFormulario
             disparador={<Button variant="outline">Registrar visita</Button>}
             titulo="Resultado de la visita"
@@ -261,9 +281,10 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
               },
               { nombre: 'resultado', etiqueta: 'Qué se encontró', tipo: 'area', minimo: 5 },
             ]}
-            accion={conConflicto(async (v: Record<string, string>) =>
-              listo((await registrar.mutateAsync({ folio, id: pendiente.id, data: { procede: v.procede === 'si', resultado: v.resultado! } })).data, 'Visita registrada'),
-            )}
+            accion={conConflicto(async (v: Record<string, string>) => {
+              const data = ResultadoVisita.parse({ procede: v.procede === 'si', resultado: v.resultado })
+              await listo((await registrar.mutateAsync({ folio, id: pendiente.id, data })).data, 'Visita registrada')
+            })}
           />
         )}
         {gestor && t.tipo === 'cambio_propietario' && (t.estado === 'por_autorizar' || devuelto) && (

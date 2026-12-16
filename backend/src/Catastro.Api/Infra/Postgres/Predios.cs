@@ -19,7 +19,7 @@ public sealed partial class PgTx : IRepoPredios
         public string? Colonia { get; init; }
         public string? CalleFrente { get; init; }
         public string? NumeroPostal { get; init; }
-        public decimal SuperficieM2 { get; init; }
+        public decimal? SuperficieM2 { get; init; }
         public string Estado { get; init; } = "";
         public bool AlCorriente { get; init; }
         public string? CedulaFolio { get; init; }
@@ -27,10 +27,11 @@ public sealed partial class PgTx : IRepoPredios
         public bool Propio { get; init; }
         public string? MovimientoFolio { get; init; }
         public string? MovimientoTipo { get; init; }
+        public string? Impedimento { get; init; }
 
         public PredioMio Dominio() => new(
             Uuid, ClavePredio(Clave), Colonia, CalleFrente, NumeroPostal, SuperficieM2,
-            EnumBd.Parse<EstadoPredio>(Estado), AlCorriente, CedulaFolio, CedulaVence, Propio, MovimientoFolio, MovimientoTipo);
+            EnumBd.Parse<EstadoPredio>(Estado), AlCorriente, CedulaFolio, CedulaVence, Propio, MovimientoFolio, MovimientoTipo, Impedimento);
     }
 
     private sealed class FilaPredioFicha
@@ -41,10 +42,11 @@ public sealed partial class PgTx : IRepoPredios
         public string TipoPredio { get; init; } = "";
         public string Uso { get; init; } = "";
         public string TipoRegistro { get; init; } = "";
-        public decimal SuperficieM2 { get; init; }
+        public decimal? SuperficieM2 { get; init; }
         public decimal? SuperficieCalcM2 { get; init; }
         public string? Zona { get; init; }
         public string? Region { get; init; }
+        public string? NombreRegion { get; init; }
         public string? Manzana { get; init; }
         public string? Colonia { get; init; }
         public string? CodigoPostal { get; init; }
@@ -116,21 +118,33 @@ public sealed partial class PgTx : IRepoPredios
     /// <summary>#688: busca por llave primaria. Solo con RLS, PostgreSQL recorre todos los predios.</summary>
     private const string SoloMisPredios = "predio_id = ANY (ARRAY(SELECT cartografia.mis_predios_ids()))";
 
-    private const string SelectPredioMio =
-        """
+    /// <summary>#1135: sin dueño vigente no hay trámites. El predio recibe a su dueño al autorizarse el alta.</summary>
+    private static string ImpedimentoDe(string predio) =>
+        $"""
+        CASE WHEN EXISTS (SELECT 1 FROM padron.propietario_predio due WHERE due.predio_id = {predio}.predio_id AND upper_inf(due.vigencia)) THEN NULL
+             WHEN {predio}.estado = 'en_tramite' THEN '{ImpedimentosPredio.Alta}'
+             ELSE '{ImpedimentosPredio.SinDueno}' END
+        """;
+
+    private static readonly string SelectPredioMio =
+        $"""
         SELECT m.uuid_publico AS uuid, m.clave_catastral::text AS clave, m.colonia, m.calle_frente, m.numero_postal,
                m.superficie_m2, m.estado::text AS estado, m.al_corriente, m.cedula_folio, m.cedula_vence,
-               EXISTS (SELECT 1 FROM padron.propietario_predio pp
-                        WHERE pp.predio_id = m.predio_id AND pp.persona_id = seguridad.dueno_actual()
-                          AND upper_inf(pp.vigencia)) AS propio,
-               mov.folio AS movimiento_folio, mov.tipo AS movimiento_tipo
+               mio.propio, mov.folio AS movimiento_folio,
+               -- #1135: el cambio que pidió otra persona frena los movimientos del dueño; se le dice sin el folio ajeno.
+               coalesce(mov.tipo, CASE WHEN mio.propio AND tramites.cambio_en_curso(ARRAY[m.predio_id]) THEN 'cambio_propietario' END) AS movimiento_tipo,
+               {ImpedimentoDe("m")} AS impedimento
           FROM cartografia.v_mis_predios m
+         CROSS JOIN LATERAL (
+              SELECT EXISTS (SELECT 1 FROM padron.propietario_predio pp
+                              WHERE pp.predio_id = m.predio_id AND pp.persona_id = seguridad.dueno_actual()
+                                AND upper_inf(pp.vigencia)) AS propio) mio
           -- #1072: el movimiento abierto que impide pedir cédula o constancia (los mismos que revisa SolicitarTramite,
           -- con la misma RLS); si hay varios, primero la fusión, subdivisión o baja, que también frena otro movimiento.
           LEFT JOIN LATERAL (
               SELECT t.folio, t.tipo::text AS tipo
                 FROM tramites.tramite_predio tp JOIN tramites.tramite t USING (tramite_id)
-               WHERE tp.predio_id = m.predio_id AND t.tipo IN ('fusion', 'subdivision', 'baja', 'cambio_propietario')
+               WHERE tp.predio_id = m.predio_id AND t.tipo IN ('alta', 'fusion', 'subdivision', 'baja', 'cambio_propietario')
                  AND t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado')
                ORDER BY t.tipo = 'cambio_propietario', t.folio DESC
                LIMIT 1) mov ON true
@@ -160,6 +174,7 @@ public sealed partial class PgTx : IRepoPredios
                    f.tipo_predio::text AS tipo_predio, f.uso::text AS uso, f.tipo_registro::text AS tipo_registro,
                    f.superficie_m2, f.superficie_calc_m2, f.zona::text AS zona,
                    f.region_numero::text AS region, f.manzana_numero::text AS manzana, f.colonia,
+                   (SELECT r.nombre FROM cartografia.region r WHERE r.zona = f.zona AND r.numero = f.region_numero) AS nombre_region,
                    f.codigo_postal::text AS codigo_postal, f.calle_frente, f.numero_postal, f.valor_suelo_m2,
                    f.valor_autorizado, f.nombre_titular, f.copropietarios,
                    greatest(f.saldo_predial, 0) AS saldo_predial, f.al_corriente,
@@ -182,6 +197,7 @@ public sealed partial class PgTx : IRepoPredios
             SuperficieCalcM2 = f.SuperficieCalcM2,
             Zona = f.Zona,
             Region = f.Region,
+            NombreRegion = f.NombreRegion,
             Manzana = f.Manzana,
             Colonia = f.Colonia,
             CodigoPostal = f.CodigoPostal,

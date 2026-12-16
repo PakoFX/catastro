@@ -6,7 +6,7 @@
     "license": {
       "name": "Uso académico"
     },
-    "version": "1.6.0"
+    "version": "1.7.0"
   },
   "paths": {
     "/api/v1/consultas": {
@@ -1525,7 +1525,7 @@
         "tags": [
           "mapa"
         ],
-        "summary": "RF-MOV-01: la colonia de un punto (la que lo contiene o la que pasa a 50 m o menos), para llenarla sola al marcar el terreno. Público.",
+        "summary": "RF-MOV-01: la colonia de un punto (la que lo contiene o la que pasa a 50 m o menos), para llenarla sola al marcar el terreno. 404 si no cae en ninguna; 422 si está fuera del municipio. Público.",
         "operationId": "colonia_en_punto",
         "parameters": [
           {
@@ -7497,6 +7497,16 @@
               }
             }
           },
+          "409": {
+            "description": "Ya tiene abierta un alta con los mismos datos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
           "422": {
             "description": "",
             "content": {
@@ -7987,6 +7997,110 @@
           },
           "404": {
             "description": "Sin trámite o aún sin documento",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/acuse": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "#1140: en qué va el acuse de recibo: listo, preparando, fallido o sin_acuse (trámites anteriores al acuse).",
+        "operationId": "estado_acuse",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcuseEstado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sin trámite",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/acuse/reintentar": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "#1140: si el acuse falló, pide otro intento; en otro estado no hace nada. Devuelve el estado.",
+        "operationId": "reintentar_acuse",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcuseEstado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sin trámite",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8832,7 +8946,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "#1051: quien abre el trámite da por leídos sus avisos hasta ahora (campana del personal); dejan de contar. Permiso `tramite:ver:todos`.",
+        "summary": "#1051, #1117: da por leídos los avisos del trámite hasta ahora; dejan de contar en la campana. El personal con `tramite:ver:todos` y quien solicitó el trámite.",
         "operationId": "marcar_aviso_leido",
         "parameters": [
           {
@@ -8848,6 +8962,59 @@
         "responses": {
           "204": {
             "description": "Marcado"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "#1117: regresa los avisos del trámite a «no leídos», para atenderlos después. Mismos permisos que marcarlos leídos.",
+        "operationId": "marcar_aviso_no_leido",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Marcado como no leído"
           },
           "401": {
             "description": "",
@@ -12664,12 +12831,108 @@
         }
       }
     },
+    "/api/v1/avisos/leidos": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "#1117: los trámites cuyos avisos ya leyó quien consulta y en qué estado estaban (la campana del ciudadano), del más reciente al más viejo; hasta 200.",
+        "operationId": "avisos_leidos",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AvisoLeido"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "#1117: «Marcar todas como leídas»: da por leídos los avisos de hasta 100 trámites. Los que no ve quien marca se ignoran.",
+        "operationId": "marcar_avisos_leidos",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarcarAvisosLeidos"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Marcados"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Faltan los folios o son más de 100",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/casos/cobros-por-autorizar": {
       "get": {
         "tags": [
           "tramites"
         ],
-        "summary": "#1037: propuestas de cobro que esperan al Director, de la más antigua a la más nueva, con quién las propuso y si ya abrió el trámite (`leido`). Permiso `cobro:autorizar:todos`.",
+        "summary": "#1037: propuestas de cobro que esperan al Director, de la más reciente a la más vieja (#1120), con quién las propuso y si ya abrió el trámite (`leido`). Permiso `cobro:autorizar:todos`.",
         "operationId": "cobros_por_autorizar",
         "responses": {
           "200": {
@@ -12713,7 +12976,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "#1093: trámites que esperan la firma del Director, del que más espera al más nuevo, con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`.",
+        "summary": "#1093: trámites que esperan la firma del Director, del más reciente al más viejo (#1120), con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`.",
         "operationId": "casos_por_autorizar",
         "responses": {
           "200": {
@@ -14960,101 +15223,6 @@
         }
       }
     },
-    "/api/v1/sesiones/actual/efirma/reto": {
-      "post": {
-        "tags": [
-          "cuentas"
-        ],
-        "summary": "Genera un reto de un solo uso para probar la e.firma (la llave privada no se envia).",
-        "operationId": "reto_efirma",
-        "responses": {
-          "200": {
-            "description": "Reto generado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RetoEfirmaRespuesta"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/sesiones/actual/efirma": {
-      "post": {
-        "tags": [
-          "cuentas"
-        ],
-        "summary": "Confirma la e.firma (certificado + firma del reto) y eleva la sesion.",
-        "operationId": "confirmar_efirma",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConfirmarEfirmaSolicitud"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Sesion con segundo factor"
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/usuarios/{id}/llave-firma": {
       "post": {
         "tags": [
@@ -15110,72 +15278,6 @@
           },
           "409": {
             "description": "No es Director, ya tiene una llave vigente o el servidor no puede guardarla",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/usuarios/{id}/efirma": {
-      "delete": {
-        "tags": [
-          "administracion"
-        ],
-        "summary": "Quita la e.firma registrada para que la persona la vuelva a confirmar; cierra sus sesiones.\nPermiso `usuario:administrar:todos`.",
-        "operationId": "reiniciar_efirma",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Id del usuario",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "e.firma eliminada"
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -16856,7 +16958,7 @@
                   "string",
                   "null"
                 ],
-                "description": "Alta sin visita programada y a quien traza: por qué todavía no se puede trazar (#1054). `null` si ya se puede."
+                "description": "Alta sin visita procedente y a quien traza: por qué todavía no se puede trazar (#1054). `null` si ya se puede."
               },
               "cambio": {
                 "oneOf": [
@@ -17083,7 +17185,7 @@
               "string",
               "null"
             ],
-            "description": "Superficie según la escritura que declaró."
+            "description": "Superficie según la escritura que declaró. Null si no la declaró: se mide en la visita (#1139)."
           },
           "terreno": {
             "type": [
@@ -17946,7 +18048,6 @@
           "uso",
           "tipo_registro",
           "exento",
-          "superficie_m2",
           "valor_autorizado",
           "saldo_predial",
           "al_corriente"
@@ -18009,6 +18110,13 @@
               "null"
             ]
           },
+          "nombre_region": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre de la región catastral (la AGEB de INEGI, p. ej. «AGEB 019-0»), si lo tiene."
+          },
           "numero_postal": {
             "type": [
               "string",
@@ -18034,8 +18142,11 @@
             "example": "212.50"
           },
           "superficie_m2": {
-            "type": "string",
-            "description": "Superficie legal (documento).",
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Superficie legal (documento). Null si en el alta no se declaró (#1139).",
             "example": "212.50"
           },
           "tipo_predio": {
@@ -18438,7 +18549,6 @@
         "description": "Fila de «mis predios».",
         "required": [
           "uuid",
-          "superficie_m2",
           "estado",
           "al_corriente",
           "propio"
@@ -18485,12 +18595,24 @@
             "type": "string",
             "example": "activo"
           },
+          "impedimento": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "alta",
+              "sin_dueno",
+              null
+            ],
+            "description": "Por qué no se inicia ningún trámite del predio: su alta no se ha autorizado (`alta`) o no tiene dueño en el padrón (`sin_dueno`); `null` si los admite."
+          },
           "movimiento_folio": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Folio de la fusión, subdivisión, baja o cambio de propietario en curso: mientras siga abierto no se pide cédula ni constancia, y si es fusión, subdivisión o baja tampoco otro movimiento."
+            "description": "Folio del alta, fusión, subdivisión, baja o cambio de propietario en curso que pidió quien consulta: mientras siga abierto no se pide cédula, constancia ni otro movimiento."
           },
           "movimiento_tipo": {
             "type": [
@@ -18498,13 +18620,14 @@
               "null"
             ],
             "enum": [
+              "alta",
               "fusion",
               "subdivision",
               "baja",
               "cambio_propietario",
               null
             ],
-            "description": "Tipo del movimiento en curso de `movimiento_folio`; `null` si no hay."
+            "description": "Tipo del movimiento en curso; `null` si no hay. Con `movimiento_folio` en `null`, es un cambio de propietario que pidió otra persona: solo frena los movimientos."
           },
           "numero_postal": {
             "type": [
@@ -18517,8 +18640,12 @@
             "description": "Quien consulta es dueño vigente. Solo el dueño abre fusión, subdivisión o baja; el resto lo ve por seguimiento, instrumento notarial o vínculo."
           },
           "superficie_m2": {
-            "type": "string",
-            "example": "212.50"
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "212.50",
+            "description": "Null si en el alta no se declaró (#1139)."
           },
           "uuid": {
             "type": "string",
@@ -19191,7 +19318,6 @@
           "uuid",
           "rol",
           "estado",
-          "superficie_m2",
           "contorno"
         ],
         "properties": {
@@ -19225,8 +19351,12 @@
             "example": "resultado"
           },
           "superficie_m2": {
-            "type": "string",
-            "example": "250.00"
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "250.00",
+            "description": "Null si en el alta no se declaró (#1139)."
           },
           "uuid": {
             "type": "string",
@@ -19985,6 +20115,13 @@
               "null"
             ],
             "description": "#927: `urgente`, `alta` o `normal`; solo para el personal y en casos abiertos."
+          },
+          "predio_situacion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "#1116: `desvinculado`, `baja` o `transferido` si quien lo pidió ya no ve el predio (la clave y la dirección son entonces las guardadas en el trámite); `null` si lo ve o no hay predio."
           }
         }
       },
@@ -20084,7 +20221,6 @@
           "rol",
           "elevada",
           "segundo_factor",
-          "tiene_efirma",
           "permisos"
         ],
         "properties": {
@@ -20114,10 +20250,6 @@
             "type": "boolean",
             "description": "TOTP confirmado en esta sesión; sin él el personal no puede operar."
           },
-          "tiene_efirma": {
-            "type": "boolean",
-            "description": "La cuenta tiene una e.firma (certificado de prueba) registrada."
-          },
           "tiene_llave_firma": {
             "type": [
               "boolean",
@@ -20139,7 +20271,6 @@
         "type": "object",
         "required": [
           "tipo_predio",
-          "superficie_m2",
           "domicilio"
         ],
         "properties": {
@@ -20156,7 +20287,8 @@
               "integer",
               "null"
             ],
-            "format": "int64"
+            "format": "int64",
+            "description": "Obligatoria sin `punto`. Con un punto dentro del municipio que no cae en ninguna colonia puede faltar: queda por definir (#1139)."
           },
           "domicilio": {
             "type": "string",
@@ -20173,6 +20305,14 @@
             },
             "description": "Hasta dos calles del catálogo entre las que está el terreno (#506)."
           },
+          "numero_exterior": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El número exterior de `domicilio`, aparte: al autorizar queda como número del predio. Hasta 20 caracteres y con al menos un dígito; si no tiene número, se omite (#1173).",
+            "example": "1200"
+          },
           "punto": {
             "type": [
               "array",
@@ -20182,11 +20322,14 @@
               "type": "number",
               "format": "double"
             },
-            "description": "`[longitud, latitud]` WGS84 donde el ciudadano marcó su terreno (opcional, pero es el camino normal). Con el punto, la colonia sale sola (`GET /colonias/en-punto`); si se manda una que no le queda a 50 m o menos, 422 en `punto`."
+            "description": "`[longitud, latitud]` WGS84 donde el ciudadano marcó su terreno (opcional, pero es el camino normal). Con el punto, la colonia sale sola (`GET /colonias/en-punto`); si se manda una que no le queda a 50 m o menos, 422 en `punto`. Fuera del municipio (límite de INEGI, 50 m de tolerancia), 422 en `punto` (#1139)."
           },
           "superficie_m2": {
-            "type": "string",
-            "description": "Superficie según la escritura.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Superficie según la escritura. Opcional: si falta, se mide en la visita y el cobro sugerido es el plano base (#1139).",
             "example": "250.00"
           },
           "terreno": {
@@ -21647,7 +21790,6 @@
           "rol",
           "estado",
           "tiene_totp",
-          "tiene_efirma",
           "creado_en"
         ],
         "properties": {
@@ -21686,9 +21828,6 @@
             ],
             "format": "date-time",
             "description": "Último uso de alguna de sus sesiones."
-          },
-          "tiene_efirma": {
-            "type": "boolean"
           }
         }
       },
@@ -21754,7 +21893,6 @@
         "required": [
           "valida",
           "area_m2",
-          "referencia_m2",
           "dentro_municipio",
           "lotes"
         ],
@@ -21803,8 +21941,11 @@
             "description": "Primer problema en lenguaje llano; `null` si el trazo se puede guardar."
           },
           "referencia_m2": {
-            "type": "string",
-            "description": "Escritura (alta), suma de los predios (fusión) o predio madre (subdivisión).",
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Escritura (alta), suma de los predios (fusión) o predio madre (subdivisión). Null si en el alta no se declaró (#1139).",
             "example": "250.00"
           },
           "sector_rural": {
@@ -22050,7 +22191,8 @@
         "required": [
           "tarifa_id",
           "concepto",
-          "monto"
+          "monto",
+          "por_unidad"
         ],
         "properties": {
           "tarifa_id": {
@@ -22063,7 +22205,11 @@
           "monto": {
             "type": "string",
             "example": "500.00",
-            "description": "Importe de una unidad."
+            "description": "Importe de una unidad; en lo que se propone con importe (#1119), el precio de referencia."
+          },
+          "por_unidad": {
+            "type": "boolean",
+            "description": "Se cobra por bloque de superficie: se propone con cantidad. Si no, con importe en pesos (#1119)."
           }
         }
       },
@@ -22123,13 +22269,16 @@
       "SugerenciaCobro": {
         "type": "object",
         "required": [
-          "superficie_declarada_m2",
           "renglones",
           "total"
         ],
         "properties": {
           "superficie_declarada_m2": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null si en el alta no se declaró (#1139)."
           },
           "renglones": {
             "type": "array",
@@ -22218,8 +22367,7 @@
       "RenglonPropuesto": {
         "type": "object",
         "required": [
-          "tarifa_id",
-          "cantidad"
+          "tarifa_id"
         ],
         "properties": {
           "tarifa_id": {
@@ -22227,10 +22375,23 @@
             "format": "int64"
           },
           "cantidad": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int32",
             "minimum": 1,
-            "maximum": 1000
+            "maximum": 1000,
+            "description": "Cuántos bloques, en lo que se cobra por unidad."
+          },
+          "importe": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "735.50",
+            "pattern": "^\\d{1,6}(\\.\\d{1,2})?$",
+            "description": "#1119: cuánto se cobra, en pesos con hasta dos decimales, en lo demás."
           }
         }
       },
@@ -22731,6 +22892,41 @@
           },
           "motivo": {
             "type": "string"
+          }
+        }
+      },
+      "AvisoLeido": {
+        "type": "object",
+        "description": "#1117: el trámite cuyo aviso ya leyó el ciudadano, y en qué estado estaba al leerlo.",
+        "required": [
+          "folio",
+          "estado"
+        ],
+        "properties": {
+          "folio": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string",
+            "example": "observaciones"
+          }
+        }
+      },
+      "MarcarAvisosLeidos": {
+        "type": "object",
+        "description": "#1117: los trámites cuyos avisos se marcan («Marcar todas como leídas»).",
+        "required": [
+          "folios"
+        ],
+        "properties": {
+          "folios": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 20
+            },
+            "minItems": 1,
+            "maxItems": 100
           }
         }
       },
@@ -23253,6 +23449,24 @@
           }
         }
       },
+      "AcuseEstado": {
+        "required": [
+          "estado"
+        ],
+        "type": "object",
+        "properties": {
+          "estado": {
+            "enum": [
+              "listo",
+              "preparando",
+              "fallido",
+              "sin_acuse"
+            ],
+            "type": "string",
+            "description": "`fallido` se puede reintentar; `sin_acuse`, trámite anterior al acuse de recibo (#864)."
+          }
+        }
+      },
       "AdeudoPredial": {
         "required": [
           "bimestres",
@@ -23690,6 +23904,27 @@
           },
           "motivo": {
             "type": "string"
+          },
+          "region": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`existente` (por omisión), `ampliar` o `nueva`. Para una región nueva, `objetivo` indica la región más cercana de la que se toma la zona. Se ignora `numero` y se asigna la manzana 001."
+          },
+          "tipo_zona": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`urbana`, `suburbana` o `rural`. Obligatorio para una región nueva."
+          },
+          "nombre_region": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre opcional de la región nueva, de hasta 120 caracteres."
           }
         },
         "required": [
@@ -24243,50 +24478,6 @@
               "null"
             ],
             "description": "Solo para el personal y en los trámites que pidió el ciudadano."
-          }
-        }
-      },
-      "RetoEfirmaRespuesta": {
-        "type": "object",
-        "required": [
-          "reto_id",
-          "reto",
-          "expira_en"
-        ],
-        "properties": {
-          "reto_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "reto": {
-            "type": "string",
-            "description": "Reto aleatorio en base64 (firmarlo con la llave privada de la e.firma)."
-          },
-          "expira_en": {
-            "type": "string",
-            "format": "date-time"
-          }
-        }
-      },
-      "ConfirmarEfirmaSolicitud": {
-        "type": "object",
-        "required": [
-          "reto_id",
-          "certificado_der",
-          "firma"
-        ],
-        "properties": {
-          "reto_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "certificado_der": {
-            "type": "string",
-            "description": "Certificado (.cer) en DER codificado en base64. La llave privada nunca se envia."
-          },
-          "firma": {
-            "type": "string",
-            "description": "Firma del reto en base64: RSA PKCS#1 v1.5 o ECDSA en DER (SEQUENCE de r y s)."
           }
         }
       }

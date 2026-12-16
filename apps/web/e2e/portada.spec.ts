@@ -3,7 +3,11 @@ import { datosCuenta } from './datos-cuenta'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
-test('Con sesión, la imagen de Inicio se ajusta al contenido de bienvenida', async ({ page }) => {
+test('#1126 · con sesión, la portada mide lo mismo que sin sesión y no trae botones', async ({ page }) => {
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
+  await page.goto('/')
+  const sinSesion = (await page.getByRole('region', { name: 'El Catastro de Coatzacoalcos a tu alcance' }).boundingBox())!
+  await page.unrouteAll()
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: {
     rol: 'CIU', elevada: false, segundo_factor: false, tiene_efirma: false, nombre: 'Ana', permisos: ['predio:ver:propios'],
   } }))
@@ -21,16 +25,16 @@ test('Con sesión, la imagen de Inicio se ajusta al contenido de bienvenida', as
   // La búsqueda va abajito, dentro de la foto.
   expect(barra.y).toBeGreaterThan(hero.y)
   expect(hero.y + hero.height - (barra.y + barra.height)).toBeGreaterThanOrEqual(24)
-  expect(hero.y + hero.height - (barra.y + barra.height)).toBeLessThanOrEqual(40)
+  expect(hero.y + hero.height - (barra.y + barra.height)).toBeLessThanOrEqual(48)
   expect(barra.x).toBe(margenLateral)
   expect(barra.width).toBe(viewport.width - margenLateral * 2)
   const tramites = (await page.getByRole('heading', { name: 'Trámites en línea' }).boundingBox())!
   expect(tramites.y - (barra.y + barra.height)).toBeLessThanOrEqual(96)
   await campo.click()
   expect(await campo.evaluate((elemento) => getComputedStyle(elemento).boxShadow)).not.toContain('oklab(')
-  await expect(portada.getByRole('link', { name: 'Ir a mis predios' })).toBeVisible()
-  const boton = (await portada.getByRole('link', { name: 'Ir a mis predios' }).boundingBox())!
-  expect(barra.y - (boton.y + boton.height)).toBeGreaterThanOrEqual(24)
+  await expect(portada.getByRole('link')).toHaveCount(0)
+  // Mide lo mismo; en el teléfono, el título largo de sin sesión puede sumarle un par de píxeles.
+  expect(Math.abs(hero.height - sinSesion.height)).toBeLessThanOrEqual(4)
 
   // Al escribir, los resultados flotan sobre lo de abajo: la foto no crece.
   await campo.fill('cedula')
@@ -125,7 +129,7 @@ test('las fichas de Inicio son tarjetas legibles en tema claro y oscuro, en una 
   const fichas = page.getByRole('region', { name: 'Trámites en línea' })
   await expect(fichas.getByRole('heading', { level: 2, name: 'Trámites en línea' })).toBeVisible()
   const arriba = await Promise.all(
-    ['Cédula catastral', 'Constancia de no adeudo', 'Pago del predial'].map(async (nombre) =>
+    ['Cédula catastral', 'Constancia de no adeudo', 'Pagos del predial'].map(async (nombre) =>
       (await fichas.getByRole('article').filter({ hasText: nombre }).boundingBox())!.y),
   )
   expect(new Set(arriba).size).toBe(1)
@@ -151,20 +155,27 @@ test('#920 · portada y pie enlazan los ocho trámites', async ({ page, isMobile
   const portada = page.getByRole('region', { name: 'Trámites en línea' })
   await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Inicio', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(portada.getByRole('article')).toHaveCount(3)
+  // #1115: dorado (snd-dorado-700), distinto de los «Iniciar trámite» guinda.
+  await expect(portada.getByRole('link', { name: 'Ver todos los trámites' })).toHaveCSS('background-color', 'rgb(132, 102, 35)')
   await portada.getByRole('link', { name: 'Ver todos los trámites' }).click()
   await expect(page).toHaveURL(/\/tramites$/)
 
   const fichas = page.getByRole('region', { name: 'Trámites en línea' })
   const pie = page.getByRole('contentinfo').getByRole('heading', { name: 'Trámites', exact: true }).locator('..')
   expect(tramitesCiudadanos).toHaveLength(8)
-  await expect(fichas.getByRole('article')).toHaveCount(8)
+  // Los ocho trámites y, en «Consultas y vinculación», recibos y vincular (#1133).
+  // #1133: los ocho trámites y la tarjeta de «Vincular un predio».
+  await expect(fichas.getByRole('article')).toHaveCount(9)
   await expect(pie.getByRole('link')).toHaveCount(8)
   for (const tipo of tramitesCiudadanos) {
     const selector = `a[href="/servicios/${tipo}"]`
     await expect(fichas.getByRole('article').locator(selector)).toBeVisible()
     await expect(pie.locator(selector)).toBeVisible()
   }
-  await expect(fichas.getByRole('link', { name: 'Consultar recibos del predial' })).toBeVisible()
+  await expect(fichas.getByRole('link', { name: 'Consultar recibos del predial' })).toHaveCount(0)
+  await expect(fichas.getByRole('article').filter({ hasText: 'Pagos del predial' })).toHaveCount(1)
+  await expect(fichas.getByRole('article').filter({ hasText: 'Vincular un predio' }).getByRole('link', { name: 'Vincular un predio', exact: true })).toHaveAttribute('href', '/mis-predios/vincular')
+  await expect(fichas.getByRole('link', { name: 'Ver más sobre Vincular un predio' })).toHaveAttribute('href', '/ayuda?pregunta=vincular-predio')
   await expect(fichas.getByRole('radio')).toHaveCount(0)
   // #1073: cada tarjeta lleva su botón para iniciar; sin sesión, la pantalla a la que lleva pide entrar.
   await expect(fichas.getByRole('link', { name: /^Iniciar trámite/ })).toHaveCount(8)
@@ -257,7 +268,7 @@ test('KAT-15 · el pie lleva a las fichas sin recargar y el tema dice si está a
 for (const [tipo, nombre, destino] of [
   ['alta', 'Registrar mi predio', '/mis-predios?accion=alta'],
   ['cambio_propietario', 'Cambiar el propietario', '/mis-predios?accion=compra'],
-  ['predial', 'Pagar mi predial', '/recibos'],
+  ['predial', 'Ir a Pagos del predial', '/recibos'],
 ] as const) {
   test(`#920 · la ficha de ${tipo} abre su flujo`, async ({ page }) => {
     await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
@@ -291,3 +302,38 @@ for (const caso of [
     if (caso.probada) await expect(alta.getByRole('link', { name: 'Iniciar trámite de Alta de predio' })).toBeVisible()
   })
 }
+
+test('#1145 · la portada pasa sus fotos, la primera son las escolleras y se puede pausar o elegir', async ({ page }) => {
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
+  await page.clock.install()
+  await page.goto('/')
+  const portada = page.getByRole('region', { name: 'El Catastro de Coatzacoalcos a tu alcance' })
+  const visible = portada.locator('img.opacity-100')
+  await expect(visible).toHaveAttribute('src', /portada-escolleras/)
+  await expect(portada.locator('img')).toHaveCount(4)
+  await page.screenshot({ path: 'test-results/portada-carrusel.png' })
+
+  await page.clock.runFor(7500)
+  await expect(visible).toHaveAttribute('src', /banner-tramites-faro/)
+
+  await portada.getByRole('button', { name: 'Pausar las fotos' }).click()
+  await page.clock.runFor(20000)
+  await expect(visible).toHaveAttribute('src', /banner-tramites-faro/)
+  await expect(portada.getByRole('button', { name: 'Pasar las fotos' })).toBeVisible()
+
+  await portada.getByRole('button', { name: 'Coatzacoalcos y su río' }).click()
+  await expect(visible).toHaveAttribute('src', /banner-verificar/)
+  await expect(portada.getByRole('button', { name: 'Coatzacoalcos y su río' })).toHaveAttribute('aria-current', 'true')
+})
+
+test('#1145 · con «reducir movimiento» las fotos no pasan solas', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
+  await page.clock.install()
+  await page.goto('/')
+  const portada = page.getByRole('region', { name: 'El Catastro de Coatzacoalcos a tu alcance' })
+  await expect(portada.locator('img')).toHaveCount(4)
+  await page.clock.runFor(20000)
+  await expect(portada.locator('img.opacity-100')).toHaveAttribute('src', /portada-escolleras/)
+  await expect(portada.getByRole('button', { name: 'Pasar las fotos' })).toBeVisible()
+})

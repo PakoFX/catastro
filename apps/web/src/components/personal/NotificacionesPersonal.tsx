@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { Banknote, FileSignature, FileText, MessagesSquare, UserRound } from 'lucide-react'
 
 import { CampanaNotificaciones } from '@/components/marco/CampanaNotificaciones'
+import { ListaAvisos, type Aviso } from '@/components/marco/ListaAvisos'
 import { Button } from '@/components/ui/button'
 import {
   getAvisosCasosQueryOptions, getCasosPorAutorizarQueryOptions, getCobrosPorAutorizarQueryOptions, getConsultasQueryOptions, getSolicitudesSoltarCasosQueryOptions,
@@ -12,13 +13,9 @@ import {
 import { formatoDia, formatoFecha, formatoPesos } from '@/lib/formato'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
 import { textoAviso } from '@/lib/avisos-texto'
-import { cn } from '@/lib/utils'
 
 // #1037, #1051: los avisos llegan solos, también con la pestaña en segundo plano, y al volver a ella.
 const VIVO = { refetchInterval: 15_000, refetchIntervalInBackground: true, refetchOnWindowFocus: 'always' } as const
-
-// #1051: lo leído se queda en la lista para volver a él, pero sin llamar la atención.
-const leido = 'opacity-70 [&_.font-semibold]:font-normal'
 
 const enlace = 'relative flex min-w-0 flex-col gap-1 rounded-lg py-4 pr-3 pl-11 wrap-anywhere [&>svg]:absolute [&>svg]:top-4 [&>svg]:left-3 [&>svg]:size-5 [&>svg]:text-primary hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring'
 
@@ -67,6 +64,77 @@ export function NotificacionesPersonal({ permisos }: { permisos: string[] }) {
     : firmasSinLeer.length > 0 ? 'hay trámites por firmar' : cobrosSinLeer.length > 0 ? 'hay cobros por autorizar'
     : pendientes ? 'hay correcciones por revisar' : sinLeer.some((a) => a.evento) ? 'hay novedades en tus casos' : urgentes ? 'hay casos urgentes' : nuevos ? 'hay trámites nuevos' : 'hay avisos de asignación'
 
+  // #1120: del más reciente al más viejo; #1117: en dos grupos, «Sin leer» arriba y «Leídas» abajo.
+  const hoy = new Date(new Date().setHours(0, 0, 0, 0)).toISOString()
+  const elementos: (Aviso & { grupo: string; fecha: string })[] = [
+    ...porContestar.map((c) => ({ grupo: 'Consultas', fecha: c.ultimo_en, clave: `consulta-${c.id}`, enlace: (
+      <Popover.Close asChild>
+        <Link to="/personal/consultas/$id" params={{ id: c.id }} className={enlace}>
+          <MessagesSquare aria-hidden />
+          <span className="font-semibold">{c.atrasada ? 'Consulta atrasada' : 'Consulta nueva'} · {c.folio ?? 'general'}</span>
+          <span className="text-sd text-muted-foreground">{c.solicitante ?? 'Un ciudadano'} espera tu respuesta{c.gestor ? '' : '; está libre y la toma quien conteste'}.</span>
+          <span className="text-sd text-muted-foreground">{formatoFecha(c.ultimo_en)}</span>
+        </Link>
+      </Popover.Close>
+    ) })),
+    ...pedidos.map((s) => ({ grupo: 'Solicitudes', fecha: s.pedido_en, clave: `soltar-${s.folio}`, enlace: (
+      <Popover.Close asChild>
+        <Link to="/personal/bandeja/$folio" params={{ folio: s.folio }} className={enlace}>
+          <UserRound aria-hidden />
+          <span className="font-semibold">Solicitud para soltar · {s.folio}</span>
+          <span className="text-sd text-muted-foreground">{s.gestor}: {s.motivo}</span>
+          <span className="text-sd text-muted-foreground">{formatoFecha(s.pedido_en)}</span>
+        </Link>
+      </Popover.Close>
+    ) })),
+    ...firmas.map((c) => ({ grupo: 'Por firmar', fecha: c.llego_en, clave: `firma-${c.folio}`, folio: c.folio, leido: c.leido, enlace: (
+      <Popover.Close asChild>
+        <Link to="/personal/bandeja/$folio" params={{ folio: c.folio }} className={enlace}>
+          <FileSignature aria-hidden />
+          <span className="font-semibold">Por firmar · {c.folio}{c.leido && <span className="sr-only"> (leído)</span>}</span>
+          <span className="text-sd text-muted-foreground">
+            {TIPOS_TRAMITE[c.tipo] ?? c.tipo}{c.gestor ? ` · lo lleva ${c.gestor}` : ''}.
+          </span>
+          <span className="text-sd text-muted-foreground">{formatoFecha(c.llego_en)}</span>
+        </Link>
+      </Popover.Close>
+    ) })),
+    ...propuestas.map((c) => ({ grupo: 'Cobros', fecha: c.propuesto_en, clave: `cobro-${c.folio}`, folio: c.folio, leido: c.leido, enlace: (
+      <Popover.Close asChild>
+        <Link to="/personal/bandeja/$folio" params={{ folio: c.folio }} className={enlace}>
+          <Banknote aria-hidden />
+          <span className="font-semibold">Cobro por autorizar · {c.folio}{c.leido && <span className="sr-only"> (leído)</span>}</span>
+          <span className="text-sd text-muted-foreground">
+            {TIPOS_TRAMITE[c.tipo] ?? c.tipo} · {formatoPesos(c.monto)}{c.gestor ? ` · lo propuso ${c.gestor}` : ''}.
+          </span>
+          <span className="text-sd text-muted-foreground">{formatoFecha(c.propuesto_en)}</span>
+        </Link>
+      </Popover.Close>
+    ) })),
+    ...lista.map((aviso) => {
+      const { titulo, detalle } = textoAviso(aviso)
+      // El urgente se avisa cada día: cuenta como de hoy.
+      // El final del trámite (emitido, rechazado, cancelado) llega leído y no se regresa a «no leído».
+      const final = ['emitido', 'rechazado', 'cancelado'].includes(aviso.evento ?? '')
+      return { grupo: 'Trámites', fecha: aviso.urgente && !aviso.evento ? hoy : aviso.creado_en, folio: final ? undefined : aviso.folio, leido: aviso.leido,
+        clave: `${aviso.folio}-${aviso.evento ?? ''}-${aviso.documentos_corregidos ?? false}-${aviso.nuevo ?? false}-${aviso.urgente ?? false}`, enlace: (
+        <Popover.Close asChild>
+          <Link to="/personal/bandeja/$folio" params={{ folio: aviso.folio }} className={enlace}>
+            <FileText aria-hidden />
+            <span className="font-semibold">
+              {titulo} · {aviso.folio}
+              {aviso.leido && <span className="sr-only"> (leído)</span>}
+            </span>
+            <span className="text-sd text-muted-foreground">
+              {aviso.urgente && !aviso.evento ? `${TIPOS_TRAMITE[aviso.tipo] ?? aviso.tipo} · vence el ${formatoDia(aviso.creado_en)}.` : detalle}
+            </span>
+            {!aviso.urgente && <span className="text-sd text-muted-foreground">{formatoFecha(aviso.creado_en)}</span>}
+          </Link>
+        </Popover.Close>
+      ) }
+    }),
+  ].sort((a, b) => Date.parse(b.fecha) - Date.parse(a.fecha))
+
   return (
     <CampanaNotificaciones total={total} descripcion="Abre un aviso para atenderlo en la bandeja o en Consultas."
       aviso={total > 0 ? resumen : undefined}>
@@ -87,80 +155,7 @@ export function NotificacionesPersonal({ permisos }: { permisos: string[] }) {
                   className="px-3" onClick={() => filtrar(titulo)}>{titulo} ({cantidad})</Button>
               ))}
             </div>
-            <ul className="divide-y divide-border">
-              {mostrar('Consultas') && porContestar.map((c) => (
-                <li key={`consulta-${c.id}`}>
-                  <Popover.Close asChild>
-                    <Link to="/personal/consultas/$id" params={{ id: c.id }} className={enlace}>
-                      <MessagesSquare aria-hidden />
-                      <span className="font-semibold">{c.atrasada ? 'Consulta atrasada' : 'Consulta nueva'} · {c.folio ?? 'general'}</span>
-                      <span className="text-sd text-muted-foreground">{c.solicitante ?? 'Un ciudadano'} espera tu respuesta{c.gestor ? '' : '; está libre y la toma quien conteste'}.</span>
-                      <span className="text-sd text-muted-foreground">{formatoFecha(c.ultimo_en)}</span>
-                    </Link>
-                  </Popover.Close>
-                </li>
-              ))}
-              {mostrar('Solicitudes') && pedidos.map((s) => (
-                <li key={`soltar-${s.folio}`}>
-                  <Popover.Close asChild>
-                    <Link to="/personal/bandeja/$folio" params={{ folio: s.folio }} className={enlace}>
-                      <UserRound aria-hidden />
-                      <span className="font-semibold">Solicitud para soltar · {s.folio}</span>
-                      <span className="text-sd text-muted-foreground">{s.gestor}: {s.motivo}</span>
-                      <span className="text-sd text-muted-foreground">{formatoFecha(s.pedido_en)}</span>
-                    </Link>
-                  </Popover.Close>
-                </li>
-              ))}
-              {mostrar('Por firmar') && firmas.map((c) => (
-                <li key={`firma-${c.folio}`}>
-                  <Popover.Close asChild>
-                    <Link to="/personal/bandeja/$folio" params={{ folio: c.folio }} className={cn(enlace, c.leido && leido)}>
-                      <FileSignature aria-hidden />
-                      <span className="font-semibold">Por firmar · {c.folio}{c.leido && <span className="sr-only"> (leído)</span>}</span>
-                      <span className="text-sd text-muted-foreground">
-                        {TIPOS_TRAMITE[c.tipo] ?? c.tipo}{c.gestor ? ` · lo lleva ${c.gestor}` : ''}.
-                      </span>
-                      <span className="text-sd text-muted-foreground">{formatoFecha(c.llego_en)}</span>
-                    </Link>
-                  </Popover.Close>
-                </li>
-              ))}
-              {mostrar('Cobros') && propuestas.map((c) => (
-                <li key={`cobro-${c.folio}`}>
-                  <Popover.Close asChild>
-                    <Link to="/personal/bandeja/$folio" params={{ folio: c.folio }} className={cn(enlace, c.leido && leido)}>
-                      <Banknote aria-hidden />
-                      <span className="font-semibold">Cobro por autorizar · {c.folio}{c.leido && <span className="sr-only"> (leído)</span>}</span>
-                      <span className="text-sd text-muted-foreground">
-                        {TIPOS_TRAMITE[c.tipo] ?? c.tipo} · {formatoPesos(c.monto)}{c.gestor ? ` · lo propuso ${c.gestor}` : ''}.
-                      </span>
-                      <span className="text-sd text-muted-foreground">{formatoFecha(c.propuesto_en)}</span>
-                    </Link>
-                  </Popover.Close>
-                </li>
-              ))}
-              {mostrar('Trámites') && lista.map((aviso) => {
-                const { titulo, detalle } = textoAviso(aviso)
-                return (
-                <li key={`${aviso.folio}-${aviso.evento ?? ''}-${aviso.documentos_corregidos ?? false}-${aviso.nuevo ?? false}-${aviso.urgente ?? false}`}>
-                  <Popover.Close asChild>
-                    <Link to="/personal/bandeja/$folio" params={{ folio: aviso.folio }} className={cn(enlace, aviso.leido && leido)}>
-                      <FileText aria-hidden />
-                      <span className="font-semibold">
-                        {titulo} · {aviso.folio}
-                        {aviso.leido && <span className="sr-only"> (leído)</span>}
-                      </span>
-                      <span className="text-sd text-muted-foreground">
-                        {aviso.urgente && !aviso.evento ? `${TIPOS_TRAMITE[aviso.tipo] ?? aviso.tipo} · vence el ${formatoDia(aviso.creado_en)}.` : detalle}
-                      </span>
-                      {!aviso.urgente && <span className="text-sd text-muted-foreground">{formatoFecha(aviso.creado_en)}</span>}
-                    </Link>
-                  </Popover.Close>
-                </li>
-                )
-              })}
-            </ul>
+            <ListaAvisos avisos={elementos.filter((e) => mostrar(e.grupo))} />
           </>
         )}
     </CampanaNotificaciones>

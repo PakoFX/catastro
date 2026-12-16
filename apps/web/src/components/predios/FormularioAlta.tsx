@@ -15,8 +15,10 @@ import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, For
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useCallesCercanas, useColoniaEnPunto, useColonias, useManzanaEnPunto } from '@/lib/api/endpoints/mapa/mapa'
 import { useSolicitarAlta } from '@/lib/api/endpoints/ordenes/ordenes'
+import { interpretarError } from '@/lib/api/cliente'
 import type { CalleCercanaOutput, DetalleTramiteOutput } from '@/lib/api/modelos'
 import { componerDomicilio } from '@/lib/domicilio'
+import { useFormularioUnico } from '@/lib/envio'
 import { aplicarErrorApi } from '@/lib/formulario'
 import { OPCIONES_TERRENO } from '@/lib/terreno'
 
@@ -31,11 +33,12 @@ const INTERIOR = /^[\p{L}\d][\p{L}\d .#/-]{0,9}$/u
 const EDIFICIO = /^[\p{L}\d][\p{L}\d .#/-]{0,29}$/u
 const letras = (t: string) => [...t].filter((c) => /[\p{L}\p{N}]/u.test(c)).length
 const idCalle = z.number().int().nullable()
+const FUERA = 'Ese punto está fuera del municipio de Coatzacoalcos (en el mar o en otro municipio). Marca tu terreno dentro del límite municipal.'
 
 const esquema = z
   .object({
     tipo_predio: z.enum(['urbano', 'suburbano', 'rural'], 'Elige el tipo de predio'),
-    // Se acepta la coma decimal («120,5») y se manda con punto, como la espera la API.
+    // #1139: opcional; quien no la sabe la deja vacía y se mide en la visita. Se acepta la coma decimal («120,5») y se manda con punto, como la espera la API.
     superficie_m2: z
       .string()
       .trim()
@@ -43,8 +46,8 @@ const esquema = z
       .pipe(
         z
           .string()
-          .regex(/^\d{1,8}(\.\d{1,2})?$/, 'Escribe los m² de tu escritura, solo con números y hasta 2 decimales (p. ej. 120.5)')
-          .refine((v) => Number(v) > 0, 'La superficie debe ser mayor a cero')
+          .regex(/^(\d{1,8}(\.\d{1,2})?)?$/, 'Escribe los m² de tu escritura, solo con números y hasta 2 decimales (p. ej. 120.5)')
+          .refine((v) => v === '' || Number(v) > 0, 'La superficie debe ser mayor a cero')
           .refine((v) => Number(v) <= 10_000_000, 'Máximo 10,000,000 m²'),
       ),
     terreno: z.enum([SIN_DECLARAR, ...OPCIONES_TERRENO.map(({ valor }) => valor)]),
@@ -55,6 +58,8 @@ const esquema = z
       ])
       .nullable(),
     sin_punto: z.boolean(),
+    // #1139: lo que dijo el mapa del punto. No se envía: decide si se puede seguir y si la colonia puede faltar.
+    ubicacion: z.enum(['pendiente', 'con_colonia', 'sin_colonia', 'fuera']),
     colonia_id: z.number().int().nullable(),
     calle_id: idCalle,
     calle_escrita: z.string().trim().max(120, 'Máximo 120 caracteres'),
@@ -70,7 +75,10 @@ const esquema = z
   .superRefine((v, ctx) => {
     const falta = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message })
     if (!v.sin_punto && v.punto == null) falta('punto', 'Toca el mapa donde está tu terreno, o marca «No puedo marcarlo en el mapa»')
-    if (v.colonia_id == null) falta('colonia_id', v.punto ? 'Ese punto no cae en ninguna colonia; elígela de la lista' : 'Elige la colonia')
+    const conPunto = !v.sin_punto && v.punto != null
+    if (conPunto && v.ubicacion === 'fuera') falta('punto', FUERA)
+    else if (v.colonia_id == null && !(conPunto && v.ubicacion === 'sin_colonia'))
+      falta('colonia_id', conPunto ? 'Todavía no sabemos en qué colonia cae tu punto: espera un momento o elígela de la lista' : 'Elige la colonia')
     if (v.calle_id == null && letras(v.calle_escrita) < 3) falta('calle_escrita', 'Escribe el nombre de tu calle')
     if (!v.sin_numero && !NUMERO.test(v.numero)) falta('numero', 'Escribe el número, p. ej. 12, 12-A o Mz 3 Lt 5; si no tiene, marca «Sin número»')
     if (v.interior && !INTERIOR.test(v.interior)) falta('interior', 'Hasta 10 letras o números, p. ej. 3 o B')
@@ -116,6 +124,7 @@ export function FormularioAlta({
       terreno: SIN_DECLARAR,
       punto: null,
       sin_punto: false,
+      ubicacion: 'pendiente',
       colonia_id: null,
       calle_id: null,
       calle_escrita: '',
@@ -154,17 +163,32 @@ export function FormularioAlta({
   const idsCercanas = punto && !sinPunto && !calles.isPending ? lista.map((c) => c.id).join(',') : null
 
   const idDelPunto = delPunto.data?.data.id
-  const sinColonia = delPunto.isError
+  // #1139: 422 = fuera del municipio; 404 = dentro, pero sin colonia en el mapa (rural o sin catalogar).
+  const falla = delPunto.isError ? interpretarError(delPunto.error).status : undefined
+  // La última colonia que pusimos del mapa: si el punto nuevo no cae en ninguna, se quita; la elegida a mano se queda.
+  const coloniaPuesta = useRef<number>(null)
   useEffect(() => {
+    form.setValue('ubicacion', idDelPunto != null ? 'con_colonia' : falla === 422 ? 'fuera' : falla === 404 ? 'sin_colonia' : 'pendiente')
+    if (idDelPunto != null || falla !== undefined) void form.trigger('punto')
     if (idDelPunto != null) {
       const antes = form.getValues('colonia_id')
       form.setValue('colonia_id', idDelPunto, { shouldValidate: true })
+      coloniaPuesta.current = idDelPunto
       const nombre = delPunto.data?.data.nombre
       setAviso(antes != null && antes !== idDelPunto ? `Cambiamos la colonia a ${nombre}: ahí cae el punto que marcaste.` : `Según el mapa, tu terreno está en ${nombre}.`)
-    } else if (sinColonia) {
-      setAviso('Ese punto no cae en ninguna colonia del mapa; elige la colonia de la lista.')
+    } else if (falla !== undefined) {
+      if (coloniaPuesta.current != null && form.getValues('colonia_id') === coloniaPuesta.current) form.setValue('colonia_id', null)
+      coloniaPuesta.current = null
+      if (falla === 404) form.clearErrors('colonia_id')
+      setAviso(
+        falla === 422
+          ? undefined
+          : falla === 404
+            ? 'Ese punto está dentro del municipio, pero no cae en ninguna colonia del mapa. Puedes continuar: la colonia queda por definir. Si la conoces, elígela de la lista.'
+            : 'No pudimos comprobar en qué colonia cae tu punto. Elige la colonia de la lista.',
+      )
     }
-  }, [idDelPunto, sinColonia, form, delPunto.data?.data.nombre])
+  }, [idDelPunto, falla, form, delPunto.data?.data.nombre])
 
   // La manzana se llena sola con la del punto, salvo que la persona haya escrito otra. Si el punto ya no cae en una
   // manzana (o no se marca), se quita la que habíamos puesto.
@@ -218,6 +242,7 @@ export function FormularioAlta({
     setAvisoCalles(undefined)
   }, [sinPunto, form])
 
+  const unaVez = useFormularioUnico()
   async function enviar(v: z.output<typeof esquema>) {
     const nombreCalle = v.calle_id != null ? (lista.find((c) => c.id === v.calle_id)?.nombre ?? v.calle_escrita) : v.calle_escrita
     const entre = [v.entre_1, v.entre_2].filter((c) => c != null)
@@ -225,9 +250,11 @@ export function FormularioAlta({
       const { data } = await alta.mutateAsync({
         data: {
           tipo_predio: v.tipo_predio,
-          superficie_m2: v.superficie_m2,
+          superficie_m2: v.superficie_m2 || undefined,
           colonia_id: v.colonia_id,
           domicilio: componerDomicilio(nombreCalle, v.numero, v.sin_numero, v),
+          // #1173: también aparte, para que quede en la ficha del predio.
+          numero_exterior: v.sin_numero ? undefined : v.numero,
           punto: v.sin_punto ? undefined : (v.punto ?? undefined),
           terreno: v.terreno === SIN_DECLARAR ? undefined : v.terreno,
           calle_id: v.calle_id,
@@ -238,16 +265,17 @@ export function FormularioAlta({
     } catch (e) {
       const error = aplicarErrorApi(form, e)
       // El domicilio se arma de la calle y el número: su error va al número, que es lo que la persona escribe.
-      if (error.campos.domicilio) {
+      const domicilio = error.campos.numero_exterior ?? error.campos.domicilio
+      if (domicilio) {
         form.clearErrors('root')
-        form.setError('numero', { message: error.campos.domicilio }, { shouldFocus: true })
+        form.setError('numero', { message: domicilio }, { shouldFocus: true })
       }
     }
   }
 
   return (
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(enviar)} noValidate
+          <form onSubmit={unaVez(form.handleSubmit(enviar))} noValidate
             className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(22rem,2fr)] lg:items-start lg:gap-8">
             {/* El mapa se queda a la vista mientras se llena el domicilio. */}
             <fieldset className="flex min-w-0 flex-col gap-2 lg:sticky lg:top-4">
@@ -261,6 +289,7 @@ export function FormularioAlta({
                     value={colonia}
                     onChange={(id) => {
                       field.onChange(id)
+                      coloniaPuesta.current = null
                       setCaja(opciones.find((c) => c.id === id)?.bbox)
                       setAviso(undefined)
                     }}
@@ -355,7 +384,8 @@ export function FormularioAlta({
                   { valor: 'rural', etiqueta: 'Rural' },
                 ]}
               />
-              <Campo control={form.control} name="superficie_m2" etiqueta="Superficie según la escritura (m²)" sufijo="m²" inputMode="decimal" autoComplete="off" />
+              <Campo control={form.control} name="superficie_m2" etiqueta="Superficie según la escritura (m²)" sufijo="m²" opcional inputMode="decimal" autoComplete="off"
+                ayuda="Si no la sabes, se mide en la visita." />
               <FormField
                 control={form.control}
                 name="terreno"

@@ -31,8 +31,10 @@ export function AccionesMisPredios({
       <summary className="cursor-pointer rounded-lg border border-transparent bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-ring">
         Agregar predios
       </summary>
-      {/* #773: el menú no pasa del ancho de la pantalla y los botones bajan de renglón en vez de cortarse. */}
-      <div className="absolute top-full left-0 mt-2 grid max-h-[calc(100dvh-13rem)] w-96 max-w-[calc(100vw-1.5rem)] gap-2 overflow-y-auto rounded-lg border bg-card p-3 shadow-md lg:inset-auto lg:right-0 lg:bottom-full lg:mb-2 [&>button]:h-auto [&>button]:min-h-12 [&>button]:justify-start [&>button]:px-4 [&>button]:py-2 [&>button]:text-left [&>button]:whitespace-normal [&>a]:h-auto [&>a]:min-h-12 [&>a]:justify-start [&>a]:px-4 [&>a]:py-2 [&>a]:text-left [&>a]:whitespace-normal">
+      {/* #773: el menú no pasa del ancho de la pantalla y los botones bajan de renglón en vez de cortarse. #1128: al
+          elegir una opción se cierra; si no, seguía abierto sobre el mapa al regresar. */}
+      <div onClick={(e) => { if ((e.target as HTMLElement).closest('a')) e.currentTarget.closest('details')?.removeAttribute('open') }}
+        className="absolute top-full left-0 mt-2 grid max-h-[calc(100dvh-13rem)] w-96 max-w-[calc(100vw-1.5rem)] gap-2 overflow-y-auto rounded-lg border bg-card p-3 shadow-md lg:inset-auto lg:right-0 lg:bottom-full lg:mb-2 [&>button]:h-auto [&>button]:min-h-12 [&>button]:justify-start [&>button]:px-4 [&>button]:py-2 [&>button]:text-left [&>button]:whitespace-normal [&>a]:h-auto [&>a]:min-h-12 [&>a]:justify-start [&>a]:px-4 [&>a]:py-2 [&>a]:text-left [&>a]:whitespace-normal">
         {puedeVincular && <>
           <p className="text-sd text-muted-foreground">
             {probada && rol !== 'MOR'
@@ -47,7 +49,7 @@ export function AccionesMisPredios({
         {puedeAlta && (
           <>
             <p className="mt-1 text-sd text-muted-foreground">Si aún no está en el padrón, prepara el domicilio, la ubicación y la superficie de la escritura para solicitar el alta.</p>
-            <Button variant="outline" asChild><Link to="/mis-predios/alta">Agregar solicitud de predio</Link></Button>
+            <Button variant="outline" asChild><Link to="/mis-predios/alta">Alta de predio</Link></Button>
             <p className="mt-1 text-sd text-muted-foreground">Si está registrado a nombre de otra persona y lo adquiriste por compra, donación, herencia o sentencia, ten a la mano la clave catastral de 22 dígitos.</p>
             <Button variant="outline" asChild><Link to="/mis-predios/cambio-propietario">Cambio de propietario</Link></Button>
             {rol === 'MOR' && <>

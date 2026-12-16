@@ -4,12 +4,13 @@ import type { ReactNode } from 'react'
 import { toast } from 'sonner'
 
 import { AvisoMovimientoEnCurso } from '@/components/predios/AvisoMovimientoEnCurso'
+import { AvisoSinTramites } from '@/components/predios/AvisoSinTramites'
 import { Button } from '@/components/ui/button'
 import { interpretarError } from '@/lib/api/cliente'
 import { useSolicitar } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput, MiPredioOutput } from '@/lib/api/modelos'
 import { useEnvioUnico } from '@/lib/envio'
-import { FICHAS_SERVICIOS, type TipoServicio } from '@/lib/fichas-servicios'
+import { FICHAS_SERVICIOS, tipoMovimiento, type TipoServicio } from '@/lib/fichas-servicios'
 import { PERMISOS_MIS_TRAMITES, tieneAlgunPermiso } from '@/lib/roles'
 
 const ICONOS = { cedula: FileText, no_adeudo: FileCheck2, recibos: ReceiptText, fusion: Layers, subdivision: PanelsTopLeft, baja: MapPinOff }
@@ -19,7 +20,7 @@ const boton = 'h-auto min-h-12 w-full px-4 text-center whitespace-normal'
 
 /** Trámites y movimientos que se pueden iniciar sobre el predio elegido. */
 export function TramitesDelPredio({
-  predio: { uuid: predio, propio, movimiento_folio: enCurso, movimiento_tipo: tipoEnCurso },
+  predio: { uuid: predio, propio, movimiento_folio: enCurso, movimiento_tipo: tipoEnCurso, impedimento },
   permisos,
   onSolicitado,
   elegido,
@@ -35,11 +36,9 @@ export function TramitesDelPredio({
   const documentos = tieneAlgunPermiso({ permisos }, PERMISOS_MIS_TRAMITES)
     ? (['cedula', 'no_adeudo'] as const).filter((tipo) => !elegido || elegido === tipo)
     : []
-  const movimientos = puedeMover ? (['fusion', 'subdivision', 'baja'] as const).filter((tipo) => !elegido || elegido === tipo) : []
+  // #1130: un movimiento ya elegido abre su pantalla sin pasar por aquí.
+  const movimientos = puedeMover && !elegido ? tipoMovimiento.options : []
   const recibos = !elegido || elegido === 'recibos'
-  // #641: una fusión, subdivisión o baja abierta frena otro movimiento; el cambio de propietario lo revisa el servidor.
-  const movimientoAbierto = enCurso && tipoEnCurso !== 'cambio_propietario' ? enCurso : undefined
-
   const unaVez = useEnvioUnico()
 
   // #650: un doble clic pedía dos trámites; el candado deja pasar solo el primero.
@@ -53,6 +52,13 @@ export function TramitesDelPredio({
   })
 
   if (!documentos.length && !movimientos.length && !recibos) return null
+
+  // #1135: sin estar a nombre de la persona no hay trámites; un solo aviso en lugar de las opciones.
+  if (impedimento) return (
+    <section aria-label="Acciones del predio seleccionado" className="min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-6 lg:px-7">
+      <AvisoSinTramites impedimento={impedimento} folio={enCurso} />
+    </section>
+  )
 
   return (
     // #1059: una sola tarjeta; cada grupo, un título y sus trámites como filas separadas por líneas finas.
@@ -85,7 +91,7 @@ export function TramitesDelPredio({
           <ul className={filas}>
             <FilaTramite tipo="recibos">
               <Button asChild variant={elegido === 'recibos' ? 'default' : 'outline'} className={boton}>
-                <Link to="/recibos" search={{ predio }}>Recibos del predial</Link>
+                <Link to="/recibos" search={{ predio }}>Pagos del predial</Link>
               </Button>
             </FilaTramite>
           </ul>
@@ -98,15 +104,15 @@ export function TramitesDelPredio({
             <p className="py-3 text-b1 text-muted-foreground">
               Solo el dueño del predio puede pedir fusión, subdivisión o baja.
             </p>
-          ) : movimientoAbierto ? (
-            // #641: con un movimiento abierto el servidor rechaza otro.
-            <AvisoMovimientoEnCurso folio={movimientoAbierto} tipo={tipoEnCurso} para="otro movimiento" className="py-3" />
+          ) : tipoEnCurso ? (
+            // #641, #1135: con un movimiento o un cambio de propietario abierto el servidor rechaza otro.
+            <AvisoMovimientoEnCurso folio={enCurso} tipo={tipoEnCurso} para="otro movimiento" className="py-3" />
           ) : (
             <ul className={filas}>
               {movimientos.map((tipo) => (
                 <FilaTramite key={tipo} tipo={tipo}>
                   {/* RF-MOV-03/04/05: cada movimiento abre su propia pantalla, como el alta. */}
-                  <Button asChild variant={tipo === elegido ? 'default' : 'outline'} className={boton}>
+                  <Button asChild variant="outline" className={boton}>
                     <Link to="/mis-predios/movimiento" search={{ tipo, predio }}>{FICHAS_SERVICIOS[tipo].boton}</Link>
                   </Button>
                 </FilaTramite>

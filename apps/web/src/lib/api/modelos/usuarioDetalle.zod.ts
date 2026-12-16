@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.6.0
+ * OpenAPI spec version: 1.7.0
  */
 import * as zod from 'zod';
 
@@ -29,8 +29,7 @@ export const UsuarioDetalle = zod.object({
   "nombre": zod.string()
 }),
   "tiene_totp": zod.boolean(),
-  "ultimo_acceso": zod.iso.datetime({"offset":true}).nullish().describe('Último uso de alguna de sus sesiones.'),
-  "tiene_efirma": zod.boolean()
+  "ultimo_acceso": zod.iso.datetime({"offset":true}).nullish().describe('Último uso de alguna de sus sesiones.')
 }).describe('Renglón de la tabla de usuarios. Sin contraseñas, secretos ni CURP.')
 })
 

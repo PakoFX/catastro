@@ -72,11 +72,12 @@ test('con sesión · la ficha de cédula va directo a «Trámites del predio»',
   await seQuedaEn(page, '/mis-predios/tramites')
 })
 
-test('con sesión · la portada ofrece «Ir a mis predios» en lugar de «Crear mi cuenta»', async ({ page }) => {
+test('#1126 · con sesión, la portada no repite botones: ni «Ir a mis predios» ni «Crear mi cuenta»', async ({ page }) => {
   await simularApi(page, { conSesion: true })
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'BIENVENIDO, Ana Pérez', level: 1 })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Ir a mis predios' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Ir a mis predios' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Explorar trámites' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Crear mi cuenta', exact: true })).toHaveCount(0)
 })
 
@@ -89,7 +90,7 @@ test('#972 · el botón de crear cuenta abre la elección de persona y lleva al 
   await crear.press('Enter')
   await expect(panel).toBeVisible()
   await expect(panel).not.toHaveAttribute('aria-modal', 'true')
-  await expect(page.getByRole('link', { name: 'Explorar trámites' })).toBeVisible()
+  await expect(crear).toBeVisible()
   await panel.getByRole('link', { name: /Persona moral/ }).click()
   await expect(page).toHaveURL('/registro?tipo=moral')
   await expect(page.getByRole('tab', { name: /Persona Moral/ })).toHaveAttribute('aria-selected', 'true')

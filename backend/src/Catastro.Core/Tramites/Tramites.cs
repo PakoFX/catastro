@@ -411,6 +411,7 @@ public sealed record Requisito(string Clave, string Nombre, bool Obligatorio, st
 /// <param name="Orden">MIG-11 (#310): la orden de trabajo más reciente del trámite; solo para el personal.</param>
 /// <param name="Mio">MIG-11 (#310): el caso lo lleva quien consulta; <c>null</c> para quien no es del personal.</param>
 /// <param name="Corregidos">#858: documentos rechazados que el solicitante ya volvió a subir y nadie ha revisado; solo para el personal.</param>
+/// <param name="PredioSituacion">#1116: por qué ya no se ve el predio; <c>null</c> si se ve o no tiene predio.</param>
 public sealed record ResumenTramite(
     string Folio,
     TipoTramite Tipo,
@@ -429,7 +430,23 @@ public sealed record ResumenTramite(
     int? Corregidos = null,
     int? DiasTranscurridos = null,
     int? DocumentoEsperando = null,
-    PrioridadCaso? Prioridad = null);
+    PrioridadCaso? Prioridad = null,
+    SituacionPredio? PredioSituacion = null);
+
+/// <summary>
+/// #1116: por qué quien pidió el trámite ya no ve su predio. La clave y la dirección salen de lo guardado en el trámite.
+/// </summary>
+public enum SituacionPredio
+{
+    /// <summary>Sigue existiendo, pero ya no es suyo ni lo tiene vinculado.</summary>
+    Desvinculado,
+
+    /// <summary>Se dio de baja (también al fusionarse o subdividirse).</summary>
+    Baja,
+
+    /// <summary>Fue suyo y pasó a otro propietario.</summary>
+    Transferido,
+}
 
 /// <summary>MIG-11 (#310): la orden de trabajo de un movimiento, para saber su paso real (por trazar, plano por autorizar…).</summary>
 /// <param name="Estado"><c>abierta</c>, <c>en_trazo</c>, <c>por_autorizar</c>, <c>devuelta</c>, <c>cerrada</c> o <c>cancelada</c>.</param>
@@ -539,6 +556,9 @@ public interface IRepoTramites
 
     /// <summary><c>null</c> si el predio no existe o el actor no lo ve (RLS).</summary>
     Task<PredioParaTramite?> PredioParaTramite(Guid uuid, CancellationToken ct = default);
+
+    /// <summary>#1135: por qué el predio no admite trámites (<see cref="Predios.ImpedimentosPredio"/>); <c>null</c> si los admite o no se ve.</summary>
+    Task<string?> ImpedimentoPredio(Guid uuid, CancellationToken ct = default);
 
     /// <summary>Folio de un trámite abierto del mismo tipo sobre el predio.</summary>
     Task<string?> TramiteAbierto(PredioId predio, TipoTramite tipo, CancellationToken ct = default);

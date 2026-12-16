@@ -33,7 +33,7 @@ public sealed class OrdenesModulo : IModulo
             .WithSummary("El ciudadano pide el alta de un predio que aún no está en el padrón.")
             .WithDescription("Abre un trámite «alta» con su expediente (INE, escritura, croquis…); al aprobarse, se abre la orden de "
                 + "trabajo para el editor. Permiso `tramite:solicitar:propios` o `tramite:solicitar:instrumento`.")
-            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(409).ProducesProblem(422);
         g.MapPost("/tramites/movimiento", SolicitarMovimiento).WithName("solicitar_movimiento")
             .WithSummary("El ciudadano pide fusionar predios colindantes suyos o subdividir uno (RF-MOV-03/04).")
             .WithDescription("Mismos propietarios, misma manzana, predial al corriente. Abre el trámite con su expediente; al aprobarse, "
@@ -179,10 +179,10 @@ public sealed class OrdenesModulo : IModulo
         return TypedResults.Ok(DetalleOrden.De(d, v));
     }
 
-    private static async Task<Ok<DetalleOrden>> Autorizar(long id, Sesion s, Pg pg, CancellationToken ct)
+    private static async Task<Ok<DetalleOrden>> Autorizar(long id, Sesion s, Pg pg, Configuracion config, CancellationToken ct)
     {
         s.ExigirReciente(Autorizan.FirstOrDefault(s.Tiene) ?? Autorizan[0]);
-        return TypedResults.Ok(DetalleOrden.De(await ServicioOrdenes.Autorizar(pg, s.Ctx, id, ExigirPara(s), ct), null));
+        return TypedResults.Ok(DetalleOrden.De(await ServicioOrdenes.Autorizar(pg, s.Ctx, id, ExigirPara(s), config.UrlPublica, ct), null));
     }
 
     private static async Task<Ok<DetalleOrden>> Regresar(long id, Regreso r, Sesion s, Pg pg, CancellationToken ct)

@@ -61,9 +61,7 @@ test('RF-MOV-03 · la fusión abre su propia página y el rechazo aparece sin mo
   await page.goto('/mis-predios?tipo=fusion')
   await page.getByRole('combobox', { name: 'Predio', exact: true }).click()
   await page.getByRole('option').first().click()
-  const acciones = page.getByRole('region', { name: 'Acciones del predio seleccionado' })
-  await expect(acciones.getByRole('link', { name: 'Fusionar con otro predio' })).toHaveCount(1)
-  await acciones.getByRole('link', { name: 'Fusionar con otro predio' }).click()
+  // #1130: con el trámite ya elegido, el predio abre la pantalla de la fusión sin volver a pedirla.
   await expect(page).toHaveURL(/\/mis-predios\/movimiento\?/)
   await expect(page.getByRole('heading', { level: 1, name: 'Fusionar predios' })).toBeVisible()
   const dialogo = page.getByRole('region', { name: 'Fusionar predios' })
@@ -93,11 +91,11 @@ test('#641 · con un movimiento en curso no se ofrece otro', async ({ page }) =>
   await page.route(`**/api/v1/predios/${A}`, (r) => r.fulfill({ json: ficha }))
   await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
   await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
-  await page.goto('/mis-predios?tipo=fusion')
+  await page.goto(`/mis-predios/tramites?predio=${A}`)
   const acciones = page.getByRole('region', { name: 'Acciones del predio seleccionado' })
   // #1072: el mismo aviso que en la cédula y la constancia: qué movimiento es y qué hacer.
   await expect(acciones).toContainText('Este predio tiene una subdivisión en curso: CAT-2026-000044. Podrás pedir otro movimiento cuando termine.')
-  await expect(acciones.getByRole('link', { name: 'CAT-2026-000044' })).toHaveAttribute('href', '/mis-tramites/CAT-2026-000044')
+  await expect(acciones.getByRole('link', { name: 'CAT-2026-000044' }).last()).toHaveAttribute('href', '/mis-tramites/CAT-2026-000044')
   await expect(acciones.getByRole('link', { name: /Fusionar|Subdividir|Dar de baja/ })).toHaveCount(0)
 })
 
@@ -150,7 +148,6 @@ test('#865 · RF-MOV-05 · la baja sin causa pide la causa en español', async (
   await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
   await page.route('**/api/v1/tramites/movimiento', (r) => ((pedida = true), r.fulfill({ status: 500 })))
   await page.goto(`/mis-predios?tipo=baja&predio=${A}`)
-  await page.getByRole('region', { name: 'Acciones del predio seleccionado' }).getByRole('link', { name: 'Dar de baja' }).click()
   const dialogo = page.getByRole('region', { name: 'Dar de baja el predio' })
   await dialogo.getByRole('button', { name: 'Solicitar baja' }).click()
   await expect(dialogo.getByRole('alert').filter({ hasText: 'Elige la causa de la baja' })).toBeVisible()

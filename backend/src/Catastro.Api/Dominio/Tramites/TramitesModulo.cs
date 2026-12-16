@@ -120,6 +120,12 @@ public sealed class TramitesModulo : IModulo
         g.MapGet("/{folio}/documento-emitido/pdf", PdfDocumentoEmitido).WithName("pdf_documento_emitido")
             .WithSummary("PDF firmado de la cédula o constancia del trámite.")
             .Produces(200, contentType: "application/pdf").ProducesProblem(401).ProducesProblem(404);
+        g.MapGet("/{folio}/acuse", EstadoAcuse).WithName("estado_acuse")
+            .WithSummary("#1140: en qué va el acuse de recibo: listo, preparando, fallido o sin_acuse (trámites anteriores al acuse).")
+            .ProducesProblem(401).ProducesProblem(404);
+        g.MapPost("/{folio}/acuse/reintentar", ReintentarAcuse).WithName("reintentar_acuse")
+            .WithSummary("#1140: si el acuse falló, pide otro intento; en otro estado no hace nada. Devuelve el estado.")
+            .ProducesProblem(401).ProducesProblem(404);
         g.MapGet("/{folio}/acuse/pdf", PdfAcuse).WithName("pdf_acuse")
             .WithSummary("PDF firmado del acuse de recibo de la solicitud (RF-TRA-03); 404 mientras el worker no lo emite.")
             .Produces(200, contentType: "application/pdf").ProducesProblem(401).ProducesProblem(404);
@@ -269,6 +275,18 @@ public sealed class TramitesModulo : IModulo
         res.Headers.ContentDisposition = $"inline; filename=\"{nombre}.pdf\"";
         res.Headers.CacheControl = "private, no-store";
         return Results.Bytes(pdf, "application/pdf");
+    }
+
+    private static async Task<Ok<AcuseEstadoDto>> EstadoAcuse(string folio, Sesion s, Pg pg, CancellationToken ct)
+    {
+        ExigirAlguno(s, Ver);
+        return TypedResults.Ok(new AcuseEstadoDto((await ServicioTramites.ConsultarAcuse(pg, s.Ctx, folio, ct)).Texto()));
+    }
+
+    private static async Task<Ok<AcuseEstadoDto>> ReintentarAcuse(string folio, Sesion s, Pg pg, CancellationToken ct)
+    {
+        ExigirAlguno(s, Ver);
+        return TypedResults.Ok(new AcuseEstadoDto((await ServicioTramites.ReintentarAcuse(pg, s.Ctx, folio, ct)).Texto()));
     }
 
     private static async Task<IResult> PdfAcuse(string folio, Sesion s, Pg pg, IArchivos archivos, HttpResponse res, CancellationToken ct)

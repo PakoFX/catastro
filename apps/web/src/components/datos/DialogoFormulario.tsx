@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Form } from '@/components/ui/form'
 import { Textarea } from '@/components/ui/textarea'
+import { useFormularioUnico } from '@/lib/envio'
 import { aplicarErrorApi } from '@/lib/formulario'
 
 export type CampoDialogo = {
@@ -62,6 +63,7 @@ export function DialogoFormulario({
   const iniciales = useMemo(() => Object.fromEntries(campos.map((c) => [c.nombre, c.inicial ?? ''])), [campos])
   const form = useForm<Record<string, string>>({ resolver: zodResolver(esquema), mode: 'onTouched', values: iniciales })
 
+  const unaVez = useFormularioUnico()
   async function enviar(valores: Record<string, string>) {
     try {
       await accion(valores)
@@ -82,7 +84,7 @@ export function DialogoFormulario({
           <DialogDescription>{descripcion}</DialogDescription>
         </DialogHeader>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex min-w-0 flex-col gap-2 [&>*]:min-w-0">
+          <form onSubmit={unaVez(form.handleSubmit(enviar))} noValidate className="flex min-w-0 flex-col gap-2 [&>*]:min-w-0">
             {campos.map((c) => (
               <Fragment key={c.nombre}>
               {c.tipo === 'buscable' ? (

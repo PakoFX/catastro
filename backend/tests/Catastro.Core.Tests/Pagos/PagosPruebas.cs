@@ -67,6 +67,25 @@ public class PagosPruebas
         Assert.Throws<Validacion>(() => Cobro.Renglones(tarifas, [new RenglonCobro(1, 0)]));
     }
 
+    /// <summary>#1119: el Gestor escribe el importe; lo que se cobra por bloque de superficie sigue con cantidad.</summary>
+    [Fact]
+    public void Mig_1119_ElGestorEscribeElImporteSalvoEnLoQueSeCobraPorBloque()
+    {
+        Concepto[] tarifas = [new(1, "Fusión", Dinero.Nuevo(500m), "MXN"), new(2, "Cada 100 m²", Dinero.Nuevo(50m), "MXN") { BloqueM2 = 100m }];
+        Assert.False(Cobro.PorUnidad(tarifas[0]));
+        Assert.True(Cobro.PorUnidad(tarifas[1]));
+        var r = Cobro.Renglones(tarifas, [new RenglonCobro(1, 1, Dinero.Nuevo(735.50m)), new RenglonCobro(2, 2)]);
+        Assert.Equal(("Fusión", 735.50m), (r[0].Descripcion, r[0].Monto.ComoDecimal));
+        Assert.Equal(835.50m, Cobro.MontoOrden(r).ComoDecimal);
+
+        string Motivo(RenglonCobro renglon) => Assert.Throws<Validacion>(() => Cobro.Renglones(tarifas, [renglon])).Message;
+        Assert.Contains("se cobra por bloque", Motivo(new RenglonCobro(2, 1, Dinero.Nuevo(100m))), StringComparison.Ordinal);
+        Assert.Contains("mayor que", Motivo(new RenglonCobro(1, 1, Dinero.Cero)), StringComparison.Ordinal);
+        Assert.Contains("máximo", Motivo(new RenglonCobro(1, 1, Dinero.Nuevo(1_000_000m))), StringComparison.Ordinal);
+        Assert.Contains("no los dos", Motivo(new RenglonCobro(1, 3, Dinero.Nuevo(100m))), StringComparison.Ordinal);
+        Assert.Equal(999_999.99m, Cobro.Renglones(tarifas, [new RenglonCobro(1, 1, Cobro.ImporteMaximoRenglon)])[0].Monto.ComoDecimal);
+    }
+
     [Fact]
     public void CargoSoloAvanzaYMontoExacto()
     {

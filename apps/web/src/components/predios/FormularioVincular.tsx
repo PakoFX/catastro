@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { z } from 'zod'
 
 import { Campo } from '@/components/acceso/Campo'
+import { EntradaFija } from '@/components/acceso/EntradaFija'
 import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
 import { PrediosSugeridos } from '@/components/predios/PrediosSugeridos'
 import { UltimaRevision } from '@/components/predios/UltimaRevision'
@@ -110,9 +111,10 @@ export function FormularioVincular({
             etiqueta={ajenos ? 'CURP o RFC del propietario' : 'Tu CURP o RFC'}
             ayuda={ajenos ? 'Si el predio es de otra persona, lo verás cuando acepte desde su cuenta.' : 'Es la de tu cuenta y no se puede cambiar aquí.'}
             autoComplete="off"
-            readOnly={!ajenos}
-            className={ajenos ? 'uppercase' : 'bg-muted uppercase'}
-          />
+            className="uppercase"
+          >
+            {ajenos ? undefined : (campo) => <EntradaFija {...campo} />}
+          </Campo>
           <FormField
             control={form.control}
             name="otro_identificador"

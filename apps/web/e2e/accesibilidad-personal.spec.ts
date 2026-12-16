@@ -144,8 +144,8 @@ const tarifasVigentes = {
 }
 
 const tarifasCobro = [
-  { tarifa_id: 11, concepto: 'Plano catastral', monto: '500.00' },
-  { tarifa_id: 12, concepto: 'Plano: cada 100 m² adicionales', monto: '50.00' },
+  { tarifa_id: 11, concepto: 'Plano catastral', monto: '500.00', por_unidad: false },
+  { tarifa_id: 12, concepto: 'Plano: cada 100 m² adicionales', monto: '50.00', por_unidad: true },
 ]
 const cobrosGestor = {
   listo: true,

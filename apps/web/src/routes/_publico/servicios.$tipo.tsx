@@ -7,7 +7,7 @@ import { EncabezadoConFoto } from '@/components/marco/EncabezadoConFoto'
 import { DocumentosDelCatalogo } from '@/components/servicios/DocumentosDelCatalogo'
 import { getTarifasVigentesQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
 import { IniciarServicio } from '@/components/servicios/IniciarServicio'
-import { accesoServicio, FICHAS_SERVICIOS, plazoTramite, textoImporte, tipoServicio } from '@/lib/fichas-servicios'
+import { accesoServicio, FICHAS_SERVICIOS, plazoTramite, textoImporte, tipoMovimiento, tipoServicio } from '@/lib/fichas-servicios'
 import { puedeAbrirServicio } from '@/lib/roles'
 import { consultaSesion } from '@/lib/sesion'
 
@@ -71,7 +71,7 @@ function DetalleServicio() {
                 <li>Elige el año para consultar o descargar el historial.</li>
               ) : (
                 <>
-                  {!accion && <li>Presiona «{ficha.boton}».</li>}
+                  {!accion && !tipoMovimiento.safeParse(tipo).success && <li>Presiona «{ficha.boton}».</li>}
                   <li>Completa la solicitud, adjunta los documentos y sigue el trámite desde Mis trámites.</li>
                 </>
               )}

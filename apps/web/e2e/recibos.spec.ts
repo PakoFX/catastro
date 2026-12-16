@@ -55,12 +55,35 @@ test('El aviso sin adeudo queda junto al historial del predial', async ({ page }
   await page.goto('/recibos')
 
   const aviso = page.getByText('Estás al corriente: no hay predial por pagar.')
-  const historialPredial = page.getByRole('region', { name: 'Historial del predial' })
+  await expect(page.getByRole('tab', { name: 'Por pagar' })).toHaveAttribute('aria-selected', 'true')
   await expect(aviso).toBeVisible()
+  await page.getByRole('tab', { name: 'Historial de pagos' }).click()
+  await expect(page.getByRole('tab', { name: 'Historial de pagos' })).toHaveAttribute('aria-selected', 'true')
+  const historialPredial = page.getByRole('region', { name: 'Historial del predial' })
   await expect(historialPredial.getByRole('combobox', { name: 'Año' })).toHaveText('2026')
-  const bordeAviso = (await aviso.boundingBox())!
-  const bordeHistorial = (await historialPredial.boundingBox())!
-  expect(bordeHistorial.y - (bordeAviso.y + bordeAviso.height)).toBeLessThanOrEqual(36)
+})
+
+test('#1136 · con adeudo abre «Por pagar» por defecto y permite cambiar a «Historial de pagos»', async ({ page }) => {
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: { ...ciudadano, permisos: [...ciudadano.permisos, 'pago:pagar:propios'] } }))
+  await page.route('**/api/v1/predios/mios', (r) => r.fulfill({ json: [{ ...predio, al_corriente: false }] }))
+  await page.route(`**/api/v1/predios/${A}/predial`, (r) => r.fulfill({
+    json: {
+      bimestres: [
+        { id: 1, ejercicio: 2026, periodo: 5, saldo: '120.00' },
+        { id: 2, ejercicio: 2026, periodo: 6, saldo: '122.40' },
+      ],
+      total: '242.40',
+      folio_en_curso: null,
+    },
+  }))
+  await page.route(`**/api/v1/predios/${A}/recibos?**`, (r) => r.fulfill({ json: { elementos: historial.slice(1, 3), total: 2 } }))
+  await page.goto('/recibos')
+
+  await expect(page.getByRole('tab', { name: 'Por pagar (2)' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('button', { name: 'Continuar al pago' })).toBeVisible()
+  await page.getByRole('tab', { name: 'Historial de pagos' }).click()
+  await expect(page.getByRole('tab', { name: 'Historial de pagos' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('region', { name: 'Historial del predial' })).toBeVisible()
 })
 
 test('RF-40 · historial del predial por año, completo aunque pase de una página, y su CSV sin folios', async ({ page }) => {
@@ -76,7 +99,7 @@ test('RF-40 · historial del predial por año, completo aunque pase de una pági
     await r.fulfill({ json: { elementos: historial.slice((pagina - 1) * por, pagina * por), total: historial.length } })
   })
   await page.goto('/recibos')
-  const titulo = page.getByRole('heading', { name: 'Recibos del predial' })
+  const titulo = page.getByRole('heading', { name: 'Pagos del predial' })
   const anio = page.getByRole('combobox', { name: 'Año' })
   const descargar = page.getByRole('button', { name: 'Descargar CSV' })
   const encabezado = page.getByRole('columnheader', { name: 'Importe' })
@@ -109,6 +132,7 @@ test('RF-40 · historial del predial por año, completo aunque pase de una pági
 
   await anio.click()
   await page.getByRole('option', { name: '2025' }).click()
+  await expect(anio).toHaveText('2025')
   const [archivo] = await Promise.all([page.waitForEvent('download'), descargar.click()])
   expect(archivo.suggestedFilename()).toBe(`predial-${predio.clave}-2025.csv`)
   const csv = (await readFile(await archivo.path())).toString('utf8')

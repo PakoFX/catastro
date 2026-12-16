@@ -37,6 +37,7 @@ async function simularApi(page: Page, tipo: string, estado?: string) {
   await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: caso }))
   await page.route(`**/api/v1/tramites/${FOLIO}/recibos`, (r) => r.fulfill({ json: [] }))
   await page.route('**/api/v1/tarifas/vigentes', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/acuse`, (r) => r.fulfill({ json: { estado: 'listo' } }))
   await page.route(`**/api/v1/tramites/${FOLIO}/acuse/pdf`, (r) => r.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.4 acuse' }))
 }
 
@@ -68,27 +69,77 @@ test('RF-TRA-03 · antes de enviar el expediente no hay acuse, y va debajo del H
   }
 })
 
-test('#864 · RF-TRA-03 · un trámite sin acuse deja de decir «Preparando…» a los 2 minutos', async ({ page }) => {
+test('#864 · RF-TRA-03 · un trámite anterior al acuse dice «Sin acuse de recibo» y no se queda preguntando', async ({ page }) => {
   await page.clock.install()
   await simularApi(page, 'cedula')
   let preguntas = 0
-  await page.route(`**/api/v1/tramites/${FOLIO}/acuse/pdf`, (r) => {
+  await page.route(`**/api/v1/tramites/${FOLIO}/acuse`, (r) => {
     preguntas++
-    return r.fulfill({ status: 404, contentType: 'application/problem+json', json: { type: 'no-encontrado', title: 'No encontrado', status: 404 } })
+    return r.fulfill({ json: { estado: 'sin_acuse' } })
+  })
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  const boton = page.getByRole('button', { name: /acuse de recibo/ })
+  await expect(boton).toHaveText(/Sin acuse de recibo/)
+  await expect(boton).toBeDisabled()
+  await expect(page.getByRole('button', { name: /Reintentar/ })).toHaveCount(0)
+  const hechas = preguntas
+  await page.clock.runFor(30_000)
+  expect(preguntas).toBe(hechas)
+})
+
+test('#1140 · si el acuse tarda más de 2 minutos lo dice y «Reintentar» vuelve a preguntar', async ({ page }) => {
+  await page.clock.install()
+  await simularApi(page, 'cedula')
+  let preguntas = 0
+  let estado = 'preparando'
+  await page.route(`**/api/v1/tramites/${FOLIO}/acuse`, (r) => {
+    preguntas++
+    return r.fulfill({ json: { estado } })
   })
   await page.goto(`/mis-tramites/${FOLIO}`)
   const boton = page.getByRole('button', { name: /acuse de recibo/ })
   await expect(boton).toHaveText(/Preparando acuse de recibo/)
-  // Una pregunta cada 3 s: se adelanta el reloj y se espera a que llegue cada una.
-  for (let i = 1; i < 40; i++) {
-    await expect.poll(() => preguntas).toBeGreaterThanOrEqual(i)
+  await expect(page.getByRole('button', { name: /Reintentar acuse/ })).toHaveCount(0)
+  // Sigue preguntando cada 3 s mientras se prepara.
+  await expect.poll(() => preguntas).toBeGreaterThanOrEqual(1)
+  await page.clock.runFor(3_000)
+  await expect.poll(() => preguntas).toBeGreaterThanOrEqual(2)
+  // Pasados los 2 minutos, la siguiente respuesta ya lo avisa.
+  await page.clock.runFor(120_000)
+  await expect(async () => {
     await page.clock.runFor(3_000)
-  }
-  await expect.poll(() => preguntas).toBeGreaterThanOrEqual(40)
-  await expect(boton).toHaveText(/Sin acuse de recibo/)
-  await expect(boton).toBeDisabled()
-  // Y deja de preguntar.
+    await expect(page.getByRole('button', { name: /Reintentar acuse de recibo.*tardando más de lo normal/ })).toBeVisible({ timeout: 500 })
+  }).toPass({ timeout: 15_000 })
+  // Y deja de preguntar solo.
   const hechas = preguntas
   await page.clock.runFor(30_000)
   expect(preguntas).toBe(hechas)
+
+  estado = 'listo'
+  await page.getByRole('button', { name: /Reintentar acuse de recibo/ }).click()
+  await expect(page.getByRole('link', { name: /Descargar acuse de recibo/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Reintentar acuse/ })).toHaveCount(0)
+})
+
+test('#1140 · si el acuse falló lo dice y «Reintentar» pide otro intento hasta que sale', async ({ page }) => {
+  await simularApi(page, 'cedula')
+  let estado = 'fallido'
+  let reintentos = 0
+  await page.route(`**/api/v1/tramites/${FOLIO}/acuse`, (r) => r.fulfill({ json: { estado } }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/acuse/reintentar`, (r) => {
+    reintentos++
+    estado = 'preparando'
+    return r.fulfill({ json: { estado } })
+  })
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  const boton = page.getByRole('button', { name: /Reintentar acuse de recibo.*No se pudo preparar/ })
+  await expect(boton).toBeEnabled()
+  await expect(page.getByRole('status').filter({ hasText: 'No se pudo preparar el acuse de recibo.' })).toBeAttached()
+
+  await boton.click()
+  await expect.poll(() => reintentos).toBe(1)
+  await expect(page.getByRole('button', { name: /Preparando acuse de recibo/ })).toBeDisabled()
+  // El worker lo emite: la siguiente pregunta (cada 3 s) ya lo encuentra.
+  estado = 'listo'
+  await expect(page.getByRole('link', { name: /Descargar acuse de recibo/ })).toBeVisible({ timeout: 10_000 })
 })

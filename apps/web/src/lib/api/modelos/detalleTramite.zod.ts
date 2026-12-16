@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.6.0
+ * OpenAPI spec version: 1.7.0
  */
 import * as zod from 'zod';
 
@@ -29,7 +29,8 @@ export const DetalleTramite = zod.object({
   "titular": zod.string(),
   "dias_transcurridos": zod.int().nullish().describe('#927: días hábiles desde que se solicitó; `null` si terminó.'),
   "documento_esperando": zod.int().nullish().describe('#927: días hábiles que lleva esperando revisión el documento más viejo; `null` si no hay o no es del personal.'),
-  "prioridad": zod.string().nullish().describe('#927: `urgente`, `alta` o `normal`; solo para el personal y en casos abiertos.')
+  "prioridad": zod.string().nullish().describe('#927: `urgente`, `alta` o `normal`; solo para el personal y en casos abiertos.'),
+  "predio_situacion": zod.string().nullish().describe('#1116: `desvinculado`, `baja` o `transferido` si quien lo pidió ya no ve el predio (la clave y la dirección son entonces las guardadas en el trámite); `null` si lo ve o no hay predio.')
 }).and(zod.object({
   "alta": zod.union([zod.null(),zod.object({
   "colonia": zod.string().nullish(),
@@ -37,7 +38,7 @@ export const DetalleTramite = zod.object({
   "calle": zod.string().nullish().describe('La calle que eligió del mapa, si eligió una.'),
   "entre_calles": zod.array(zod.string()),
   "tipo_predio": zod.string().nullish().describe('`urbano` o `rural`.'),
-  "superficie_m2": zod.string().nullish().describe('Superficie según la escritura que declaró.'),
+  "superficie_m2": zod.string().nullish().describe('Superficie según la escritura que declaró. Null si no la declaró: se mide en la visita (#1139).'),
   "terreno": zod.string().nullish().describe('Qué dijo que hay en el terreno (`baldio`, `casa_1`…).'),
   "con_punto": zod.boolean().describe('Marcó su terreno en el mapa.')
 }).describe('#774 (RF-MOV-01): lo que declaró quien pidió el alta. Lo oficial lo fijan el Gestor y el Director.')]).optional().describe('#774: en un alta, lo que declaró el solicitante; `null` en los demás trámites o si no se ve el predio.'),

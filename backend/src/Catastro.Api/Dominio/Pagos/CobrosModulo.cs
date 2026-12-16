@@ -11,8 +11,9 @@ using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Catastro.Api.Dominio.Pagos;
 
-/// <param name="Monto">Importe de una unidad.</param>
-public sealed record TarifaCobro(long TarifaId, string Concepto, Dinero Monto);
+/// <param name="Monto">Importe de una unidad; en lo que se propone con importe (#1119), el precio de referencia.</param>
+/// <param name="PorUnidad">Se cobra por bloque de superficie: se propone con cantidad. Si no, con importe en pesos (#1119).</param>
+public sealed record TarifaCobro(long TarifaId, string Concepto, Dinero Monto, bool PorUnidad);
 
 /// <param name="Estado"><c>por_autorizar</c>, <c>pendiente</c>, <c>pagada</c>, <c>expirada</c> o <c>cancelada</c> (devuelta).</param>
 /// <param name="Observaciones">Motivo del Director si la devolvió o rechazó.</param>
@@ -23,10 +24,12 @@ public sealed record PropuestaCobroDto(string Estado, Dinero Monto, IReadOnlyLis
 /// <param name="Avisos">Lo que no cuadra en la propuesta por autorizar. Solo sugiere: no impide decidir (#490).</param>
 public sealed record CobrosTramite(bool Listo, IReadOnlyList<TarifaCobro> Tarifas, PropuestaCobroDto? Propuesta, SugerenciaCobro? Sugerencia, long? OtId, IReadOnlyList<AvisoCobro> Avisos);
 
-public sealed record SugerenciaCobro(string SuperficieDeclaradaM2, IReadOnlyList<RenglonSugerido> Renglones, Dinero Total);
+public sealed record SugerenciaCobro(string? SuperficieDeclaradaM2, IReadOnlyList<RenglonSugerido> Renglones, Dinero Total);
 public sealed record RenglonSugerido(long TarifaId, int Cantidad, Dinero Importe);
 
-public sealed record RenglonPropuesto(long TarifaId, int Cantidad);
+/// <param name="Cantidad">Cuántos bloques, en lo que se cobra por unidad.</param>
+/// <param name="Importe">#1119: cuánto se cobra, en pesos con hasta dos decimales, en lo demás.</param>
+public sealed record RenglonPropuesto(long TarifaId, int? Cantidad = null, string? Importe = null);
 
 public sealed record SolicitudCobros(IReadOnlyList<RenglonPropuesto> Renglones);
 
@@ -72,7 +75,27 @@ public sealed class CobrosModulo : IModulo
         {
             throw new Validacion("renglones", "Los renglones deben contener conceptos válidos");
         }
-        return TypedResults.Ok(await cobros.Proponer(s.Ctx, folio, [.. c.Renglones.Select(r => new RenglonCobro(r.TarifaId, r.Cantidad))], ct));
+        return TypedResults.Ok(await cobros.Proponer(s.Ctx, folio, [.. c.Renglones.Select(Renglon)], ct));
+    }
+
+    private static RenglonCobro Renglon(RenglonPropuesto r)
+    {
+        if (r.Importe is null)
+        {
+            return new(r.TarifaId, r.Cantidad ?? 0);
+        }
+        if (r.Cantidad is not (null or 1))
+        {
+            throw new Validacion("renglones", "Escribe el importe o la cantidad, no los dos");
+        }
+        try
+        {
+            return new(r.TarifaId, 1, Dinero.Parse(r.Importe.Trim()));
+        }
+        catch (ErrorDinero)
+        {
+            throw new Validacion("renglones", "Escribe el importe en pesos, con hasta dos decimales");
+        }
     }
 
     private static async Task<Ok<CobrosTramite>> Decidir(string folio, SolicitudDecisionCobros c, Sesion s, ServicioCobros cobros, CancellationToken ct)
@@ -103,13 +126,14 @@ public sealed class ServicioCobros(Pg pg, IReloj reloj)
         var p = await tx.PropuestaCobro(t.Id, bloquear: false, ct);
         var tarifas = await tx.ConceptosVigentes(t.Tipo, ct);
         var listo = await Listo(tx, t, p, ct);
-        var sugerencia = listo && t.Tipo == TipoTramite.Alta && await tx.SuperficieDeclaradaAlta(t.Id, ct) is > 0 and { } superficie
-            ? Sugerir(superficie, tarifas)
+        // #1139: sin superficie declarada se sugiere solo el plano base; si al medir sale más, se cobra la diferencia (RF-MOV-08).
+        var sugerencia = listo && t.Tipo == TipoTramite.Alta && !await tx.TramiteExento(t.Id, ct)
+            ? Sugerir(await tx.SuperficieDeclaradaAlta(t.Id, ct), tarifas)
             : null;
         var trazo = t.Tipo == TipoTramite.Alta ? await tx.TrazoDelCobro(t.Id, ct) : null;
         return new CobrosTramite(
             listo,
-            [.. tarifas.Select(x => new TarifaCobro(x.TarifaId, x.Descripcion, x.Monto))],
+            [.. tarifas.Select(x => new TarifaCobro(x.TarifaId, x.Descripcion, x.Monto, Cobro.PorUnidad(x)))],
             p is null ? null : new PropuestaCobroDto(p.Orden.Estado.Texto(), p.Orden.Monto, [.. p.Conceptos.Select(c => new ConceptoPago(c.Descripcion, c.Monto))], p.Observaciones),
             sugerencia,
             trazo?.OtId,
@@ -137,13 +161,13 @@ public sealed class ServicioCobros(Pg pg, IReloj reloj)
     private static decimal BloquesDeclarados(decimal superficie, decimal baseM2, decimal bloqueM2) =>
         decimal.Ceiling(Math.Max(superficie - baseM2, 0m) / bloqueM2);
 
-    private static SugerenciaCobro? Sugerir(decimal superficie, IReadOnlyList<Concepto> tarifas)
+    private static SugerenciaCobro? Sugerir(decimal? superficie, IReadOnlyList<Concepto> tarifas)
     {
         if (TarifasSuperficie(tarifas) is not ({ Unidad: "MXN" } plano, var baseM2, { Unidad: "MXN" } adicional, var bloqueM2))
         {
             return null;
         }
-        var bloques = BloquesDeclarados(superficie, baseM2, bloqueM2);
+        var bloques = BloquesDeclarados(superficie ?? 0m, baseM2, bloqueM2);
         if (bloques > Cobro.CantidadMaximaRenglon)
         {
             return null;
@@ -151,7 +175,7 @@ public sealed class ServicioCobros(Pg pg, IReloj reloj)
         var importeAdicional = adicional.Monto.Multiplicar(bloques);
         var total = plano.Monto + importeAdicional;
         return total == Dinero.Cero ? null : new SugerenciaCobro(
-            superficie.ToString(CultureInfo.InvariantCulture),
+            superficie?.ToString(CultureInfo.InvariantCulture),
             bloques == 0m
                 ? [new(plano.TarifaId, 1, plano.Monto)]
                 : [new(plano.TarifaId, 1, plano.Monto), new(adicional.TarifaId, (int)bloques, importeAdicional)],
@@ -175,6 +199,10 @@ public sealed class ServicioCobros(Pg pg, IReloj reloj)
         if (adicionales.Length == 0)
         {
             return;
+        }
+        if (await tx.SuperficieDeclaradaAlta(t.Id, ct) is null && !await tx.TramiteExento(t.Id, ct))
+        {
+            throw new Validacion("renglones", "No se declaró la superficie: propón solo el plano base. Si al medir el terreno sale más, el sistema propone el cobro de la diferencia");
         }
         if (TarifasSuperficie(tarifas) is not (_, var baseM2, _, var bloqueM2)
             || await tx.SuperficieDeclaradaAlta(t.Id, ct) is not (> 0 and { } superficie))

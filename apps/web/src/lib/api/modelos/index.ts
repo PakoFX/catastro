@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.6.0
+ * OpenAPI spec version: 1.7.0
  */
 
 export * from './abrirAltaExentaBody.zod';
@@ -11,6 +11,7 @@ export * from './abrirConsultaBody.zod';
 export * from './accesoSospechoso.zod';
 export * from './aceptarConstanciaBody.zod';
 export * from './actividadDeCuenta.zod';
+export * from './acuseEstado.zod';
 export * from './adeudoPredial.zod';
 export * from './agregarDiaBody.zod';
 export * from './altaDeclarada.zod';
@@ -21,6 +22,7 @@ export * from './anularValorBody.zod';
 export * from './avaluoCaptura.zod';
 export * from './avisoCaso.zod';
 export * from './avisoCobro.zod';
+export * from './avisoLeido.zod';
 export * from './bandejaParams.zod';
 export * from './bimestreAdeudado.zod';
 export * from './bloquearBody.zod';
@@ -63,8 +65,6 @@ export * from './conceptoPago.zod';
 export * from './conceptoTarifaFila.zod';
 export * from './conceptosTarifaParams.zod';
 export * from './confirmacionPago.zod';
-export * from './confirmarEfirmaBody.zod';
-export * from './confirmarEfirmaSolicitud.zod';
 export * from './confirmarTotp.zod';
 export * from './confirmarTotpBody.zod';
 export * from './construccionCaptura.zod';
@@ -204,6 +204,8 @@ export * from './listarWebhooksParams.zod';
 export * from './manzanaCercana.zod';
 export * from './manzanaEnPunto.zod';
 export * from './manzanaEnPuntoParams.zod';
+export * from './marcarAvisosLeidos.zod';
+export * from './marcarAvisosLeidosBody.zod';
 export * from './mensajeConsulta.zod';
 export * from './miIdentidad.zod';
 export * from './miPredio.zod';
@@ -306,7 +308,6 @@ export * from './resumenConsulta.zod';
 export * from './resumenOrden.zod';
 export * from './resumenPanel.zod';
 export * from './resumenTramite.zod';
-export * from './retoEfirmaRespuesta.zod';
 export * from './revisarDocumentoBody.zod';
 export * from './revisionDocumento.zod';
 export * from './rolDetalle.zod';

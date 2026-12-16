@@ -21,6 +21,18 @@ describe('queFalta: lo que le dice al Gestor el avance del caso', () => {
     expect(queFalta(t('pagado', [], 'alta'))).toContain('programar la visita')
     expect(queFalta(t('pagado', [], 'fusion'))).toBe('Te toca: trazar el predio fusionado y enviarlo a Dirección.')
   })
+  // #1174: con los cobros propuestos ya no le toca al Gestor proponerlos.
+  test('en un movimiento, «Qué falta» sigue la propuesta de cobros', () => {
+    const alta = t('en_revision', [doc('aprobado_manual')], 'alta')
+    expect(queFalta(alta)).toBe('Te toca: proponer los cobros; Dirección los autoriza y se abre el pago.')
+    expect(queFalta(alta, { propuesta: 'por_autorizar' })).toBe('Espera a Dirección: autoriza los cobros propuestos.')
+    expect(queFalta(alta, { propuesta: 'por_autorizar', autoriza: true })).toBe('Te toca: autorizar, devolver o rechazar los cobros propuestos.')
+    expect(queFalta(alta, { propuesta: 'cancelada' })).toContain('corregir los cobros que devolvió Dirección')
+    expect(queFalta(alta, { propuesta: 'pendiente' })).toContain('falta que pague')
+    expect(queFalta(t('en_revision', [doc('aprobado_manual')], 'fusion'), { propuesta: 'por_autorizar' })).toContain('Espera a Dirección')
+    // Lo que falta revisar va primero.
+    expect(queFalta(t('en_revision', [doc('en_revision_manual')], 'subdivision'), { propuesta: 'por_autorizar' })).toContain('revisar 1 documento')
+  })
   test('la baja no se cobra y el cambio de propietario espera la oposición', () => {
     expect(queFalta(t('en_revision', [doc('aprobado_manual')], 'baja'))).toContain('sin cobro')
     expect(queFalta(t('por_autorizar', [], 'cambio_propietario'))).toContain('plazo de oposición')

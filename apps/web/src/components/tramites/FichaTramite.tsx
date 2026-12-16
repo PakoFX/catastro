@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { MapPin } from 'lucide-react'
+import { ArrowRight, MapPin } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { Chip } from '@/components/datos/Chip'
@@ -7,19 +7,25 @@ import { Panel } from '@/components/datos/Panel'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { DetalleTramiteOutput, RequisitoTramiteOutput } from '@/lib/api/modelos'
+import { tipoServicio } from '@/lib/fichas-servicios'
 import { formatoClave, formatoDia, formatoFecha } from '@/lib/formato'
-import { TIPOS_TRAMITE, estadoTramite } from '@/lib/tramites'
+import { TIPOS_TRAMITE, ayudaSolicitante, estadoTramite } from '@/lib/tramites'
 import { cn } from '@/lib/utils'
 
 import { AcuseRecibo } from './AcuseRecibo'
+import { SITUACION_PREDIO } from './PredioDelTramite'
 import { AltaDeclarada } from './AltaDeclarada'
 import { DocumentoEmitido } from './DocumentoEmitido'
 import { Historial } from './Historial'
+import { PasosTramite } from './PasosTramite'
 import { PredialConsultado } from './PredialConsultado'
 import { Requisitos } from './Requisitos'
 
 /** RF-TRA-03 (#677): los trámites que pide alguien llevan acuse (la misma lista que `LlevaAcuse` en la API). */
 const TIPOS_CON_ACUSE = new Set(['cedula', 'no_adeudo', 'alta', 'cambio_propietario', 'fusion', 'subdivision', 'baja'])
+
+/** Estados terminados donde no se muestra el acceso rápido al mapa (los emitidos llevan su propio aviso). */
+const ESTADOS_CERRADOS = new Set(['emitido', 'cancelado', 'rechazado', 'vencido'])
 
 /**
  * Un movimiento del predio ya emitido no entrega un documento para descargar: se dice qué quedó y se lleva al predio
@@ -31,6 +37,24 @@ const MOVIMIENTO_EMITIDO: Record<string, string> = {
   fusion: 'La fusión quedó registrada: tus predios ya son uno solo, con su clave catastral.',
   subdivision: 'La subdivisión quedó registrada: cada lote ya tiene su propia clave catastral y el predio original se dio de baja.',
   baja: 'La baja quedó registrada: el predio salió del padrón y su historial se conserva.',
+}
+
+function EnlacePredioMapa({
+  predio,
+  variant = 'default',
+  children,
+}: {
+  predio?: string | null
+  variant?: 'default' | 'outline'
+  children: ReactNode
+}) {
+  return (
+    <Button variant={variant} asChild>
+      <Link to="/mis-predios" search={predio ? { predio } : {}}>
+        <MapPin aria-hidden /> {children}
+      </Link>
+    </Button>
+  )
 }
 
 /**
@@ -69,11 +93,19 @@ export function FichaTramite({
   children?: ReactNode
 }) {
   const delEstado = estadoTramite(t.estado)
-  const estado = ayuda ? { ...delEstado, ayuda } : delEstado
+  const personal = audiencia === 'personal'
+  // #921: quien lo pidió lee qué sigue según su tipo de trámite; el personal, lo de su bandeja.
+  const estado = { ...delEstado, ayuda: ayuda ?? (personal ? delEstado.ayuda : ayudaSolicitante(t.tipo, t.estado)) }
+  const cerrado = ESTADOS_CERRADOS.has(t.estado)
+  const sinSeguir = cerrado && t.estado !== 'emitido'
+  // #921: «puedes pedirlo de nuevo» lleva a la ficha del trámite, donde se vuelve a pedir.
+  const deNuevo = !personal && sinSeguir && tipoServicio.safeParse(t.tipo).success ? tipoServicio.parse(t.tipo) : null
+  // #921: el motivo del rechazo arriba, donde se lee primero; antes solo venía al final del Historial.
+  const motivoRechazo = t.estado === 'rechazado' ? t.eventos.findLast((e) => e.a === 'rechazado')?.motivo : null
   const direccion = t.direccion?.trim()
   const clave = t.clave?.trim()
-  const personal = audiencia === 'personal'
   const movimientoListo = !personal && t.estado === 'emitido' ? MOVIMIENTO_EMITIDO[t.tipo] : undefined
+  const predioEnMapa = !personal && t.predio_uuid && !ESTADOS_CERRADOS.has(t.estado) ? t.predio_uuid : null
   // RF-TRA-03: el acuse se firma al enviar el expediente a revisión, con los documentos que lleva; antes no existe.
   const acuse = TIPOS_CON_ACUSE.has(t.tipo) && t.estado !== 'recibido' && <AcuseRecibo folio={t.folio} />
   const datosSolicitud = (
@@ -99,7 +131,7 @@ export function FichaTramite({
   const expediente = (
     <Panel titulo="Expediente">
       {t.requisitos.length > 0 ? (
-        <Requisitos folio={t.folio} requisitos={t.requisitos} acciones={accionesDocumento} />
+        <Requisitos folio={t.folio} requisitos={t.requisitos} acciones={accionesDocumento} cerrado={sinSeguir} />
       ) : (
         <p className="pb-3">Este trámite no pide documentos.</p>
       )}
@@ -118,30 +150,58 @@ export function FichaTramite({
               {direccion}{direccion && clave && ' · '}{clave && <span className="font-mono">{formatoClave(clave)}</span>}
             </p>
           )}
+          {/* #1116: si ya no es suyo, la clave y la dirección son las guardadas en el trámite; aquí, por qué. */}
+          {t.predio_situacion && SITUACION_PREDIO[t.predio_situacion] && (
+            <p className="text-sd text-muted-foreground">{SITUACION_PREDIO[t.predio_situacion]}</p>
+          )}
         </div>
         <Chip tono={estado.tono}>{estado.etiqueta}</Chip>
       </header>
 
       <div className="rounded-md bg-card p-4 inset-ring inset-ring-border">
-        {movimientoListo && (
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+        {/* Terminado un movimiento, el aviso con el enlace al predio va en lugar del texto y de la fecha límite. */}
+        {movimientoListo ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <p role="status" className="text-b1 font-semibold">{movimientoListo}</p>
-            <Button asChild>
-              {/* La subdivisión, la fusión y la baja cambian el predio: se ven todos; el alta y el cambio, ese predio. */}
-              <Link to="/mis-predios" search={t.predio_uuid && ['alta', 'cambio_propietario'].includes(t.tipo) ? { predio: t.predio_uuid } : {}}>
-                <MapPin aria-hidden /> {['alta', 'cambio_propietario'].includes(t.tipo) && t.predio_uuid ? 'Ver el predio' : 'Ver mis predios'}
-              </Link>
-            </Button>
+            {/* La subdivisión, la fusión y la baja cambian el predio: se ven todos; el alta y el cambio, ese predio. */}
+            <EnlacePredioMapa predio={['alta', 'cambio_propietario'].includes(t.tipo) ? t.predio_uuid : undefined}>
+              {['alta', 'cambio_propietario'].includes(t.tipo) && t.predio_uuid ? 'Ver el predio' : 'Ver mis predios'}
+            </EnlacePredioMapa>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+          <p role={envioExpediente ? undefined : 'status'} className={cn('text-b1', !envioExpediente && 'min-h-[3lh] sm:min-h-0')}>
+            {!envioExpediente && `${estado.ayuda} `}
+            {motivoRechazo && <span className="mt-1 block"><strong className="text-destructive">Motivo:</strong> {motivoRechazo}</span>}
+            {/* #921: terminado, la fecha límite ya no dice nada y confunde a quien lo pidió. */}
+            {deNuevo && (
+              <Button asChild className="mt-3 flex w-fit">
+                <Link to="/servicios/$tipo" params={{ tipo: deNuevo }}>Pedirlo de nuevo <ArrowRight aria-hidden /></Link>
+              </Button>
+            )}
+            {(personal || !cerrado) && (
+              <>
+                Fecha límite de atención: <strong>{formatoDia(t.fecha_limite)}</strong>.
+                <span className="mt-1 block text-sd text-muted-foreground">
+                  El plazo cuenta solo días hábiles: no cuenta sábados, domingos ni días inhábiles.
+                </span>
+              </>
+            )}
+          </p>
+          {predioEnMapa && (
+            <EnlacePredioMapa predio={predioEnMapa} variant="outline">
+              Ver mi predio en el mapa
+            </EnlacePredioMapa>
+          )}
           </div>
         )}
-        <p role={envioExpediente || movimientoListo ? undefined : 'status'} className={cn('text-b1', !envioExpediente && !movimientoListo && 'min-h-[3lh] sm:min-h-0')}>
-          {!envioExpediente && !movimientoListo && `${estado.ayuda} `}
-          Fecha límite de atención: <strong>{formatoDia(t.fecha_limite)}</strong>.
-          <span className="mt-1 block text-sd text-muted-foreground">
-            El plazo cuenta solo días hábiles: no cuenta sábados, domingos ni días inhábiles.
-          </span>
-        </p>
       </div>
+
+      {/* #921: quien lo pidió ve en qué paso va y cuántos faltan, no solo en la página de pago. Mientras sube su
+          expediente no va: en teléfono empujaría «Enviar a revisión» fuera de la pantalla (#991). */}
+      {!personal && !envioExpediente && t.tipo !== 'predial' && !['rechazado', 'vencido', 'cancelado'].includes(t.estado) && (
+        <PasosTramite tipo={t.tipo} estado={t.estado} pagado={t.eventos.some((e) => e.a === 'pagado')} />
+      )}
 
       {barra}
 

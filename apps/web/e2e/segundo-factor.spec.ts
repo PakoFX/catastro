@@ -10,7 +10,7 @@ test('cancelar la verificación cierra la sesión pendiente y vuelve a Inicio', 
       return ruta.fulfill({ status: 204 })
     }
     return sesion
-      ? ruta.fulfill({ json: { rol: 'GES', elevada: false, segundo_factor: false, tiene_efirma: true, permisos: [], codigos_recuperacion: 10 } })
+      ? ruta.fulfill({ json: { rol: 'GES', elevada: false, segundo_factor: false, permisos: [], codigos_recuperacion: 10 } })
       : ruta.fulfill({ status: 401 })
   })
   await page.goto('/segundo-factor')
@@ -20,55 +20,24 @@ test('cancelar la verificación cierra la sesión pendiente y vuelve a Inicio', 
   expect(sesion).toBe(false)
 })
 
-test('la verificación conserva la alineación al cambiar de método', async ({ page }) => {
+test('#1137 · el segundo factor solo pide el código de la app autenticadora, sin e.firma', async ({ page }) => {
   await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({
-    json: { rol: 'GES', elevada: false, segundo_factor: false, tiene_efirma: true, permisos: [], codigos_recuperacion: 10 },
+    json: { rol: 'GES', elevada: false, segundo_factor: false, permisos: [], codigos_recuperacion: 10 },
   }))
   await page.goto('/segundo-factor')
 
-  const titulo = page.getByRole('heading', { name: 'Verificación de seguridad' })
-  const metodos = page.getByRole('group', { name: 'Método de verificación' })
-  const codigo = metodos.getByRole('button', { name: 'Código TOTP' })
-  const efirma = metodos.getByRole('button', { name: 'e.firma' })
-  await expect(codigo).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('heading', { name: 'Verificación de seguridad' })).toBeVisible()
   await expect(page.getByLabel('Código', { exact: true })).toBeVisible()
-  expect((await codigo.boundingBox())?.width).toBeCloseTo((await efirma.boundingBox())!.width, 1)
-
-  await sinBrincos(page, { titulo, metodos }, async () => {
-    await efirma.focus()
-    await page.keyboard.press('Enter')
-    await expect(efirma).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.getByLabel('Seleccionar certificado (.cer)')).toHaveCount(1)
-    await expect(page.getByRole('button', { name: 'Entrar con e.firma' })).toBeVisible()
-  })
-})
-
-test('e.firma se puede seleccionar y guía el primer registro', async ({ page }) => {
-  let confirmado = false
-  await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({
-    json: { rol: 'GES', elevada: confirmado, segundo_factor: confirmado, tiene_efirma: false, permisos: [], codigos_recuperacion: 10 },
-  }))
-  await page.route('**/api/v1/sesiones/actual/segundo-factor', (ruta) => {
-    confirmado = true
-    return ruta.fulfill({ status: 204 })
-  })
-  await page.goto('/segundo-factor')
-
-  await page.getByRole('button', { name: 'e.firma' }).click()
-  await expect(page.getByText(/Para registrar tu e.firma por primera vez/)).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Entrar con e.firma' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Usar código TOTP' }).click()
-  await expect(page.getByRole('button', { name: 'Configurar app autenticadora' })).toHaveCount(0)
-  await page.getByLabel('Código', { exact: true }).fill('123456')
-  await page.getByRole('button', { name: 'Verificar', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Entrar con e.firma' })).toBeVisible()
-  await expect(page.getByLabel('Seleccionar certificado (.cer)')).toHaveCount(1)
+  await expect(page.getByRole('group', { name: 'Método de verificación' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /e\.firma/ })).toHaveCount(0)
+  await expect(page.getByText(/e\.firma/)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Usar un código de recuperación' })).toBeVisible()
 })
 
 test('una operación sensible con el segundo factor vencido pide confirmarlo y regresa', async ({ page }) => {
   let verificado = false
   await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({
-    json: { rol: 'DIR', elevada: verificado, segundo_factor: true, tiene_efirma: false, permisos: [], codigos_recuperacion: 10 },
+    json: { rol: 'DIR', elevada: verificado, segundo_factor: true, permisos: [], codigos_recuperacion: 10 },
   }))
   await page.route('**/api/v1/sesiones/actual/segundo-factor', (ruta) => {
     verificado = true
@@ -86,7 +55,7 @@ test('una operación sensible con el segundo factor vencido pide confirmarlo y r
 test('PAK-14 · segundo factor respeta `volver` con parámetros de consulta', async ({ page }) => {
   let verificado = false
   await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({
-    json: { rol: 'DIR', elevada: verificado, segundo_factor: verificado, tiene_efirma: false, permisos: ['predio:ver:todos'], codigos_recuperacion: 10 },
+    json: { rol: 'DIR', elevada: verificado, segundo_factor: verificado, permisos: ['predio:ver:todos'], codigos_recuperacion: 10 },
   }))
   await page.route('**/api/v1/sesiones/actual/segundo-factor', (ruta) => {
     verificado = true
@@ -115,7 +84,7 @@ const CODIGOS = ['7K3M-QX9P', 'A2B3-C4D5', 'E6F7-G8H9', 'J2K3-L4M5', 'N6P7-Q8R9'
 test('#889 · RF-CTA-15 · al activar la app autenticadora se muestran los códigos de recuperación una sola vez', async ({ page }) => {
   let activa = false
   await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({
-    json: { rol: 'GES', elevada: activa, segundo_factor: activa, tiene_efirma: false, permisos: [], codigos_recuperacion: activa ? 10 : null },
+    json: { rol: 'GES', elevada: activa, segundo_factor: activa, permisos: [], codigos_recuperacion: activa ? 10 : null },
   }))
   await page.route('**/api/v1/sesiones/actual/totp', (ruta) => {
     if (ruta.request().method() === 'POST') return ruta.fulfill({ json: { secreto: 'JBSWY3DPEHPK3PXP', uri: 'otpauth://totp/Catastro:ges', qr_png: 'iVBORw0KGgo=' } })
@@ -147,7 +116,7 @@ test('#889 · RF-CTA-15 · sin la app se entra con un código de recuperación y
   let verificado = false
   let enviado: unknown
   await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({
-    json: { rol: 'ADM', elevada: verificado, segundo_factor: verificado, tiene_efirma: false, permisos: [], codigos_recuperacion: verificado ? 1 : 2 },
+    json: { rol: 'ADM', elevada: verificado, segundo_factor: verificado, permisos: [], codigos_recuperacion: verificado ? 1 : 2 },
   }))
   await page.route('**/api/v1/sesiones/actual/segundo-factor', (ruta) => {
     enviado = ruta.request().postDataJSON()
@@ -183,7 +152,7 @@ test('#889 · RF-CTA-15 · sin la app se entra con un código de recuperación y
 test('#889 · RF-CTA-15 · al personal sin códigos se le pide generarlos, sin obligarlo', async ({ page }) => {
   let verificado = false
   await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({
-    json: { rol: 'DIR', elevada: verificado, segundo_factor: verificado, tiene_efirma: false, permisos: [], codigos_recuperacion: 0 },
+    json: { rol: 'DIR', elevada: verificado, segundo_factor: verificado, permisos: [], codigos_recuperacion: 0 },
   }))
   await page.route('**/api/v1/sesiones/actual/segundo-factor', (ruta) => {
     verificado = true
@@ -201,7 +170,7 @@ test('#889 · RF-CTA-15 · al personal sin códigos se le pide generarlos, sin o
 test('#979 · sin app autenticadora vinculada se abre primero la vinculación, no el código', async ({ page }) => {
   let altas = 0
   await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({
-    json: { rol: 'GES', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: [], codigos_recuperacion: null },
+    json: { rol: 'GES', elevada: false, segundo_factor: false, permisos: [], codigos_recuperacion: null },
   }))
   await page.route('**/api/v1/sesiones/actual/totp', (ruta) => {
     altas++
@@ -217,28 +186,11 @@ test('#979 · sin app autenticadora vinculada se abre primero la vinculación, n
   expect(altas).toBe(1)
 })
 
-test('#979 · sin app autenticadora pero con e.firma, se ofrece vincularla sin pedir un código', async ({ page }) => {
-  await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({
-    json: { rol: 'GES', elevada: false, segundo_factor: false, tiene_efirma: true, permisos: [], codigos_recuperacion: null },
-  }))
-  await page.route('**/api/v1/sesiones/actual/totp', (ruta) =>
-    ruta.fulfill({ json: { secreto: 'JBSWY3DPEHPK3PXP', uri: 'otpauth://totp/Catastro:ges', qr_png: 'iVBORw0KGgo=' } }))
-  await page.goto('/segundo-factor')
-
-  await expect(page.getByText(/Aún no vinculas una app autenticadora/)).toBeVisible()
-  await expect(page.getByLabel('Código', { exact: true })).toHaveCount(0)
-  await page.getByRole('button', { name: 'e.firma' }).click()
-  await expect(page.getByRole('button', { name: 'Entrar con e.firma' })).toBeVisible()
-  await page.getByRole('button', { name: 'Código TOTP' }).click()
-  await page.getByRole('button', { name: 'Vincular app autenticadora' }).click()
-  await expect(page.getByRole('img', { name: 'QR para configurar la app autenticadora de Catastro' })).toBeVisible()
-})
-
 test('anotación de Kat · en pantalla ancha, la verificación no deja un hueco grande bajo el formulario', async ({ page, isMobile }) => {
   test.skip(isMobile, 'en teléfono el panel guinda no se muestra')
   await page.setViewportSize({ width: 1366, height: 768 })
   await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({
-    json: { rol: 'GES', elevada: false, segundo_factor: false, tiene_efirma: true, permisos: [], codigos_recuperacion: 10 },
+    json: { rol: 'GES', elevada: false, segundo_factor: false, permisos: [], codigos_recuperacion: 10 },
   }))
   await page.goto('/segundo-factor')
   const tarjeta = page.locator('[data-slot="formulario-acceso"]')

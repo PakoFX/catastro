@@ -61,6 +61,46 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         return (folio, await Escenario.Escalar<long>("SELECT tramite_id FROM tramites.tramite WHERE folio = @folio", new { folio }));
     }
 
+    /// <summary>#1117: lo leído del ciudadano se guarda en la base con el estado en que lo leyó; se marca y desmarca.</summary>
+    [Fact]
+    public async Task Mig_1117_ElCiudadanoGuardaLoLeidoEnLaBaseYLoMarcaComoNoLeido()
+    {
+        var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (cOtro, _) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (folio, id) = await Cedula(cCiu, ciu);
+        await Escenario.Sql("UPDATE tramites.tramite SET estado = 'observaciones' WHERE tramite_id = @id", new { id });
+        async Task<string?> EstadoLeido(HttpClient c)
+        {
+            var (e, leidos) = await Leer(await c.GetAsync(U("/api/v1/avisos/leidos")));
+            Assert.Equal(HttpStatusCode.OK, e);
+            return leidos.EnumerateArray().Where(l => l.GetProperty("folio").GetString() == folio).Select(l => l.GetProperty("estado").GetString()).SingleOrDefault();
+        }
+
+        Assert.Null(await EstadoLeido(cCiu));
+        // Se guarda en qué estado lo leyó: si el trámite cambia de estado, el cliente lo vuelve a contar.
+        Assert.Equal(HttpStatusCode.NoContent, (await cCiu.PostAsync(U($"/api/v1/tramites/{folio}/avisos/leido"), null)).StatusCode);
+        Assert.Equal("observaciones", await EstadoLeido(cCiu));
+        await Escenario.Sql("UPDATE tramites.tramite SET estado = 'por_pagar' WHERE tramite_id = @id", new { id });
+        Assert.Equal("observaciones", await EstadoLeido(cCiu));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await cCiu.DeleteAsync(U($"/api/v1/tramites/{folio}/avisos/leido"))).StatusCode);
+        Assert.Null(await EstadoLeido(cCiu));
+
+        // «Marcar todas como leídas»: lo que no ve se ignora; vacío o más de 100 es 422.
+        Assert.Equal(HttpStatusCode.NoContent, (await Post(cCiu, "/api/v1/avisos/leidos", new { folios = new[] { folio, "CAT-1999-000001" } })).Estado);
+        Assert.Equal("por_pagar", await EstadoLeido(cCiu));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(cCiu, "/api/v1/avisos/leidos", new { folios = Array.Empty<string>() })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await Post(cCiu, "/api/v1/avisos/leidos", new { folios = Enumerable.Range(1, 101).Select(i => $"CAT-2026-{i:000000}").ToArray() })).Estado);
+
+        // Otro ciudadano no ve ese trámite: ni lo marca ni lo ve en sus leídos.
+        Assert.Equal(HttpStatusCode.NotFound, (await cOtro.PostAsync(U($"/api/v1/tramites/{folio}/avisos/leido"), null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await cOtro.DeleteAsync(U($"/api/v1/tramites/{folio}/avisos/leido"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Post(cOtro, "/api/v1/avisos/leidos", new { folios = new[] { folio } })).Estado);
+        Assert.Null(await EstadoLeido(cOtro));
+        Assert.Equal("por_pagar", await EstadoLeido(cCiu));
+    }
+
     /// <summary>
     /// #1093: la campana del Gestor avisa de todo lo que pasa en sus casos (correcciones aunque no haya documento en
     /// revisión manual, pago, devolución del Director, decisión de sus cobros, oposiciones y el final, que llega leído), y
@@ -122,6 +162,12 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         await Escenario.Sql("INSERT INTO tramites.oposicion_presentada (tramite_id, persona_id, motivo) VALUES (@id, @p, 'Soy heredero')",
             new { id, p = (await Escenario.PersonaDe(ciu)).Valor });
         Assert.NotNull(await Aviso(a => Evento(a) == "oposicion"));
+
+        // #1120: la lista va del más reciente al más viejo, leídos o no.
+        var (_, todos) = await Leer(await cGes.GetAsync(U("/api/v1/casos/avisos")));
+        var fechas = todos.EnumerateArray().Where(a => !a.GetProperty("urgente").GetBoolean()).Select(a => a.GetProperty("creado_en").GetDateTimeOffset()).ToList();
+        Assert.True(fechas.Count >= 2);
+        Assert.Equal(fechas.OrderByDescending(f => f), fechas);
 
         // Llega a la firma: el Director lo ve en su campana hasta que lo abre; el Gestor no ve esa lista.
         await Paso("en_revision", "por_autorizar", ges);
@@ -560,7 +606,10 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         (_, avisos) = await Leer(await cGes.GetAsync(U("/api/v1/casos/avisos")));
         Assert.True(Assert.Single(avisos.EnumerateArray(), x => x.GetProperty("folio").GetString() == folio).GetProperty("leido").GetBoolean());
         Assert.Equal(HttpStatusCode.NotFound, (await cGes.PostAsync(U("/api/v1/tramites/CAT-1999-000001/avisos/leido"), null)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await cCiu.PostAsync(U($"/api/v1/tramites/{folio}/avisos/leido"), null)).StatusCode);
+        // #1117: y se regresa a «no leído» para atenderlo después.
+        Assert.Equal(HttpStatusCode.NoContent, (await cGes.DeleteAsync(U($"/api/v1/tramites/{folio}/avisos/leido"))).StatusCode);
+        (_, avisos) = await Leer(await cGes.GetAsync(U("/api/v1/casos/avisos")));
+        Assert.False(Assert.Single(avisos.EnumerateArray(), x => x.GetProperty("folio").GetString() == folio).GetProperty("leido").GetBoolean());
 
         var (eg, gestores) = await Leer(await cDir.GetAsync(U("/api/v1/casos/gestores")));
         Assert.Equal(HttpStatusCode.OK, eg);

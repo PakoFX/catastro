@@ -74,6 +74,12 @@ public sealed record AvisoCaso(string Folio, TipoTramite Tipo, bool Recibido, st
 /// <param name="Leido">El Director abrió el trámite después de que llegó.</param>
 public sealed record CasoPorAutorizar(string Folio, TipoTramite Tipo, string? Gestor, DateTimeOffset LlegoEn, bool Leido);
 
+/// <summary>#1117: el trámite cuyo aviso ya leyó el ciudadano, y en qué estado estaba al leerlo.</summary>
+public sealed record AvisoLeido(string Folio, string Estado);
+
+/// <summary>#1117: los trámites cuyos avisos se marcan («Marcar todas como leídas»).</summary>
+public sealed record MarcarAvisosLeidos(IReadOnlyList<string> Folios);
+
 /// <summary>#1037: una propuesta de cobro que espera la decisión del Director.</summary>
 /// <param name="Gestor">Quién la propuso.</param>
 /// <param name="Monto">Total propuesto, en pesos con dos decimales.</param>
@@ -157,14 +163,23 @@ public sealed class CasosModulo : IModulo
             .WithSummary("RF-CAS-06 (#926): el Director aprueba (y elige otro Gestor o deja que elija el sistema) o rechaza con motivo la solicitud de soltar el caso. Permiso `caso:reasignar:todos`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         api.MapGet("/casos/por-autorizar", PorAutorizar).WithName("casos_por_autorizar").WithTags("tramites")
-            .WithSummary("#1093: trámites que esperan la firma del Director, del que más espera al más nuevo, con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`.")
+            .WithSummary("#1093: trámites que esperan la firma del Director, del más reciente al más viejo, con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`.")
             .ProducesProblem(401).ProducesProblem(403);
         api.MapGet("/casos/cobros-por-autorizar", CobrosPorAutorizar).WithName("cobros_por_autorizar").WithTags("tramites")
             .WithSummary("#1037: propuestas de cobro que esperan al Director, con quién las propuso y si ya abrió el trámite. Permiso `cobro:autorizar:todos`.")
             .ProducesProblem(401).ProducesProblem(403);
         g.MapPost("/avisos/leido", MarcarAvisoLeido).WithName("marcar_aviso_leido")
-            .WithSummary("#1051: quien abre el trámite da por leídos sus avisos hasta ahora; dejan de contar en la campana. Permiso `tramite:ver:todos`.")
+            .WithSummary("#1051, #1117: da por leídos los avisos del trámite hasta ahora; dejan de contar en la campana. El personal con `tramite:ver:todos` y quien solicitó el trámite.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
+        g.MapDelete("/avisos/leido", MarcarAvisoNoLeido).WithName("marcar_aviso_no_leido")
+            .WithSummary("#1117: regresa los avisos del trámite a «no leídos», para atenderlos después. Mismos permisos que marcarlos leídos.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
+        api.MapPost("/avisos/leidos", MarcarAvisosLeidos).WithName("marcar_avisos_leidos").WithTags("tramites")
+            .WithSummary("#1117: «Marcar todas como leídas»: da por leídos los avisos de hasta 100 trámites. Los que no ve quien marca se ignoran.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
+        api.MapGet("/avisos/leidos", AvisosLeidos).WithName("avisos_leidos").WithTags("tramites")
+            .WithSummary("#1117: los trámites cuyos avisos ya leyó quien consulta y en qué estado estaban (la campana del ciudadano), del más reciente al más viejo; hasta 200.")
+            .ProducesProblem(401).ProducesProblem(403);
         api.MapGet("/casos/solicitudes-soltar", SolicitudesSoltar).WithName("solicitudes_soltar_casos").WithTags("tramites")
             .WithSummary("RF-CAS-06 (#926): solicitudes de los Gestores para soltar casos, de la más antigua a la más nueva. Permiso `caso:reasignar:todos`.")
             .ProducesProblem(401).ProducesProblem(403);
@@ -250,11 +265,41 @@ public sealed class CasosModulo : IModulo
         return TypedResults.Ok(await casos.CobrosPorAutorizar(s.Ctx, ct));
     }
 
+    // #1117: el ciudadano también marca sus avisos; RLS deja marcar solo los trámites que cada quien ve.
+    private static readonly string[] VerAvisos = ["tramite:ver:todos", "tramite:solicitar:propios", "tramite:solicitar:instrumento"];
+
+    private static void ExigirAvisos(Sesion s) => s.Exigir(VerAvisos.FirstOrDefault(s.Tiene) ?? VerAvisos[0]);
+
     private static async Task<NoContent> MarcarAvisoLeido(string folio, Sesion s, ServicioCasos casos, CancellationToken ct)
     {
-        s.Exigir("tramite:ver:todos");
+        ExigirAvisos(s);
         await casos.MarcarAvisoLeido(s.Ctx, folio, ct);
         return TypedResults.NoContent();
+    }
+
+    private static async Task<NoContent> MarcarAvisoNoLeido(string folio, Sesion s, ServicioCasos casos, CancellationToken ct)
+    {
+        ExigirAvisos(s);
+        await casos.MarcarAvisoLeido(s.Ctx, folio, ct, leido: false);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<NoContent> MarcarAvisosLeidos(MarcarAvisosLeidos cuerpo, Sesion s, ServicioCasos casos, CancellationToken ct)
+    {
+        ExigirAvisos(s);
+        var folios = cuerpo?.Folios ?? [];
+        if (folios.Count is 0 or > 100 || folios.Any(f => string.IsNullOrWhiteSpace(f) || f.Length > 20))
+        {
+            throw new ValidacionCampos(new SortedDictionary<string, string>(StringComparer.Ordinal) { ["folios"] = "Manda de 1 a 100 folios" });
+        }
+        await casos.MarcarAvisosLeidos(s.Ctx, folios, ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<Ok<IReadOnlyList<AvisoLeido>>> AvisosLeidos(Sesion s, ServicioCasos casos, CancellationToken ct)
+    {
+        ExigirAvisos(s);
+        return TypedResults.Ok(await casos.AvisosLeidos(s.Ctx, ct));
     }
 
     private static async Task<Ok<IReadOnlyList<SolicitudSoltarCaso>>> SolicitudesSoltar(Sesion s, ServicioCasos casos, CancellationToken ct)
@@ -568,16 +613,37 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
 
     /// <summary>#926: las solicitudes pendientes para soltar casos (Director y Administrador).</summary>
     /// <summary>#1051: el personal abrió el trámite: sus avisos hasta ahora quedan leídos.</summary>
-    public async Task MarcarAvisoLeido(Contexto ctx, string folio, CancellationToken ct)
+    public async Task MarcarAvisoLeido(Contexto ctx, string folio, CancellationToken ct, bool leido = true)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         ctx.ExigirActor();
         await using var tx = await pg.Iniciar(ctx, ct);
-        if (!await tx.MarcarAvisoLeido(folio, ct))
+        if (await tx.MarcarAvisos([folio], leido, ct) != 1)
         {
             throw new NoEncontrado("trámite");
         }
         await tx.Confirmar(ct);
+    }
+
+    /// <summary>#1117: «Marcar todas como leídas»; los folios que la persona no ve se ignoran.</summary>
+    public async Task MarcarAvisosLeidos(Contexto ctx, IReadOnlyList<string> folios, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        ctx.ExigirActor();
+        await using var tx = await pg.Iniciar(ctx, ct);
+        await tx.MarcarAvisos(folios, leido: true, ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>#1117: lo que ya leyó quien consulta, para la campana del ciudadano.</summary>
+    public async Task<IReadOnlyList<AvisoLeido>> AvisosLeidos(Contexto ctx, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        ctx.ExigirActor();
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var leidos = await tx.AvisosLeidos(ct);
+        await tx.Confirmar(ct);
+        return leidos;
     }
 
     /// <summary>#1093: los trámites que esperan la firma del Director, para su campana.</summary>
@@ -697,10 +763,6 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
 
     public Task<CasoTramite> ProgramarVisita(Contexto ctx, string folio, DateTimeOffset fecha, string? nota, CancellationToken ct)
     {
-        if (fecha < reloj.Ahora() || fecha > reloj.Ahora().AddDays(90))
-        {
-            throw new Validacion("fecha", "Elige una fecha de hoy a 90 días");
-        }
         var n = string.IsNullOrWhiteSpace(nota) ? null : nota.Trim();
         if (n?.Length > 500)
         {
@@ -713,10 +775,17 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
                 throw new Conflicto("La constancia no lleva visita");
             }
             // Nadie trabaja sin pago: la visita del alta, la fusión y la subdivisión va después de pagar.
-            var lista = Cobro.SeProponen(t.Tipo) ? t.Estado is EstadoTramite.Pagado or EstadoTramite.PorAutorizar : t.Estado is EstadoTramite.EnRevision or EstadoTramite.PorAutorizar;
-            if (!lista)
+            var requerido = Cobro.SeProponen(t.Tipo) ? EstadoTramite.Pagado : EstadoTramite.EnRevision;
+            // #1055: una cédula ya pagada también puede llevar otra visita si la anterior no procedió.
+            if (t.Estado != requerido && t.Estado is not (EstadoTramite.Pagado or EstadoTramite.PorAutorizar))
             {
-                throw new Conflicto(Cobro.SeProponen(t.Tipo) ? "La visita se programa cuando ya se pagó" : $"El trámite está en «{t.Estado.Texto()}»; todavía no lleva visita");
+                throw new Conflicto(requerido == EstadoTramite.Pagado ? "La visita se programa cuando ya se pagó" : $"El trámite está en «{t.Estado.Texto()}»; todavía no lleva visita");
+            }
+            var desde = await tx.FechaMinimaVisita(t.Id, requerido, ct);
+            var ahora = reloj.Ahora();
+            if (fecha < desde || fecha > ahora.AddDays(90))
+            {
+                throw new Validacion("fecha", $"Elige una fecha desde el {Cuando(desde)} y hasta 90 días a partir de hoy");
             }
             // #628: en días y horas de atención.
             var local = fecha.ToOffset(EmisorDocumentos.HoraLocal);
@@ -729,15 +798,11 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
             {
                 await tx.ProgramarVisita(t.Id, fecha, n, actor.UsuarioId, ct);
             }
-            else if (pendiente.Programada > reloj.Ahora())
+            else
             {
                 await tx.ReprogramarVisita(pendiente.Id, fecha, n, actor.UsuarioId, ct);
             }
-            else
-            {
-                throw new Conflicto("Ya hay una visita programada; registra su resultado primero");
-            }
-            if (await tx.CorreoSolicitante(t.Id, ct) is { } correo)
+            if (fecha > ahora && await tx.CorreoSolicitante(t.Id, ct) is { } correo)
             {
                 await tx.Encolar(Correos.Visita(correo, folio, Cuando(fecha), $"{config.UrlPublica}/mis-tramites/{folio}"), null, ct);
             }

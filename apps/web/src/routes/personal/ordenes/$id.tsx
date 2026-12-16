@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute, useBlocker } from '@tanstack/react-router'
 import { Fragment, useEffect, useRef, useState } from 'react'
+import { z } from 'zod'
 
 import { Chip } from '@/components/datos/Chip'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
@@ -34,6 +35,7 @@ import { etiquetaTerreno } from '@/lib/terreno'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
 
 export const Route = createFileRoute('/personal/ordenes/$id')({
+  validateSearch: z.object({ folio: z.string().regex(/^CAT-\d{4}-\d{6}$/).optional().catch(undefined) }),
   params: { parse: (p) => ({ id: idDeRuta(p.id) }), stringify: (p) => ({ id: String(p.id) }) },
   // #648: el 404 de un id inválido va en el lugar de la pantalla, dentro del marco del personal.
   notFoundComponent: () => <PaginaError codigo="404" />,
@@ -44,6 +46,7 @@ export const Route = createFileRoute('/personal/ordenes/$id')({
 
 function Orden() {
   const { id } = Route.useParams()
+  const { folio } = Route.useSearch()
   // El panel de la orden se puede ocultar para dejar todo el ancho al mapa.
   const [conPanel, setConPanel] = useState(true)
   const queryClient = useQueryClient()
@@ -91,7 +94,7 @@ function Orden() {
   const centroVista = useRef<Vertice | undefined>(undefined)
 
   const traza = !!o && permisos.includes('predio:trazar:ot') && ['abierta', 'en_trazo'].includes(o.estado)
-  // #1054: el alta no se traza hasta programar la visita; la API también lo rechaza (409).
+  // #1054: el alta no se traza hasta que la visita procede; la API también lo rechaza (409).
   const editable = traza && !o.falta_para_trazar
   const decide = !!o && permisos.includes(o.tipo === 'alta' ? 'movimiento:autorizar:alta' : 'movimiento:autorizar:todos')
   const autoriza = decide && o.estado === 'por_autorizar'
@@ -127,10 +130,15 @@ function Orden() {
     await queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(getListarOrdenesQueryKey()[0]) })
   }
 
+  const regreso = folio ? (
+    <EnlaceRegreso to="/personal/bandeja/$folio" params={{ folio }} usarHistorial={false}>Regresar al trámite</EnlaceRegreso>
+  ) : (
+    <EnlaceRegreso to="/personal/ordenes">Órdenes de trabajo</EnlaceRegreso>
+  )
   if (detalle.isError && !o)
     return (
       <div className="flex flex-col gap-4">
-        <EnlaceRegreso to="/personal/ordenes">Órdenes de trabajo</EnlaceRegreso>
+        {regreso}
         <ErrorConsulta consulta={detalle} />
       </div>
     )
@@ -144,7 +152,10 @@ function Orden() {
   const cambio = o.tipo === 'cambio_propietario'
   // Guía punteada: lo que hoy existe (los que se fusionan, la madre); en un alta, nada.
   const referencia = o.predios.filter((p) => p.estado !== 'en_tramite').flatMap((p) => p.contorno) as Vertice[][]
-  const referencia_m2 = validacion?.referencia_m2 ?? o.predios.filter((p) => !subdivision || p.rol === 'origen').reduce((a, p) => a + Number(p.superficie_m2), 0).toFixed(2)
+  const comparados = o.predios.filter((p) => !subdivision || p.rol === 'origen')
+  // #1139: si en el alta no se declaró la superficie, no hay contra qué comparar el trazo.
+  const referencia_m2 = validacion?.referencia_m2
+    ?? (comparados.some((p) => p.superficie_m2 == null) ? null : comparados.reduce((a, p) => a + Number(p.superficie_m2), 0).toFixed(2))
   const claves = o.predios.filter((p) => p.rol === 'resultado' && p.clave).map((p) => p.clave)
   const cortar = (linea: Vertice[]) => {
     const { lotes: nuevos, cortados } = cortarLotes(vigentes.current, linea)
@@ -170,7 +181,7 @@ function Orden() {
         </DialogContent>
       </Dialog>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <EnlaceRegreso to="/personal/ordenes">Órdenes de trabajo</EnlaceRegreso>
+        {regreso}
         <span className="font-mono text-sd font-semibold">{folioOt(o.id, o.abierta_en)}</span>
         {!cambio && (
           <Button variant="ghost" size="sm" className="ml-auto max-lg:hidden" aria-expanded={conPanel} onClick={() => setConPanel((v) => !v)}>
@@ -247,7 +258,7 @@ function Orden() {
             <div role="status" className="flex flex-col items-start gap-3 rounded-md border border-warning-fg/30 bg-warning-bg p-3 text-sd text-warning-fg">
               <p>{o.falta_para_trazar}.</p>
               <Button asChild variant="outline" size="sm">
-                <Link to="/personal/bandeja/$folio" params={{ folio: o.tramite_folio }}>Ir al trámite a programarla</Link>
+                <Link to="/personal/bandeja/$folio" params={{ folio: o.tramite_folio }}>Ir al trámite</Link>
               </Button>
             </div>
           )}
@@ -300,7 +311,7 @@ function Orden() {
               ) : (
                 <ResumenTrazo
                   validacion={validacion}
-                  referencia={String(referencia_m2)}
+                  referencia={referencia_m2}
                   rotulo={ROTULO_REFERENCIA[o.tipo] ?? 'Referencia'}
                   subdivision={subdivision}
                   // #654: quien traza ve que no puede autorizar lo suyo; el Director, qué revisar; los demás, en qué va.
@@ -312,7 +323,7 @@ function Orden() {
                         : o.estado === 'por_autorizar'
                           ? 'El trazo espera la autorización del Director.'
                           : traza
-                          ? 'El trazo se habilita al programar la visita.'
+                          ? 'El trazo se habilita cuando la visita procede.'
                           : 'El trazo sigue en manos de quien lo dibuja.'
                   }
                 />

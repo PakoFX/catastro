@@ -58,6 +58,14 @@ public sealed partial class PgTx
         Conexion.ExecuteScalarAsync<string?>(Cmd(
             "SELECT cartografia.motivo_no_manzana(@region, @numero, ST_SetSRID(ST_GeomFromGeoJSON(@geojson), 4326))", new { region, numero, geojson }, ct));
 
+    public Task<string?> MotivoNoRegion(long? region, string geojson, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string?>(Cmd(
+            "SELECT cartografia.motivo_no_region(@region, ST_SetSRID(ST_GeomFromGeoJSON(@geojson), 4326))", new { region, geojson }, ct));
+
+    public Task<string?> ZonaDeRegion(long region, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string?>(Cmd(
+            "SELECT zona FROM cartografia.region WHERE region_id = @region", new { region }, ct));
+
     public Task<bool> PropuestaManzanaPendiente(long ot, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<bool>(Cmd(
             "SELECT EXISTS (SELECT 1 FROM catalogo.propuesta_valor WHERE tipo = 'manzana' AND estado = 'por_autorizar' AND datos ->> 'ot_id' = @ot::text)",

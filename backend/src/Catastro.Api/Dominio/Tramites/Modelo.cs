@@ -19,6 +19,7 @@ public sealed record SolicitudTramite(string Tipo, Guid Predio);
 /// <param name="DiasTranscurridos">#927: días hábiles desde que se solicitó; <c>null</c> si terminó.</param>
 /// <param name="DocumentoEsperando">#927: días hábiles que lleva esperando revisión el documento más viejo; <c>null</c> si no hay o no es del personal.</param>
 /// <param name="Prioridad">#927: <c>urgente</c>, <c>alta</c> o <c>normal</c>; solo para el personal y en casos abiertos.</param>
+/// <param name="PredioSituacion">#1116: <c>desvinculado</c>, <c>baja</c> o <c>transferido</c> si quien lo pidió ya no ve el predio (la clave y la dirección son entonces las guardadas en el trámite); <c>null</c> si lo ve o no hay predio.</param>
 public sealed record ResumenTramiteDto(
     string Folio,
     string Tipo,
@@ -37,15 +38,21 @@ public sealed record ResumenTramiteDto(
     int? Corregidos,
     int? DiasTranscurridos = null,
     int? DocumentoEsperando = null,
-    string? Prioridad = null)
+    string? Prioridad = null,
+    string? PredioSituacion = null)
 {
     public static ResumenTramiteDto De(ResumenTramite r)
     {
         ArgumentNullException.ThrowIfNull(r);
         return new(r.Folio, r.Tipo.Texto(), r.Estado.Texto(), r.FechaSolicitud, r.FechaLimite, r.Titular, r.PredioUuid, r.Clave, r.Direccion, r.Asignado, r.DiasHabiles, r.Devolucion, r.Orden, r.Mio,
-            r.Corregidos, r.DiasTranscurridos, r.DocumentoEsperando, r.Prioridad?.Texto());
+            r.Corregidos, r.DiasTranscurridos, r.DocumentoEsperando, r.Prioridad?.Texto(),
+            r.PredioSituacion is { } ps ? EnumBd.Texto(ps) : null);
     }
 }
+
+/// <summary>#1140: en qué va el acuse de recibo del trámite.</summary>
+/// <param name="Estado"><c>listo</c>, <c>preparando</c>, <c>fallido</c> (se puede reintentar) o <c>sin_acuse</c> (trámite anterior al acuse).</param>
+public sealed record AcuseEstadoDto(string Estado);
 
 /// <param name="Quien">Quién lo hizo: el nombre para el personal; para el ciudadano, el rol, «Solicitante» o «Sistema».</param>
 public sealed record EventoTramiteDto(string? De, string A, string? Motivo, DateTimeOffset CreadoEn, string? Quien);
@@ -90,6 +97,7 @@ public sealed record CancelacionTramite(bool Puede, DateTimeOffset? Hasta, strin
 /// <param name="Cancelacion">Si se puede cancelar; <c>null</c> para quien no lo solicitó.</param>
 /// <param name="Predial"><c>al_corriente</c>, <c>con_adeudo</c> o <c>exento</c>; <c>null</c> si no aplica o no se puede ver el predio.</param>
 /// <param name="Alta">#774: en un alta, lo que declaró el solicitante; <c>null</c> en los demás trámites o si no se ve el predio.</param>
+/// <param name="PredioSituacion">#1116: <c>desvinculado</c>, <c>baja</c> o <c>transferido</c> si quien lo pidió ya no ve el predio (la clave y la dirección son entonces las guardadas en el trámite); <c>null</c> si lo ve o no hay predio.</param>
 public sealed record DetalleTramiteDto(
     string Folio,
     string Tipo,
@@ -118,7 +126,8 @@ public sealed record DetalleTramiteDto(
     int? DiasTranscurridos = null,
     int? DocumentoEsperando = null,
     string? Prioridad = null,
-    bool DeOficio = false)
+    bool DeOficio = false,
+    string? PredioSituacion = null)
 {
     public static DetalleTramiteDto De(DetalleTramite d)
     {
@@ -147,7 +156,8 @@ public sealed record DetalleTramiteDto(
             r.DiasTranscurridos,
             r.DocumentoEsperando,
             r.Prioridad?.Texto(),
-            d.DeOficio);
+            d.DeOficio,
+            r.PredioSituacion is { } ps ? EnumBd.Texto(ps) : null);
     }
 }
 

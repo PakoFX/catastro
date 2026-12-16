@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.6.0
+ * OpenAPI spec version: 1.7.0
  */
 import * as zod from 'zod';
 
@@ -18,11 +18,12 @@ export const FichaPredio = zod.object({
   "estado": zod.string(),
   "exento": zod.boolean().describe('Exento de pago (dominio público, ejido, institución).'),
   "manzana": zod.string().nullish(),
+  "nombre_region": zod.string().nullish().describe('Nombre de la región catastral (la AGEB de INEGI, p. ej. «AGEB 019-0»), si lo tiene.'),
   "numero_postal": zod.string().nullish(),
   "region": zod.string().nullish(),
   "saldo_predial": zod.string(),
   "superficie_calc_m2": zod.string().nullish().describe('Superficie calculada en UTM 15N.'),
-  "superficie_m2": zod.string().describe('Superficie legal (documento).'),
+  "superficie_m2": zod.string().nullish().describe('Superficie legal (documento). Null si en el alta no se declaró (#1139).'),
   "tipo_predio": zod.string(),
   "tipo_registro": zod.string(),
   "titular": zod.string().nullish().describe('Titular de mayor porción + «y copropietario(s)» (RF-VIN-04).'),

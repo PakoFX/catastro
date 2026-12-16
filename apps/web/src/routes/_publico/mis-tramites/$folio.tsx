@@ -22,7 +22,7 @@ import { getTarifasVigentesQueryOptions } from '@/lib/api/endpoints/administraci
 import { getRecibosTramiteQueryOptions } from '@/lib/api/endpoints/pagos/pagos'
 import { getCasoTramiteQueryOptions, getDetalleQueryKey, getDetalleQueryOptions, getMisTramitesQueryKey } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
-import { marcarAvisoLeido } from '@/lib/avisos-leidos'
+import { useMarcarLeido } from '@/lib/avisos'
 import { PERMISOS_MIS_TRAMITES, tieneAlgunPermiso } from '@/lib/roles'
 import { exigirSesion } from '@/lib/sesion-guardia'
 import { expedienteCompleto } from '@/lib/tramites'
@@ -83,9 +83,7 @@ function MiTramite() {
 
   // Abrir el expediente da por leído el aviso de la campana de su estado actual.
   const estadoActual = t?.estado
-  useEffect(() => {
-    if (estadoActual) marcarAvisoLeido(folio, estadoActual)
-  }, [folio, estadoActual])
+  useMarcarLeido(folio, !!estadoActual, estadoActual)
 
   const corrige = t?.estado === 'observaciones'
   // #993: al corregir, lo vencido se reemplaza aunque sea opcional (la API lo exige igual).
@@ -117,7 +115,6 @@ function MiTramite() {
               onEnviado={actualizar}
             />
           )}
-          ayuda={t.estado === 'pagado' && ['alta', 'fusion', 'subdivision'].includes(t.tipo) ? 'Pago confirmado; sigue el trazo del predio y la autorización de Dirección.' : undefined}
           accionesDocumento={(r) => {
             const estado = r.documento?.estado
             // #635: antes de enviarlo, lo que espera en «pendiente» se cambia o se quita.
@@ -142,7 +139,9 @@ function MiTramite() {
               foliosListados={recibos.isSuccess ? recibos.data.map((r) => r.folio) : undefined}
             />
           )}
-          {vePagos && <RecibosDelTramite folio={folio} consulta={recibos} />}
+          {/* #921: el recuadro va si el trámite pasó por el pago o si de verdad tiene recibos. Vacío en una baja (gratis) o
+              en lo que venció o se canceló sin pagar, hacía creer que faltaba pagar. */}
+          {vePagos && (t.eventos.some((e) => e.a === 'pagado') || !!recibos.data?.length) && <RecibosDelTramite folio={folio} consulta={recibos} />}
           <div id="datos-del-tramite" className="scroll-mt-24 empty:hidden">
             <DatosCaso folio={folio} />
           </div>

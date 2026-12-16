@@ -204,6 +204,22 @@ export const PREGUNTAS: Pregunta[] = [
 
   // Cuentas y Seguridad
   {
+    // #1133: el «Ver más» de la tarjeta «Vincular un predio».
+    id: 'vincular-predio',
+    categoria: 'cuentas',
+    pregunta: '¿Cómo vinculo un predio a mi cuenta?',
+    respuesta: (
+      <div className="space-y-2">
+        <p>
+          Si el predio está a tu nombre en el padrón, confirma tu identidad en «Mi identidad» y aparecerá solo en «Mis predios».
+        </p>
+        <p>
+          Si no aparece, abre <Link to="/mis-predios/vincular" className="text-primary underline font-medium">Vincular un predio</Link> y escribe la CURP o el RFC del propietario y el folio de su último recibo predial. Si el predio es de otra persona, le pediremos que lo acepte desde su cuenta.
+        </p>
+      </div>
+    ),
+  },
+  {
     id: 'segundo-factor',
     categoria: 'cuentas',
     pregunta: '¿Qué es el segundo factor de autenticación (TOTP) y por qué se solicita?',

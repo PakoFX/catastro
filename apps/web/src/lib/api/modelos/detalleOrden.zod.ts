@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.6.0
+ * OpenAPI spec version: 1.7.0
  */
 import * as zod from 'zod';
 
@@ -20,7 +20,7 @@ export const DetalleOrden = zod.object({
   "abierta_por": zod.int(),
   "version_borrador": zod.string().optional().describe('Huella del borrador guardado. El editor la manda en `version` al guardar el trazo; si ya cambió, 409.'),
   "falta_para_enviar": zod.string().nullish().describe('Con la orden en trazo y a quien traza: lo que falta en el trámite (visita, captura) para poder enviarla.'),
-  "falta_para_trazar": zod.string().nullish().describe('Alta sin visita programada y a quien traza: por qué todavía no se puede trazar (#1054). `null` si ya se puede.'),
+  "falta_para_trazar": zod.string().nullish().describe('Alta sin visita procedente y a quien traza: por qué todavía no se puede trazar (#1054). `null` si ya se puede.'),
   "cambio": zod.union([zod.null(),zod.object({
   "motivo": zod.string().nullish().describe('`compra` (incluye donación), `herencia` o `sentencia`.'),
   "porcentaje": zod.string().describe('Parte del predio que recibe el titular, en decimal (`70.00`).'),
@@ -82,7 +82,7 @@ export const DetalleOrden = zod.object({
   "contorno": zod.array(zod.array(zod.array(zod.number()))).describe('Geometría vigente: anillos `[lng, lat]`, uno por parte.'),
   "estado": zod.string(),
   "rol": zod.string().describe('`origen` (cambia o se da de baja) o `resultado` (queda).'),
-  "superficie_m2": zod.string(),
+  "superficie_m2": zod.string().nullish().describe('Null si en el alta no se declaró (#1139).'),
   "uuid": zod.uuid()
 }).describe('Predio de la orden con su papel.')).describe('Alta: el predio nuevo. Fusión: el que conserva la clave y los que se dan de baja.\nSubdivisión: la madre y, ya autorizada, los lotes nuevos.'),
   "punto": zod.array(zod.number()).nullish().describe('`[longitud, latitud]` WGS84 donde el ciudadano marcó su terreno (opcional, pero es el camino normal). Con el punto, la colonia sale sola (`GET /colonias/en-punto`); si se manda una que no le queda a 50 m o menos, 422 en `punto`.'),
@@ -101,7 +101,7 @@ export const DetalleOrden = zod.object({
 }).describe('Validación de un lote.')),
   "manzana": zod.string().nullish().describe('Manzana del primer lote.'),
   "problema": zod.string().nullish().describe('Primer problema en lenguaje llano; `null` si el trazo se puede guardar.'),
-  "referencia_m2": zod.string().describe('Escritura (alta), suma de los predios (fusión) o predio madre (subdivisión).'),
+  "referencia_m2": zod.string().nullish().describe('Escritura (alta), suma de los predios (fusión) o predio madre (subdivisión). Null si en el alta no se declaró (#1139).'),
   "sector_rural": zod.string().nullish().describe('Número previsto para un alta rural sin manzana. Se asigna al autorizar.'),
   "traslape": zod.string().nullish().describe('Primer predio con el que algún lote se encima.'),
   "valida": zod.boolean().describe('Sin problema: se puede guardar y enviar.')
