@@ -650,3 +650,59 @@ test('#1054 · el alta sin visita procedente no se traza y lleva al trámite', a
   await aviso.getByRole('link', { name: 'Ir al trámite' }).click()
   await expect(page).toHaveURL(/\/personal\/bandeja\/CAT-2026-000119$/)
 })
+
+test('Fusión · muestra el aviso, el chip de unión, la leyenda, la tabla plegada y el botón de confirmación', async ({ page }) => {
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  const anilloVecino = [
+    [-94.4586, 18.1451],
+    [-94.4585, 18.1451],
+    [-94.4585, 18.145],
+    [-94.4586, 18.145],
+  ]
+  const fusion = orden('en_trazo', {
+    tipo: 'fusion',
+    predios: [
+      predio({ uuid: '01a1d405-582f-7a5c-aa4b-0cc1dec0070d', rol: 'resultado', estado: 'activo', clave: '0104000010100104900001', superficie_m2: '100.00', contorno: [anillo] }),
+      predio({ uuid: '01a1d405-582f-7a5c-aa4b-0cc1dec0070e', rol: 'origen', estado: 'activo', clave: '0104000010100105000001', superficie_m2: '100.00', contorno: [anilloVecino] }),
+    ],
+    lotes: [anillo],
+  })
+  await simularApi(page, editor, fusion)
+  await page.goto('/personal/ordenes/42')
+  await expect(
+    page.getByRole('status').filter({
+      hasText: 'La unión ya viene trazada con el contorno de los 2 predios y mide lo mismo que ellos. Revisa que coincida con el croquis y confírmala. Si no coincide, devuelve o rechaza el trámite.',
+    }),
+  ).toBeVisible()
+  await expect(page.getByText('Revisando la unión de 2 predios')).toBeVisible()
+  await expect(page.getByText(/Trazando en la manzana/)).toHaveCount(0)
+  const simbologia = page.getByRole('list', { name: 'Simbología del mapa' })
+  await expect(simbologia.getByText('Predios que se unen')).toBeVisible()
+  await expect(simbologia.getByText('Referencia', { exact: true })).toHaveCount(0)
+  // La unión no se dibuja: ni vértices que mover, ni importar, deshacer o descartar.
+  await expect(page.getByLabel(/Latitud del vértice 1/)).toHaveCount(0)
+  for (const nombre of ['Deshacer', 'Importar archivo', 'Descartar']) await expect(page.getByRole('button', { name: nombre })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Confirmar unión y enviar al Director' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Enviar a autorización' })).toHaveCount(0)
+  const axe = await new AxeBuilder({ page }).include('aside').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([])
+})
+
+test('Subdivisión · muestra el aviso de corte sin plegar la tabla de vértices', async ({ page }) => {
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  const subdivision = orden('en_trazo', {
+    tipo: 'subdivision',
+    predios: [predio({ rol: 'origen', estado: 'activo', clave: '0104000010100104900001', contorno: [anillo] })],
+    lotes: [anillo],
+  })
+  await simularApi(page, editor, subdivision)
+  await page.goto('/personal/ordenes/42')
+  await expect(
+    page.getByRole('status').filter({
+      hasText: 'Corta el predio en los lotes que marca el plano. Los lotes tienen que cubrir todo el predio original, sin huecos ni encimarse.',
+    }),
+  ).toBeVisible()
+  await expect(page.getByLabel(/Latitud del vértice 1/)).toBeVisible()
+  await expect(page.getByText('Ajustar vértices')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Enviar a autorización' })).toBeEnabled()
+})

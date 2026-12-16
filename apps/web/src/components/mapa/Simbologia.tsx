@@ -13,9 +13,9 @@ const LEYENDA = [
   ['Baldío', 'bg-(--mapa-baldio)'],
 ] as const
 
-type Props = { base: Base; vista: 'propios' | 'visor' | 'editor' | 'propuesta' | 'punto'; className?: string }
+type Props = { base: Base; vista: 'propios' | 'visor' | 'editor' | 'propuesta' | 'punto'; rotuloReferencia?: string; className?: string }
 
-export function Simbologia({ base, vista, className }: Props) {
+export function Simbologia({ base, vista, rotuloReferencia = 'Referencia', className }: Props) {
   const satelite = base === 'satelite'
   const linea = satelite ? 'border-(--snd-neutro-100)' : 'border-primary'
   const colonia = satelite ? 'border-(--mapa-colonia-satelite)' : 'border-(--mapa-colonia)'
@@ -32,7 +32,7 @@ export function Simbologia({ base, vista, className }: Props) {
     trazos.push(
       ['Predio existente', 'h-3 w-4 border ' + (satelite ? linea : 'border-muted-foreground')],
       ['Trazo', 'h-3 w-4 border-2 border-primary'],
-      ['Referencia', 'w-5 border-t-2 border-dashed border-progress'],
+      [rotuloReferencia, 'w-5 border-t-2 border-dashed border-progress'],
     )
   }
 
