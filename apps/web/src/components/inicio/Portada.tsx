@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 
 import { Busqueda } from '@/components/marco/Buscador'
-import foto from '@/assets/coatzacoalcos-aereo.webp'
+import { CarruselPortada } from '@/components/inicio/CarruselPortada'
 import { CrearCuenta } from '@/components/acceso/CrearCuenta'
 import { inicioTramite } from '@/lib/roles'
 import { consultaSesion } from '@/lib/sesion'
@@ -19,7 +19,7 @@ export function Portada() {
         className="relative isolate z-10 flex min-h-[calc(100svh-16rem)] items-center bg-brand-wine text-white lg:min-h-[calc(100svh-11.25rem)] dark:bg-background"
         aria-labelledby="portada-titulo"
       >
-        <img src={foto} alt="" aria-hidden className="absolute inset-0 -z-20 size-full object-cover object-[center_55%]" fetchPriority="high" />
+        <CarruselPortada />
         <div className="absolute inset-0 -z-10 bg-linear-to-r from-brand-wine/85 via-brand-wine/35 to-transparent dark:from-background/90 dark:via-background/50 dark:to-transparent" />
         {/* El texto va al centro de la foto y el buscador abajito, dentro de ella. */}
         <Contenedor className="flex flex-col gap-8 self-stretch py-8 sm:py-12">
