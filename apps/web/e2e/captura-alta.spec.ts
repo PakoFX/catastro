@@ -34,7 +34,7 @@ const captura = (editable: boolean) => ({
 
 const cobros = {
   listo: true,
-  tarifas: [{ tarifa_id: 3, concepto: 'Plano catastral (hasta 1,000 m²)', monto: '500.00' }],
+  tarifas: [{ tarifa_id: 3, concepto: 'Plano catastral (hasta 1,000 m²)', monto: '500.00', por_unidad: false }],
   propuesta: null,
   sugerencia: { superficie_declarada_m2: '120.00', renglones: [{ tarifa_id: 3, cantidad: 1, importe: '500.00' }], total: '500.00' },
 }
