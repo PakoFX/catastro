@@ -635,9 +635,9 @@ test('#696 · el Director rechaza una OT abierta', async ({ page }) => {
   await expect.poll(() => rechazo).toEqual({ motivo: 'Se abrió por error: el predio ya existe' })
 })
 
-test('#1054 · el alta sin visita programada no se traza y lleva al trámite a programarla', async ({ page }) => {
+test('#1054 · el alta sin visita procedente no se traza y lleva al trámite', async ({ page }) => {
   await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
-  await simularApi(page, { ...editor, permisos: [...editor.permisos, 'tramite:ver:todos', 'documento:revisar:todos'] }, orden('abierta', { lotes: [], falta_para_trazar: 'Primero programa la visita al predio; después podrás trazar' }))
+  await simularApi(page, { ...editor, permisos: [...editor.permisos, 'tramite:ver:todos', 'documento:revisar:todos'] }, orden('abierta', { lotes: [], falta_para_trazar: 'Primero programa la visita al predio y registra su resultado; después podrás trazar' }))
   await page.goto('/personal/ordenes/42')
   const aviso = page.getByRole('status').filter({ hasText: 'Primero programa la visita al predio' })
   await expect(aviso).toBeVisible()
@@ -647,6 +647,6 @@ test('#1054 · el alta sin visita programada no se traza y lleva al trámite a p
   // Los documentos se siguen consultando mientras tanto.
   await expect(page.getByRole('button', { name: 'Ver Croquis de localización' })).toBeVisible()
   expect((await new AxeBuilder({ page }).include('aside').analyze()).violations).toEqual([])
-  await aviso.getByRole('link', { name: 'Ir al trámite a programarla' }).click()
+  await aviso.getByRole('link', { name: 'Ir al trámite' }).click()
   await expect(page).toHaveURL(/\/personal\/bandeja\/CAT-2026-000119$/)
 })

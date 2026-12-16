@@ -20,7 +20,7 @@ export const DetalleOrden = zod.object({
   "abierta_por": zod.int(),
   "version_borrador": zod.string().optional().describe('Huella del borrador guardado. El editor la manda en `version` al guardar el trazo; si ya cambió, 409.'),
   "falta_para_enviar": zod.string().nullish().describe('Con la orden en trazo y a quien traza: lo que falta en el trámite (visita, captura) para poder enviarla.'),
-  "falta_para_trazar": zod.string().nullish().describe('Alta sin visita programada y a quien traza: por qué todavía no se puede trazar (#1054). `null` si ya se puede.'),
+  "falta_para_trazar": zod.string().nullish().describe('Alta sin visita procedente y a quien traza: por qué todavía no se puede trazar (#1054). `null` si ya se puede.'),
   "cambio": zod.union([zod.null(),zod.object({
   "motivo": zod.string().nullish().describe('`compra` (incluye donación), `herencia` o `sentencia`.'),
   "porcentaje": zod.string().describe('Parte del predio que recibe el titular, en decimal (`70.00`).'),

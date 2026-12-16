@@ -16958,7 +16958,7 @@
                   "string",
                   "null"
                 ],
-                "description": "Alta sin visita programada y a quien traza: por qué todavía no se puede trazar (#1054). `null` si ya se puede."
+                "description": "Alta sin visita procedente y a quien traza: por qué todavía no se puede trazar (#1054). `null` si ya se puede."
               },
               "cambio": {
                 "oneOf": [

@@ -350,12 +350,12 @@ public static class ServicioOrdenes
     }
 
     /// <summary>
-    /// #1054 (RF-MOV-08): el alta no se traza hasta que el Gestor programa la visita; <c>null</c> si ya se puede trazar.
+    /// #1054 (RF-MOV-08): el alta no se traza hasta que la visita más reciente procede; <c>null</c> si ya se puede trazar.
     /// La fusión, la subdivisión (#628) y el alta de oficio (RF-MOV-10) no la esperan.
     /// </summary>
     private static async Task<string?> FaltaParaTrazar<TTx>(TTx tx, Tramite t, CancellationToken ct)
         where TTx : IRepoOrdenes, IRepoTramites =>
-        t.Tipo != TipoTramite.Alta || await tx.EsDeOficio(t.Id, ct) ? null : ReglasOrdenes.MotivoSinCita(await tx.UltimaVisita(t.Id, ct));
+        t.Tipo != TipoTramite.Alta || await tx.EsDeOficio(t.Id, ct) ? null : ReglasOrdenes.MotivoParaTrazar(await tx.UltimaVisita(t.Id, ct));
 
     private static async Task ExigirCita<TTx>(TTx tx, DetalleOt d, CancellationToken ct)
         where TTx : IRepoOrdenes, IRepoTramites
@@ -719,6 +719,11 @@ public static class ServicioOrdenes
             {
                 case TipoTramite.Alta:
                     {
+                        // #1054: si después de enviar el plano se programó otra visita, el Director espera su resultado.
+                        if (!await tx.EsDeOficio(t.Id, ct) && ReglasOrdenes.MotivoVisita(await tx.UltimaVisita(t.Id, ct)) is { } visita)
+                        {
+                            throw new Conflicto(visita);
+                        }
                         if (tx is PgTx pg && !await tx.TramiteExento(t.Id, ct)
                             && await pg.DiferenciaPorSuperficie(t.Id, validacion.AreaM2, soloPagado: true, ct) is not null)
                         {

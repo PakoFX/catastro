@@ -221,8 +221,8 @@ public class OrdenesPruebas
     public void Eve_4_ElPlanoDelAltaEsperaLaVisita(EstadoVisita visita, string? empieza)
     {
         var motivo = ReglasOrdenes.MotivoVisita(visita);
-        // #1054: para trazar basta con que la visita esté programada.
-        Assert.Equal(visita == EstadoVisita.SinVisita, ReglasOrdenes.MotivoSinCita(visita) is not null);
+        // #1054: para trazar, la visita también tiene que haber procedido.
+        Assert.Equal(visita != EstadoVisita.Procedente, ReglasOrdenes.MotivoParaTrazar(visita) is not null);
         if (empieza is null)
         {
             Assert.Null(motivo);
