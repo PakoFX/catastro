@@ -11,6 +11,7 @@ import { CancelarTramite } from '@/components/tramites/CancelarTramite'
 import { CapturaCedula } from '@/components/tramites/CapturaCedula'
 import { ConsultaIne } from '@/components/tramites/ConsultaIne'
 import { CobrosMovimiento } from '@/components/tramites/CobrosMovimiento'
+import { getCobrosTramiteQueryOptions } from '@/lib/api/endpoints/pagos/pagos'
 import { FichaTramite } from '@/components/tramites/FichaTramite'
 import { Responsables } from '@/components/tramites/Responsables'
 import { FirmaDirector } from '@/components/tramites/FirmaDirector'
@@ -86,6 +87,9 @@ function TramiteBandeja() {
   // RF-MOV-10: el alta que abre el Gestor (bien municipal, ejido o institución). No basta con que pida el documento de
   // exento: el Gestor también puede pedirlo aparte en un alta ciudadana, y esa sí lleva cobros.
   const deOficio = !!t?.de_oficio
+  // #1174: «Qué falta» sabe si los cobros ya esperan al Director (la misma consulta que usa la sección Cobros).
+  const conCobros = (propone || autoriza) && !deOficio && ['alta', 'fusion', 'subdivision'].includes(t?.tipo ?? '')
+  const cobros = useQuery({ ...getCobrosTramiteQueryOptions(folio), enabled: conCobros })
   // #1049: con todo revisado y algo que corregir, el Gestor manda las observaciones juntas.
   const porCorregir = puedeRevisar && t?.estado === 'en_revision' ? observacionesPorEnviar(t.requisitos) : null
   // #685: la captura de la cédula va en su propia pestaña, junto al expediente.
@@ -137,7 +141,7 @@ function TramiteBandeja() {
                   <p className="flex min-h-12 items-center text-sd text-muted-foreground">El mapa se abre al confirmar la visita</p>
                 )
               )}
-              {t.tipo !== 'predial' && <AvanceCaso tramite={t} />}
+              {t.tipo !== 'predial' && <AvanceCaso tramite={t} cobros={{ propuesta: cobros.data?.data.propuesta?.estado, autoriza }} />}
               <CasoTramite tramite={t} gestor={puedeRevisar} director={puedeFirmar} onCambio={() => detalle.refetch()} />
               {porCorregir && <EnviarObservaciones folio={folio} corregir={porCorregir} onEnviado={actualizar} onConflicto={recargar} />}
             </>
