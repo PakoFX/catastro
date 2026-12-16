@@ -10,6 +10,8 @@ import { useCerrarSesion } from '@/lib/api/endpoints/cuentas/cuentas'
 import { PERMISOS_MIS_PREDIOS, PERMISOS_MIS_TRAMITES, tieneAlgunPermiso } from '@/lib/roles'
 import { consultaSesion, esPersonal } from '@/lib/sesion'
 import { useSinIdentidad } from '@/lib/useSinIdentidad'
+import { usePaginaAnterior } from '@/lib/pagina-anterior'
+import { cn } from '@/lib/utils'
 
 import { Contenedor } from './Contenedor'
 import { Buscador } from './Buscador'
@@ -29,6 +31,10 @@ export function Encabezado() {
   const navega = !sinIdentidad
   const inicio = !!useMatch({ from: '/_publico/', shouldThrow: false })
   const verificando = !!useMatch({ from: '/_publico/segundo-factor', shouldThrow: false })
+  // «Trámites del predio» es donde se inicia un trámite: el menú marca «Mis trámites», salvo si se llegó desde Mis predios.
+  const anterior = usePaginaAnterior()
+  const tramitesDelPredio = !!useMatch({ from: '/_publico/mis-predios/tramites', shouldThrow: false })
+  const marcaTramites = tramitesDelPredio && !/^\/mis-predios\/?$/.test(anterior ?? '')
   const navegar = useNavigate()
   const cerrar = useCerrarSesion({
     mutation: {
@@ -63,8 +69,8 @@ export function Encabezado() {
           >
             {navega && <Link to="/" className={enlace} activeProps={{ className: 'active' }} activeOptions={{ exact: true }}>Inicio</Link>}
             {navega && <Link to="/verificar" className={enlace} activeProps={{ className: 'active' }}>Verificar documento</Link>}
-            {vePredios && navega && <Link to="/mis-predios" search={{}} className={enlace} activeProps={{ className: 'active' }}>Mis predios</Link>}
-            {veTramites && navega && <Link to="/mis-tramites" search={{ pagina: 1 }} className={enlace} activeProps={{ className: 'active' }}>Mis trámites</Link>}
+            {vePredios && navega && <Link to="/mis-predios" search={{}} className={enlace} activeProps={{ className: 'active' }} activeOptions={{ exact: marcaTramites, includeSearch: false }}>Mis predios</Link>}
+            {veTramites && navega && <Link to="/mis-tramites" search={{ pagina: 1 }} className={cn(enlace, marcaTramites && 'active')} aria-current={marcaTramites ? 'page' : undefined} activeProps={{ className: 'active' }}>Mis trámites</Link>}
             {vePredios && navega && <Link to="/recibos" search={{}} className={enlace} activeProps={{ className: 'active' }}>Pagos del predial</Link>}
             {(vePredios || sinIdentidad) && !personal && <Link to="/identidad" className={enlace} activeProps={{ className: 'active' }}>Mi identidad</Link>}
             {personal && !verificando && <Button asChild className="shrink-0"><Link to="/personal">Ir al backoffice</Link></Button>}

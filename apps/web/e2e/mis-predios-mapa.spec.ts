@@ -533,6 +533,8 @@ for (const ancho of [360, 768, 1280, 1920]) {
     await expect(page).toHaveURL((url) => url.pathname === '/mis-predios/tramites' && url.searchParams.get('predio') === B)
     await expect(page.getByRole('heading', { name: 'Trámites del predio', level: 1 })).toBeVisible()
     await expect(mapa(page)).toHaveCount(0)
+    // Desde Mis predios, el menú sigue marcando Mis predios.
+    await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Mis predios' })).toHaveAttribute('aria-current', 'page')
     const resumen = page.getByRole('region', { name: 'Predio seleccionado', exact: true })
     await expect(resumen.getByRole('combobox')).toContainText('Juárez 12')
     const acciones = page.getByRole('region', { name: 'Acciones del predio seleccionado' })

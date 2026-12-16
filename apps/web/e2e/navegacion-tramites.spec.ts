@@ -17,43 +17,28 @@ async function simularApi(page: Page, { predios = [predio], tramites = [] as obj
   await page.route('**/api/v1/tramites/mios?**', (r) => r.fulfill({ json: { elementos: tramites, total: tramites.length } }))
 }
 
-test('#1128 · Mis trámites trae arriba «Iniciar un trámite» con el predio y sus trámites', async ({ page }) => {
+test('«Iniciar un trámite» de Mis trámites lleva a Trámites del predio, y el menú marca Mis trámites', async ({ page }) => {
   await simularApi(page)
   await page.goto('/mis-tramites')
-  const iniciar = page.getByRole('region', { name: 'Iniciar un trámite' })
-  await expect(iniciar.getByRole('heading', { name: 'Predio seleccionado' })).toBeVisible()
-  await expect(iniciar.getByRole('button', { name: 'Solicitar cédula catastral' })).toBeVisible()
-  await expect(iniciar.getByRole('link', { name: 'Registrar un predio nuevo' })).toBeVisible()
-})
-
-test('#1128 · sin trámites, el botón lleva a «Iniciar un trámite» en la misma página', async ({ page }) => {
-  await simularApi(page)
-  await page.goto('/mis-tramites')
+  await expect(page.getByRole('heading', { name: 'Predio seleccionado' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Iniciar un trámite' })).toHaveCount(2)
-  await page.getByRole('table').getByRole('link', { name: 'Iniciar un trámite' }).click()
-  await expect(page).toHaveURL(/\/mis-tramites\?pagina=1#iniciar-tramite$/)
-  await expect(page.getByRole('heading', { name: 'Iniciar un trámite' })).toBeInViewport()
-})
-
-test('#1128 · sin predios, Mis trámites dice cómo agregar uno', async ({ page }) => {
-  await simularApi(page, { predios: [] })
-  await page.goto('/mis-tramites')
-  const iniciar = page.getByRole('region', { name: 'Iniciar un trámite' })
-  await expect(iniciar).toContainText('Todavía no tienes predios en tu cuenta.')
-  await expect(iniciar.getByRole('link', { name: 'Vincular con tu recibo predial' })).toBeVisible()
-})
-
-test('#1128 · el alta abierta desde Mis trámites regresa a Mis trámites, con «Volver» y con «Cancelar»', async ({ page }) => {
-  await simularApi(page)
-  await page.goto('/mis-tramites')
-  await page.getByRole('link', { name: 'Registrar un predio nuevo' }).click()
+  await page.getByRole('link', { name: 'Iniciar un trámite' }).first().click()
+  await expect(page).toHaveURL((url) => url.pathname === '/mis-predios/tramites')
+  await expect(page.getByRole('button', { name: 'Solicitar cédula catastral' })).toBeVisible()
+  const menu = page.getByRole('navigation', { name: 'Principal' })
+  await expect(menu.getByRole('link', { name: 'Mis trámites' })).toHaveAttribute('aria-current', 'page')
+  await expect(menu.getByRole('link', { name: 'Mis predios' })).not.toHaveAttribute('aria-current', 'page')
+  await expect(menu.getByRole('link', { name: 'Mis predios' })).not.toHaveClass(/(^|\s)active(\s|$)/)
   await page.getByRole('link', { name: 'Volver a Mis trámites' }).click()
   await expect(page).toHaveURL((url) => url.pathname === '/mis-tramites')
+})
 
-  await page.getByRole('region', { name: 'Iniciar un trámite' }).getByRole('link', { name: 'Cambio de propietario' }).click()
-  await expect(page).toHaveURL('/mis-predios/cambio-propietario')
-  await page.getByRole('button', { name: 'Cancelar' }).click()
-  await expect(page).toHaveURL((url) => url.pathname === '/mis-tramites')
+test('Trámites del predio abierta con un trámite elegido (como desde el inicio) marca Mis trámites en el menú, no Mis predios', async ({ page }) => {
+  await simularApi(page)
+  await page.goto('/mis-predios/tramites?tipo=cedula')
+  const menu = page.getByRole('navigation', { name: 'Principal' })
+  await expect(menu.getByRole('link', { name: 'Mis trámites' })).toHaveAttribute('aria-current', 'page')
+  await expect(menu.getByRole('link', { name: 'Mis predios' })).not.toHaveAttribute('aria-current', 'page')
 })
 
 test('#1128 · la baja abierta directo regresa a Trámites del predio, no a Mis predios', async ({ page }) => {
