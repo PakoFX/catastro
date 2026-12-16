@@ -1,10 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { MapPin } from 'lucide-react'
+import { CircleAlert, CircleCheck, MapPin } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
 
-import { Chip } from '@/components/datos/Chip'
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { AvisoTramiteElegido } from '@/components/predios/AvisoTramiteElegido'
 import { AvisoVinculoPendiente } from '@/components/predios/AvisoVinculoPendiente'
@@ -116,8 +115,12 @@ function ResumenPredio({ predio, selector }: { predio: MiPredioOutput; selector?
           <dd className="font-semibold">{formatoSuperficie(predio.superficie_m2)}</dd>
         </div>
         <div>
-          <dt className="mb-1 text-muted-foreground">Predial</dt>
-          <dd><Chip tamano="chico" tono={predio.al_corriente ? 'exito' : 'aviso'}>{predio.al_corriente ? 'Al corriente' : 'Con adeudo'}</Chip></dd>
+          <dt className="text-muted-foreground">Predial</dt>
+          {/* Kat: como los demás datos, texto con su icono; la píldora estirada se veía fea. */}
+          <dd className={`inline-flex items-center gap-1.5 font-semibold ${predio.al_corriente ? 'text-success-fg' : 'text-warning-fg'}`}>
+            {predio.al_corriente ? <CircleCheck className="size-4" aria-hidden /> : <CircleAlert className="size-4" aria-hidden />}
+            {predio.al_corriente ? 'Al corriente' : 'Con adeudo'}
+          </dd>
         </div>
       </dl>
     </div>
