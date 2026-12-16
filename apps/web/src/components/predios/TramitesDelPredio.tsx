@@ -4,7 +4,6 @@ import type { ReactNode } from 'react'
 import { toast } from 'sonner'
 
 import { AvisoMovimientoEnCurso } from '@/components/predios/AvisoMovimientoEnCurso'
-import { DialogoMovimiento } from '@/components/predios/DialogoMovimiento'
 import { Button } from '@/components/ui/button'
 import { interpretarError } from '@/lib/api/cliente'
 import { useSolicitar } from '@/lib/api/endpoints/tramites/tramites'
@@ -21,13 +20,11 @@ const boton = 'h-auto min-h-12 w-full px-4 text-center whitespace-normal'
 /** Trámites y movimientos que se pueden iniciar sobre el predio elegido. */
 export function TramitesDelPredio({
   predio: { uuid: predio, propio, movimiento_folio: enCurso, movimiento_tipo: tipoEnCurso },
-  predios,
   permisos,
   onSolicitado,
   elegido,
 }: {
   predio: MiPredioOutput
-  predios: MiPredioOutput[]
   permisos: string[]
   onSolicitado: (t: DetalleTramiteOutput) => void
   elegido?: TipoServicio
@@ -108,8 +105,10 @@ export function TramitesDelPredio({
             <ul className={filas}>
               {movimientos.map((tipo) => (
                 <FilaTramite key={tipo} tipo={tipo}>
-                  <DialogoMovimiento tipo={tipo} predio={predio} predios={predios}
-                    onSolicitado={onSolicitado} destacado={tipo === elegido} className={boton} />
+                  {/* RF-MOV-03/04/05: cada movimiento abre su propia pantalla, como el alta. */}
+                  <Button asChild variant={tipo === elegido ? 'default' : 'outline'} className={boton}>
+                    <Link to="/mis-predios/movimiento" search={{ tipo, predio }}>{FICHAS_SERVICIOS[tipo].boton}</Link>
+                  </Button>
                 </FilaTramite>
               ))}
             </ul>

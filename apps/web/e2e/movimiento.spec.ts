@@ -36,7 +36,7 @@ const ficha = {
   zona: '01',
 }
 
-test('RF-MOV-03 · el rechazo de la fusión aparece sin mover el diálogo', async ({ page }) => {
+test('RF-MOV-03 · la fusión abre su propia página y el rechazo aparece sin mover el formulario', async ({ page }) => {
   let soltar = () => {}
   const respuesta = new Promise<void>((r) => (soltar = r))
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: ciudadano }))
@@ -62,14 +62,16 @@ test('RF-MOV-03 · el rechazo de la fusión aparece sin mover el diálogo', asyn
   await page.getByRole('combobox', { name: 'Predio', exact: true }).click()
   await page.getByRole('option').first().click()
   const acciones = page.getByRole('region', { name: 'Acciones del predio seleccionado' })
-  await expect(acciones.getByRole('button')).toHaveCount(1)
-  await acciones.getByRole('button', { name: 'Fusionar con otro predio' }).click()
-  const dialogo = page.getByRole('dialog')
+  await expect(acciones.getByRole('link', { name: 'Fusionar con otro predio' })).toHaveCount(1)
+  await acciones.getByRole('link', { name: 'Fusionar con otro predio' }).click()
+  await expect(page).toHaveURL(/\/mis-predios\/movimiento\?/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Fusionar predios' })).toBeVisible()
+  const dialogo = page.getByRole('region', { name: 'Fusionar predios' })
   await dialogo.getByRole('checkbox').check()
   await dialogo.getByRole('button', { name: 'Solicitar fusión' }).click()
   await sinBrincos(
     page,
-    { titulo: dialogo.getByRole('heading', { name: 'Fusionar predios' }), enviar: dialogo.getByRole('button', { name: 'Solicitar fusión' }) },
+    { titulo: page.getByRole('heading', { level: 1, name: 'Fusionar predios' }), enviar: dialogo.getByRole('button', { name: 'Solicitar fusión' }) },
     async () => {
       soltar()
       await expect(dialogo.getByText('Los predios no colindan')).toBeVisible()
@@ -96,7 +98,7 @@ test('#641 · con un movimiento en curso no se ofrece otro', async ({ page }) =>
   // #1072: el mismo aviso que en la cédula y la constancia: qué movimiento es y qué hacer.
   await expect(acciones).toContainText('Este predio tiene una subdivisión en curso: CAT-2026-000044. Podrás pedir otro movimiento cuando termine.')
   await expect(acciones.getByRole('link', { name: 'CAT-2026-000044' })).toHaveAttribute('href', '/mis-tramites/CAT-2026-000044')
-  await expect(acciones.getByRole('button')).toHaveCount(0)
+  await expect(acciones.getByRole('link', { name: /Fusionar|Subdividir|Dar de baja/ })).toHaveCount(0)
 })
 
 test('EVE-1 · un predio que no es suyo no ofrece movimientos, y la fusión solo lista los suyos', async ({ page }) => {
@@ -120,13 +122,13 @@ test('EVE-1 · un predio que no es suyo no ofrece movimientos, y la fusión solo
   // Ajeno (lo ve por seguimiento, instrumento o vínculo): documentos sí, movimientos no.
   await page.goto(`/mis-predios?predio=${B}&vista=tramites`)
   await expect(acciones.getByText('Solo el dueño del predio puede pedir fusión, subdivisión o baja.')).toBeVisible()
-  await expect(acciones.getByRole('button', { name: 'Fusionar con otro predio' })).toHaveCount(0)
+  await expect(acciones.getByRole('link', { name: 'Fusionar con otro predio' })).toHaveCount(0)
   await expect(acciones.getByRole('button', { name: 'Solicitar cédula catastral' })).toBeVisible()
 
   // Suyo: la fusión ofrece solo el otro predio propio (C), no el ajeno (B).
   await page.goto(`/mis-predios?predio=${A}&vista=tramites`)
-  await acciones.getByRole('button', { name: 'Fusionar con otro predio' }).click()
-  const dialogo = page.getByRole('dialog')
+  await acciones.getByRole('link', { name: 'Fusionar con otro predio' }).click()
+  const dialogo = page.getByRole('region', { name: 'Fusionar predios' })
   await expect(dialogo.getByRole('checkbox')).toHaveCount(1)
   // #689: son todos los suyos, colinden o no; eso lo comprueba el servidor al solicitar.
   await expect(dialogo.getByRole('group', { name: 'Tus otros predios' })).toBeVisible()
@@ -148,10 +150,10 @@ test('#865 · RF-MOV-05 · la baja sin causa pide la causa en español', async (
   await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
   await page.route('**/api/v1/tramites/movimiento', (r) => ((pedida = true), r.fulfill({ status: 500 })))
   await page.goto(`/mis-predios?tipo=baja&predio=${A}`)
-  await page.getByRole('region', { name: 'Acciones del predio seleccionado' }).getByRole('button', { name: 'Dar de baja' }).click()
-  const dialogo = page.getByRole('dialog')
+  await page.getByRole('region', { name: 'Acciones del predio seleccionado' }).getByRole('link', { name: 'Dar de baja' }).click()
+  const dialogo = page.getByRole('region', { name: 'Dar de baja el predio' })
   await dialogo.getByRole('button', { name: 'Solicitar baja' }).click()
-  await expect(dialogo.getByText('Elige la causa de la baja')).toBeVisible()
+  await expect(dialogo.getByRole('alert').filter({ hasText: 'Elige la causa de la baja' })).toBeVisible()
   await expect(dialogo.getByText(/Invalid input/)).toHaveCount(0)
   expect(pedida).toBe(false)
 })

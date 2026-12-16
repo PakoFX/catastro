@@ -95,7 +95,7 @@ function PaginaTramites() {
                 )}
               </section>
               <div className="grid min-w-0 gap-5">
-                {actual && <TramitesDelPredio key={actual.uuid} predio={actual} predios={predios} permisos={sesion.permisos} elegido={elegido} onSolicitado={iniciado} />}
+                {actual && <TramitesDelPredio key={actual.uuid} predio={actual} permisos={sesion.permisos} elegido={elegido} onSolicitado={iniciado} />}
                 {!actual && predios.length > 0 && !elegido && (
                   <p className="rounded-2xl border border-dashed border-border p-5 text-b1 text-muted-foreground">Selecciona un predio para ver sus trámites.</p>
                 )}
