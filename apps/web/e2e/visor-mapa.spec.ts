@@ -249,6 +249,7 @@ test('#718 · las capas fuera de su zoom lo avisan y la leyenda trae las categor
   await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
   await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
   await page.goto('/personal/visor-catastral')
+  await page.getByText('Capas', { exact: true }).click()
   const capas = page.getByRole('group', { name: 'Capas visuales' })
   // Abre en z13: regiones se ve; lo demás, al acercar.
   await expect(capas.getByText('Regiones / Zonas', { exact: true })).toBeVisible()
@@ -275,6 +276,7 @@ test('#1000 · el visor enciende el valor del suelo y los servicios básicos por
     return r.fulfill({ status: 204 })
   })
   await page.goto('/personal/visor-catastral')
+  await page.getByText('Capas', { exact: true }).click()
   const valor = page.getByRole('checkbox', { name: /Valor del suelo por calle/ })
   const servicios = page.getByRole('checkbox', { name: /Servicios básicos por calle/ })
   // Apagadas al abrir, para no tapar el plano.
