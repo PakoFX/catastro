@@ -187,10 +187,9 @@ public sealed record MiSolicitudBaja(SolicitudBajaDto? Solicitud);
 /// <param name="Elevada">Segundo factor reciente (acciones sensibles del ciudadano).</param>
 /// <param name="SegundoFactor">TOTP confirmado en esta sesión; sin él el personal no puede operar.</param>
 /// <param name="Permisos">Permisos del rol, <c>recurso:accion:alcance</c>.</param>
-/// <param name="TieneEfirma">La cuenta tiene una e.firma (certificado de prueba) registrada.</param>
 /// <param name="TieneLlaveFirma">#703: si el Director puede firmar con su llave; <c>null</c> en los demás roles.</param>
 /// <param name="CodigosRecuperacion">RF-CTA-15 (#889): códigos de recuperación sin usar; <c>null</c> si no tiene app autenticadora.</param>
-public sealed record SesionActual(string Rol, bool Elevada, bool SegundoFactor, bool TieneEfirma, IReadOnlyList<string> Permisos, string? Nombre, bool? TieneLlaveFirma, int? CodigosRecuperacion);
+public sealed record SesionActual(string Rol, bool Elevada, bool SegundoFactor, IReadOnlyList<string> Permisos, string? Nombre, bool? TieneLlaveFirma, int? CodigosRecuperacion);
 
 /// <param name="Correo">Correo, CURP o RFC de la cuenta (RF-CTA-10).</param>
 public sealed record SolicitudRecuperacion(string Correo);
@@ -215,7 +214,3 @@ public sealed record CodigoTotp(string Codigo);
 public sealed record CodigosRecuperacionNuevos(IReadOnlyList<string> Codigos);
 
 public sealed record SolicitudReenvio(string Correo);
-
-public sealed record RetoEfirmaRespuesta(string RetoId, string Reto, DateTimeOffset ExpiraEn);
-
-public sealed record ConfirmarEfirmaSolicitud(string RetoId, string CertificadoDer, string Firma);

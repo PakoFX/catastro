@@ -178,7 +178,6 @@
 | `docs/especificacion/`, `docs/plantillas/` (LaTeX), `docs/arquitectura.md`, `docs/despliegue.md` | Pako |
 | `docs/versiones/`, `docs/README.md`, `PLAN.md`, `README.md`, `AGENTS.md`, `docs/guia-equipo.md`, `.agents/skills/` | Pako |
 | `.github/workflows/`, `docker-compose.yml`, `infra/` (Caddy, Martin, Postgres, web), `Makefile`, `.env.example`, la VPS y los respaldos | Pako |
-| `scripts/efirma-demo.sh` | César |
 | `docs/pendientes.md` (solo es un aviso de a dónde se movieron las tareas) | Pako |
 
 ---

@@ -88,13 +88,7 @@ Cada quien genera sus propios `TOTP_LLAVE` y `SESION_SECRETO` con `openssl rand 
 
 **Acceso.** Se entra y se recupera la contraseña con correo, CURP o RFC. El enlace de recuperación pide además un código de 6 dígitos del correo (3 envíos, 5 intentos). Las personas físicas y morales usan cuentas separadas, cada una con su correo.
 
-**e.firma (segundo factor del personal, simulada).** Es alternativa a TOTP en `/segundo-factor` (no es SAT/FIEL real). El certificado y la llave se generan en tu maquina y la firma ocurre en el navegador: la `.key` **nunca** se sube al servidor ni a git. El **primer registro** exige una sesion con TOTP ya confirmado; despues la e.firma sustituye al codigo. Genera **un par por cuenta** (la huella queda ligada a esa cuenta en el primer uso y es unica; si la cuenta tiene RFC, debe coincidir con el del certificado):
-
-```bash
-bash scripts/efirma-demo.sh <cuenta>   # ej: bash scripts/efirma-demo.sh adm
-```
-
-Genera `efirma-<cuenta>.cer` y `efirma-<cuenta>.key` (PKCS8 **sin cifrar**; FIEL real cifrada no es compatible). No subas `.cer/.key/.pem` a git (`.gitignore` ya los ignora). Para cambiar la e.firma de una cuenta, un admin usa "Reiniciar e.firma".
+**Segundo factor.** Solo el código de la app autenticadora (TOTP) o uno de los códigos de recuperación. La e.firma como medio para iniciar sesión se quitó (#1137); la llave de firma del Director para cédulas y constancias sigue igual.
 
 **Registro.** Registrar una persona moral ya no cambia el nombre de alguien del padrón.
 
@@ -119,7 +113,7 @@ Las tareas de cada quien son los [issues de GitHub](https://github.com/PakoFX/ca
 | Área | Persona | Qué abarca |
 | --- | --- | --- |
 | 1. Portal y pantallas | Kat | Imagen del sitio (colores, inicio con foto y menos vino); pantallas del ciudadano (inicio, Mis predios, Mis trámites, Recibos, pago, perfil) y del personal (bandeja, visor, usuarios, roles, bitácora, estadísticas, catálogos, valores, tarifas); el flujo de iniciar un trámite; tablero por rol; Ayuda con guía por trámite y preguntas frecuentes |
-| 2. Seguridad y control | César | Cuentas (registro, ingreso, recuperación, segundo factor, e.firma); roles y permisos en la base y la API; separación de funciones; firma y validez de documentos; modelo de datos y revisión de seguridad |
+| 2. Seguridad y control | César | Cuentas (registro, ingreso, recuperación, segundo factor); roles y permisos en la base y la API; separación de funciones; firma y validez de documentos; modelo de datos y revisión de seguridad |
 | 3. Mapa y cartografía | Pako (abierto: cualquiera puede trabajarlo) | Mapa del ciudadano y visor municipal; editor de predios; zonas, valores del suelo y estadísticas en el mapa; despliegue, servidor y pruebas de carga |
 | 4. Predios y movimientos | Eve | Vincular predios (con copropiedad); altas, bajas, fusiones y subdivisiones; cambio de propietario con oposición; predios de terceros (notarías, cartas poder); bienes públicos, ejidos e instituciones; estado del predial por predio; historial de dueños y movimientos de cada predio |
 | 5. Trámites del ciudadano | Diony | Cédula y constancia de no adeudo; expediente y documentos; revisión automática (QR de la INE); folio, acuse y fecha límite en días hábiles; aceptación de la constancia por correo; seguimiento y cancelación; avisos por correo |
@@ -128,7 +122,7 @@ Las tareas de cada quien son los [issues de GitHub](https://github.com/PakoFX/ca
 
 Las pantallas son de Kat en lo visual y del área dueña en lo que hacen: si Kat rediseña Mis predios, la lógica sigue siendo de Eve. Se ponen de acuerdo antes de tocar el mismo archivo.
 
-Las fases 11 a 16 de [PLAN.md](../PLAN.md) están cerradas. Siguen abiertas las casillas anteriores (RENAPO, e.firma del personal, estrés). Si nadie la tiene tomada (revisa las ramas y los PR abiertos), tómala y avisa al equipo. No entran el chat ni la asesoría.
+Las fases 11 a 16 de [PLAN.md](../PLAN.md) están cerradas. Siguen abiertas las casillas anteriores (RENAPO, estrés). Si nadie la tiene tomada (revisa las ramas y los PR abiertos), tómala y avisa al equipo. No entran el chat ni la asesoría.
 
 ## 6. Para las IAs
 

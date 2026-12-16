@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { FileKey2, KeyRound, ShieldCheck, Smartphone } from 'lucide-react'
+import { KeyRound, ShieldCheck, Smartphone } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
@@ -13,17 +13,8 @@ import { Button } from '@/components/ui/button'
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { interpretarError } from '@/lib/api/cliente'
-import {
-  useConfirmarEfirma,
-  useConfirmarTotp,
-  useIniciarTotp,
-  useQuitarTotp,
-  useRegenerarCodigosRecuperacion,
-  useRetoEfirma,
-  useSegundoFactor,
-} from '@/lib/api/endpoints/cuentas/cuentas'
-import { CodigosRecuperacionNuevos, ConfirmarEfirmaSolicitud } from '@/lib/api/modelos'
-import { firmarRetoEfirma } from '@/lib/efirma'
+import { useConfirmarTotp, useIniciarTotp, useQuitarTotp, useRegenerarCodigosRecuperacion, useSegundoFactor } from '@/lib/api/endpoints/cuentas/cuentas'
+import { CodigosRecuperacionNuevos } from '@/lib/api/modelos'
 import { codigoTotp } from '@/lib/esquemas/comunes'
 import { aplicarErrorApi } from '@/lib/formulario'
 import { destinoConSesion } from '@/lib/roles'
@@ -50,11 +41,6 @@ const esquemaRecuperacion = z.object({
 /** Después de verificar: si entró con un código de recuperación o le quedan pocos, se le dice antes de seguir. */
 type Aviso = { usado: boolean; restantes: number }
 
-const metodos = [
-  { id: 'totp', nombre: 'Código TOTP', icono: Smartphone },
-  { id: 'efirma', nombre: 'e.firma', icono: FileKey2 },
-] as const
-
 function SegundoFactor() {
   const { volver, motivo } = Route.useSearch()
   const navegar = useNavigate()
@@ -62,23 +48,15 @@ function SegundoFactor() {
   const verificar = useSegundoFactor()
   const iniciarTotp = useIniciarTotp()
   const confirmar = useConfirmarTotp()
-  const retoEfirma = useRetoEfirma()
-  const confirmarEfirma = useConfirmarEfirma()
   const quitarTotp = useQuitarTotp()
   const regenerar = useRegenerarCodigosRecuperacion()
-  const [modo, setModo] = useState<'totp' | 'efirma'>('totp')
   const [recuperacion, setRecuperacion] = useState(false)
   const [codigosNuevos, setCodigosNuevos] = useState<string[]>()
   const [aviso, setAviso] = useState<Aviso>()
   const [errorAviso, setErrorAviso] = useState<string>()
   const [alta, setAlta] = useState<{ secreto: string; uri: string; qr_png: string }>()
   const [totpActivo, setTotpActivo] = useState(false)
-  const [registrarEfirma, setRegistrarEfirma] = useState(false)
-  const [cer, setCer] = useState<File>()
-  const [key, setKey] = useState<File>()
-  const [errorEfirma, setErrorEfirma] = useState<string>()
   const sesion = useQuery(consultaSesion()).data?.data
-  const puedeUsarEfirma = sesion?.tiene_efirma || sesion?.segundo_factor
   // #979: `codigos_recuperacion` es null solo si la cuenta no tiene app autenticadora. Así se sabe antes de pedir un código.
   const sinTotp = !!sesion && sesion.codigos_recuperacion == null && !totpActivo
   const conTotp = totpActivo || (!!sesion && sesion.codigos_recuperacion != null)
@@ -106,17 +84,11 @@ function SegundoFactor() {
     setCodigosNuevos(codigos.data.codigos)
   }
 
-  /** Tras guardar los códigos o leer el aviso: a registrar la e.firma si eso pidió, o a su destino. */
+  /** Tras guardar los códigos o leer el aviso, a su destino. */
   async function continuar() {
     setAviso(undefined)
     setCodigosNuevos(undefined)
     setErrorAviso(undefined)
-    if (registrarEfirma) {
-      await queryClient.invalidateQueries({ queryKey: consultaSesion().queryKey })
-      setModo('efirma')
-      setRegistrarEfirma(false)
-      return
-    }
     await irAlDestino()
   }
 
@@ -168,7 +140,6 @@ function SegundoFactor() {
 
   async function configurar() {
     form.clearErrors()
-    setErrorEfirma(undefined)
     try {
       const { data } = await iniciarTotp.mutateAsync()
       form.reset({ codigo: '' })
@@ -183,43 +154,9 @@ function SegundoFactor() {
     }
   }
 
-  async function entrarConEfirma() {
-    setErrorEfirma(undefined)
-    form.clearErrors()
-    if (!puedeUsarEfirma) return
-    if (!cer || !key) {
-      setErrorEfirma('Selecciona tu certificado (.cer) y tu llave (.key).')
-      return
-    }
-    try {
-      const { data: reto } = await retoEfirma.mutateAsync()
-      const firmado = await firmarRetoEfirma({ cer, key }, reto.reto)
-      const cuerpo = ConfirmarEfirmaSolicitud.safeParse({ reto_id: reto.reto_id, ...firmado })
-      if (!cuerpo.success) {
-        setErrorEfirma('La respuesta del servidor no tiene el formato esperado.')
-        return
-      }
-      await confirmarEfirma.mutateAsync({ data: cuerpo.data })
-    } catch (e) {
-      const error = interpretarError(e)
-      if (error.status === 401) {
-        navegar({ to: '/ingreso', search: { volver } })
-        return
-      }
-      setErrorEfirma(
-        error.status === 0 && e instanceof Error
-          ? e.message
-          : (error.detalle ?? Object.values(error.campos)[0] ?? error.message),
-      )
-      return
-    }
-    await despuesDeVerificar(false)
-  }
-
-  // #979: sin app autenticadora no hay código que pedir; se abre la vinculación (QR y código de confirmación). Con
-  // e.firma registrada puede entrar con ella, así que solo se le ofrece vincularla.
+  // #979: sin app autenticadora no hay código que pedir; se abre la vinculación (QR y código de confirmación).
   useEffect(() => {
-    if (!sinTotp || sesion?.tiene_efirma || alta || vinculacionIniciada.current) return
+    if (!sinTotp || alta || vinculacionIniciada.current) return
     vinculacionIniciada.current = true
     void configurar()
   })
@@ -301,21 +238,7 @@ function SegundoFactor() {
               Por seguridad, firmar, autorizar, cambiar roles o cancelar recibos pide confirmar tu identidad si pasaron más de 30 minutos. Confírmala y vuelve a intentar la operación.
             </p>
           )}
-          {!alta && (
-            <div role="group" aria-label="Método de verificación"
-              className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
-              {metodos.map(({ id, nombre, icono: Icono }) => (
-                <Button key={id} type="button" variant={modo === id ? 'default' : 'ghost'} aria-pressed={modo === id}
-                  onClick={() => setModo(id)}
-                  className="h-12 min-w-0 px-2 text-sm has-[>svg]:px-2">
-                  <Icono aria-hidden className="hidden size-4 shrink-0 min-[380px]:block" /> {nombre}
-                </Button>
-              ))}
-            </div>
-          )}
-
-          {modo === 'totp' && (
-            <>
+          {/* #1137: el segundo factor es solo el código de la app autenticadora (o uno de recuperación). */}
               {!alta && (
                 <p role="status" className="text-sd text-muted-foreground">
                   {sinTotp
@@ -408,44 +331,6 @@ function SegundoFactor() {
                 </form>
               </Form>}
               </div>
-            </>
-          )}
-
-          {modo === 'efirma' && !alta && !puedeUsarEfirma && (
-            <div className="grid gap-3 rounded-lg border bg-muted p-4 text-sd">
-              <p>Para registrar tu e.firma por primera vez, confirma el acceso con el código de tu app autenticadora. Si ya está configurada, usa el código que muestra ahora.</p>
-              <Button type="button" variant="outline" onClick={() => {
-                setRegistrarEfirma(true)
-                setModo('totp')
-              }}>Usar código TOTP</Button>
-            </div>
-          )}
-
-          {modo === 'efirma' && !alta && puedeUsarEfirma && (
-            <div className="flex flex-col gap-4">
-              <p className="text-sd text-muted-foreground">Selecciona tu certificado y tu llave para confirmar el acceso.</p>
-              {[
-                { id: 'efirma-cer', extension: '.cer', etiqueta: 'Seleccionar certificado (.cer)', archivo: cer, seleccionar: setCer },
-                { id: 'efirma-key', extension: '.key', etiqueta: 'Seleccionar llave privada (.key)', archivo: key, seleccionar: setKey },
-              ].map(({ id, extension, etiqueta, archivo, seleccionar }) => (
-                <div key={id} className="grid gap-1.5">
-                  <input id={id} type="file" accept={extension} className="peer sr-only"
-                    aria-describedby={`${id}-estado`} onChange={(e) => seleccionar(e.target.files?.[0])} />
-                  <label htmlFor={id} className="flex h-12 w-full cursor-pointer items-center rounded-sm border border-input bg-card px-3 text-sm font-medium text-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring">
-                    {etiqueta}
-                  </label>
-                  <p id={`${id}-estado`} className="min-w-0 break-all text-sm text-muted-foreground" aria-live="polite">
-                    {archivo?.name ?? 'Sin archivo seleccionado'}
-                  </p>
-                </div>
-              ))}
-              <p className="text-sd text-muted-foreground">Tu navegador usa la llave para firmar el reto localmente. Para la demostración, usa la llave de prueba.</p>
-              <Button type="button" className="w-full" onClick={entrarConEfirma} disabled={retoEfirma.isPending || confirmarEfirma.isPending}>
-                {retoEfirma.isPending || confirmarEfirma.isPending ? 'Verificando...' : 'Entrar con e.firma'}
-              </Button>
-              <ErrorFormulario className="min-h-0 empty:hidden" mensaje={errorEfirma ?? form.formState.errors.root?.message} />
-            </div>
-          )}
         </div>
       )}
     </LayoutAcceso>
