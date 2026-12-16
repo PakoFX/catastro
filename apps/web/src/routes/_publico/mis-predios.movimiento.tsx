@@ -33,7 +33,7 @@ function PaginaMovimiento() {
   const enlace = 'font-semibold text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring'
 
   return (
-    <PaginaAccionPredio titulo={t.titulo} descripcion={t.descripcion}>
+    <PaginaAccionPredio titulo={t.titulo} descripcion={t.descripcion} predioTramites={uuid}>
       {consulta.isError ? <ErrorConsulta consulta={consulta} />
         : consulta.isPending ? <Skeleton className="h-64 rounded-xl" />
         : !predio ? (

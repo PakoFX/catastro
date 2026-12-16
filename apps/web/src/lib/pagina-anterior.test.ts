@@ -44,6 +44,7 @@ test('#1046 · una entrada que se abrió al recargar o ir atrás sin anotar no i
 test('#1046 · textoVolver nombra las páginas del ciudadano y calla las demás', () => {
   expect(textoVolver('/')).toBe('Volver al inicio')
   expect(textoVolver('/mis-predios')).toBe('Volver a Mis predios')
+  expect(textoVolver('/mis-predios/tramites')).toBe('Volver a Trámites del predio')
   expect(textoVolver('/mis-tramites')).toBe('Volver a Mis trámites')
   expect(textoVolver('/mis-tramites/CAT-2026-000001')).toBe('Volver al trámite')
   expect(textoVolver('/servicios/cedula')).toBe('Volver a la información del trámite')

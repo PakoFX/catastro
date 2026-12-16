@@ -35,6 +35,7 @@ export function usePaginaAnterior(): string | undefined {
 const PAGINAS: [RegExp, string][] = [
   [/^\/$/, 'Volver al inicio'],
   [/^\/mis-predios\/?$/, 'Volver a Mis predios'],
+  [/^\/mis-predios\/tramites\/?$/, 'Volver a Trámites del predio'],
   [/^\/mis-tramites\/?$/, 'Volver a Mis trámites'],
   [/^\/mis-tramites\/[^/]+/, 'Volver al trámite'],
   [/^\/mis-consultas/, 'Volver a Mis consultas'],
