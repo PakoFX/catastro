@@ -343,6 +343,17 @@ public sealed class EmisionPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True(await c.ExecuteScalarAsync<bool>(
             "SELECT EXISTS (SELECT 1 FROM auditoria.cola_trabajo WHERE tipo = 'emitir_documento' AND (payload->>'tramite_id')::bigint = @tramite)",
             new { tramite }), "la emisión va al outbox en la transacción del pago");
+        // Los correos en orden: primero «Recibimos tu pago» (lo encola el recibo) y luego «Tu documento está listo».
+        // La emisión va detrás del recibo en la cola y espera unos segundos.
+        Assert.True(await c.ExecuteScalarAsync<bool>(
+            """
+            SELECT d.trabajo_id > r.trabajo_id AND d.ejecutar_en > r.ejecutar_en
+              FROM auditoria.cola_trabajo d, auditoria.cola_trabajo r
+             WHERE d.tipo = 'emitir_documento' AND (d.payload->>'tramite_id')::bigint = @tramite
+               AND r.tipo = 'emitir_recibo' AND r.trabajo_id = (
+                   SELECT max(trabajo_id) FROM auditoria.cola_trabajo WHERE tipo = 'emitir_recibo' AND trabajo_id < d.trabajo_id)
+            """,
+            new { tramite }), "la constancia se emite después del recibo");
 
         // La llave del sistema, como la del recibo: a nombre de un Director (FIRMA_TITULAR).
         var (_, dir) = await Escenario.ClienteCon(api, Rol.Director);
