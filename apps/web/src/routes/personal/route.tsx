@@ -1,4 +1,4 @@
-import { Outlet, createFileRoute } from '@tanstack/react-router'
+import { Outlet, createFileRoute, useMatch } from '@tanstack/react-router'
 
 import { PaginaError } from '@/components/errores/PaginaError'
 import { ControlesAsistencia } from '@/components/marco/ControlesAsistencia'
@@ -15,6 +15,23 @@ export const Route = createFileRoute('/personal')({
 
 function Personal() {
   const { sesion } = Route.useRouteContext()
+  // El editor de una orden es una pantalla aparte: sin la barra ni el menú, el mapa ocupa toda la ventana.
+  const editor = useMatch({ from: '/personal/ordenes/$id', shouldThrow: false })
+  // Un id inválido (404) se queda dentro del marco, con la barra y el menú (#648).
+  if (editor?.status === 'success')
+    return (
+      // Fija a la ventana: en escritorio la página no se desplaza; en teléfono, solo el contenido (mapa y luego el panel).
+      <div className="fixed inset-0 flex flex-col bg-app-surface font-sans text-foreground dark:bg-muted/40">
+        <main id="contenido" className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 pb-24 sm:p-3 sm:pb-24 lg:overflow-hidden lg:pb-3">
+          <Outlet />
+        </main>
+        <footer className="bg-footer-surface px-4 py-1 text-center text-xs font-semibold wrap-anywhere text-white sm:text-sd">
+          <p>PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL</p>
+        </footer>
+        {/* Arriba del pie, que aquí siempre está a la vista. */}
+        <ControlesAsistencia className="fixed right-4 bottom-14 z-20 sm:right-6 sm:bottom-12" />
+      </div>
+    )
   return (
     <div className="flex min-h-dvh flex-col bg-app-surface font-sans text-foreground dark:bg-muted/40">
       <a

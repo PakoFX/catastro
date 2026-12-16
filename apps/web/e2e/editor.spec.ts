@@ -220,7 +220,8 @@ test('RF-EDI-02 · en el mapa: Retroceso quita el último punto, Supr borra el p
   const cx = caja.width / 2
   const cy = caja.height / 2
   await page.getByRole('button', { name: 'Trazar polígono' }).click()
-  await expect(page.getByText(/Retroceso quita el último punto/)).toBeVisible()
+  // La ayuda del trazo va en el botón (title), no encima del mapa.
+  await expect(page.getByRole('button', { name: 'Trazar polígono' })).toHaveAttribute('title', /Retroceso quita el último punto/)
   const esquinas = [[cx - 60, cy - 60], [cx + 60, cy - 60], [cx + 60, cy + 60], [cx - 60, cy + 60]] as const
   for (const [x, y] of esquinas) await canvas.click({ position: { x, y } })
   // Un clic de más, y Retroceso lo quita sin cancelar el trazo.
