@@ -65,16 +65,9 @@ function MiTramite() {
     if (hash === 'datos-del-tramite' && !datosCasoVisibles) return
     document.getElementById(hash)?.scrollIntoView()
   }, [hash, expedienteVisible, datosCasoVisibles])
-  // #1140: el recibo lo emite el worker después del pago. Ya pagado y sin recibo, se vuelve a preguntar cada 3 s
-  // (hasta 2 minutos) en vez de quedarse en «Todavía no hay recibos» hasta recargar. Lo exento no tiene recibo.
-  const pagado = !!t && ['pagado', 'por_autorizar', 'emitido'].includes(t.estado)
   const recibos = useQuery(getRecibosTramiteQueryOptions(folio, {
     query: {
       enabled: vePagos && !!t,
-      refetchInterval: (q) => {
-        const lista = q.state.data?.data
-        return pagado && Array.isArray(lista) && lista.length === 0 && q.state.dataUpdateCount < 40 ? 3000 : false
-      },
       select: ({ data }) => {
         if (!Array.isArray(data)) throw new Error('Respuesta de recibos inválida')
         return data

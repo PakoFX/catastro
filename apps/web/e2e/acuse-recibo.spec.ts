@@ -81,7 +81,7 @@ test('#864 · RF-TRA-03 · un trámite anterior al acuse dice «Sin acuse de rec
   const boton = page.getByRole('button', { name: /acuse de recibo/ })
   await expect(boton).toHaveText(/Sin acuse de recibo/)
   await expect(boton).toBeDisabled()
-  await expect(page.getByRole('button', { name: 'Reintentar' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Reintentar/ })).toHaveCount(0)
   const hechas = preguntas
   await page.clock.runFor(30_000)
   expect(preguntas).toBe(hechas)
@@ -99,7 +99,7 @@ test('#1140 · si el acuse tarda más de 2 minutos lo dice y «Reintentar» vuel
   await page.goto(`/mis-tramites/${FOLIO}`)
   const boton = page.getByRole('button', { name: /acuse de recibo/ })
   await expect(boton).toHaveText(/Preparando acuse de recibo/)
-  await expect(page.getByText('El acuse de recibo está tardando más de lo normal.')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Reintentar acuse/ })).toHaveCount(0)
   // Sigue preguntando cada 3 s mientras se prepara.
   await expect.poll(() => preguntas).toBeGreaterThanOrEqual(1)
   await page.clock.runFor(3_000)
@@ -108,7 +108,7 @@ test('#1140 · si el acuse tarda más de 2 minutos lo dice y «Reintentar» vuel
   await page.clock.runFor(120_000)
   await expect(async () => {
     await page.clock.runFor(3_000)
-    await expect(page.getByText('El acuse de recibo está tardando más de lo normal.')).toBeVisible({ timeout: 500 })
+    await expect(page.getByRole('button', { name: /Reintentar acuse de recibo.*tardando más de lo normal/ })).toBeVisible({ timeout: 500 })
   }).toPass({ timeout: 15_000 })
   // Y deja de preguntar solo.
   const hechas = preguntas
@@ -116,9 +116,9 @@ test('#1140 · si el acuse tarda más de 2 minutos lo dice y «Reintentar» vuel
   expect(preguntas).toBe(hechas)
 
   estado = 'listo'
-  await page.getByRole('button', { name: 'Reintentar' }).click()
+  await page.getByRole('button', { name: /Reintentar acuse de recibo/ }).click()
   await expect(page.getByRole('link', { name: /Descargar acuse de recibo/ })).toBeVisible()
-  await expect(page.getByText('El acuse de recibo está tardando más de lo normal.')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Reintentar acuse/ })).toHaveCount(0)
 })
 
 test('#1140 · si el acuse falló lo dice y «Reintentar» pide otro intento hasta que sale', async ({ page }) => {
@@ -132,29 +132,14 @@ test('#1140 · si el acuse falló lo dice y «Reintentar» pide otro intento has
     return r.fulfill({ json: { estado } })
   })
   await page.goto(`/mis-tramites/${FOLIO}`)
-  await expect(page.getByRole('alert').filter({ hasText: 'No se pudo preparar el acuse de recibo.' })).toBeVisible()
-  await expect(page.getByRole('button', { name: /Preparando acuse de recibo/ })).toBeDisabled()
+  const boton = page.getByRole('button', { name: /Reintentar acuse de recibo.*No se pudo preparar/ })
+  await expect(boton).toBeEnabled()
+  await expect(page.getByRole('status').filter({ hasText: 'No se pudo preparar el acuse de recibo.' })).toBeAttached()
 
-  await page.getByRole('button', { name: 'Reintentar' }).click()
+  await boton.click()
   await expect.poll(() => reintentos).toBe(1)
-  await expect(page.getByText('No se pudo preparar el acuse de recibo.')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Preparando acuse de recibo/ })).toBeDisabled()
   // El worker lo emite: la siguiente pregunta (cada 3 s) ya lo encuentra.
   estado = 'listo'
   await expect(page.getByRole('link', { name: /Descargar acuse de recibo/ })).toBeVisible({ timeout: 10_000 })
-})
-
-test('#1140 · ya pagado, el recibo oficial aparece solo en cuanto se emite, sin recargar', async ({ page }) => {
-  await simularApi(page, 'cedula', 'pagado')
-  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: { ...ciudadano, permisos: [...ciudadano.permisos, 'pago:pagar:propios'] } }))
-  let preguntas = 0
-  await page.route(`**/api/v1/tramites/${FOLIO}/recibos`, (r) => {
-    preguntas++
-    // El worker todavía no lo emite en las primeras preguntas.
-    return r.fulfill({ json: preguntas < 3 ? [] : [{
-      folio: 'REC-2026-0000001', emitido_en: '2026-12-16T06:17:04Z', estado: 'vigente', tipo_recibo: 'Derechos catastrales', pdf_disponible: true,
-    }] })
-  })
-  await page.goto(`/mis-tramites/${FOLIO}`)
-  await expect(page.getByText('Todavía no hay recibos oficiales para este trámite.')).toBeVisible()
-  await expect(page.getByRole('button', { name: /Descargar PDF REC-2026-0000001/ })).toBeVisible({ timeout: 15_000 })
 })
