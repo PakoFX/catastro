@@ -8,6 +8,13 @@ import { formatoDia, formatoFecha } from '@/lib/formato'
 
 function siguientePaso(tramite: DetalleTramiteOutput, caso?: CasoTramiteOutput) {
   const { estado, tipo } = tramite
+  if (tipo === 'predial') {
+    return {
+      mensaje: 'Tu pago quedó aplicado al adeudo predial. Descarga tu recibo oficial o consúltalo cuando quieras en Mis recibos.',
+      accion: 'Ir a Mis recibos',
+      aRecibos: true,
+    }
+  }
   if (tipo === 'cedula' || tipo === 'no_adeudo') {
     const nombre = tipo === 'cedula' ? 'cédula' : 'constancia'
     if (estado === 'emitido') {
@@ -43,18 +50,24 @@ export function SiguientePasoPago({ tramite }: { tramite: DetalleTramiteOutput }
   const consultaCaso = useQuery(getCasoTramiteQueryOptions(tramite.folio, {
     query: { enabled: tramite.estado === 'pagado' && ['alta', 'fusion', 'subdivision'].includes(tramite.tipo) },
   }))
-  const { mensaje, accion, hash } = siguientePaso(tramite, consultaCaso.data?.data)
+  const { mensaje, accion, hash, aRecibos } = siguientePaso(tramite, consultaCaso.data?.data)
 
   return (
-    <div className="flex flex-col items-start gap-2 border-t border-current/20 pt-3">
-      <h3 className="font-semibold">Siguiente paso</h3>
-      <p>{mensaje}</p>
-      {tramite.estado !== 'emitido' && <p className="text-sd">Fecha límite de atención del trámite: {formatoDia(tramite.fecha_limite)}.</p>}
-      <Button asChild>
-        <Link to="/mis-tramites/$folio" params={{ folio: tramite.folio }} hash={hash}>
-          {accion ?? 'Ver avance del trámite'}
-        </Link>
-      </Button>
+    <div className="flex flex-col items-start gap-2 border-t pt-4">
+      <h3 className="font-semibold text-foreground">Siguiente paso</h3>
+      <p className="text-sd text-muted-foreground">{mensaje}</p>
+      {tramite.estado !== 'emitido' && <p className="text-sd text-muted-foreground">Fecha límite de atención del trámite: {formatoDia(tramite.fecha_limite)}.</p>}
+      {aRecibos ? (
+        <Button variant="outline" asChild>
+          <Link to="/recibos">{accion}</Link>
+        </Button>
+      ) : (
+        <Button asChild>
+          <Link to="/mis-tramites/$folio" params={{ folio: tramite.folio }} hash={hash}>
+            {accion ?? 'Ver avance del trámite'}
+          </Link>
+        </Button>
+      )}
     </div>
   )
 }

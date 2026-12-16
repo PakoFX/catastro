@@ -159,7 +159,7 @@ export function PaginaPago({ tramite, cargoRetorno, onPagado }: { tramite: Detal
         {pagada ? (
           <>
             <h2 id="pago-confirmado" className="sr-only">Pago confirmado</h2>
-            <PagoConfirmado folio={folio} pago={p} recibo={recibo} esperaAgotada={esperaAgotada} onVolverAConsultar={volverAConsultar}>
+            <PagoConfirmado folio={folio} pago={p} recibo={recibo} reciboPrincipal={tramite.tipo === 'predial'} esperaAgotada={esperaAgotada} onVolverAConsultar={volverAConsultar}>
               <SiguientePasoPago tramite={tramite} />
             </PagoConfirmado>
           </>
