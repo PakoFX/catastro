@@ -202,6 +202,77 @@ public static class ServicioCuentas
         return false;
     }
 
+    /// <summary>RF-CTA-17: solo el último enlace puede confirmar el correo pendiente.</summary>
+    public static async Task SolicitarCambioCorreo<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx,
+        Correo nuevo, Contrasena? contrasena, OrigenAcceso origen, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas, IColaTrabajo
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(p);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var id = ctx.ExigirActor().UsuarioId;
+        Usuario leido;
+        await using (var lectura = await almacen.Iniciar(ctx, ct))
+        {
+            leido = await lectura.UsuarioPorId(id, ct) ?? throw new NoAutenticado();
+        }
+        // Argon2 fuera de la transacción, como al entrar. Volvemos a comprobar el estado bajo bloqueo.
+        var correcta = contrasena is not null && !leido.BloqueadoTemporalmente(p.Reloj.Ahora())
+            && await p.Hash.Verificar(contrasena, leido.PasswordHash);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var u = await tx.UsuarioParaAcceso(id, ct) ?? throw new NoAutenticado();
+        var ahora = p.Reloj.Ahora();
+        u.PuedeIntentar(ahora);
+        if (u.Correo != leido.Correo)
+        {
+            throw new NoAutenticado();
+        }
+        if (!correcta || u.PasswordHash != leido.PasswordHash)
+        {
+            await Fallo(tx, p, u, MotivoFalloAcceso.Contrasena, origen, ahora, ct);
+            throw new Validacion("contrasena", "La contraseña no es correcta");
+        }
+        if (nuevo == u.Correo)
+        {
+            throw new Validacion("correo_nuevo", "Escribe un correo distinto al actual");
+        }
+        if (await tx.ExisteCorreo(nuevo, ct))
+        {
+            throw new Validacion("correo_nuevo", "Ese correo no está disponible");
+        }
+        await tx.GuardarCorreoPendiente(nuevo, ct);
+        var token = p.Azar.Token();
+        var proposito = PropositoToken.CambiarCorreo;
+        await tx.CrearToken(id, proposito, Hash.Sha256(token), ahora + proposito.Vigencia(), ct);
+        await tx.Encolar(Correos.CambioCorreo(nuevo, $"{p.UrlPublica}/confirmar-correo?token={token}"), null, ct);
+        await tx.Confirmar(ct);
+    }
+
+    public static async Task ConfirmarCorreo<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, string token, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas, IRepoSesiones, IColaTrabajo
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(p);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var cambio = await tx.ConfirmarCambioCorreo(Hash.Sha256((token ?? "").Trim()), p.Reloj.Ahora(), ct)
+            ?? throw new Validacion("token", "El enlace no es válido, venció o ya se usó. Pide otro en Mi identidad.");
+        await tx.RevocarSesionesDeUsuario(cambio.Id, ct);
+        await tx.Encolar(Correos.AvisoCambioCorreo(cambio.Anterior, cambio.Nuevo), null, ct);
+        await tx.Encolar(Correos.CorreoCambiado(cambio.Nuevo, $"{p.UrlPublica}/ingreso"), null, ct);
+        await tx.Confirmar(ct);
+    }
+
+    public static async Task CambiarCelular<TTx>(IAlmacen<TTx> almacen, Contexto ctx, Celular celular, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(ctx);
+        ctx.ExigirActor();
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        await tx.CambiarMiCelular(celular, ct);
+        await tx.Confirmar(ct);
+    }
+
     /// <summary>Espera entre dos enlaces de verificación de la misma cuenta.</summary>
     public const int MinutosEntreEnlaces = 2;
 
@@ -265,6 +336,10 @@ public static class ServicioCuentas
             // #620: se vuelve a leer con la fila bloqueada y lo que cuenta es este estado: si otro intento de la ráfaga ya
             // bloqueó la cuenta, este no entra ni suma, aunque su contraseña sea la buena.
             usuario = await tx.UsuarioParaAcceso(usuario.Id, ct);
+            if (quien?.Correo is { } correo && usuario?.Correo != correo)
+            {
+                usuario = null; // El correo cambió mientras se verificaba la contraseña.
+            }
         }
         if (usuario is null || contrasena is null || usuario.BloqueadoTemporalmente(ahora))
         {
@@ -428,6 +503,12 @@ public static class ServicioCuentas
         {
             return;
         }
+        // No enviar al correo anterior un enlace creado después de confirmar el cambio.
+        if (await tx.UsuarioParaAcceso(usuario.Id, ct) is not { } actual || actual.Correo != usuario.Correo)
+        {
+            return;
+        }
+        usuario = actual;
         // #680: con la cuenta dada de baja, cambiar la contraseña no sirve: le llega el enlace para pedir que la reactiven.
         if (usuario.Estado == EstadoUsuario.Baja)
         {

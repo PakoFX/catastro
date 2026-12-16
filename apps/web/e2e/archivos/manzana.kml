@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Placemark>
+    <name>Manzana de prueba</name>
+    <Polygon>
+      <outerBoundaryIs><LinearRing>
+        <coordinates>
+          -94.4587,18.1451 -94.4583,18.1451 -94.4583,18.1455 -94.4587,18.1455 -94.4587,18.1451
+        </coordinates>
+      </LinearRing></outerBoundaryIs>
+    </Polygon>
+  </Placemark>
+</kml>

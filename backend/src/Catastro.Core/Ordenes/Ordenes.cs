@@ -310,7 +310,7 @@ public sealed record DetalleOt(
     /// <summary>Los predios de la propia OT no cuentan como traslape (la madre, los que se fusionan).</summary>
     public IReadOnlyList<PredioId> Excluir() => [.. Predios.Select(p => p.PredioId)];
 
-    /// <summary>Contra qué se compara el área trazada: la escritura (alta), la suma de los que se fusionan o la madre. Null: no se declaró (#1139).</summary>
+    /// <summary>Referencia de la escritura (alta) o la madre (subdivisión). En la fusión se obtiene de la unión en PostGIS.</summary>
     public decimal? SuperficieReferencia()
     {
         var medidas = Predios.Where(p => TipoTramite != TipoTramite.Subdivision || p.Rol == RolOt.Origen).Select(p => p.SuperficieM2).ToArray();
@@ -467,10 +467,10 @@ public interface IRepoOrdenes
     Task<bool> EsDuenoVigente(PredioId predio, CancellationToken ct = default);
 
     /// <summary>
-    /// RF-MOV-03 (EVE-3): cuánto de la unión de <paramref name="predios"/> deja fuera el trazo y cuánto agrega fuera de ella,
-    /// en m² (UTM 15N).
+    /// RF-MOV-03 (EVE-3): área de la unión cerrada en m² (UTM 15N) y, si hay un trazo válido,
+    /// cuánto deja fuera de la unión y cuánto agrega fuera de ella.
     /// </summary>
-    Task<DiferenciaUnion> DiferenciaConUnion(IReadOnlyList<PredioId> predios, string geojson, CancellationToken ct = default);
+    Task<(decimal AreaM2, DiferenciaUnion? Diferencia)> DiferenciaConUnion(IReadOnlyList<PredioId> predios, string? geojson, CancellationToken ct = default);
 
     /// <summary>RF-MOV-08 (EVE-4): cómo quedó la visita más reciente del trámite (por su fecha, #1055).</summary>
     Task<EstadoVisita> UltimaVisita(TramiteId tramite, CancellationToken ct = default);

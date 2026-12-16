@@ -19,7 +19,7 @@ import { PaginaError } from '@/components/errores/PaginaError'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import { PanelRightClose, PanelRightOpen, Scissors, Undo2 } from 'lucide-react'
+import { Info, PanelRightClose, PanelRightOpen, Scissors, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { getDetalleOrdenQueryKey, getDetalleOrdenQueryOptions, getListarOrdenesQueryKey, validarTrazo } from '@/lib/api/endpoints/ordenes/ordenes'
 import type { CalleDeclaradaOutput, DetalleOrdenOutput } from '@/lib/api/modelos'
@@ -96,6 +96,8 @@ function Orden() {
   const traza = !!o && permisos.includes('predio:trazar:ot') && ['abierta', 'en_trazo'].includes(o.estado)
   // #1054: el alta no se traza hasta que la visita procede; la API también lo rechaza (409).
   const editable = traza && !o.falta_para_trazar
+  // En la fusión la unión ya viene trazada y tiene que medir lo mismo que los predios: se revisa y se confirma, no se dibuja.
+  const mueveVertices = editable && o.tipo !== 'fusion'
   const decide = !!o && permisos.includes(o.tipo === 'alta' ? 'movimiento:autorizar:alta' : 'movimiento:autorizar:todos')
   const autoriza = decide && o.estado === 'por_autorizar'
   // #696: el Director también rechaza una OT que sigue abierta o en trazo.
@@ -146,12 +148,15 @@ function Orden() {
   const e = estadoOt(o.estado)
   const terreno = etiquetaTerreno(o.terreno)
   const subdivision = o.tipo === 'subdivision'
+  const fusion = o.tipo === 'fusion'
   // Baja y cambio de propietario no se trazan.
   const baja = ['baja', 'cambio_propietario', 'cambio_zona'].includes(o.tipo)
   // #1063: sin trazo que ver, en lugar del mapa van los datos y, al lado, los documentos.
   const cambio = o.tipo === 'cambio_propietario'
+  const originales = o.predios.filter((p) => p.estado !== 'en_tramite')
   // Guía punteada: lo que hoy existe (los que se fusionan, la madre); en un alta, nada.
-  const referencia = o.predios.filter((p) => p.estado !== 'en_tramite').flatMap((p) => p.contorno) as Vertice[][]
+  const referencia = originales.flatMap((p) => p.contorno) as Vertice[][]
+  const etiquetasReferencia = fusion && o.estado !== 'cerrada' ? originales.flatMap((p) => p.contorno.map(() => etiquetaLote(p.clave))) : undefined
   const comparados = o.predios.filter((p) => !subdivision || p.rol === 'origen')
   // #1139: si en el alta no se declaró la superficie, no hay contra qué comparar el trazo.
   const referencia_m2 = validacion?.referencia_m2
@@ -197,7 +202,9 @@ function Orden() {
           onCambiar={dibujandoManzana ? (poligonos) => setManzanaPropuesta(poligonos[0] ?? []) : setLotes}
           maximo={subdivision ? 50 : 1}
           referencia={dibujandoManzana ? [...referencia, ...lotes] : referencia}
-          editable={editable}
+          etiquetasReferencia={dibujandoManzana ? undefined : etiquetasReferencia}
+          rotuloReferencia={fusion && !dibujandoManzana ? 'Predios que se unen' : undefined}
+          editable={mueveVertices}
           caja={o.caja_colonia}
           punto={o.punto}
           manzana={dibujandoManzana ? null : validacion?.manzana}
@@ -214,6 +221,8 @@ function Orden() {
                 ? 'Sin trazo'
                 : o.estado === 'cerrada' && claves.length
                 ? `Clave ${claves.join(', ')}`
+                : fusion && editable
+                ? `Revisando la unión de ${originales.length} predios`
                 : validacion?.manzana
                   ? editable ? `Trazando en la manzana ${validacion.manzana}` : `Manzana ${validacion.manzana}`
                   : validacion?.sector_rural ? `Sector rural previsto ${validacion.sector_rural}`
@@ -262,14 +271,26 @@ function Orden() {
               </Button>
             </div>
           )}
+          {fusion && editable && lotes.length > 0 && (
+            <p role="status" className="flex gap-2 rounded-md border border-info-fg/30 bg-info-bg p-3 text-sd text-info-fg">
+              <Info className="size-5 shrink-0" aria-hidden />
+              <span>
+                La unión ya viene trazada con el contorno de los {originales.length} predios, con los huecos entre ellos ya cerrados. Revisa que coincida con el croquis y confírmala. Si no coincide, devuelve o rechaza el trámite.
+              </span>
+            </p>
+          )}
           {subdivision && editable && (
             // La forma fácil: copiar la madre y cortarla como dice el plano; los lotes comparten bordes y la suma cuadra sola.
-            <div className="flex flex-col items-start gap-2 rounded-md border border-border bg-muted p-3 text-sd">
-              <p>
-                El predio madre ya está marcado: pártelo con la herramienta <Scissors className="inline size-4" aria-label="Cortar lote" /> siguiendo el
-                plano de lotificación: empieza fuera del lote, marca las esquinas del corte (puede ir en escuadra) y termina fuera del otro
-                lado con Enter o doble clic. La línea se queda para que muevas sus vértices; Enter otra vez o «Aplicar corte» parte el lote. Así los lotes quedan dentro de la madre y su suma cuadra.
-              </p>
+            <div role="status" className="flex flex-col items-start gap-2 rounded-md border border-info-fg/30 bg-info-bg p-3 text-sd text-info-fg">
+              <div className="flex gap-2">
+                <Info className="size-5 shrink-0" aria-hidden />
+                <div className="flex flex-col gap-1">
+                  <p>Corta el predio en los lotes que marca el plano. Los lotes tienen que cubrir todo el predio original, sin huecos ni encimarse.</p>
+                  <p>
+                    Usa <Scissors className="inline size-4" aria-label="Cortar lote" /> desde fuera del lote, marca las esquinas del corte (puede ir en escuadra) y termina fuera del otro lado con Enter o doble clic. La línea se queda para que muevas sus vértices; Enter otra vez o «Aplicar corte» parte el lote.
+                  </p>
+                </div>
+              </div>
               {madre.length >= 3 && JSON.stringify(lotes) !== JSON.stringify([madre]) && (
                 <Button variant="outline" size="sm" onClick={() => setLotes([madre])}>
                   <Scissors aria-hidden /> Volver a empezar desde el predio madre
@@ -290,22 +311,32 @@ function Orden() {
             </dl>
           ) : (
             <>
-              {(manzanaPropuesta ? [manzanaPropuesta] : lotes.length ? lotes : [[]]).map((l, i) => (
-                <TablaVertices
-                  key={i}
-                  titulo={dibujandoManzana ? 'Vértices de la manzana (WGS84)' : subdivision ? `Lote ${i + 1} · vértices (WGS84)` : 'Vértices (WGS84)'}
-                  vertices={l}
-                  onCambiar={dibujandoManzana ? setManzanaPropuesta : lotes.length ? cambiarLote(i) : (v) => setLotes([v])}
-                  // Con lotes que salieron de partir la madre, quitar uno lo une a su vecino: la madre no queda con huecos.
-                  // Partiendo la madre ningún lote se borra: solo se une a su vecino (deshace un corte) y la madre queda cubierta.
-                  onQuitar={!subdivision || !lotes.length ? undefined
-                    : cortaMadre ? (unirConVecino(lotes, i) ? () => setLotes((ls) => unirConVecino(ls, i)?.lotes ?? ls) : undefined)
-                    : () => setLotes((ls) => ls.filter((_, j) => j !== i))}
-                  textoQuitar={cortaMadre ? 'Unir al lote vecino' : 'Quitar lote'}
-                  editable={editable}
-                  inicio={() => primerVertice(o.punto, centroVista.current, o.caja_colonia)}
-                />
-              ))}
+              {(() => {
+                const tablas = (manzanaPropuesta ? [manzanaPropuesta] : lotes.length ? lotes : [[]]).map((l, i) => (
+                  <TablaVertices
+                    key={i}
+                    titulo={dibujandoManzana ? 'Vértices de la manzana (WGS84)' : subdivision ? `Lote ${i + 1} · vértices (WGS84)` : 'Vértices (WGS84)'}
+                    vertices={l}
+                    onCambiar={dibujandoManzana ? setManzanaPropuesta : lotes.length ? cambiarLote(i) : (v) => setLotes([v])}
+                    // Con lotes que salieron de partir la madre, quitar uno lo une a su vecino: la madre no queda con huecos.
+                    // Partiendo la madre ningún lote se borra: solo se une a su vecino (deshace un corte) y la madre queda cubierta.
+                    onQuitar={!subdivision || !lotes.length ? undefined
+                      : cortaMadre ? (unirConVecino(lotes, i) ? () => setLotes((ls) => unirConVecino(ls, i)?.lotes ?? ls) : undefined)
+                      : () => setLotes((ls) => ls.filter((_, j) => j !== i))}
+                    textoQuitar={cortaMadre ? 'Unir al lote vecino' : 'Quitar lote'}
+                    editable={editable}
+                    inicio={() => primerVertice(o.punto, centroVista.current, o.caja_colonia)}
+                  />
+                ))
+                return fusion ? (
+                  editable ? null : (
+                    <details className="rounded-md border border-border p-3">
+                      <summary className="cursor-pointer rounded-xs text-sd font-semibold">Vértices de la unión</summary>
+                      <div className="mt-3 flex flex-col gap-4">{tablas}</div>
+                    </details>
+                  )
+                ) : tablas
+              })()}
               {o.estado === 'cerrada' ? (
                 <TrazoAutorizado predios={o.predios.filter((p) => p.rol === 'resultado')} />
               ) : (
@@ -382,7 +413,7 @@ function Orden() {
               Antes de enviar: {o.falta_para_enviar}. Puedes trazar mientras tanto; el borrador se guarda al enviar.
             </p>
           )}
-          {editable && !dibujandoManzana && (
+          {mueveVertices && !dibujandoManzana && (
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" disabled={!puedeDeshacer} onClick={deshacer} title="Ctrl+Z">
                 <Undo2 aria-hidden /> Deshacer
@@ -416,6 +447,11 @@ function Orden() {
       </div>
     </div>
   )
+}
+
+/** Número de lote (posiciones 15 a 17 de la clave catastral de 22 dígitos) para rotular predios en el mapa. */
+function etiquetaLote(clave?: string | null): string | undefined {
+  return clave && clave.length === 22 ? `Lote ${clave.slice(14, 17)}` : undefined
 }
 
 /** El contorno del predio madre de una subdivisión, sin repetir el primer vértice al final. */

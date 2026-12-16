@@ -17,7 +17,7 @@ export function ResumenTrazo({
   validacion?: ValidacionTrazoOutput | null
   /** Null: en el alta no se declaró la superficie (#1139). */
   referencia: string | null
-  /** «Área en escritura», «Suma de los predios», «Predio madre». */
+  /** «Área en escritura», «Área de la unión», «Predio madre». */
   rotulo: string
   subdivision: boolean
   /** Qué sigue para quien mira: trazar, autorizar o esperar. Un problema del trazo lo reemplaza. */

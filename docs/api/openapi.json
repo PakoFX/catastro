@@ -6,7 +6,7 @@
     "license": {
       "name": "Uso académico"
     },
-    "version": "1.7.0"
+    "version": "1.8.0"
   },
   "paths": {
     "/api/v1/consultas": {
@@ -1696,6 +1696,158 @@
           },
           "429": {
             "description": "Demasiados intentos desde la misma IP (#767)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cuentas/actual/celular": {
+      "put": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Actualiza el celular propio. El número nuevo queda sin verificar.",
+        "operationId": "cambiar_celular",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudCambioCelular"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Celular guardado"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acceso bloqueado o segundo factor del personal pendiente",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Celular inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cuentas/actual/correo": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Envía al correo nuevo un enlace de un solo uso que vence en 24 horas.",
+        "operationId": "solicitar_cambio_correo",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudCambioCorreo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Enlace en cola"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acceso bloqueado o segundo factor del personal pendiente",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Correo inválido, igual al actual, no disponible o contraseña incorrecta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cuentas/confirmar-correo": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Confirma el cambio de correo, anula los enlaces pendientes y cierra todas las sesiones.",
+        "operationId": "confirmar_correo",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudVerificacion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Correo cambiado y verificado"
+          },
+          "409": {
+            "description": "Correo ya no disponible",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Enlace inválido, vencido o usado",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11947,7 +12099,7 @@
         "tags": [
           "cuentas"
         ],
-        "summary": "Si la cuenta ya probó quién es y qué documentos le faltan.",
+        "summary": "Datos de la cuenta actual y, para ciudadanos y personas morales, estado y documentos de identidad.",
         "operationId": "mi_identidad",
         "responses": {
           "200": {
@@ -14597,6 +14749,221 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/valores/calles": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Calles cuyo nombre contiene el texto (sin importar acentos), una por colonia; hasta 20. Permiso `valor:proponer:todos`.",
+        "operationId": "calles_valor",
+        "parameters": [
+          {
+            "name": "buscar",
+            "in": "query",
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "De 3 a 100 letras del nombre de la calle."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CalleBuscada"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/valores/regiones-manzana": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Regiones por distancia al punto y números de manzana disponibles. Permiso `valor:proponer:todos`.",
+        "operationId": "regiones_manzana",
+        "parameters": [
+          {
+            "name": "lon",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "Longitud del centro del trazo (WGS84)."
+          },
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "Latitud del centro del trazo (WGS84)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RegionManzana"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/valores/propuestas-manzana": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Propone una manzana sin orden de trabajo. Permiso `valor:proponer:todos`.",
+        "operationId": "proponer_manzana",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudManzana"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropuestaValor"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "description": "El Director autoriza la manzana junto con la ampliación de hasta 1 km o la región nueva."
       }
     },
     "/api/v1/valores/propuestas": {
@@ -19688,6 +20055,75 @@
           }
         }
       },
+      "CalleBuscada": {
+        "type": "object",
+        "description": "RF-VAL-01: una calle dentro de su colonia, encontrada por su nombre para proponerle valor de suelo.",
+        "required": [
+          "tramo",
+          "calle_id",
+          "nombre",
+          "tramos",
+          "caja"
+        ],
+        "properties": {
+          "tramo": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Un tramo de la calle: es lo que se manda en la propuesta."
+          },
+          "calle_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "colonia_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Malecón Costero"
+          },
+          "colonia": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Puerto Esperanza"
+          },
+          "valor_min": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El menor valor vigente por m² de sus tramos, en texto decimal (null si ninguno tiene).",
+            "example": "1200.00"
+          },
+          "valor_max": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El mayor valor vigente por m² de sus tramos.",
+            "example": "1500.00"
+          },
+          "tramos": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Cuántos tramos tiene la calle en esa colonia."
+          },
+          "caja": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "[oeste, sur, este, norte] de la calle en esa colonia, para acercar el mapa."
+          }
+        }
+      },
       "RegionManzana": {
         "type": "object",
         "description": "Región donde puede ir la manzana que propone el Gestor (#490). `distancia_m` es 0 si el punto cae dentro; `siguiente_numero` es el que sigue al más alto de la región (con las propuestas pendientes), o el primero libre si ya se llegó a 999; `null` si no queda ninguno.",
@@ -20493,7 +20929,8 @@
             "enum": [
               "verificar_correo",
               "recuperar_password",
-              "reactivar_cuenta"
+              "reactivar_cuenta",
+              "cambiar_correo"
             ]
           },
           "expira": {
@@ -21291,6 +21728,38 @@
           }
         }
       },
+      "SolicitudCambioCelular": {
+        "type": "object",
+        "required": [
+          "celular"
+        ],
+        "properties": {
+          "celular": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{9}$",
+            "description": "Número nacional de 10 dígitos."
+          }
+        }
+      },
+      "SolicitudCambioCorreo": {
+        "type": "object",
+        "required": [
+          "correo_nuevo",
+          "contrasena"
+        ],
+        "properties": {
+          "correo_nuevo": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          },
+          "contrasena": {
+            "type": "string",
+            "format": "password",
+            "minLength": 1
+          }
+        }
+      },
       "SolicitudVerificacion": {
         "type": "object",
         "required": [
@@ -21945,7 +22414,7 @@
               "string",
               "null"
             ],
-            "description": "Escritura (alta), suma de los predios (fusión) o predio madre (subdivisión). Null si en el alta no se declaró (#1139).",
+            "description": "Escritura (alta), área de la unión con los huecos cerrados (fusión) o predio madre (subdivisión). Null si en el alta no se declaró (#1139).",
             "example": "250.00"
           },
           "sector_rural": {
@@ -22674,6 +23143,13 @@
           },
           "correo": {
             "type": "string"
+          },
+          "correo_pendiente": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Dirección nueva mientras el enlace siga vigente."
           },
           "correo_verificado": {
             "type": "boolean"
@@ -23871,6 +24347,59 @@
           }
         }
       },
+      "SolicitudManzana": {
+        "type": "object",
+        "properties": {
+          "objetivo": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "numero": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "poligono": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            }
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "region": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`existente` (por omisión), `ampliar` o `nueva`. Para una región nueva, `objetivo` indica la región elegida de la que se toma la zona. Se ignora `numero` y se asigna la manzana 001."
+          },
+          "tipo_zona": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`urbana`, `suburbana` o `rural`. Obligatorio para una región nueva."
+          },
+          "nombre_region": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre opcional de la región nueva, de hasta 120 caracteres."
+          }
+        },
+        "required": [
+          "objetivo",
+          "numero",
+          "poligono",
+          "motivo"
+        ]
+      },
       "SolicitudManzanaOt": {
         "type": "object",
         "properties": {
@@ -23952,7 +24481,7 @@
               "integer",
               "null"
             ],
-            "description": "Id de la colonia (suelo y servicio), de la tipología (construcción) o de la región (zona y manzana). En una manzana es opcional: sin él, la región se deduce del polígono.",
+            "description": "Id de la colonia (suelo y servicio), de la tipología (construcción) o de la región (zona y manzana). En una manzana es opcional: sin él, la región se deduce del polígono. En suelo por calle es opcional: se deduce de `tramo`.",
             "format": "int64"
           },
           "valor_m2": {
@@ -24012,6 +24541,14 @@
           },
           "motivo": {
             "type": "string"
+          },
+          "tramo": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Solo en `suelo`: id de un tramo de calle para proponer el valor únicamente para esa calle dentro de su colonia.",
+            "format": "int64"
           }
         }
       },

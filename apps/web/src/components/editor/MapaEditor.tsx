@@ -14,7 +14,7 @@ import {
 } from 'terra-draw'
 import { TerraDrawMapLibreGLAdapter } from 'terra-draw-maplibre-gl-adapter'
 
-import { type Base, CENTRO, ESTILO, LIMITES, limitarAlejamiento, pintarCartografia, verFondo, ZOOM } from '@/components/mapa/estilo'
+import { type Base, CENTRO, ESTILO, fuente, LIMITES, limitarAlejamiento, pintarCartografia, verFondo, ZOOM } from '@/components/mapa/estilo'
 import { Button } from '@/components/ui/button'
 import { entorno } from '@/lib/entorno'
 import { redondearVertice, type Vertice } from '@/lib/ordenes'
@@ -45,6 +45,14 @@ const ESTILO_EDITOR: StyleSpecification = {
     { id: 'existentes', type: 'line', source: 'existentes', 'source-layer': 'predios', minzoom: ZOOM.lotesDesde, paint: { 'line-width': 1, 'line-opacity': 0.6 } },
     // Predios de la propia orden (los que se fusionan, la madre): guía punteada.
     { id: 'referencia', type: 'line', source: 'referencia', paint: { 'line-width': 2, 'line-dasharray': [2, 2] } },
+    {
+      id: 'referencia-etiqueta',
+      type: 'symbol',
+      source: 'referencia',
+      filter: ['has', 'etiqueta'],
+      layout: { 'text-field': ['get', 'etiqueta'], 'text-font': fuente, 'text-size': 12 },
+      paint: { 'text-halo-width': 1.5 },
+    },
   ],
 }
 
@@ -75,6 +83,8 @@ export function MapaEditor({
   onCambiar,
   maximo,
   referencia,
+  etiquetasReferencia,
+  rotuloReferencia,
   editable,
   caja: cajaColonia,
   punto,
@@ -90,6 +100,10 @@ export function MapaEditor({
   onCambiar: (l: Vertice[][]) => void
   maximo: number
   referencia: Vertice[][]
+  /** Rótulo opcional por cada contorno de `referencia` (p. ej. «Lote 049» en fusión). */
+  etiquetasReferencia?: (string | undefined)[]
+  /** Texto de la entrada «Referencia» en la simbología del editor. */
+  rotuloReferencia?: string
   editable: boolean
   caja?: number[] | null
   punto?: number[] | null
@@ -99,8 +113,8 @@ export function MapaEditor({
   cercana?: number | null
   /** #490: centro de lo que se ve, al cargar y cada vez que el mapa termina de moverse. */
   onCentro?: (centro: Vertice) => void
-  /** #490: id de la región (teselas `regiones`) cuyo contorno se dibuja mientras se traza una manzana propuesta. */
-  region?: number | null
+  /** #490: id de la región (teselas `regiones`) cuyo contorno se dibuja. Sin lote de referencia se muestran todas hasta elegir una. */
+  region?: number | 'todas' | null
   /** Ctrl+Z (⌘Z) fuera de un trazo en curso y fuera de un campo: deshace el último cambio del trazo. */
   onDeshacer?: () => void
   /** Subdivisión: la herramienta «Cortar» traza una línea y la entrega aquí para partir los lotes que cruza. */
@@ -248,7 +262,17 @@ export function MapaEditor({
   // La referencia se pinta siempre; el primer trazo o referencia que llega centra el mapa.
   useEffect(() => {
     if (!mapa) return
-    const features = referencia.filter((a) => a.length >= 3).map((a) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'Polygon' as const, coordinates: cerrado(a) } }))
+    const features = referencia
+      .map((anillo, i) => ({ anillo, etiqueta: etiquetasReferencia?.[i] }))
+      .filter((r) => r.anillo.length >= 3)
+      .map(({ anillo, etiqueta }) => {
+        const properties: Record<string, string> = etiqueta ? { etiqueta } : {}
+        return {
+          type: 'Feature' as const,
+          properties,
+          geometry: { type: 'Polygon' as const, coordinates: cerrado(anillo) },
+        }
+      })
     ;(mapa.getSource('referencia') as GeoJSONSource).setData({ type: 'FeatureCollection', features })
     const encuadrarYa = (puntos: Vertice[]) =>
       mapa.fitBounds(
@@ -278,7 +302,7 @@ export function MapaEditor({
       Math.max(...enPantalla.map((p) => p.y)) - Math.min(...enPantalla.map((p) => p.y)),
     )
     if (trazo.some((v) => !vista.contains(v)) || lado < 24) encuadrarYa(trazo)
-  }, [mapa, lotes, referencia])
+  }, [mapa, lotes, referencia, etiquetasReferencia])
 
   useEffect(() => dibujo?.setMode(editable ? modo : 'static'), [dibujo, editable, modo])
   // Ya en «seleccionar», la línea de corte pendiente queda elegida: sus vértices se arrastran y se agregan.
@@ -354,7 +378,7 @@ export function MapaEditor({
   }, [mapa, lotes, manzana, cercana])
 
   useEffect(() => {
-    mapa?.setFilter('region-destino', region == null ? SIN_MANZANA : ['==', ['id'], region])
+    mapa?.setFilter('region-destino', region === 'todas' ? null : region == null ? SIN_MANZANA : ['==', ['id'], region])
   }, [mapa, region])
 
   // Colores del tema (tokens de theme.css), como en MapaPredios.
@@ -376,7 +400,10 @@ export function MapaEditor({
     mapa.setLayerZoomRange('manzanas', 14, 24)
     for (const id of ['manzana-cursor', 'manzana-destino']) mapa.setPaintProperty(id, 'fill-color', colorDeToken('--primary'))
     mapa.setPaintProperty('manzana-destino-borde', 'line-color', colorDeToken('--primary'))
+    const satelite = base === 'satelite'
     mapa.setPaintProperty('referencia', 'line-color', colorDeToken('--progress'))
+    mapa.setPaintProperty('referencia-etiqueta', 'text-color', colorDeToken(satelite ? '--snd-neutro-100' : '--foreground'))
+    mapa.setPaintProperty('referencia-etiqueta', 'text-halo-color', colorDeToken(satelite ? '--snd-neutro-800' : '--background'))
     mapa.setPaintProperty('region-destino', 'line-color', colorDeToken('--destructive'))
   }, [mapa, oscuro, base])
 
@@ -454,7 +481,7 @@ export function MapaEditor({
         </div>
       )}
       <div className="flex flex-wrap items-center justify-center gap-x-4 border-t border-border bg-background">
-        <Simbologia base={base} vista="editor" />
+        <Simbologia base={base} vista="editor" rotuloReferencia={rotuloReferencia} />
         {/* Los créditos de MapLibre tapaban el trazo; la fuente se queda, chica, en la barra. */}
         <p className="px-2 py-1 text-xs text-muted-foreground">Fuente: INEGI, Marco Geoestadístico 2025 · © OpenStreetMap</p>
       </div>

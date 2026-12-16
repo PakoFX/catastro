@@ -5,6 +5,7 @@ using Catastro.Api.Infra.Postgres;
 using Catastro.Api.Sesiones;
 using Catastro.Core;
 using Catastro.Core.Estadisticas;
+using Catastro.Core.Ordenes;
 using Catastro.Core.Puertos;
 using Catastro.Core.Valores;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -13,6 +14,16 @@ using Microsoft.AspNetCore.Mvc;
 namespace Catastro.Api.Dominio.Catalogos;
 
 public sealed record OpcionValor(long Id, string Nombre, string? Detalle);
+
+/// <summary>RF-VAL-01: una calle dentro de su colonia, encontrada por su nombre para proponerle valor de suelo.</summary>
+/// <param name="Tramo">Un tramo de la calle: es lo que se manda en la propuesta.</param>
+/// <param name="ValorMin">El menor valor vigente por m² de sus tramos, en texto decimal (null si ninguno tiene).</param>
+/// <param name="ValorMax">El mayor valor vigente por m² de sus tramos.</param>
+/// <param name="Tramos">Cuántos tramos tiene la calle en esa colonia.</param>
+/// <param name="Caja">[oeste, sur, este, norte] de la calle en esa colonia, para acercar el mapa.</param>
+public sealed record CalleBuscada(
+    long Tramo, long CalleId, long? ColoniaId, string Nombre, string? Colonia, string? ValorMin, string? ValorMax, int Tramos,
+    IReadOnlyList<double> Caja);
 
 /// <summary>De dónde elegir al proponer.</summary>
 /// <param name="Tipologias">Con su valor vigente por m².</param>
@@ -25,7 +36,7 @@ public sealed record CatalogoValores(
 
 /// <param name="Tipo"><c>suelo</c>, <c>construccion</c>, <c>zona</c>, <c>servicio</c> o <c>manzana</c>.</param>
 /// <param name="Objetivo">Id de la colonia (suelo y servicio), de la tipología (construcción) o de la región (zona y manzana).
-/// En una manzana es opcional: sin él, la región se deduce del polígono (#696).</param>
+/// En una manzana es opcional: sin él, la región se deduce del polígono (#696). En suelo por calle es opcional: se deduce de <paramref name="Tramo"/>.</param>
 /// <param name="ValorM2">Valor por m² (suelo y construcción).</param>
 /// <param name="TipoZona"><c>urbana</c>, <c>suburbana</c> o <c>rural</c> (zona).</param>
 /// <param name="Servicio">Servicio de la colonia (servicio).</param>
@@ -33,6 +44,7 @@ public sealed record CatalogoValores(
 /// <param name="Numero">Número de la manzana, de 1 a 999.</param>
 /// <param name="Poligono">Vértices <c>[longitud, latitud]</c> de la manzana.</param>
 /// <param name="Desde">Desde cuándo vale; hoy o después.</param>
+/// <param name="Tramo">Solo suelo: id de un tramo de calle para proponer el valor únicamente para esa calle dentro de su colonia.</param>
 public sealed record SolicitudValor(
     string Tipo,
     long? Objetivo,
@@ -43,7 +55,8 @@ public sealed record SolicitudValor(
     int? Numero,
     double[][]? Poligono,
     DateOnly Desde,
-    string Motivo);
+    string Motivo,
+    long? Tramo = null);
 
 /// <param name="Afectados">Predios que cambian si se aprueba.</param>
 /// <param name="Estado"><c>por_autorizar</c>, <c>aprobada</c>, <c>devuelta</c>, <c>rechazada</c> o <c>anulada</c>.</param>
@@ -88,6 +101,7 @@ public sealed class ValoresModulo : IModulo
     public static void Registrar(IServiceCollection servicios)
     {
         servicios.AddSingleton<ServicioValores>();
+        servicios.AddSingleton<ServicioManzanas>();
         servicios.AddSingleton<Catastro.Api.Trabajos.IManejadorTrabajo, ManejadorRefrescarServicios>();
     }
 
@@ -98,6 +112,16 @@ public sealed class ValoresModulo : IModulo
         g.MapGet("/catalogo", Catalogo).WithName("catalogo_valores")
             .WithSummary("Colonias, tipologías, regiones y servicios para proponer. Permiso `valor:proponer:todos`.")
             .ProducesProblem(401).ProducesProblem(403);
+        g.MapGet("/calles", BuscarCalles).WithName("calles_valor")
+            .WithSummary("Calles cuyo nombre contiene el texto (sin importar acentos), una por colonia; hasta 20. Permiso `valor:proponer:todos`.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
+        g.MapGet("/regiones-manzana", RegionesManzana).WithName("regiones_manzana")
+            .WithSummary("Regiones por distancia al punto y números de manzana disponibles. Permiso `valor:proponer:todos`.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
+        g.MapPost("/propuestas-manzana", ProponerManzana).WithName("proponer_manzana")
+            .WithSummary("Propone una manzana sin orden de trabajo. Permiso `valor:proponer:todos`.")
+            .WithDescription("El Director autoriza la manzana junto con la ampliación de hasta 1 km o la región nueva.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(409).ProducesProblem(422);
         g.MapGet("/propuestas", Listar).WithName("propuestas_valor")
             .WithSummary("Propuestas de zonas y valores, de la más reciente a la más vieja.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
@@ -116,6 +140,24 @@ public sealed class ValoresModulo : IModulo
     {
         s.Exigir(Proponer);
         return TypedResults.Ok(await valores.Catalogo(s.Ctx, ct));
+    }
+
+    private static async Task<Ok<IReadOnlyList<CalleBuscada>>> BuscarCalles([FromQuery(Name = "buscar")] string? buscar, Sesion s, ServicioValores valores, CancellationToken ct)
+    {
+        s.Exigir(Proponer);
+        return TypedResults.Ok(await valores.BuscarCalles(s.Ctx, buscar, ct));
+    }
+
+    private static async Task<Ok<IReadOnlyList<RegionManzana>>> RegionesManzana(double lon, double lat, Sesion s, ServicioManzanas manzanas, CancellationToken ct)
+    {
+        s.Exigir(Proponer);
+        return TypedResults.Ok(await manzanas.Regiones(s.Ctx, lon, lat, ct));
+    }
+
+    private static async Task<Created<PropuestaValor>> ProponerManzana(SolicitudManzana c, Sesion s, ServicioManzanas manzanas, CancellationToken ct)
+    {
+        s.Exigir(Proponer);
+        return TypedResults.Created((string?)null, await manzanas.Proponer(s.Ctx, c, ct));
     }
 
     private static async Task<Ok<IReadOnlyList<PropuestaValor>>> Listar([FromQuery(Name = "estado")] string? estado, Sesion s, ServicioValores valores, CancellationToken ct)
@@ -159,6 +201,19 @@ public sealed class ServicioValores(Pg pg, IReloj reloj)
         return c;
     }
 
+    public async Task<IReadOnlyList<CalleBuscada>> BuscarCalles(Contexto ctx, string? buscar, CancellationToken ct)
+    {
+        var texto = (buscar ?? "").Trim();
+        if (texto.Length is < 3 or > 100)
+        {
+            throw new Validacion("buscar", "Escribe de 3 a 100 letras del nombre de la calle");
+        }
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var calles = await tx.BuscarCallesValor(texto, ct);
+        await tx.Confirmar(ct);
+        return calles;
+    }
+
     public async Task<IReadOnlyList<PropuestaValor>> Listar(Contexto ctx, string? estado, CancellationToken ct)
     {
         if (estado is not (null or "por_autorizar" or "aprobada" or "devuelta" or "rechazada" or "anulada"))
@@ -196,35 +251,6 @@ public sealed class ServicioValores(Pg pg, IReloj reloj)
         return motivo;
     }
 
-    internal static async Task<(JsonObject Datos, string Descripcion)> DatosManzana(PgTx tx, long region, string nombre, int? numero, string geojson, string? accionRegion, CancellationToken ct)
-    {
-        if (numero is not (>= 1 and <= 999))
-        {
-            throw new Validacion("numero", "Escribe un número de 1 a 999");
-        }
-        var codigo = numero.Value.ToString("000", CultureInfo.InvariantCulture);
-        const string fuera = "La manzana sale de su región";
-        var ampliar = accionRegion == "ampliar";
-        if (ampliar && await tx.MotivoNoRegion(region, geojson, ct) is { } motivo)
-        {
-            throw new Validacion("poligono", motivo);
-        }
-        if (await tx.MotivoNoManzana(region, codigo, geojson, ct) is { } no && !(ampliar && no == fuera))
-        {
-            throw new Validacion("poligono", accionRegion == "existente" && no == fuera
-                ? "La manzana sale de su región: elige «Ampliar la región» o «Región nueva»"
-                : no);
-        }
-        var datos = new JsonObject { ["region_id"] = region, ["numero"] = codigo, ["geojson"] = geojson };
-        var descripcion = $"Manzana {codigo} en {nombre}";
-        if (ampliar)
-        {
-            datos["ampliar"] = true;
-            descripcion += " · amplía la región";
-        }
-        return (datos, descripcion);
-    }
-
     public async Task<PropuestaValor> Proponer(Contexto ctx, SolicitudValor c, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
@@ -241,20 +267,43 @@ public sealed class ServicioValores(Pg pg, IReloj reloj)
         {
             throw new Validacion("desde", $"Elige una fecha a más tardar el {tope:dd/MM/yyyy}");
         }
+        if (c.Tramo is not null && c.Tipo != "suelo")
+        {
+            throw new Validacion("tramo", "Solo el valor de suelo se propone por calle");
+        }
         await using var tx = await pg.Iniciar(ctx, ct);
-        // #696: la región de una manzana nueva sale de su polígono si no se eligió.
-        var objetivo = c.Objetivo
-            ?? (c.Tipo == "manzana" && c.Poligono is { } trazo
-                ? await tx.RegionDePoligono(ServicioOrdenes.Poligono(trazo), ct) ?? throw new Validacion("poligono", "La manzana queda fuera de las regiones del municipio")
-                : throw new Validacion("objetivo", "Elige a qué se aplica"));
-        var nombre = await tx.NombreObjetivoValor(c.Tipo, objetivo, ct) ?? throw new Validacion("objetivo", "Elige a qué se aplica");
+        long objetivo;
+        long? calleId = null;
+        if (c.Tipo == "suelo" && c.Tramo is { } tramoId)
+        {
+            var tramo = await tx.TramoParaValor(tramoId, ct)
+                ?? throw new Validacion("tramo", "El tramo de calle no existe");
+            if (tramo.ColoniaId is not { } coloniaId)
+            {
+                throw new Validacion("tramo", "Ese tramo no pertenece a una colonia");
+            }
+            objetivo = coloniaId;
+            calleId = tramo.CalleId;
+        }
+        else
+        {
+            // #696: la región de una manzana nueva sale de su polígono si no se eligió.
+            objetivo = c.Objetivo
+                ?? (c.Tipo == "manzana" && c.Poligono is { } trazo
+                    ? await tx.RegionDePoligono(ServicioOrdenes.Poligono(trazo), ct) ?? throw new Validacion("poligono", "La manzana queda fuera de las regiones del municipio")
+                    : throw new Validacion("objetivo", "Elige a qué se aplica"));
+        }
+        var nombre = await tx.NombreObjetivoValor(c.Tipo, objetivo, calleId, ct)
+            ?? throw new Validacion(calleId is null ? "objetivo" : "tramo", "Elige a qué se aplica");
         JsonObject datos;
         string descripcion;
         switch (c.Tipo)
         {
             case "suelo":
                 var suelo = Valor(c.ValorM2);
-                datos = new JsonObject { ["colonia_id"] = objetivo, ["valor_m2"] = suelo.ComoDecimal };
+                datos = calleId is { } cid
+                    ? new JsonObject { ["colonia_id"] = objetivo, ["calle_id"] = cid, ["alcance"] = "calle", ["valor_m2"] = suelo.ComoDecimal }
+                    : new JsonObject { ["colonia_id"] = objetivo, ["valor_m2"] = suelo.ComoDecimal };
                 descripcion = $"Suelo en {nombre}: {Pesos(suelo)} por m²";
                 break;
             case "construccion":
@@ -278,7 +327,7 @@ public sealed class ServicioValores(Pg pg, IReloj reloj)
                 descripcion = $"Servicio en {nombre}: {((c.Disponible ?? true) ? "con" : "sin")} {servicio}";
                 break;
             case "manzana":
-                (datos, descripcion) = await DatosManzana(tx, objetivo, nombre, c.Numero, ServicioOrdenes.Poligono(c.Poligono ?? []), null, ct);
+                (datos, descripcion) = await ServicioManzanas.DatosManzana(tx, objetivo, nombre, c.Numero, ServicioOrdenes.Poligono(c.Poligono ?? []), null, ct);
                 break;
             default:
                 throw new Validacion("tipo", "Elige suelo, construccion, zona, servicio o manzana");
@@ -286,7 +335,7 @@ public sealed class ServicioValores(Pg pg, IReloj reloj)
         // Zonas, servicios y manzanas valen desde que se aprueban: no hay con qué programarlas.
         var desde = c.Tipo is "suelo" or "construccion" ? c.Desde : reloj.Hoy();
         // #696: lo mismo que revisa decidir_propuesta al aprobar, ahora al proponer; antes daba 409 hasta aprobar.
-        if (c.Tipo is "suelo" or "construccion" && await tx.UltimoInicioValor(c.Tipo, objetivo, ct) is { } ultimo && ultimo >= desde)
+        if (c.Tipo is "suelo" or "construccion" && await tx.UltimoInicioValor(c.Tipo, objetivo, calleId, ct) is { } ultimo && ultimo >= desde)
         {
             throw new Validacion("desde", ultimo > reloj.Hoy()
                 ? $"Ya hay un valor aprobado desde el {ultimo:dd/MM/yyyy}; elige una fecha posterior o pide al Director que lo anule"

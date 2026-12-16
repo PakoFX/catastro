@@ -6,11 +6,13 @@ const TIPOS_CON_ENVIO_IMPLICITO = new Set([
   "date", "datetime-local", "month", "week", "time",
 ])
 
-function Input({ className, type, onKeyDown, prefijo, sufijo, sinAnillo = false, ...props }: React.ComponentProps<"input"> & {
+function Input({ className, type, onKeyDown, prefijo, sufijo, sinAnillo = false, enviarConEnter = false, ...props }: React.ComponentProps<"input"> & {
   /** Símbolos visuales cortos. Indica la unidad en la etiqueta del campo. */
   prefijo?: string
   sufijo?: string
   sinAnillo?: boolean
+  /** #1193: Enter envía el formulario. Solo para un campo que se escribe para continuar, como el código del segundo factor. */
+  enviarConEnter?: boolean
 }) {
   const campo = (
     <input
@@ -29,7 +31,7 @@ function Input({ className, type, onKeyDown, prefijo, sufijo, sinAnillo = false,
       {...props}
       onKeyDown={(evento) => {
         onKeyDown?.(evento)
-        if (evento.key !== "Enter" || evento.defaultPrevented || evento.nativeEvent.isComposing) return
+        if (enviarConEnter || evento.key !== "Enter" || evento.defaultPrevented || evento.nativeEvent.isComposing) return
 
         const campo = evento.currentTarget
         // Los filtros con role="search" usan Enter para aplicar la búsqueda.

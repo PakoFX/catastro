@@ -34,6 +34,15 @@ public sealed class CuentasModulo : IModulo
         g.MapPost("/cuentas/verificar-correo", VerificarCorreo).WithName("verificar_correo")
             .WithSummary("Verifica el correo con el token del enlace (24 h, un solo uso).")
             .ProducesProblem(422);
+        g.MapPost("/cuentas/actual/correo", SolicitarCambioCorreo).WithName("solicitar_cambio_correo")
+            .WithSummary("Envía al correo nuevo un enlace de un solo uso que vence en 24 horas.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
+        g.MapPost("/cuentas/confirmar-correo", ConfirmarCorreo).WithName("confirmar_correo")
+            .WithSummary("Confirma el cambio de correo, anula los enlaces pendientes y cierra todas las sesiones.")
+            .ProducesProblem(409).ProducesProblem(422);
+        g.MapPut("/cuentas/actual/celular", CambiarCelular).WithName("cambiar_celular")
+            .WithSummary("Actualiza el celular propio. El número nuevo queda sin verificar.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
         g.MapPost("/cuentas/reenviar-verificacion", ReenviarVerificacion).WithName("reenviar_verificacion")
             .WithSummary("Pide otro enlace de verificación. Siempre 202: no revela si la cuenta existe.");
         g.MapPost("/sesiones", IniciarSesion).WithName("iniciar_sesion")
@@ -93,6 +102,40 @@ public sealed class CuentasModulo : IModulo
         SolicitudVerificacion s, Anonimo anonimo, Pg pg, PuertosCuentas p, CancellationToken ct) =>
         TypedResults.Ok(new CorreoVerificado(await ServicioCuentas.VerificarCorreo(pg, p, anonimo.Ctx, s.Token, ct)));
 
+    private static async Task<Accepted> SolicitarCambioCorreo(
+        SolicitudCambioCorreo c, Sesion s, Pg pg, PuertosCuentas p, HttpContext http, CancellationToken ct)
+    {
+        s.ExigirAccesoCuenta();
+        await ServicioCuentas.SolicitarCambioCorreo(pg, p, s.Ctx, c.Validar(), ClaveActual(c.Contrasena), Origen(http), ct);
+        return TypedResults.Accepted((string?)null);
+    }
+
+    private static async Task<NoContent> ConfirmarCorreo(
+        SolicitudVerificacion c, Anonimo anonimo, Pg pg, PuertosCuentas p, CancellationToken ct)
+    {
+        await ServicioCuentas.ConfirmarCorreo(pg, p, anonimo.Ctx, c.Token, ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<NoContent> CambiarCelular(SolicitudCambioCelular c, Sesion s, Pg pg, CancellationToken ct)
+    {
+        s.ExigirAccesoCuenta();
+        await ServicioCuentas.CambiarCelular(pg, s.Ctx, c.Validar(), ct);
+        return TypedResults.NoContent();
+    }
+
+    private static Contrasena? ClaveActual(string? texto)
+    {
+        try
+        {
+            return Contrasena.Nueva(texto ?? "");
+        }
+        catch (ErrorValor)
+        {
+            return null; // Una contraseña sin forma también cuenta como intento fallido.
+        }
+    }
+
     private static async Task<Accepted> ReenviarVerificacion(
         SolicitudReenvio s, Anonimo anonimo, Pg pg, PuertosCuentas p, CancellationToken ct)
     {
@@ -129,16 +172,7 @@ public sealed class CuentasModulo : IModulo
         {
             quien = null;
         }
-        Contrasena? contrasena;
-        try
-        {
-            contrasena = Contrasena.Nueva(s.Contrasena ?? "");
-        }
-        catch (ErrorValor)
-        {
-            contrasena = null;
-        }
-        var id = await ServicioCuentas.IniciarSesion(pg, p, anonimo.Ctx, quien, contrasena, Origen(http), ct);
+        var id = await ServicioCuentas.IniciarSesion(pg, p, anonimo.Ctx, quien, ClaveActual(s.Contrasena), Origen(http), ct);
         Cookie(http, id.ToString(), ServicioCuentas.HorasSesion * 3600L);
         return TypedResults.NoContent();
     }
@@ -151,16 +185,7 @@ public sealed class CuentasModulo : IModulo
 
     private static async Task<Created<SolicitudBajaDto>> SolicitarBaja(SolicitudDeBaja c, Sesion s, Pg pg, PuertosCuentas p, HttpContext http, CancellationToken ct)
     {
-        Contrasena? contrasena;
-        try
-        {
-            contrasena = Contrasena.Nueva(c.Contrasena ?? "");
-        }
-        catch (ErrorValor)
-        {
-            contrasena = null; // una contraseña sin forma también es incorrecta y cuenta como intento
-        }
-        var solicitud = await ServicioCuentas.SolicitarBaja(pg, p, s.Ctx, c.Motivo, contrasena, s.Elevada, Origen(http), ct);
+        var solicitud = await ServicioCuentas.SolicitarBaja(pg, p, s.Ctx, c.Motivo, ClaveActual(c.Contrasena), s.Elevada, Origen(http), ct);
         return TypedResults.Created("/api/v1/cuentas/actual/solicitud-baja", SolicitudBajaDto.De(solicitud));
     }
 

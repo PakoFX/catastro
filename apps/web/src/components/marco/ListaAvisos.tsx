@@ -1,5 +1,6 @@
-import { CheckCheck, Mail, MailOpen } from 'lucide-react'
-import { useId, type ReactNode } from 'react'
+import { Check, CheckCheck, Mail } from 'lucide-react'
+import { useEffect, useId, type ReactNode } from 'react'
+import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
 import { useMarcarAvisos } from '@/lib/avisos'
@@ -17,10 +18,9 @@ const atenuado = 'opacity-70 [&_.font-semibold]:font-normal'
 /** #1117: los avisos de la campana en dos grupos, «Sin leer» arriba y «Leídas» abajo, cada uno en el orden recibido. */
 export function ListaAvisos({ avisos }: { avisos: Aviso[] }) {
   const id = useId()
-  const { marcar, todas, ocupado, fallo } = useMarcarAvisos()
+  const { marcar, ocupado, fallo } = useMarcarAvisos()
   const sinLeer = avisos.filter((a) => !a.leido)
   const leidas = avisos.filter((a) => a.leido)
-  const porMarcar = [...new Set(sinLeer.flatMap((a) => (a.folio ? [a.folio] : [])))]
 
   const fila = (a: Aviso) => (
     <li key={a.clave} className="flex items-start gap-1">
@@ -29,7 +29,7 @@ export function ListaAvisos({ avisos }: { avisos: Aviso[] }) {
         <Button type="button" variant="ghost" size="icon" className="mt-2 shrink-0" disabled={ocupado}
           aria-label={`Marcar ${a.folio} como ${a.leido ? 'no leída' : 'leída'}`} title={a.leido ? 'Marcar como no leída' : 'Marcar como leída'}
           onClick={() => marcar(a.folio!, !a.leido)}>
-          {a.leido ? <Mail aria-hidden /> : <MailOpen aria-hidden />}
+          {a.leido ? <Mail aria-hidden /> : <Check aria-hidden />}
         </Button>
       )}
     </li>
@@ -43,14 +43,25 @@ export function ListaAvisos({ avisos }: { avisos: Aviso[] }) {
 
   return (
     <>
-      {porMarcar.length > 0 && (
-        <Button type="button" variant="outline" className="self-start" disabled={ocupado} onClick={() => todas(porMarcar)}>
-          <CheckCheck aria-hidden />Marcar todas como leídas
-        </Button>
-      )}
       {fallo && <p role="alert" className="text-sd text-destructive">No se pudo marcar. Intenta otra vez.</p>}
       {grupo('Sin leer', sinLeer, 'sin-leer')}
       {grupo('Leídas', leidas, 'leidas')}
     </>
+  )
+}
+
+/** Los folios de los avisos sin leer que se pueden marcar. */
+export const foliosSinLeer = (avisos: Aviso[]) => [...new Set(avisos.flatMap((a) => (!a.leido && a.folio ? [a.folio] : [])))]
+
+/** Kat: «Marcar todas como leídas» es solo la doble palomita, en la esquina de arriba junto a «Cerrar». */
+export function MarcarTodas({ folios }: { folios: string[] }) {
+  const { todas, ocupado, fallo } = useMarcarAvisos()
+  useEffect(() => { if (fallo) toast.error('No se pudieron marcar. Intenta otra vez.') }, [fallo])
+  if (folios.length === 0) return null
+  return (
+    <Button type="button" variant="ghost" size="icon" className="size-11 rounded-lg" disabled={ocupado}
+      aria-label="Marcar todas como leídas" title="Marcar todas como leídas" onClick={() => todas(folios)}>
+      <CheckCheck className="size-5" aria-hidden />
+    </Button>
   )
 }

@@ -2,6 +2,7 @@ import { Pause, Play } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import escolleras from '@/assets/portada-escolleras.webp'
+import aerea from '@/assets/coatzacoalcos-aereo.webp'
 import faro from '@/assets/banner-tramites-faro.webp'
 import escollera from '@/assets/banner-ayuda-escollera.webp'
 import ciudad from '@/assets/banner-verificar-coatzacoalcos.webp'
@@ -11,6 +12,7 @@ import { cn } from '@/lib/utils'
 /** #1145: fotos de Coatzacoalcos detrás de la portada. La primera es la que se carga de inmediato. */
 const FOTOS = [
   { src: escolleras, nombre: 'Las escolleras desde el aire', posicion: 'object-[70%_center]' },
+  { src: aerea, nombre: 'Coatzacoalcos desde el aire', posicion: 'object-[center_55%]' },
   { src: faro, nombre: 'El faro de la escollera al atardecer', posicion: 'object-center' },
   { src: escollera, nombre: 'La punta de la escollera', posicion: 'object-center' },
   { src: ciudad, nombre: 'Coatzacoalcos y su río', posicion: 'object-[center_60%]' },

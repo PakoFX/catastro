@@ -3,13 +3,13 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.7.0
+ * OpenAPI spec version: 1.8.0
  */
 import * as zod from 'zod';
 
 export const SolicitudValor = zod.object({
   "tipo": zod.string().describe('`suelo`, `construccion`, `zona`, `servicio` o `manzana`.'),
-  "objetivo": zod.int().nullish().describe('Id de la colonia (suelo y servicio), de la tipología (construcción) o de la región (zona y manzana). En una manzana es opcional: sin él, la región se deduce del polígono.'),
+  "objetivo": zod.int().nullish().describe('Id de la colonia (suelo y servicio), de la tipología (construcción) o de la región (zona y manzana). En una manzana es opcional: sin él, la región se deduce del polígono. En suelo por calle es opcional: se deduce de `tramo`.'),
   "valor_m2": zod.string().nullish().describe('Valor por m² (suelo y construcción).'),
   "tipo_zona": zod.string().nullish().describe('`urbana`, `suburbana` o `rural` (zona).'),
   "servicio": zod.string().nullish().describe('Servicio de la colonia (servicio).'),
@@ -17,7 +17,8 @@ export const SolicitudValor = zod.object({
   "numero": zod.int().nullish().describe('Número de la manzana, de 1 a 999.'),
   "poligono": zod.array(zod.array(zod.number())).nullish().describe('Vértices `[longitud, latitud]` de la manzana.'),
   "desde": zod.iso.date().describe('Desde cuándo vale; hoy o después.'),
-  "motivo": zod.string()
+  "motivo": zod.string(),
+  "tramo": zod.int().nullish().describe('Solo en `suelo`: id de un tramo de calle para proponer el valor únicamente para esa calle dentro de su colonia.')
 })
 
 export type SolicitudValor = zod.input<typeof SolicitudValor>;

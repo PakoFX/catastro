@@ -15,6 +15,31 @@ public sealed partial class PgTx
     private async Task<IReadOnlyList<OpcionValor>> Opciones(string sql, CancellationToken ct) =>
         [.. (await Conexion.QueryAsync<FilaOpcion>(Cmd(sql, null, ct))).Select(f => new OpcionValor(f.Id, f.Nombre, f.Detalle))];
 
+    private sealed record FilaCalleBuscada(
+        long Tramo, long CalleId, long? ColoniaId, string Nombre, string? Colonia, string? ValorMin, string? ValorMax, int Tramos,
+        double Oeste, double Sur, double Este, double Norte);
+
+    /// <summary>RF-VAL-01: calles por nombre (sin acentos), agrupadas por colonia como las elige el mapa.</summary>
+    public async Task<IReadOnlyList<CalleBuscada>> BuscarCallesValor(string texto, CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaCalleBuscada>(Cmd(
+            """
+            SELECT min(t.tramo_id) AS tramo, t.calle_id, t.colonia_id, c.nombre, col.nombre AS colonia,
+                   min(v.valor_m2)::text AS valor_min, max(v.valor_m2)::text AS valor_max, count(DISTINCT t.tramo_id)::int AS tramos,
+                   ST_XMin(ST_Extent(t.geom)) AS oeste, ST_YMin(ST_Extent(t.geom)) AS sur,
+                   ST_XMax(ST_Extent(t.geom)) AS este, ST_YMax(ST_Extent(t.geom)) AS norte
+              FROM cartografia.tramo_calle t
+              JOIN cartografia.calle c USING (calle_id)
+              LEFT JOIN cartografia.colonia col USING (colonia_id)
+              LEFT JOIN cartografia.valor_suelo v ON v.tramo_id = t.tramo_id AND v.autorizado AND v.vigencia @> catalogo.hoy()
+             WHERE cartografia.sin_acentos(c.nombre) ILIKE cartografia.sin_acentos(@patron)
+             GROUP BY t.calle_id, t.colonia_id, c.nombre, col.nombre
+             ORDER BY c.nombre, col.nombre NULLS LAST
+             LIMIT 20
+            """,
+            new { patron = PatronPredios(texto) },
+            ct)))
+            .Select(f => new CalleBuscada(f.Tramo, f.CalleId, f.ColoniaId, f.Nombre, f.Colonia, f.ValorMin, f.ValorMax, f.Tramos, [f.Oeste, f.Sur, f.Este, f.Norte]))];
+
     public async Task<CatalogoValores> CatalogoValores(IReadOnlyList<string> servicios, CancellationToken ct = default) => new(
         await Opciones("SELECT colonia_id AS id, nombre || ' · ' || codigo_postal AS nombre, NULL::text AS detalle FROM cartografia.colonia ORDER BY nombre", ct),
         await Opciones(
@@ -28,30 +53,53 @@ public sealed partial class PgTx
         await Opciones("SELECT region_id AS id, 'Región ' || zona || '-' || numero || coalesce(' · ' || nombre, '') AS nombre, tipo_zona::text AS detalle FROM cartografia.region ORDER BY zona, numero", ct),
         servicios);
 
+    private sealed record FilaTramoValor(long CalleId, long? ColoniaId);
+
+    /// <summary>RF-VAL-01: deriva calle y colonia desde un tramo en el servidor (sin confiar en el cliente).</summary>
+    public async Task<(long CalleId, long? ColoniaId)?> TramoParaValor(long tramoId, CancellationToken ct = default)
+    {
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaTramoValor>(Cmd(
+            "SELECT calle_id, colonia_id FROM cartografia.tramo_calle WHERE tramo_id = @tramoId",
+            new { tramoId },
+            ct));
+        return f is null ? null : (f.CalleId, f.ColoniaId);
+    }
+
     /// <summary>
-    /// #696: la fecha de inicio más reciente de un valor de suelo (colonia) o de construcción (tipología) ya aprobado.
+    /// #696: la fecha de inicio más reciente de un valor de suelo (colonia o calle) o de construcción (tipología) ya aprobado.
     /// <c>decidir_propuesta</c> rechaza una propuesta que empiece ese día o antes.
     /// </summary>
     public Task<DateOnly?> UltimoInicioValor(string tipo, long objetivo, CancellationToken ct = default) =>
+        UltimoInicioValor(tipo, objetivo, null, ct);
+
+    public Task<DateOnly?> UltimoInicioValor(string tipo, long objetivo, long? calleId, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<DateOnly?>(Cmd(
             tipo == "suelo"
                 ? """
                   SELECT max(lower(s.vigencia)) FROM cartografia.valor_suelo s
                     JOIN cartografia.tramo_calle t ON t.tramo_id = s.tramo_id
                    WHERE t.colonia_id = @objetivo
+                     AND (@calleId::bigint IS NULL OR t.calle_id = @calleId)
                   """
                 : "SELECT max(lower(vigencia)) FROM catalogo.valor_construccion WHERE tipologia_id = @objetivo",
-            new { objetivo },
+            new { objetivo, calleId },
             ct));
 
     public Task<string?> NombreObjetivoValor(string tipo, long objetivo, CancellationToken ct = default) =>
+        NombreObjetivoValor(tipo, objetivo, null, ct);
+
+    public Task<string?> NombreObjetivoValor(string tipo, long objetivo, long? calleId, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<string?>(Cmd(
             """
-            SELECT CASE WHEN @tipo IN ('suelo', 'servicio') THEN (SELECT 'la colonia ' || nombre FROM cartografia.colonia WHERE colonia_id = @objetivo)
+            SELECT CASE WHEN @tipo = 'suelo' AND @calleId::bigint IS NOT NULL THEN (
+                            SELECT 'la calle ' || ca.nombre || ' en la colonia ' || col.nombre
+                              FROM cartografia.calle ca, cartografia.colonia col
+                             WHERE ca.calle_id = @calleId AND col.colonia_id = @objetivo)
+                        WHEN @tipo IN ('suelo', 'servicio') THEN (SELECT 'la colonia ' || nombre FROM cartografia.colonia WHERE colonia_id = @objetivo)
                         WHEN @tipo = 'construccion' THEN (SELECT descripcion FROM catalogo.tipologia_construccion WHERE tipologia_id = @objetivo)
                         WHEN @tipo IN ('zona', 'manzana') THEN (SELECT 'Región ' || zona || '-' || numero FROM cartografia.region WHERE region_id = @objetivo) END
             """,
-            new { tipo, objetivo },
+            new { tipo, objetivo, calleId },
             ct));
 
     public Task<string?> MotivoNoManzana(long region, string numero, string geojson, CancellationToken ct = default) =>
@@ -71,6 +119,15 @@ public sealed partial class PgTx
             "SELECT EXISTS (SELECT 1 FROM catalogo.propuesta_valor WHERE tipo = 'manzana' AND estado = 'por_autorizar' AND datos ->> 'ot_id' = @ot::text)",
             new { ot },
             ct));
+
+    public Task<bool> NumeroManzanaPendiente(long region, string numero, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM catalogo.propuesta_valor
+                 WHERE tipo = 'manzana' AND estado = 'por_autorizar'
+                   AND datos ->> 'region_id' = @region::text AND datos ->> 'numero' = @numero)
+            """, new { region, numero }, ct));
 
     /// <summary>Ya espera al Director una propuesta del mismo tipo con los mismos datos.</summary>
     public Task<bool> PropuestaIgualPendiente(string tipo, string datos, CancellationToken ct = default) =>

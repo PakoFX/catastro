@@ -104,6 +104,154 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 
     private static string Token(string html) => html.Split("token=")[1].Split('"')[0];
 
+    private const string CambioCorreo = "/api/v1/cuentas/actual/correo";
+    private const string Confirmacion = "/api/v1/cuentas/confirmar-correo";
+    private const string CambioCelular = "/api/v1/cuentas/actual/celular";
+
+    private async Task<string> PedirCambio(string? cookie, string nuevo)
+    {
+        var r = await Pedir("POST", CambioCorreo, cookie, new { correo_nuevo = nuevo, contrasena = Clave });
+        Assert.Equal(HttpStatusCode.Accepted, r.Estado);
+        var html = await UltimoHtmlPara(nuevo);
+        Assert.Contains("/confirmar-correo?token=", html, StringComparison.Ordinal);
+        return Token(html);
+    }
+
+    private async Task<JsonElement> MisDatos(string? cookie)
+    {
+        var r = await Pedir("GET", "/api/v1/cuentas/identidad", cookie);
+        Assert.Equal(HttpStatusCode.OK, r.Estado);
+        return r.Cuerpo.GetProperty("datos");
+    }
+
+    [Fact]
+    public async Task Rf_Cta_17_SinSesionNoSePuedeCambiarElContacto()
+    {
+        var cambio = new { correo_nuevo = "nuevo@correo.mx", contrasena = Clave };
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Pedir("POST", CambioCorreo, null, cambio)).Estado);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Pedir("PUT", CambioCelular, null, new { celular = Escenario.CelularUnico() })).Estado);
+    }
+
+    [Fact]
+    public async Task Rf_Cta_17_ElEnlaceVencidoNoCambiaElCorreoNiSeMuestraPendiente()
+    {
+        var (id, correo) = await Usuario(Rol.Ciudadano);
+        var cookie = (await Login(correo, Clave)).Cookie;
+        var token = await PedirCambio(cookie, $"{Guid.CreateVersion7():N}@correo.mx");
+        await Escenario.Sql("UPDATE seguridad.token_un_uso SET expira = now() - interval '1 minute' WHERE usuario_id = @u", new { u = id.Valor });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", Confirmacion, null, new { token })).Estado);
+        var datos = await MisDatos(cookie);
+        Assert.Equal(correo, datos.GetProperty("correo").GetString());
+        Assert.Equal(JsonValueKind.Null, datos.GetProperty("correo_pendiente").ValueKind);
+    }
+
+    [Fact]
+    public async Task Rf_Cta_17_ValidaClaveYCorreoSinModificarLaCuenta()
+    {
+        var (id, correo) = await Usuario(Rol.Ciudadano);
+        var (_, ocupado) = await Usuario(Rol.Moral);
+        var cookie = (await Login(correo, Clave)).Cookie;
+        async Task Rechaza(string nuevo, string clave, string campo)
+        {
+            var r = await Pedir("POST", CambioCorreo, cookie, new { correo_nuevo = nuevo, contrasena = clave });
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, r.Estado);
+            Assert.True(r.Cuerpo.GetProperty("campos").TryGetProperty(campo, out _));
+        }
+        await Rechaza("nuevo@correo.mx", "clave-incorrecta", "contrasena");
+        await Rechaza("nuevo@correo.mx", "corta", "contrasena");
+        Assert.Equal(2, await Escenario.Escalar<int>("SELECT intentos_fallidos FROM seguridad.usuario WHERE usuario_id = @u", new { u = id.Valor }));
+        await Rechaza(correo.ToUpperInvariant(), Clave, "correo_nuevo");
+        await Rechaza(ocupado, Clave, "correo_nuevo");
+        await Rechaza("mal", Clave, "correo_nuevo");
+        Assert.True(await Escalar<bool>("SELECT correo_pendiente IS NULL FROM seguridad.usuario WHERE correo = @correo::citext", correo));
+    }
+
+    [Fact]
+    public async Task Rf_Cta_17_ConfirmarCambiaElAccesoRevocaSesionesYEnlacesYAvisa()
+    {
+        var (id, correo) = await Usuario(Rol.Ciudadano);
+        var cookie = (await Login(correo, Clave)).Cookie;
+        var recuperacion = await EnlaceRecuperacion(correo, correo);
+        var codigo = await PedirCodigo(recuperacion, correo);
+        var primero = await PedirCambio(cookie, $"a{Guid.CreateVersion7():N}@correo.mx");
+        var nuevo = $"n{Guid.CreateVersion7():N}@correo.mx";
+        var token = await PedirCambio(cookie, nuevo);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", Confirmacion, null, new { token = primero })).Estado);
+        var datos = await MisDatos(cookie);
+        Assert.Equal(correo, datos.GetProperty("correo").GetString());
+        Assert.Equal(nuevo, datos.GetProperty("correo_pendiente").GetString());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Login(nuevo, Clave)).Estado);
+        var otra = (await Login(correo, Clave)).Cookie;
+        Assert.NotNull(otra);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", Confirmacion, null, new { token })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", Confirmacion, null, new { token })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Restablecer(recuperacion, codigo, "otra-contrasena-nueva")).Estado);
+        foreach (var sesion in new[] { cookie, otra })
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await Pedir("GET", "/api/v1/sesiones/actual", sesion)).Estado);
+        }
+        Assert.True(await Escenario.Escalar<bool>(
+            """
+            SELECT correo = @nuevo::citext AND correo_pendiente IS NULL AND correo_verificado_en IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM seguridad.token_un_uso WHERE usuario_id = @u AND usado_en IS NULL AND anulado_en IS NULL)
+               AND EXISTS (SELECT 1 FROM auditoria.bitacora WHERE entidad = 'seguridad.usuario' AND accion = 'UPDATE'
+                            AND entidad_id = @u::text AND valor_anterior->>'correo' = @correo AND valor_nuevo->>'correo' = @nuevo)
+              FROM seguridad.usuario WHERE usuario_id = @u
+            """, new { u = id.Valor, correo, nuevo }));
+        var aviso = await UltimoHtmlPara(correo);
+        Assert.Contains("n***@correo.mx", aviso, StringComparison.Ordinal);
+        Assert.DoesNotContain(nuevo, aviso, StringComparison.Ordinal);
+        Assert.Contains("ventanilla", aviso, StringComparison.Ordinal);
+        Assert.Contains("Tu correo cambió", await UltimoHtmlPara(nuevo), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Login(correo, Clave)).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Login(nuevo, Clave)).Estado);
+        Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/cuentas", null, Cuerpo(Escenario.CurpUnica().Valor, correo))).Estado);
+    }
+
+    [Fact]
+    public async Task Rf_Cta_17_SiOtraCuentaTomaElCorreoSeRevierteLaConfirmacion()
+    {
+        var (_, correo) = await Usuario(Rol.Ciudadano);
+        var cookie = (await Login(correo, Clave)).Cookie;
+        var nuevo = $"{Guid.CreateVersion7():N}@correo.mx";
+        var token = await PedirCambio(cookie, nuevo);
+        Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/cuentas", null, Cuerpo(Escenario.CurpUnica().Valor, nuevo))).Estado);
+        var r = await Pedir("POST", Confirmacion, null, new { token });
+        Assert.Equal(HttpStatusCode.Conflict, r.Estado);
+        Assert.Contains("disponible", r.Cuerpo.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        var datos = await MisDatos(cookie);
+        Assert.Equal(correo, datos.GetProperty("correo").GetString());
+        Assert.Equal(nuevo, datos.GetProperty("correo_pendiente").GetString());
+    }
+
+    [Theory]
+    [InlineData(Rol.Ciudadano)]
+    [InlineData(Rol.Moral)]
+    [InlineData(Rol.Gestor)]
+    [InlineData(Rol.Director)]
+    [InlineData(Rol.Administrador)]
+    public async Task Rf_Cta_17_SoloCambiaElContactoPropio(Rol rol)
+    {
+        var (id, correo) = await Usuario(rol);
+        var ajeno = await Escenario.Usuario(Rol.Ciudadano);
+        var cookie = $"{Catastro.Api.Sesiones.Sesion.Cookie}={await Escenario.Sesion(id, rol)}";
+        await Escenario.Sql("UPDATE seguridad.usuario SET celular_verificado_en = now() WHERE usuario_id = @u", new { u = id.Valor });
+        var celular = Escenario.CelularUnico();
+        var nuevo = $"{Guid.CreateVersion7():N}@correo.mx";
+        var cambio = new { usuario_id = ajeno.Valor, correo_nuevo = nuevo, contrasena = Clave };
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", CambioCelular, cookie, new { celular = "0123456789" })).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", CambioCelular, cookie, new { usuario_id = ajeno.Valor, celular })).Estado);
+        Assert.Equal(HttpStatusCode.Accepted, (await Pedir("POST", CambioCorreo, cookie, cambio)).Estado);
+        var datos = await MisDatos(cookie);
+        Assert.Equal("+52" + celular, datos.GetProperty("celular").GetString());
+        Assert.False(datos.GetProperty("celular_verificado").GetBoolean());
+        Assert.Equal(correo, datos.GetProperty("correo").GetString());
+        Assert.Equal(nuevo, datos.GetProperty("correo_pendiente").GetString());
+        Assert.True(await Escenario.Escalar<bool>(
+            "SELECT correo_pendiente IS NULL AND celular = '+522291234567' FROM seguridad.usuario WHERE usuario_id = @u", new { u = ajeno.Valor }));
+    }
+
     [Fact]
     public async Task Rf_Cta_01_RegistraEncolaVerificacionYRechazaDuplicados()
     {

@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.7.0
+ * OpenAPI spec version: 1.8.0
  */
 import {
   useMutation,
@@ -26,6 +26,7 @@ import type {
 
 import {
   ActividadDeCuenta,
+  CalleBuscada,
   CatalogoValores,
   CorreosCuenta,
   ListaAccesos,
@@ -46,6 +47,7 @@ import {
   PersonalCreado,
   PrediosDeCuenta,
   PropuestaValor,
+  RegionManzana,
   ResumenPanel,
   TablaCatalogo,
   TarifaFila,
@@ -56,6 +58,8 @@ import type {
   ActividadDeCuentaOutput,
   AltaPersonal,
   AnulacionValor,
+  CalleBuscadaOutput,
+  CallesValorParams,
   CambioRol,
   CatalogoValoresOutput,
   ConceptosTarifaParams,
@@ -95,10 +99,13 @@ import type {
   Problema,
   PropuestaValorOutput,
   PropuestasValorParams,
+  RegionManzanaOutput,
+  RegionesManzanaParams,
   ResumenPanelOutput,
   SolicitudBloqueo,
   SolicitudEdicionTarifa,
   SolicitudFinTarifa,
+  SolicitudManzana,
   SolicitudTarifa,
   SolicitudValor,
   TablaCatalogoOutput,
@@ -6776,7 +6783,441 @@ export function useCatalogoValores<TData = Awaited<ReturnType<typeof catalogoVal
 
 
 
-export type propuestasValorResponse200 = {
+export type callesValorResponse200 = {
+  data: CalleBuscadaOutput[]
+  status: 200
+}
+
+export type callesValorResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type callesValorResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type callesValorResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type callesValorResponseSuccess = (callesValorResponse200) & {
+  headers: Headers;
+};
+export type callesValorResponseError = (callesValorResponse401 | callesValorResponse403 | callesValorResponse422) & {
+  headers: Headers;
+};
+
+export const getCallesValorUrl = (params?: CallesValorParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${entorno.VITE_API_URL}/api/v1/valores/calles?${stringifiedParams}` : `${entorno.VITE_API_URL}/api/v1/valores/calles`
+}
+
+/**
+ * @summary Calles cuyo nombre contiene el texto (sin importar acentos), una por colonia; hasta 20. Permiso `valor:proponer:todos`.
+ */
+export const callesValor = async (params?: CallesValorParams, options?: RequestInit): Promise<callesValorResponseSuccess> => {
+
+  const res = await fetch(getCallesValorUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: callesValorResponseError['data'], status?: number} = new globalThis.Error();
+    const data : callesValorResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(CalleBuscada).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as callesValorResponseSuccess
+}
+
+
+
+
+
+export const getCallesValorQueryKey = (params?: CallesValorParams,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/valores/calles`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getCallesValorQueryOptions = <TData = Awaited<ReturnType<typeof callesValor>>, TError = globalThis.Error & { info?: Problema; status?: number }>(params?: CallesValorParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof callesValor>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getCallesValorQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof callesValor>>> = ({ signal }) => callesValor(params, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof callesValor>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type CallesValorQueryResult = NonNullable<Awaited<ReturnType<typeof callesValor>>>
+export type CallesValorQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary Calles cuyo nombre contiene el texto (sin importar acentos), una por colonia; hasta 20. Permiso `valor:proponer:todos`. */
+export function useCallesValor<TData = Awaited<ReturnType<typeof callesValor>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: undefined |  CallesValorParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof callesValor>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof callesValor>>,
+          TError,
+          Awaited<ReturnType<typeof callesValor>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Calles cuyo nombre contiene el texto (sin importar acentos), una por colonia; hasta 20. Permiso `valor:proponer:todos`. */
+export function useCallesValor<TData = Awaited<ReturnType<typeof callesValor>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: CallesValorParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof callesValor>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof callesValor>>,
+          TError,
+          Awaited<ReturnType<typeof callesValor>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Calles cuyo nombre contiene el texto (sin importar acentos), una por colonia; hasta 20. Permiso `valor:proponer:todos`. */
+export function useCallesValor<TData = Awaited<ReturnType<typeof callesValor>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: CallesValorParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof callesValor>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Calles cuyo nombre contiene el texto (sin importar acentos), una por colonia; hasta 20. Permiso `valor:proponer:todos`. */
+export function useCallesValor<TData = Awaited<ReturnType<typeof callesValor>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: CallesValorParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof callesValor>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getCallesValorQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type regionesManzanaResponse200 = {
+  data: RegionManzanaOutput[]
+  status: 200
+}
+
+export type regionesManzanaResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type regionesManzanaResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type regionesManzanaResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type regionesManzanaResponseSuccess = (regionesManzanaResponse200) & {
+  headers: Headers;
+};
+export type regionesManzanaResponseError = (regionesManzanaResponse401 | regionesManzanaResponse403 | regionesManzanaResponse422) & {
+  headers: Headers;
+};
+
+export const getRegionesManzanaUrl = (params: RegionesManzanaParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${entorno.VITE_API_URL}/api/v1/valores/regiones-manzana?${stringifiedParams}` : `${entorno.VITE_API_URL}/api/v1/valores/regiones-manzana`
+}
+
+/**
+ * @summary Regiones por distancia al punto y números de manzana disponibles. Permiso `valor:proponer:todos`.
+ */
+export const regionesManzana = async (params: RegionesManzanaParams, options?: RequestInit): Promise<regionesManzanaResponseSuccess> => {
+
+  const res = await fetch(getRegionesManzanaUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: regionesManzanaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : regionesManzanaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(RegionManzana).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as regionesManzanaResponseSuccess
+}
+
+
+
+
+
+export const getRegionesManzanaQueryKey = (params?: RegionesManzanaParams,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/valores/regiones-manzana`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getRegionesManzanaQueryOptions = <TData = Awaited<ReturnType<typeof regionesManzana>>, TError = globalThis.Error & { info?: Problema; status?: number }>(params: RegionesManzanaParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof regionesManzana>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getRegionesManzanaQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof regionesManzana>>> = ({ signal }) => regionesManzana(params, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof regionesManzana>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type RegionesManzanaQueryResult = NonNullable<Awaited<ReturnType<typeof regionesManzana>>>
+export type RegionesManzanaQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary Regiones por distancia al punto y números de manzana disponibles. Permiso `valor:proponer:todos`. */
+export function useRegionesManzana<TData = Awaited<ReturnType<typeof regionesManzana>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: RegionesManzanaParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof regionesManzana>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof regionesManzana>>,
+          TError,
+          Awaited<ReturnType<typeof regionesManzana>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Regiones por distancia al punto y números de manzana disponibles. Permiso `valor:proponer:todos`. */
+export function useRegionesManzana<TData = Awaited<ReturnType<typeof regionesManzana>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: RegionesManzanaParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof regionesManzana>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof regionesManzana>>,
+          TError,
+          Awaited<ReturnType<typeof regionesManzana>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Regiones por distancia al punto y números de manzana disponibles. Permiso `valor:proponer:todos`. */
+export function useRegionesManzana<TData = Awaited<ReturnType<typeof regionesManzana>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: RegionesManzanaParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof regionesManzana>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Regiones por distancia al punto y números de manzana disponibles. Permiso `valor:proponer:todos`. */
+export function useRegionesManzana<TData = Awaited<ReturnType<typeof regionesManzana>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: RegionesManzanaParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof regionesManzana>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getRegionesManzanaQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type proponerManzanaResponse201 = {
+  data: PropuestaValorOutput
+  status: 201
+}
+
+export type proponerManzanaResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type proponerManzanaResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type proponerManzanaResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type proponerManzanaResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type proponerManzanaResponseSuccess = (proponerManzanaResponse201) & {
+  headers: Headers;
+};
+export type proponerManzanaResponseError = (proponerManzanaResponse401 | proponerManzanaResponse403 | proponerManzanaResponse409 | proponerManzanaResponse422) & {
+  headers: Headers;
+};
+
+export const getProponerManzanaUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/valores/propuestas-manzana`
+}
+
+/**
+ * El Director autoriza la manzana junto con la ampliación de hasta 1 km o la región nueva.
+ * @summary Propone una manzana sin orden de trabajo. Permiso `valor:proponer:todos`.
+ */
+export const proponerManzana = async (solicitudManzana: SolicitudManzana, options?: RequestInit): Promise<proponerManzanaResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getProponerManzanaUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudManzana)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: proponerManzanaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : proponerManzanaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? PropuestaValor.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as proponerManzanaResponseSuccess
+}
+
+
+
+
+
+export const getProponerManzanaMutationKey = () => ['proponerManzana'] as const;
+
+export const getProponerManzanaMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proponerManzana>>, TError,ProponerManzanaMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof proponerManzana>>, TError,ProponerManzanaMutationVariables, TContext> => {
+
+const mutationKey = getProponerManzanaMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof proponerManzana>>, ProponerManzanaMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  proponerManzana(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ProponerManzanaMutationResult = NonNullable<Awaited<ReturnType<typeof proponerManzana>>>
+    export type ProponerManzanaMutationBody = SolicitudManzana
+    export type ProponerManzanaMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type ProponerManzanaMutationVariables = {data: SolicitudManzana}
+
+    /**
+ * El Director autoriza la manzana junto con la ampliación de hasta 1 km o la región nueva.
+ * @summary Propone una manzana sin orden de trabajo. Permiso `valor:proponer:todos`.
+ */
+export const useProponerManzana = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proponerManzana>>, TError,ProponerManzanaMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof proponerManzana>>,
+        TError,
+        ProponerManzanaMutationVariables,
+        TContext
+      > => {
+      return useMutation(getProponerManzanaMutationOptions(options), queryClient);
+    }
+    export type propuestasValorResponse200 = {
   data: PropuestaValorOutput[]
   status: 200
 }

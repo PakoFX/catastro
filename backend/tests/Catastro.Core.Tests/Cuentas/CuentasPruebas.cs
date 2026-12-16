@@ -85,6 +85,8 @@ public class CuentasPruebas
     [Fact]
     public void PropositosConLasEtiquetasDeLaBd()
     {
+        Assert.Equal("cambiar_correo", PropositoToken.CambiarCorreo.Texto());
+        Assert.Equal(TimeSpan.FromHours(24), PropositoToken.CambiarCorreo.Vigencia());
         Assert.Equal("verificar_correo", PropositoToken.VerificarCorreo.Texto());
         Assert.Equal("recuperar_password", PropositoToken.RecuperarPassword.Texto());
         Assert.Equal(TimeSpan.FromMinutes(30), PropositoToken.RecuperarPassword.Vigencia());

@@ -30,6 +30,7 @@ const ENVIOS: Record<CorreoCuentaFila['estado'], { etiqueta: string; tono: Tono 
 }
 
 const PROPOSITOS: Record<EnlaceCuentaFila['proposito'], string> = {
+  cambiar_correo: 'Cambiar el correo',
   verificar_correo: 'Verificar el correo',
   recuperar_password: 'Restablecer la contraseña',
   reactivar_cuenta: 'Pedir la reactivación',

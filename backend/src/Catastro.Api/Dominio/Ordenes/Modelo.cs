@@ -86,7 +86,7 @@ public sealed record ValidacionLote(bool Valida, string AreaM2, bool DentroMunic
 /// <summary>RF-EDI-03 / RF-MOV-04: cómo valida el trazo completo.</summary>
 /// <param name="Valida">Sin problema: se puede guardar y enviar.</param>
 /// <param name="AreaM2">Suma de los lotes en m² (UTM 15N).</param>
-/// <param name="ReferenciaM2">Escritura (alta; null si no se declaró), suma de los predios (fusión) o predio madre (subdivisión).</param>
+/// <param name="ReferenciaM2">Escritura (alta, null si no se declaró), área de la unión con los huecos cerrados (fusión) o predio madre (subdivisión).</param>
 /// <param name="DentroMunicipio">Todos los lotes dentro del municipio.</param>
 /// <param name="Manzana">Manzana del primer lote.</param>
 /// <param name="SectorRural">Número previsto para un alta rural sin manzana. Se asigna al autorizar.</param>

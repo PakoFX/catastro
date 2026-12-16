@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.7.0
+ * OpenAPI spec version: 1.8.0
  */
 import * as zod from 'zod';
 
@@ -23,6 +23,7 @@ export const MiIdentidad = zod.object({
   "rfc": zod.string().nullish().describe('El RFC; la persona física puede no tenerlo.'),
   "representante": zod.string().nullish().describe('Solo en la persona moral: nombre del representante legal.'),
   "correo": zod.string(),
+  "correo_pendiente": zod.string().nullish().describe('Dirección nueva mientras el enlace siga vigente.'),
   "correo_verificado": zod.boolean(),
   "celular": zod.string(),
   "celular_verificado": zod.boolean()

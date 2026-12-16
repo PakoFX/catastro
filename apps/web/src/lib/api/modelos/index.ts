@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.7.0
+ * OpenAPI spec version: 1.8.0
  */
 
 export * from './abrirAltaExentaBody.zod';
@@ -27,10 +27,13 @@ export * from './bandejaParams.zod';
 export * from './bimestreAdeudado.zod';
 export * from './bloquearBody.zod';
 export * from './buscarParams.zod';
+export * from './calleBuscada.zod';
 export * from './calleCercana.zod';
 export * from './calleDeclarada.zod';
 export * from './calleServicios.zod';
 export * from './callesCercanasParams.zod';
+export * from './callesValorParams.zod';
+export * from './cambiarCelularBody.zod';
 export * from './cambiarRolBody.zod';
 export * from './cambioCampo.zod';
 export * from './cambioOrden.zod';
@@ -65,6 +68,7 @@ export * from './conceptoPago.zod';
 export * from './conceptoTarifaFila.zod';
 export * from './conceptosTarifaParams.zod';
 export * from './confirmacionPago.zod';
+export * from './confirmarCorreoBody.zod';
 export * from './confirmarTotp.zod';
 export * from './confirmarTotpBody.zod';
 export * from './construccionCaptura.zod';
@@ -258,6 +262,7 @@ export * from './programarVisitaBody.zod';
 export * from './propiedadesPredio.zod';
 export * from './proponerClasificacionBody.zod';
 export * from './proponerCobrosBody.zod';
+export * from './proponerManzanaBody.zod';
 export * from './proponerManzanaOtBody.zod';
 export * from './proponerResolucionBody.zod';
 export * from './proponerValorBody.zod';
@@ -285,6 +290,7 @@ export * from './recibosPredioParams.zod';
 export * from './reenviarVerificacionBody.zod';
 export * from './regionManzana.zod';
 export * from './regionesManzanaOtParams.zod';
+export * from './regionesManzanaParams.zod';
 export * from './registrarBody.zod';
 export * from './registrarPeriodoInhabilBody.zod';
 export * from './registrarVisitaBody.zod';
@@ -319,6 +325,7 @@ export * from './solicitarAltaBody.zod';
 export * from './solicitarAltaDeOtroBody.zod';
 export * from './solicitarBajaBody.zod';
 export * from './solicitarBody.zod';
+export * from './solicitarCambioCorreoBody.zod';
 export * from './solicitarCambioPropietarioBody.zod';
 export * from './solicitarMovimientoBody.zod';
 export * from './solicitarRecuperacionBody.zod';
@@ -327,6 +334,8 @@ export * from './solicitudAltaDeOtro.zod';
 export * from './solicitudBajaDto.zod';
 export * from './solicitudBajaFila.zod';
 export * from './solicitudBloqueo.zod';
+export * from './solicitudCambioCelular.zod';
+export * from './solicitudCambioCorreo.zod';
 export * from './solicitudCambioPropietario.zod';
 export * from './solicitudCancelacionRecibo.zod';
 export * from './solicitudClasificacion.zod';
@@ -339,6 +348,7 @@ export * from './solicitudDocumento.zod';
 export * from './solicitudEdicionTarifa.zod';
 export * from './solicitudFinTarifa.zod';
 export * from './solicitudHttp.zod';
+export * from './solicitudManzana.zod';
 export * from './solicitudManzanaOt.zod';
 export * from './solicitudMovimiento.zod';
 export * from './solicitudPago.zod';

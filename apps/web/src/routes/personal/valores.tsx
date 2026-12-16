@@ -1,8 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
-import { useState } from 'react'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { toast } from 'sonner'
-import { Building2, LandPlot, MapPinned, UtilityPole, Upload } from 'lucide-react'
+import { Building2, LandPlot, MapPinned, UtilityPole, Pentagon } from 'lucide-react'
 import { z } from 'zod'
 
 import { AnchoPagina } from '@/components/datos/AnchoPagina'
@@ -14,7 +13,6 @@ import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
 import { BarraFiltros, FiltroOpciones } from '@/components/datos/Filtro'
 import { MarcoTabla } from '@/components/datos/MarcoTabla'
 import { Panel } from '@/components/datos/Panel'
-import { DialogoImportarTrazo } from '@/components/editor/DialogoImportarTrazo'
 import { MapaPropuestaManzana } from '@/components/mapa/MapaPropuestaManzana'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -30,7 +28,6 @@ import {
 } from '@/lib/api/endpoints/administracion/administracion'
 import type { CatalogoValoresOutput, PropuestaValorOutput, SolicitudValor } from '@/lib/api/modelos'
 import { formatoDia, formatoFecha, hoyLocal } from '@/lib/formato'
-import type { Vertice } from '@/lib/ordenes'
 import { consultaSesion } from '@/lib/sesion'
 import { exigirPermiso } from '@/lib/sesion-guardia'
 
@@ -223,14 +220,12 @@ function Proponer() {
   return (
     <Panel titulo="Proponer un cambio">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <DialogoFormulario
-          disparador={<Button variant="outline" className="h-auto min-h-16 justify-start whitespace-normal border border-border bg-card px-4 text-left hover:border-primary"><LandPlot aria-hidden className="size-5" />Valor de suelo</Button>}
-          titulo="Valor de suelo"
-          descripcion="Se aplica a las calles de la colonia."
-          confirmar="Proponer"
-          campos={[{ nombre: 'objetivo', etiqueta: 'Colonia', tipo: 'buscable', opciones: opciones(catalogo.colonias) }, valor, desde, motivo]}
-          accion={(v) => enviar({ ...base, tipo: 'suelo', objetivo: Number(v.objetivo), valor_m2: v.valor_m2!, desde: v.desde!, motivo: v.motivo! })}
-        />
+        <Button asChild variant="outline" className="h-auto min-h-16 justify-start whitespace-normal border border-border bg-card px-4 text-left hover:border-primary">
+          <Link to="/personal/valores/$tipo" params={{ tipo: 'suelo' }}>
+            <LandPlot aria-hidden className="size-5" />
+            Valor de suelo
+          </Link>
+        </Button>
         <DialogoFormulario
           disparador={<Button variant="outline" className="h-auto min-h-16 justify-start whitespace-normal border border-border bg-card px-4 text-left hover:border-primary"><Building2 aria-hidden className="size-5" />Valor de construcción</Button>}
           titulo="Valor de construcción"
@@ -239,88 +234,22 @@ function Proponer() {
           campos={[{ nombre: 'objetivo', etiqueta: 'Tipología', tipo: 'opciones', opciones: opciones(catalogo.tipologias) }, valor, desde, motivo]}
           accion={(v) => enviar({ ...base, tipo: 'construccion', objetivo: Number(v.objetivo), valor_m2: v.valor_m2!, desde: v.desde!, motivo: v.motivo! })}
         />
-        <DialogoFormulario
-          disparador={<Button variant="outline" className="h-auto min-h-16 justify-start whitespace-normal border border-border bg-card px-4 text-left hover:border-primary"><MapPinned aria-hidden className="size-5" />Zona</Button>}
-          titulo="Zona de una región"
-          descripcion="Vale desde que se aprueba."
-          confirmar="Proponer"
-          campos={[
-            { nombre: 'objetivo', etiqueta: 'Región', tipo: 'buscable', opciones: opciones(catalogo.regiones) },
-            {
-              nombre: 'tipo_zona',
-              etiqueta: 'Zona',
-              tipo: 'opciones',
-              opciones: [
-                { valor: 'urbana', etiqueta: 'Urbana' },
-                { valor: 'suburbana', etiqueta: 'Suburbana' },
-                { valor: 'rural', etiqueta: 'Rural' },
-              ],
-            },
-            motivo,
-          ]}
-          accion={(v) => enviar({ ...base, tipo: 'zona', objetivo: Number(v.objetivo), tipo_zona: v.tipo_zona!, desde: hoy, motivo: v.motivo! })}
-        />
-        <DialogoFormulario
-          disparador={<Button variant="outline" className="h-auto min-h-16 justify-start whitespace-normal border border-border bg-card px-4 text-left hover:border-primary"><UtilityPole aria-hidden className="size-5" />Servicio</Button>}
-          titulo="Servicio de una colonia"
-          descripcion="Vale desde que se aprueba."
-          confirmar="Proponer"
-          campos={[
-            { nombre: 'objetivo', etiqueta: 'Colonia', tipo: 'buscable', opciones: opciones(catalogo.colonias) },
-            {
-              nombre: 'servicio',
-              etiqueta: 'Servicio',
-              tipo: 'opciones',
-              opciones: catalogo.servicios.map((s) => ({ valor: s, etiqueta: s.replaceAll('_', ' ') })),
-            },
-            {
-              nombre: 'disponible',
-              etiqueta: '¿Lo tiene?',
-              tipo: 'opciones',
-              opciones: [
-                { valor: 'si', etiqueta: 'Sí' },
-                { valor: 'no', etiqueta: 'No' },
-              ],
-            },
-            motivo,
-          ]}
-          accion={(v) =>
-            enviar({ ...base, tipo: 'servicio', objetivo: Number(v.objetivo), servicio: v.servicio!, disponible: v.disponible === 'si', desde: hoy, motivo: v.motivo! })
-          }
-        />
-      </div>
-      <Manzana enviar={(numero, poligono, m) => enviar({ ...base, tipo: 'manzana', objetivo: null, numero, poligono, desde: hoy, motivo: m })} />
-    </Panel>
-  )
-}
-
-/**
- * La manzana se trae de un archivo KML o CSV (o del cuadro de construcción pegado), con vista previa; el servidor
- * revisa que no se encime ni salga de su región. #696: antes era un `<input type="file">` sin forma de botón.
- */
-function Manzana({ enviar }: { enviar: (numero: number, poligono: Vertice[], motivo: string) => Promise<void> }) {
-  const [poligono, setPoligono] = useState<Vertice[]>()
-
-  return (
-    <div className="flex flex-wrap items-end gap-3">
-      <DialogoImportarTrazo lotesEsperados={1} titulo="Importar manzana" onAplicar={(lotes) => setPoligono(lotes[0])}>
-        <Button type="button" variant="secondary" className="h-auto min-h-12 max-w-full whitespace-normal">
-          <Upload aria-hidden /> Importar manzana (KML o CSV)
+        <Button asChild variant="outline" className="h-auto min-h-16 justify-start whitespace-normal border border-border bg-card px-4 text-left hover:border-primary">
+          <Link to="/personal/valores/$tipo" params={{ tipo: 'zona' }}>
+            <MapPinned aria-hidden className="size-5" />
+            Zona
+          </Link>
         </Button>
-      </DialogoImportarTrazo>
-      {poligono && (
-        <DialogoFormulario
-          disparador={<Button variant="outline">Proponer manzana</Button>}
-          titulo="Nueva manzana"
-          descripcion={`Polígono de ${poligono.length} vértices. La región se deduce del polígono.`}
-          confirmar="Proponer"
-          campos={[
-            { nombre: 'numero', etiqueta: 'Número', tipo: 'number' },
-            { nombre: 'motivo', etiqueta: 'Motivo', tipo: 'area', minimo: 5 },
-          ]}
-          accion={(v) => enviar(Math.trunc(Number(v.numero)), poligono, v.motivo!)}
-        />
-      )}
-    </div>
+        <Button asChild variant="outline" className="h-auto min-h-16 justify-start whitespace-normal border border-border bg-card px-4 text-left hover:border-primary">
+          <Link to="/personal/valores/$tipo" params={{ tipo: 'servicio' }}>
+            <UtilityPole aria-hidden className="size-5" />
+            Servicio
+          </Link>
+        </Button>
+      </div>
+      <Button asChild variant="secondary" className="h-auto min-h-12 max-w-full whitespace-normal">
+        <Link to="/personal/valores/manzana-nueva"><Pentagon aria-hidden /> Crear manzana nueva</Link>
+      </Button>
+    </Panel>
   )
 }

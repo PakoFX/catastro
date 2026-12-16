@@ -327,15 +327,18 @@ test('#1093 · la campana del Gestor avisa de la devolución del Director y no l
   await page.route('**/api/v1/casos/avisos', (r) => r.fulfill({ json: [
     { folio: FOLIO, tipo: 'cedula', recibido: true, por: 'Dora Directora', motivo: 'Falta revisar la superficie', evento: 'devuelto', creado_en: '2026-12-15T15:00:00Z' },
     { folio: 'CAT-2026-000777', tipo: 'cedula', recibido: true, evento: 'emitido', leido: true, creado_en: '2026-12-15T14:00:00Z' },
+    { folio: 'CAT-2026-000778', tipo: 'fusion', recibido: true, evento: 'pagado', creado_en: '2026-12-15T13:00:00Z' },
   ] }))
   await page.goto('/personal')
   await expect(page.getByText('Nadie te ha asignado ni quitado casos en los últimos 3 días.')).toBeVisible()
   const campana = page.getByRole('button', { name: /Notificaciones, hay novedades en tus casos/ })
-  await expect(campana).toContainText('1')
+  await expect(campana).toContainText('2')
   await campana.click()
   const lista = page.getByRole('dialog', { name: 'Notificaciones' })
   await expect(lista.getByText('Cédula catastral · Dora Directora lo regresó para corregirlo. Motivo: Falta revisar la superficie')).toBeVisible()
-  await expect(lista.getByRole('link', { name: /Trámite emitido · CAT-2026-000777.*\(leído\)/ })).toBeVisible()
+  // Kat: lo que ya terminó no le pide nada al Gestor; el pago de un movimiento lo lleva directo a trazar.
+  await expect(lista.getByRole('link', { name: /CAT-2026-000777/ })).toHaveCount(0)
+  await expect(lista.getByRole('link', { name: /Ya puedes trazar · CAT-2026-000778/ })).toHaveAttribute('href', '/personal/bandeja/CAT-2026-000778?trazar=true')
   await lista.getByRole('link', { name: new RegExp(`El Director devolvió el caso · ${FOLIO}`) }).click()
   await expect(page).toHaveURL(`/personal/bandeja/${FOLIO}`)
 })

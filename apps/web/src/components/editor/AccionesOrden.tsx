@@ -70,12 +70,19 @@ export function AccionesEditor({ orden, lotes, listo, onCambio, onDescartar }: {
 
   return (
     <div className="mt-auto flex flex-wrap gap-3">
-      <Button onClick={enviarAAutorizacion} disabled={!listo || ocupado}>
-        <Send aria-hidden /> Enviar a autorización
+      <Button
+        onClick={enviarAAutorizacion}
+        disabled={!listo || ocupado}
+        className={orden.tipo === 'fusion' ? 'h-auto min-h-12 py-2 whitespace-normal' : undefined}
+      >
+        <Send aria-hidden /> {orden.tipo === 'fusion' ? 'Confirmar unión y enviar al Director' : 'Enviar a autorización'}
       </Button>
-      <Button variant="ghost" onClick={quitar} disabled={ocupado || (lotes.length === 0 && !orden.lotes.length)}>
-        <Trash2 aria-hidden /> Descartar
-      </Button>
+      {/* En la fusión la unión la propone el sistema: no hay trazo propio que descartar. */}
+      {orden.tipo !== 'fusion' && (
+        <Button variant="ghost" onClick={quitar} disabled={ocupado || (lotes.length === 0 && !orden.lotes.length)}>
+          <Trash2 aria-hidden /> Descartar
+        </Button>
+      )}
     </div>
   )
 }

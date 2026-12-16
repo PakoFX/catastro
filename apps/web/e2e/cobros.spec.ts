@@ -69,6 +69,22 @@ test('#1123 · el Gestor abre el mapa de la subdivisión con el folio del trámi
   await expect(mapa).toHaveAttribute('href', `/personal/ordenes/42?folio=${FOLIO}`)
 })
 
+test('el aviso «Ya puedes trazar» abre directo el mapa de la orden', async ({ page }) => {
+  await simular(page, 'GES', ['predio:trazar:ot'], {}, {
+    ...detalle, tipo: 'subdivision', estado: 'pagado', orden: { id: 42, estado: 'abierta' },
+  })
+  await page.route('**/api/v1/ordenes/42**', (r) => r.fulfill({ status: 404, json: { title: 'No existe', status: 404 } }))
+  await page.goto(`/personal/bandeja/${FOLIO}?trazar=true`)
+  await expect(page).toHaveURL(`/personal/ordenes/42?folio=${FOLIO}`)
+})
+
+test('con «trazar» pero sin orden abierta, se queda en el expediente', async ({ page }) => {
+  await simular(page, 'GES', ['predio:trazar:ot'], {}, { ...detalle, tipo: 'subdivision', orden: null })
+  await page.goto(`/personal/bandeja/${FOLIO}?trazar=true`)
+  await expect(page.getByText('El mapa se abre al confirmar la visita')).toBeVisible()
+  await expect(page).toHaveURL(`/personal/bandeja/${FOLIO}?trazar=true`)
+})
+
 test('#1123 · sin orden se indica cuándo se abre el mapa', async ({ page }) => {
   await simular(page, 'GES', ['predio:trazar:ot'], {}, { ...detalle, tipo: 'subdivision', orden: null })
   await page.goto(`/personal/bandeja/${FOLIO}`)

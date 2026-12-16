@@ -539,13 +539,13 @@ public sealed partial class PgTx : IRepoOrdenes
             new { lon, lat },
             ct))).Select(f => new RegionManzana(f.Id, f.Nombre, f.DistanciaM, f.SiguienteNumero, f.Ocupados))];
 
-    public Task<bool> ManzanaCubreLote(string geojson, string lote, CancellationToken ct = default) =>
+    public Task<bool> ManzanaValidaEnMunicipio(string geojson, string? lote, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<bool>(Cmd(
             $"""
             SELECT EXISTS (
                 SELECT 1 FROM cartografia.municipio m
                  WHERE m.municipio_id = '040' AND ST_CoveredBy({GeomOrden}, m.geom)
-                   AND ST_CoveredBy(ST_SetSRID(ST_GeomFromGeoJSON(@lote), 4326), ST_Buffer(({GeomOrden})::geography, 0.01)::geometry))
+                   AND (@lote::text IS NULL OR ST_CoveredBy(ST_SetSRID(ST_GeomFromGeoJSON(@lote), 4326), ST_Buffer(({GeomOrden})::geography, 0.01)::geometry)))
             """,
             new { geojson, lote },
             ct));
@@ -598,20 +598,21 @@ public sealed partial class PgTx : IRepoOrdenes
         };
     }
 
-    public async Task<DiferenciaUnion> DiferenciaConUnion(IReadOnlyList<PredioId> predios, string geojson, CancellationToken ct = default)
+    public async Task<(decimal AreaM2, DiferenciaUnion? Diferencia)> DiferenciaConUnion(IReadOnlyList<PredioId> predios, string? geojson, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(predios);
-        var r = await Conexion.QuerySingleAsync<(decimal Falta, decimal Sobra)>(Cmd(
+        var r = await Conexion.QuerySingleAsync<(decimal Area, decimal Falta, decimal Sobra)>(Cmd(
             $"""
             WITH u AS MATERIALIZED (SELECT ST_Transform(cartografia.union_predios(@ids), 32615) AS g),
                  t AS (SELECT ST_Transform({GeomOrden}, 32615) AS g)
-            SELECT round(coalesce(ST_Area(ST_Difference(u.g, t.g)), 0)::numeric, 2) AS falta,
-                   round(coalesce(ST_Area(ST_Difference(t.g, u.g)), ST_Area(t.g))::numeric, 2) AS sobra
+            SELECT round(ST_Area(u.g)::numeric, 2) AS area,
+                   round(coalesce(ST_Area(ST_Difference(u.g, t.g)), 0)::numeric, 2) AS falta,
+                   round(coalesce(ST_Area(ST_Difference(t.g, u.g)), ST_Area(t.g), 0)::numeric, 2) AS sobra
               FROM u, t
             """,
             new { ids = predios.Select(p => p.Valor).ToArray(), geojson },
             ct));
-        return new DiferenciaUnion(r.Falta, r.Sobra);
+        return (r.Area, geojson is null ? null : new DiferenciaUnion(r.Falta, r.Sobra));
     }
 
     public Task GuardarLotes(long ot, PredioId predio, IReadOnlyList<string> lotes, CancellationToken ct = default)

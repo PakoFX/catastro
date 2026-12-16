@@ -771,9 +771,13 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(clave, Texto(tr, "clave"));
     }
 
-    /// <summary>#700: en la cartografía los vecinos quedan a unos centímetros; la fusión cierra ese hueco y no más.</summary>
-    [Fact]
-    public async Task Rf_Mov_03_LaFusionCierraElHuecoEntreVecinos()
+    /// <summary>#700: la fusión cierra separaciones de hasta un metro entre vecinos.</summary>
+    [Theory]
+    [InlineData(0.03)]
+    [InlineData(0.15)]
+    [InlineData(0.6)]
+    [InlineData(1.0)]
+    public async Task Rf_Mov_03_LaFusionCierraElHuecoEntreVecinos(double separacion)
     {
         var (cc, _, ciu) = await Con(api, Rol.Ciudadano);
         var (ven, _, _) = await Con(api, Rol.Gestor);
@@ -781,8 +785,8 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (manzana, mx, my) = await Manzana();
         var (cx, cy) = (mx + 25, my + 25);
         var (_, a) = await PredioEn(manzana, ciu, cx - 10, cy - 5, cx, cy + 5);
-        var (_, b) = await PredioEn(manzana, ciu, cx + 0.03, cy - 5, cx + 10, cy + 5);
-        var (cId, c) = await PredioEn(manzana, ciu, cx + 10.15, cy - 5, cx + 20, cy + 5); // a 15 cm: ya no colinda
+        var (_, b) = await PredioEn(manzana, ciu, cx + separacion, cy - 5, cx + 10, cy + 5);
+        var (cId, c) = await PredioEn(manzana, ciu, cx + 11.2, cy - 5, cx + 20, cy + 5); // a 1.2 m de b
         Task<(HttpStatusCode, JsonElement)> Fusionar(params Guid[] predios) =>
             Pedir(cc, "POST", "/api/v1/tramites/movimiento", new { tipo = "fusion", predios });
 
@@ -807,6 +811,13 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (_, d) = await Pedir(ven, "GET", Ruta(""));
         Assert.True(d.GetProperty("lotes").GetArrayLength() == 1, d.ToString());
         Assert.True(d.GetProperty("validacion").GetProperty("valida").GetBoolean(), d.ToString());
+        Assert.Equal(200m, decimal.Parse(Texto(d.GetProperty("validacion"), "referencia_m2"), CultureInfo.InvariantCulture));
+        Assert.True(await Escalar<bool>(
+            """
+            SELECT ST_Covers(lotes[1], ST_Transform(ST_SetSRID(ST_MakePoint(@x, @cy), 32615), 4326))
+              FROM tramites.ot_predio WHERE ot_id = @id AND rol = 'resultado'
+            """,
+            new { id, x = cx + separacion / 2, cy }));
         (e, d) = await Pedir(ven, "PUT", Ruta("/trazo"), new { poligonos = d.GetProperty("lotes") });
         Assert.True(e == HttpStatusCode.OK, d.ToString());
         (e, d) = await Pedir(ven, "POST", Ruta("/enviar"));
@@ -829,6 +840,34 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(area, await Escalar<double>("SELECT superficie_m2::float8 FROM cartografia.predio p JOIN tramites.ot_predio x USING (predio_id) WHERE x.ot_id = @id AND p.estado = 'activo'", new { id })); // #702
         Assert.Equal(200.0, area, 0.5); // los 20 m de frente; el trazo viaja redondeado a 1 cm
         Assert.Equal("activo", await Escalar<string>("SELECT estado::text FROM cartografia.predio WHERE predio_id = @cId", new { cId }));
+    }
+
+    [Fact]
+    public async Task Rf_Mov_03_LaFusionRespetaLaMuescaDeLaCalle()
+    {
+        var (_, _, ciu) = await Con(api, Rol.Ciudadano);
+        var (manzana, mx, my) = await Manzana();
+        var (cx, cy) = (mx + 25, my + 25);
+        // La calle entra por el norte hasta la mitad del hueco de 60 cm.
+        await Escenario.Sql(
+            """
+            UPDATE cartografia.manzana
+               SET geom = ST_Multi(ST_Difference(geom, ST_Transform(
+                   ST_MakeEnvelope(@cx + 0.1, @cy, @cx + 0.5, @cy + 26, 32615), 4326)))
+             WHERE manzana_id = @manzana
+            """,
+            new { manzana, cx, cy });
+        var (a, _) = await PredioEn(manzana, ciu, cx - 10, cy - 5, cx, cy + 5);
+        var (b, _) = await PredioEn(manzana, ciu, cx + 0.6, cy - 5, cx + 10, cy + 5);
+        Assert.True(await Escalar<bool>(
+            """
+            WITH u AS (SELECT ST_Transform(cartografia.union_predios(ARRAY[@a, @b]), 32615) AS g)
+            SELECT ST_NumGeometries(g) = 1
+               AND ST_Covers(g, ST_SetSRID(ST_MakePoint(@cx + 0.3, @cy - 2), 32615))
+               AND NOT ST_Covers(g, ST_SetSRID(ST_MakePoint(@cx + 0.3, @cy + 2), 32615))
+              FROM u
+            """,
+            new { a, b, cx, cy }));
     }
 
     /// <summary>RF-MOV-03/04, RF-EDI-05 (movimientos.rs): fusión de dos predios y subdivisión del resultado.</summary>
@@ -2344,6 +2383,117 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{ruta}/autorizar")).Estado);
     }
 
+    private const string PropuestasManzana = "/api/v1/valores/propuestas-manzana";
+
+    [Theory]
+    [InlineData("existente", 332020)]
+    [InlineData("ampliar", 331850)]
+    [InlineData("nueva", 331700)]
+    public async Task Rf_Val_01_ManzanaSinOrdenSeAplicaConSuRegion(string region, int x)
+    {
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        var (manzana, _, _) = await Manzana();
+        var objetivo = await Escalar<long>("SELECT region_id FROM cartografia.manzana WHERE manzana_id = @manzana", new { manzana });
+        var y = await Escalar<double>(
+            """
+            SELECT y::float8 FROM generate_series(2002100, 2003900, 20) y,
+                   LATERAL (SELECT ST_Transform(ST_MakeEnvelope(@x, y, @x + 15, y + 15, 32615), 4326) AS g) e
+             WHERE NOT EXISTS (SELECT 1 FROM cartografia.manzana z WHERE ST_Intersects(z.geom, e.g))
+             ORDER BY y LIMIT 1
+            """, new { x });
+        var poligono = await Rect(x, y, x + 15, y + 15);
+        var ruta = FormattableString.Invariant($"/api/v1/valores/regiones-manzana?lon={poligono[0][0]}&lat={poligono[0][1]}");
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(dir, "GET", ruta)).Estado);
+        var (consulta, regiones) = await Pedir(ges, "GET", ruta);
+        Assert.Equal(HttpStatusCode.OK, consulta);
+        var elegida = regiones.EnumerateArray().Single(r => r.GetProperty("id").GetInt64() == objetivo);
+        Assert.DoesNotContain(elegida.GetProperty("siguiente_numero").GetInt32(), elegida.GetProperty("ocupados").Deserialize<int[]>()!);
+        // Como en AltaSinRegion: del 800 al 899, para no ganarle a Manzana() los números que reparte a las demás pruebas.
+        var numero = await Escalar<int>(
+            """
+            SELECT min(n) FROM generate_series(800, 899) n WHERE NOT EXISTS (
+                SELECT 1 FROM cartografia.manzana WHERE region_id = @objetivo AND numero = n::text)
+            """, new { objetivo });
+        if (region == "ampliar")
+        {
+            Assert.InRange(elegida.GetProperty("distancia_m").GetInt32(), 1, 1000);
+        }
+        var propuesta = new { objetivo, numero, region, poligono, motivo = "Manzana sin orden", tipo_zona = "suburbana", nombre_region = "El Prado" };
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(dir, "POST", PropuestasManzana, propuesta)).Estado);
+        var (estado, pendiente) = await Pedir(ges, "POST", PropuestasManzana, propuesta);
+        Assert.True(estado == HttpStatusCode.Created, pendiente.ToString());
+        Assert.Equal("por_autorizar", Texto(pendiente, "estado"));
+        var id = pendiente.GetProperty("id").GetInt64();
+        Assert.True(await Escalar<bool>(
+            """
+            SELECT NOT (datos ? 'ot_id') AND NOT EXISTS (
+                SELECT 1 FROM cartografia.manzana z WHERE ST_Equals(z.geom, ST_GeomFromGeoJSON(datos ->> 'geojson')))
+            FROM catalogo.propuesta_valor WHERE propuesta_id = @id
+            """, new { id }));
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", PropuestasManzana, propuesta)).Estado);
+
+        if (region == "existente")
+        {
+            var otra = propuesta with { poligono = await Rect(x + 20, y, x + 30, y + 10) };
+            Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", PropuestasManzana, otra)).Estado);
+        }
+        var (decision, aprobada) = await Pedir(dir, "POST", $"/api/v1/valores/propuestas/{id}/decision", new { decision = "aprueba" });
+        Assert.True(decision == HttpStatusCode.OK, aprobada.ToString());
+        Assert.Equal("aprobada", Texto(aprobada, "estado"));
+        Assert.True(await Escalar<bool>(
+            """
+            SELECT ST_Equals(z.geom, ST_GeomFromGeoJSON(v.datos ->> 'geojson')) AND ST_Covers(r.geom, z.geom)
+               AND CASE WHEN @region = 'nueva' THEN r.region_id <> @objetivo AND r.nombre = 'El Prado'
+                        AND r.tipo_zona = 'suburbana' AND z.numero = '001'
+                   ELSE r.region_id = @objetivo AND z.numero::int = @numero
+                        AND (v.datos ? 'region_anterior') = (@region = 'ampliar') END
+              FROM catalogo.propuesta_valor v JOIN cartografia.region r ON r.region_id = (v.datos ->> 'region_id')::bigint
+              JOIN cartografia.manzana z ON z.region_id = r.region_id AND z.numero = v.datos ->> 'numero'
+             WHERE v.propuesta_id = @id
+            """, new { id, objetivo, numero, region }));
+    }
+
+    [Fact]
+    public async Task Rf_Val_01_ManzanaSinOrdenRechazaTraslapeNumeroOcupadoYRegionLejana()
+    {
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (manzana, x, y) = await Manzana();
+        var objetivo = await Escalar<long>("SELECT region_id FROM cartografia.manzana WHERE manzana_id = @manzana", new { manzana });
+        var numero = await Escalar<int>(
+            """
+            SELECT min(n) FROM generate_series(800, 899) n WHERE NOT EXISTS (
+                SELECT 1 FROM cartografia.manzana WHERE region_id = @objetivo AND numero = n::text)
+            """, new { objetivo });
+        var propuesta = new { objetivo, numero, region = "existente", poligono = await Rect(x + 5, y + 5, x + 20, y + 20), motivo = "Verificar límites" };
+        var (estado, error) = await Pedir(ges, "POST", PropuestasManzana, propuesta);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, estado);
+        Assert.Equal("Se encima con otra manzana", Texto(error.GetProperty("campos"), "poligono"));
+
+        var v = propuesta.poligono;
+        var cruzada = propuesta with { poligono = new[] { v[0], v[2], v[1], v[3] } };
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "POST", PropuestasManzana, cruzada)).Estado);
+        var lejos = propuesta with { region = "ampliar", poligono = await Rect(330100, 2003200, 330115, 2003215) };
+        var (rechazo, problema) = await Pedir(ges, "POST", PropuestasManzana, lejos);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, rechazo);
+        Assert.Contains("más de 1 km", Texto(problema.GetProperty("campos"), "poligono"), StringComparison.Ordinal);
+
+        var fuera = lejos with { poligono = await Rect(335000, 2003200, 335015, 2003215) };
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "POST", PropuestasManzana, fuera)).Estado);
+        var libre = propuesta with { poligono = await Rect(332050, 2003000, 332060, 2003010) };
+        // Del 800 al 899, como los demás: un número más alto se lo puede tocar a Manzana() en otra prueba.
+        var ocupada = libre with { numero = numero + 1 };
+        await Escenario.Sql(
+            """
+            INSERT INTO cartografia.manzana (region_id, numero, geom)
+            VALUES (@objetivo, @ocupado::text, ST_Multi(ST_Transform(ST_MakeEnvelope(332070, 2003000, 332080, 2003010, 32615), 4326)))
+            ON CONFLICT (region_id, numero) DO NOTHING
+            """, new { objetivo, ocupado = numero + 1 });
+        var (ocupado, mensaje) = await Pedir(ges, "POST", PropuestasManzana, ocupada);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, ocupado);
+        Assert.Contains("ese número", Texto(mensaje.GetProperty("campos"), "poligono"), StringComparison.Ordinal);
+    }
+
     // Al oeste de la región de Manzana(), en una casilla aún sin cartografía.
     private async Task<(HttpClient Ges, HttpClient Dir, long Ot, SolicitudManzanaOt Solicitud)> AltaSinRegion(string region, bool encimada = false)
     {
@@ -3631,6 +3781,236 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await using var tx = await api.Pg.Iniciar(new Contexto(new Actor(gestor, new PersonaId(1), Rol.Gestor), Guid.CreateVersion7()));
         var x = await Assert.ThrowsAsync<PostgresException>(() => tx.Conexion.ExecuteAsync(tx.Cmd("UPDATE cartografia.valor_suelo SET valor_m2 = 1")));
         Assert.Equal("42501", x.SqlState);
+    }
+
+    /// <summary>
+    /// RF-VAL-01: una propuesta de valor de suelo por calle cambia solo los tramos de esa calle en esa colonia, cierra su
+    /// vigencia anterior, rechaza fechas iguales o anteriores al último inicio de esa calle y cuenta solo sus predios; la
+    /// propuesta por colonia completa sigue aplicando a todos sus tramos y predios.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Val_01_LaCalleSeBuscaPorNombreSinAcentosUnaPorColonia()
+    {
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        await using var c = Dueno();
+        var marca = Guid.CreateVersion7().ToString("N")[^8..];
+        var calle = await c.ExecuteScalarAsync<long>(
+            "INSERT INTO cartografia.calle (codigo_calle, tipo_vialidad, nombre) VALUES (@codigo, 'calle', @nombre) RETURNING calle_id",
+            new { codigo = Guid.CreateVersion7().ToString("N"), nombre = $"Ignacio Zaragoza Pérez {marca}" });
+        var colonias = new List<long>();
+        foreach (var (nombre, x) in new[] { ($"Búsqueda Norte {marca}", 340000), ($"Búsqueda Sur {marca}", 340100) })
+        {
+            var colonia = await c.ExecuteScalarAsync<long>(
+                """
+                INSERT INTO cartografia.colonia (nombre, tipo_asentamiento, codigo_postal, geom)
+                VALUES (@nombre, 'colonia', '96400', ST_Multi(ST_Transform(ST_MakeEnvelope(@x, 2000000, @x + 50, 2000050, 32615), 4326)))
+                RETURNING colonia_id
+                """, new { nombre, x });
+            colonias.Add(colonia);
+            for (var k = 0; k < 2; k++)
+            {
+                await c.ExecuteAsync(
+                    """
+                    INSERT INTO cartografia.tramo_calle (calle_id, colonia_id, geom)
+                    VALUES (@calle, @colonia, ST_Transform(ST_SetSRID(ST_MakeLine(ST_MakePoint(@x0, 2000010), ST_MakePoint(@x0 + 10, 2000010)), 32615), 4326))
+                    """, new { calle, colonia, x0 = x + k * 10 });
+            }
+        }
+
+        // Sin acentos y sin importar mayúsculas: «perez» encuentra «Pérez».
+        var (estado, calles) = await Pedir(ges, "GET", $"/api/v1/valores/calles?buscar=zaragoza%20perez%20{marca}");
+        Assert.Equal(HttpStatusCode.OK, estado);
+        var halladas = calles.EnumerateArray().ToList();
+        Assert.Equal(2, halladas.Count);
+        Assert.All(halladas, h =>
+        {
+            Assert.Equal(calle, h.GetProperty("calle_id").GetInt64());
+            Assert.Equal(2, h.GetProperty("tramos").GetInt32());
+            Assert.Equal(4, h.GetProperty("caja").GetArrayLength());
+        });
+        Assert.Equal(colonias.Order(), halladas.Select(h => h.GetProperty("colonia_id").GetInt64()).Order());
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "GET", "/api/v1/valores/calles?buscar=ab")).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(dir, "GET", $"/api/v1/valores/calles?buscar={marca}")).Estado);
+    }
+
+    [Fact]
+    public async Task Rf_Val_01_PropuestaDeSueloPorCalleSoloCambiaEsaCalleEnSuColonia()
+    {
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        await using var c = Dueno();
+        var marca = Guid.CreateVersion7().ToString("N")[^8..];
+        var nombreColonia1 = $"Colonia Calle {marca}";
+        var nombreColonia2 = $"Colonia Vecina {marca}";
+        var nombreCalleA = $"Juárez {marca}";
+        var nombreCalleB = $"Hidalgo {marca}";
+
+        Task<long> CrearColonia(string nombre, int x0, int y0) => c.ExecuteScalarAsync<long>(
+            """
+            INSERT INTO cartografia.colonia (nombre, tipo_asentamiento, codigo_postal, geom)
+            VALUES (@nombre, 'colonia', '96400', ST_Multi(ST_Transform(ST_MakeEnvelope(@x0, @y0, @x0 + 20, @y0 + 20, 32615), 4326)))
+            RETURNING colonia_id
+            """,
+            new { nombre, x0, y0 });
+
+        Task<long> CrearCalle(string nombre) => c.ExecuteScalarAsync<long>(
+            "INSERT INTO cartografia.calle (codigo_calle, tipo_vialidad, nombre) VALUES (@codigo, 'calle', @nombre) RETURNING calle_id",
+            new { codigo = Guid.CreateVersion7().ToString("N"), nombre });
+
+        async Task<long> CrearTramo(long calleId, long coloniaId, decimal valorInicial, int x0, int y0)
+        {
+            var tramoId = await c.ExecuteScalarAsync<long>(
+                """
+                INSERT INTO cartografia.tramo_calle (calle_id, colonia_id, geom)
+                VALUES (@calleId, @coloniaId, ST_Transform(ST_SetSRID(ST_MakeLine(ST_MakePoint(@x0, @y0), ST_MakePoint(@x0 + 10, @y0)), 32615), 4326))
+                RETURNING tramo_id
+                """,
+                new { calleId, coloniaId, x0, y0 });
+            await c.ExecuteAsync(
+                "INSERT INTO cartografia.valor_suelo (tramo_id, valor_m2, vigencia, autorizado) VALUES (@tramoId, @valorInicial, daterange('2026-01-01', NULL), true)",
+                new { tramoId, valorInicial });
+            return tramoId;
+        }
+
+        async Task CrearPredioEn(long coloniaId, long tramoId)
+        {
+            var (predio, _) = await Escenario.Predio(null);
+            await Escenario.AsignarClave(predio);
+            await c.ExecuteAsync(
+                "UPDATE cartografia.predio SET colonia_id = @coloniaId, tramo_frente_id = @tramoId WHERE predio_id = @predio",
+                new { coloniaId, tramoId, predio });
+        }
+
+        var colonia1 = await CrearColonia(nombreColonia1, 1100, 1100);
+        var colonia2 = await CrearColonia(nombreColonia2, 1200, 1200);
+        var calleA = await CrearCalle(nombreCalleA);
+        var calleB = await CrearCalle(nombreCalleB);
+
+        var tramoA1 = await CrearTramo(calleA, colonia1, 100m, 1100, 1100);
+        var tramoA2 = await CrearTramo(calleA, colonia1, 120m, 1100, 1110);
+        var tramoB1 = await CrearTramo(calleB, colonia1, 150m, 1110, 1100);
+        var tramoAOtra = await CrearTramo(calleA, colonia2, 180m, 1200, 1200);
+
+        // 3 predios sobre calleA en colonia1 (2 en tramoA1 + 1 en tramoA2), 2 sobre calleB en colonia1 y 1 sobre calleA en colonia2.
+        await CrearPredioEn(colonia1, tramoA1);
+        await CrearPredioEn(colonia1, tramoA1);
+        await CrearPredioEn(colonia1, tramoA2);
+        await CrearPredioEn(colonia1, tramoB1);
+        await CrearPredioEn(colonia1, tramoB1);
+        await CrearPredioEn(colonia2, tramoAOtra);
+
+        const string Ruta = "/api/v1/valores/propuestas";
+        var hoy = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-6));
+        var desdeCalle = hoy.AddDays(2);
+        var desdeColonia = hoy.AddDays(5);
+
+        Task<decimal> Valor(long tramoId, DateOnly f) => c.ExecuteScalarAsync<decimal>(
+            "SELECT valor_m2 FROM cartografia.valor_suelo WHERE tramo_id = @tramoId AND vigencia @> @f",
+            new { tramoId, f });
+
+        Task<int> Vigencias(long tramoId) => c.ExecuteScalarAsync<int>(
+            "SELECT count(*)::int FROM cartografia.valor_suelo WHERE tramo_id = @tramoId",
+            new { tramoId });
+
+        Task<bool> VigenciaCerradaEn(long tramoId, DateOnly inicio, DateOnly fin) => c.ExecuteScalarAsync<bool>(
+            "SELECT EXISTS (SELECT 1 FROM cartografia.valor_suelo WHERE tramo_id = @tramoId AND lower(vigencia) = @inicio AND upper(vigencia) = @fin)",
+            new { tramoId, inicio, fin });
+
+        Task<bool> VigenciaAbiertaDesde(long tramoId, DateOnly inicio, decimal valor) => c.ExecuteScalarAsync<bool>(
+            "SELECT EXISTS (SELECT 1 FROM cartografia.valor_suelo WHERE tramo_id = @tramoId AND lower(vigencia) = @inicio AND upper_inf(vigencia) AND valor_m2 = @valor)",
+            new { tramoId, inicio, valor });
+
+        // Propuesta por calle: afectados cuenta solo los 3 predios de calleA en colonia1 y la descripción indica calle y colonia.
+        var (creadaCalle, pCalle) = await Pedir(ges, "POST", Ruta, new
+        {
+            tipo = "suelo",
+            tramo = tramoA1,
+            valor_m2 = "350.00",
+            desde = desdeCalle,
+            motivo = "Revaluación por pavimentación en la calle",
+        });
+        Assert.True(creadaCalle == HttpStatusCode.Created, pCalle.ToString());
+        Assert.Equal($"Suelo en la calle {nombreCalleA} en la colonia {nombreColonia1}: $350.00 por m²", Texto(pCalle, "descripcion"));
+        Assert.Equal(3, pCalle.GetProperty("afectados").GetInt32());
+        var idCalle = pCalle.GetProperty("id").GetInt64();
+
+        // Al aprobar: cambian tramoA1 y tramoA2 (misma calle y colonia); tramoB1 y tramoAOtra quedan intactos.
+        var (aprobadaCalle, _) = await Pedir(dir, "POST", $"{Ruta}/{idCalle}/decision", new { decision = "aprueba" });
+        Assert.Equal(HttpStatusCode.OK, aprobadaCalle);
+        Assert.Equal((100m, 120m, 150m, 180m), (await Valor(tramoA1, hoy), await Valor(tramoA2, hoy), await Valor(tramoB1, hoy), await Valor(tramoAOtra, hoy)));
+        Assert.Equal((350m, 350m, 150m, 180m), (await Valor(tramoA1, desdeCalle), await Valor(tramoA2, desdeCalle), await Valor(tramoB1, desdeCalle), await Valor(tramoAOtra, desdeCalle)));
+
+        // Se cerró la vigencia anterior solo de los tramos de esa calle en esa colonia.
+        var inicioOriginal = new DateOnly(2026, 1, 1);
+        Assert.Equal((2, 2, 1, 1), (await Vigencias(tramoA1), await Vigencias(tramoA2), await Vigencias(tramoB1), await Vigencias(tramoAOtra)));
+        Assert.True(await VigenciaCerradaEn(tramoA1, inicioOriginal, desdeCalle));
+        Assert.True(await VigenciaCerradaEn(tramoA2, inicioOriginal, desdeCalle));
+        Assert.True(await VigenciaAbiertaDesde(tramoA1, desdeCalle, 350m));
+        Assert.True(await VigenciaAbiertaDesde(tramoA2, desdeCalle, 350m));
+        Assert.True(await VigenciaAbiertaDesde(tramoB1, inicioOriginal, 150m));
+        Assert.True(await VigenciaAbiertaDesde(tramoAOtra, inicioOriginal, 180m));
+
+        // Fecha igual o anterior al último inicio de esa calle se rechaza (en cualquiera de sus tramos en la colonia).
+        var (igual, errIgual) = await Pedir(ges, "POST", Ruta, new
+        {
+            tipo = "suelo",
+            tramo = tramoA1,
+            valor_m2 = "360.00",
+            desde = desdeCalle,
+            motivo = "Misma fecha que el último inicio",
+        });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, igual);
+        Assert.Contains($"{desdeCalle:dd/MM/yyyy}", errIgual.GetProperty("campos").GetProperty("desde").GetString(), StringComparison.Ordinal);
+
+        var (anterior, errAnterior) = await Pedir(ges, "POST", Ruta, new
+        {
+            tipo = "suelo",
+            tramo = tramoA2,
+            valor_m2 = "360.00",
+            desde = hoy.AddDays(1),
+            motivo = "Fecha anterior al último inicio",
+        });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, anterior);
+        Assert.Contains($"{desdeCalle:dd/MM/yyyy}", errAnterior.GetProperty("campos").GetProperty("desde").GetString(), StringComparison.Ordinal);
+
+        // La misma calle en otra colonia no se bloquea por el inicio en colonia1 y cuenta solo su predio.
+        var (otraColonia, pOtra) = await Pedir(ges, "POST", Ruta, new
+        {
+            tipo = "suelo",
+            tramo = tramoAOtra,
+            valor_m2 = "220.00",
+            desde = hoy.AddDays(1),
+            motivo = "Ajuste independiente en colonia vecina",
+        });
+        Assert.True(otraColonia == HttpStatusCode.Created, pOtra.ToString());
+        Assert.Equal(1, pOtra.GetProperty("afectados").GetInt32());
+
+        // Propuesta por colonia completa sigue igual: cuenta los 5 predios de colonia1 y aplica a todos sus tramos.
+        var (creadaColonia, pColonia) = await Pedir(ges, "POST", Ruta, new
+        {
+            tipo = "suelo",
+            objetivo = colonia1,
+            valor_m2 = "500.00",
+            desde = desdeColonia,
+            motivo = "Actualización anual de toda la colonia",
+        });
+        Assert.True(creadaColonia == HttpStatusCode.Created, pColonia.ToString());
+        Assert.Equal($"Suelo en la colonia {nombreColonia1}: $500.00 por m²", Texto(pColonia, "descripcion"));
+        Assert.Equal(5, pColonia.GetProperty("afectados").GetInt32());
+        var idColonia = pColonia.GetProperty("id").GetInt64();
+
+        var (aprobadaColonia, _) = await Pedir(dir, "POST", $"{Ruta}/{idColonia}/decision", new { decision = "aprueba" });
+        Assert.Equal(HttpStatusCode.OK, aprobadaColonia);
+        Assert.Equal((350m, 350m, 150m), (await Valor(tramoA1, desdeCalle), await Valor(tramoA2, desdeCalle), await Valor(tramoB1, desdeCalle)));
+        Assert.Equal((500m, 500m, 500m, 180m), (await Valor(tramoA1, desdeColonia), await Valor(tramoA2, desdeColonia), await Valor(tramoB1, desdeColonia), await Valor(tramoAOtra, desdeColonia)));
+        Assert.True(await VigenciaCerradaEn(tramoA1, desdeCalle, desdeColonia));
+        Assert.True(await VigenciaCerradaEn(tramoA2, desdeCalle, desdeColonia));
+        Assert.True(await VigenciaCerradaEn(tramoB1, inicioOriginal, desdeColonia));
+        Assert.True(await VigenciaAbiertaDesde(tramoA1, desdeColonia, 500m));
+        Assert.True(await VigenciaAbiertaDesde(tramoA2, desdeColonia, 500m));
+        Assert.True(await VigenciaAbiertaDesde(tramoB1, desdeColonia, 500m));
+        Assert.True(await VigenciaAbiertaDesde(tramoAOtra, inicioOriginal, 180m));
     }
 
     /// <summary>RF-TRA-11: lo capturado se aplica al predio solo cuando el Director firma.</summary>

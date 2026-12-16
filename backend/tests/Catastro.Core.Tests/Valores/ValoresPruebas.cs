@@ -149,6 +149,13 @@ public class ClaveCatastralPruebas
 public class ContactoPruebas
 {
     [Fact]
+    public void Rf_Cta_17_CorreoEnmascaradoConservaInicialYDominio()
+    {
+        Assert.Equal("a***@correo.mx", Correo.Nuevo("Ana.Perez@Correo.MX").Enmascarado());
+        Assert.Equal("ñ***@correo.mx", Correo.Nuevo("ñ@correo.mx").Enmascarado());
+    }
+
+    [Fact]
     public void CorreoNormaliza() =>
         Assert.Equal("ana.perez@correo.mx", Correo.Nuevo(" Ana.Perez@Correo.MX ").Valor);
 

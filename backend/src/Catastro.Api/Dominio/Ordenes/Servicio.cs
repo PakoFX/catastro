@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Catastro.Api.Dominio.Catalogos;
 using Catastro.Api.Dominio.Tramites;
 using Catastro.Api.Infra.Postgres;
@@ -309,11 +308,19 @@ public static class ServicioOrdenes
         var (encimados, dentro, hueco) = cada.All(v => v.Valida) && (lotes.Count > 1 || origen is not null)
             ? await tx.RevisarLotes(origen, lotes, ct)
             : (false, null, null);
-        // EVE-3: la fusión debe ser la unión de sus predios, no cualquier polígono editado.
-        var union = d.TipoTramite == TipoTramite.Fusion && lotes.Count == 1 && cada.All(v => v.Valida)
-            ? await tx.DiferenciaConUnion(excluir, lotes[0], ct)
-            : null;
-        return ReglasOrdenes.Evaluar(d.TipoTramite, cada, encimados, dentro, d.SuperficieReferencia(), union, hueco);
+        // La referencia y las diferencias de la fusión incluyen los huecos que cierra la unión.
+        decimal? referencia;
+        DiferenciaUnion? union = null;
+        if (d.TipoTramite == TipoTramite.Fusion)
+        {
+            var trazo = lotes.Count == 1 && cada[0].Valida ? lotes[0] : null;
+            (referencia, union) = await tx.DiferenciaConUnion(excluir, trazo, ct);
+        }
+        else
+        {
+            referencia = d.SuperficieReferencia();
+        }
+        return ReglasOrdenes.Evaluar(d.TipoTramite, cada, encimados, dentro, referencia, union, hueco);
     }
 
     public static async Task<IReadOnlyList<ResumenOt>> Listar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, IReadOnlyList<EstadoOt> estados, CancellationToken ct = default)
@@ -460,7 +467,6 @@ public static class ServicioOrdenes
         where TTx : ITransaccion, IRepoOrdenes, IRepoTramites =>
         ConOt(almacen, ctx, id, new EventoOt.Descartar(), (tx, d, _) => tx.GuardarLotes(id, RenglonTrazo(d), [], ct), ct);
 
-    /// <summary>PAK-19: guarda el lote y propone su manzana sin publicarla en cartografía.</summary>
     /// <summary>
     /// #490: regiones para la manzana que propone el Gestor, de la más cercana a <paramref name="lon"/>/<paramref name="lat"/>
     /// (el lote o el punto que marcó el ciudadano) a la más lejana, cada una con el siguiente número libre.
@@ -468,21 +474,13 @@ public static class ServicioOrdenes
     public static async Task<IReadOnlyList<RegionManzana>> RegionesManzana(Pg almacen, Contexto ctx, long id, double lon, double lat, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(almacen);
-        if (!double.IsFinite(lon) || Math.Abs(lon) > 180)
-        {
-            throw new Validacion("lon", "Longitud fuera de rango");
-        }
-        if (!double.IsFinite(lat) || Math.Abs(lat) > 90)
-        {
-            throw new Validacion("lat", "Latitud fuera de rango");
-        }
         await using var tx = await almacen.Iniciar(ctx, ct);
         var d = await tx.DetalleOrdenTrabajo(id, ct) ?? throw SinOrden();
         if (d.TipoTramite != TipoTramite.Alta)
         {
             throw new Conflicto("Solo se puede proponer una manzana desde una orden de alta");
         }
-        var regiones = await tx.RegionesParaManzana(lon, lat, ct);
+        var regiones = await ServicioManzanas.Regiones(tx, lon, lat, ct);
         await tx.Confirmar(ct);
         return regiones;
     }
@@ -491,9 +489,7 @@ public static class ServicioOrdenes
     {
         ArgumentNullException.ThrowIfNull(reloj);
         ArgumentNullException.ThrowIfNull(solicitud);
-        var motivo = ServicioValores.MotivoPropuesta(solicitud.Motivo);
         var lote = Poligono(solicitud.Lote ?? []);
-        var poligono = Poligono(solicitud.Poligono ?? []);
         return ConOt(almacen, ctx, id, new EventoOt.Trazar(), async (tx, d, actor) =>
         {
             if (d.TipoTramite != TipoTramite.Alta)
@@ -510,51 +506,11 @@ public static class ServicioOrdenes
             {
                 throw new Conflicto("Esta orden ya tiene una propuesta de manzana pendiente");
             }
-            var (datos, descripcion) = await DatosManzanaOt(tx, solicitud, poligono, ct);
-            if (!await tx.ManzanaCubreLote(poligono, lote, ct))
-            {
-                throw new Validacion("poligono", "La manzana debe quedar dentro del municipio y cubrir el lote completo");
-            }
-            datos["ot_id"] = id;
-            await tx.CrearPropuestaValor("manzana", datos.ToJsonString(), $"{descripcion} · orden {id}", motivo, reloj.Hoy(), actor.UsuarioId, ct);
+            var manzana = new SolicitudManzana(solicitud.Objetivo, solicitud.Numero, solicitud.Poligono, solicitud.Motivo,
+                solicitud.Region, solicitud.TipoZona, solicitud.NombreRegion);
+            await ServicioManzanas.Proponer(tx, reloj, actor.UsuarioId, manzana, ct, id, lote);
             await tx.GuardarLotes(id, RenglonTrazo(d), [lote], ct);
         }, ct);
-    }
-
-    private static async Task<(JsonObject Datos, string Descripcion)> DatosManzanaOt(PgTx tx, SolicitudManzanaOt solicitud, string poligono, CancellationToken ct)
-    {
-        var region = solicitud.Region ?? "existente";
-        if (region is "existente" or "ampliar")
-        {
-            var nombre = await tx.NombreObjetivoValor("manzana", solicitud.Objetivo, ct) ?? throw new Validacion("objetivo", "Elige una región");
-            return await ServicioValores.DatosManzana(tx, solicitud.Objetivo, nombre, solicitud.Numero, poligono, region, ct);
-        }
-        if (region != "nueva")
-        {
-            throw new Validacion("region", "Elige existente, ampliar o nueva");
-        }
-        if (solicitud.TipoZona is not ("urbana" or "suburbana" or "rural"))
-        {
-            throw new Validacion("tipo_zona", "Elige urbana, suburbana o rural");
-        }
-        var nombreRegion = string.IsNullOrWhiteSpace(solicitud.NombreRegion) ? null : solicitud.NombreRegion.Trim();
-        if (nombreRegion?.Length > 120)
-        {
-            throw new Validacion("nombre_region", "Escribe un nombre de hasta 120 caracteres");
-        }
-        if (await tx.MotivoNoRegion(null, poligono, ct) is { } motivo)
-        {
-            throw new Validacion("poligono", motivo);
-        }
-        var zona = await tx.ZonaDeRegion(solicitud.Objetivo, ct) ?? throw new Validacion("objetivo", "Elige una región");
-        var datos = new JsonObject
-        {
-            ["numero"] = "001",
-            ["geojson"] = poligono,
-            ["region_nueva"] = new JsonObject { ["zona"] = zona, ["tipo_zona"] = solicitud.TipoZona, ["nombre"] = nombreRegion },
-        };
-        var descripcion = $"Manzana 001 en una región nueva de la zona {zona} ({solicitud.TipoZona})";
-        return (datos, nombreRegion is null ? descripcion : $"{descripcion} «{nombreRegion}»");
     }
 
     public static Task<DetalleOt> Enviar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, CancellationToken ct = default)

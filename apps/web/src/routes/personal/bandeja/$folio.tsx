@@ -1,5 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
+import { useEffect } from 'react'
+import { z } from 'zod'
 import { MapPinned } from 'lucide-react'
 
 import { AvanceCaso } from '@/components/tramites/AvanceCaso'
@@ -39,6 +41,8 @@ import { AL_DIA, expedienteAprobado, observacionesPorEnviar } from '@/lib/tramit
 import { exigirPermiso } from '@/lib/sesion-guardia'
 
 export const Route = createFileRoute('/personal/bandeja/$folio')({
+  // Kat: el aviso «Ya puedes trazar» llega con `trazar` y abre directo el mapa de la orden, si ya se puede trazar.
+  validateSearch: z.object({ trazar: z.boolean().optional().catch(undefined) }),
   beforeLoad: ({ context }) => exigirPermiso(context.sesion, ['tramite:ver:todos']),
   head: ({ params }) => ({ meta: [{ title: `${params.folio} · Backoffice Catastro` }] }),
   component: TramiteBandeja,
@@ -84,6 +88,13 @@ function TramiteBandeja() {
   const reasigna = permisos.includes('caso:reasignar:todos')
   const puedeVerOrden = PERMISOS_ORDENES.some((permiso) => permisos.includes(permiso))
   const t = detalle.data?.data
+  const { trazar } = Route.useSearch()
+  const navegar = Route.useNavigate()
+  const ordenId = t?.orden?.id
+  const porTrazar = !!t?.orden && ['abierta', 'en_trazo'].includes(t.orden.estado)
+  useEffect(() => {
+    if (trazar && puedeVerOrden && ordenId && porTrazar) void navegar({ to: '/personal/ordenes/$id', params: { id: ordenId }, search: { folio }, replace: true })
+  }, [trazar, puedeVerOrden, ordenId, porTrazar, navegar, folio])
   // RF-MOV-10: el alta que abre el Gestor (bien municipal, ejido o institución). No basta con que pida el documento de
   // exento: el Gestor también puede pedirlo aparte en un alta ciudadana, y esa sí lleva cobros.
   const deOficio = !!t?.de_oficio
