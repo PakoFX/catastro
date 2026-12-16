@@ -47,6 +47,7 @@ import { Route as PublicoMisConsultasIndexRouteImport } from './routes/_publico/
 import { Route as PublicoMisConsultasIdRouteImport } from './routes/_publico/mis-consultas/$id'
 import { Route as PublicoMisPrediosAltaRouteImport } from './routes/_publico/mis-predios.alta'
 import { Route as PublicoMisPrediosCambioPropietarioRouteImport } from './routes/_publico/mis-predios.cambio-propietario'
+import { Route as PublicoMisPrediosMovimientoRouteImport } from './routes/_publico/mis-predios.movimiento'
 import { Route as PublicoMisPrediosTramitesRouteImport } from './routes/_publico/mis-predios.tramites'
 import { Route as PublicoMisPrediosVincularRouteImport } from './routes/_publico/mis-predios.vincular'
 import { Route as PublicoMisTramitesIndexRouteImport } from './routes/_publico/mis-tramites/index'
@@ -253,6 +254,12 @@ const PublicoMisPrediosCambioPropietarioRoute =
     path: '/mis-predios/cambio-propietario',
     getParentRoute: () => PublicoRouteRoute,
   } as any)
+const PublicoMisPrediosMovimientoRoute =
+  PublicoMisPrediosMovimientoRouteImport.update({
+    id: '/mis-predios/movimiento',
+    path: '/mis-predios/movimiento',
+    getParentRoute: () => PublicoRouteRoute,
+  } as any)
 const PublicoMisPrediosTramitesRoute =
   PublicoMisPrediosTramitesRouteImport.update({
     id: '/mis-predios/tramites',
@@ -368,6 +375,7 @@ export interface FileRoutesByFullPath {
   '/mis-consultas/$id': typeof PublicoMisConsultasIdRoute
   '/mis-predios/alta': typeof PublicoMisPrediosAltaRoute
   '/mis-predios/cambio-propietario': typeof PublicoMisPrediosCambioPropietarioRoute
+  '/mis-predios/movimiento': typeof PublicoMisPrediosMovimientoRoute
   '/mis-predios/tramites': typeof PublicoMisPrediosTramitesRoute
   '/mis-predios/vincular': typeof PublicoMisPrediosVincularRoute
   '/mis-tramites/$folio': typeof PublicoMisTramitesFolioRoute
@@ -420,6 +428,7 @@ export interface FileRoutesByTo {
   '/mis-consultas/$id': typeof PublicoMisConsultasIdRoute
   '/mis-predios/alta': typeof PublicoMisPrediosAltaRoute
   '/mis-predios/cambio-propietario': typeof PublicoMisPrediosCambioPropietarioRoute
+  '/mis-predios/movimiento': typeof PublicoMisPrediosMovimientoRoute
   '/mis-predios/tramites': typeof PublicoMisPrediosTramitesRoute
   '/mis-predios/vincular': typeof PublicoMisPrediosVincularRoute
   '/mis-tramites/$folio': typeof PublicoMisTramitesFolioRoute
@@ -476,6 +485,7 @@ export interface FileRoutesById {
   '/_publico/mis-consultas/$id': typeof PublicoMisConsultasIdRoute
   '/_publico/mis-predios/alta': typeof PublicoMisPrediosAltaRoute
   '/_publico/mis-predios/cambio-propietario': typeof PublicoMisPrediosCambioPropietarioRoute
+  '/_publico/mis-predios/movimiento': typeof PublicoMisPrediosMovimientoRoute
   '/_publico/mis-predios/tramites': typeof PublicoMisPrediosTramitesRoute
   '/_publico/mis-predios/vincular': typeof PublicoMisPrediosVincularRoute
   '/_publico/mis-tramites/$folio': typeof PublicoMisTramitesFolioRoute
@@ -531,6 +541,7 @@ export interface FileRouteTypes {
     | '/mis-consultas/$id'
     | '/mis-predios/alta'
     | '/mis-predios/cambio-propietario'
+    | '/mis-predios/movimiento'
     | '/mis-predios/tramites'
     | '/mis-predios/vincular'
     | '/mis-tramites/$folio'
@@ -583,6 +594,7 @@ export interface FileRouteTypes {
     | '/mis-consultas/$id'
     | '/mis-predios/alta'
     | '/mis-predios/cambio-propietario'
+    | '/mis-predios/movimiento'
     | '/mis-predios/tramites'
     | '/mis-predios/vincular'
     | '/mis-tramites/$folio'
@@ -638,6 +650,7 @@ export interface FileRouteTypes {
     | '/_publico/mis-consultas/$id'
     | '/_publico/mis-predios/alta'
     | '/_publico/mis-predios/cambio-propietario'
+    | '/_publico/mis-predios/movimiento'
     | '/_publico/mis-predios/tramites'
     | '/_publico/mis-predios/vincular'
     | '/_publico/mis-tramites/$folio'
@@ -930,6 +943,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PublicoMisPrediosCambioPropietarioRouteImport
       parentRoute: typeof PublicoRouteRoute
     }
+    '/_publico/mis-predios/movimiento': {
+      id: '/_publico/mis-predios/movimiento'
+      path: '/mis-predios/movimiento'
+      fullPath: '/mis-predios/movimiento'
+      preLoaderRoute: typeof PublicoMisPrediosMovimientoRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
     '/_publico/mis-predios/tramites': {
       id: '/_publico/mis-predios/tramites'
       path: '/mis-predios/tramites'
@@ -1071,6 +1091,7 @@ interface PublicoRouteRouteChildren {
   PublicoMisConsultasIdRoute: typeof PublicoMisConsultasIdRoute
   PublicoMisPrediosAltaRoute: typeof PublicoMisPrediosAltaRoute
   PublicoMisPrediosCambioPropietarioRoute: typeof PublicoMisPrediosCambioPropietarioRoute
+  PublicoMisPrediosMovimientoRoute: typeof PublicoMisPrediosMovimientoRoute
   PublicoMisPrediosTramitesRoute: typeof PublicoMisPrediosTramitesRoute
   PublicoMisPrediosVincularRoute: typeof PublicoMisPrediosVincularRoute
   PublicoMisTramitesFolioRoute: typeof PublicoMisTramitesFolioRoute
@@ -1103,6 +1124,7 @@ const PublicoRouteRouteChildren: PublicoRouteRouteChildren = {
   PublicoMisPrediosAltaRoute: PublicoMisPrediosAltaRoute,
   PublicoMisPrediosCambioPropietarioRoute:
     PublicoMisPrediosCambioPropietarioRoute,
+  PublicoMisPrediosMovimientoRoute: PublicoMisPrediosMovimientoRoute,
   PublicoMisPrediosTramitesRoute: PublicoMisPrediosTramitesRoute,
   PublicoMisPrediosVincularRoute: PublicoMisPrediosVincularRoute,
   PublicoMisTramitesFolioRoute: PublicoMisTramitesFolioRoute,
