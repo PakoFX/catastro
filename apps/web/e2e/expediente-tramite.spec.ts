@@ -558,3 +558,16 @@ test('#921 · la campana avisa al ciudadano de la visita a su predio, igual que 
   await expect(page).toHaveURL(`/mis-tramites/${FOLIO}`)
   await expect(page.getByRole('button', { name: 'Notificaciones' })).toBeVisible()
 })
+
+test('#921 · vencido, lo que no se envió no se ve pendiente, y se puede pedir de nuevo', async ({ page }) => {
+  const eventos = [...alta.eventos, { de: 'observaciones', a: 'vencido', motivo: 'Venció el plazo', creado_en: '2026-12-30T15:00:00Z', quien: 'Sistema' }]
+  const documento = { id: 1, estado: 'pendiente', mime: 'application/pdf', bytes: 1200, subido_en: '2026-12-09T15:05:00Z' }
+  await simularApi(page, () => ({ ...alta, tipo: 'cedula', estado: 'vencido', eventos, cancelacion: { puede: false, hasta: null, motivo: null },
+    requisitos: [{ ...alta.requisitos[0], documento }, alta.requisitos[1]] }))
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: { ...ciudadano, permisos: [...ciudadano.permisos, 'pago:pagar:propios'] } }))
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  await expect(page.getByText('No se envió', { exact: true })).toBeVisible()
+  await expect(page.getByText('Listo · falta enviar')).toHaveCount(0)
+  await page.getByRole('link', { name: 'Pedirlo de nuevo' }).click()
+  await expect(page).toHaveURL('/servicios/cedula')
+})
