@@ -66,7 +66,8 @@ public sealed partial class Worker(NpgsqlDataSource fuente, IEnumerable<IManejad
     public async Task<bool> UnaVez(CancellationToken ct)
     {
         await using var c = await fuente.OpenConnectionAsync(ct);
-        // El candado dura 5 min: si el proceso muere a medio trabajo, otro lo retoma.
+        // El candado dura 5 min: si el proceso muere a medio trabajo, otro lo retoma. Lo encolado en la misma
+        // transacción tiene la misma hora: el id desempata para que salga en el orden en que se encoló.
         var t = await c.QuerySingleOrDefaultAsync<Tomado>(new CommandDefinition(
             """
             UPDATE auditoria.cola_trabajo
@@ -75,7 +76,7 @@ public sealed partial class Worker(NpgsqlDataSource fuente, IEnumerable<IManejad
                    SELECT trabajo_id FROM auditoria.cola_trabajo
                     WHERE terminado_en IS NULL AND tipo = ANY(@tipos) AND intentos < max_intentos
                       AND ejecutar_en <= now() AND (bloqueado_hasta IS NULL OR bloqueado_hasta < now())
-                    ORDER BY ejecutar_en
+                    ORDER BY ejecutar_en, trabajo_id
                     LIMIT 1 FOR UPDATE SKIP LOCKED)
              RETURNING trabajo_id, tipo, payload::text AS payload, intentos, max_intentos
             """,

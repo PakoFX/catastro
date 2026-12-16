@@ -265,6 +265,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         // Pagado y con expediente aprobado: pasa solo a la firma del Director (§8.1). La cédula no: se queda
         // pagada con el Gestor, que la captura y la envía a firma (BPMN G7). Lo que se traza tampoco (#702): espera
         // pagado hasta que el Gestor envía el trazo.
+        var emitirConstancia = false;
         if (t.Tipo != TipoTramite.Cedula && !Cobro.SeProponen(t.Tipo))
         {
             var siguiente = Siguiente(t);
@@ -278,7 +279,10 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             }
             if (sola)
             {
-                await tx.Encolar(new EmitirDocumento(t.Id), null, ct);
+                // Después del recibo: el recibo manda «Recibimos tu pago» y la constancia «Tu documento está listo»;
+                // encolada antes, el ciudadano recibía primero el de listo. Los segundos de espera dejan que el aviso
+                // del pago (que encola el recibo al emitirse) salga antes que el de la constancia.
+                emitirConstancia = true;
             }
         }
         // RF-COB-01: ya pagado, se abre la orden de trabajo (y corre el plazo de oposición en el cambio de propietario).
@@ -291,8 +295,15 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             }
         }
         await tx.Encolar(new EmitirRecibo(pago), null, ct);
+        if (emitirConstancia)
+        {
+            await tx.Encolar(new EmitirDocumento(t.Id), reloj.Ahora().AddSeconds(EsperaConstancia), ct);
+        }
         return null;
     }
+
+    /// <summary>Segundos que la constancia emitida sola espera al recibo, para que los correos lleguen en orden.</summary>
+    private const int EsperaConstancia = 10;
 
     /// <summary>#1068: las mismas condiciones con que firmaba el Director: predio con clave y sin adeudo de predial.</summary>
     private static async Task<bool> SeEmiteSola(PgTx tx, TramiteId tramite, CancellationToken ct) =>
