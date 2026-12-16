@@ -29,12 +29,12 @@ export function AcuseRecibo({ folio }: { folio: string }) {
   const estado = acuse.data?.data.estado
   const listo = estado === 'listo'
   const vencio = Math.max(acuse.dataUpdatedAt, acuse.errorUpdatedAt) - desde >= ESPERA_MS
-  const tarda = estado === 'preparando' && vencio
+  // Qué salió mal; null mientras todo va bien. La consulta que falla sigue «Preparando…» hasta los 2 minutos.
   const aviso = acuse.isError
     ? (vencio ? 'No se pudo consultar el acuse de recibo.' : null)
     : estado === 'fallido'
       ? 'No se pudo preparar el acuse de recibo.'
-      : tarda ? 'El acuse de recibo está tardando más de lo normal.' : null
+      : estado === 'preparando' && vencio ? 'El acuse de recibo está tardando más de lo normal.' : null
 
   function otraVez() {
     if (estado === 'fallido') {
@@ -45,29 +45,30 @@ export function AcuseRecibo({ folio }: { folio: string }) {
     void acuse.refetch()
   }
 
+  // Cero brincos: el aviso no agrega renglones (empujaría el pago y los recibos); el mismo botón pasa a «Reintentar».
   return (
-    <div className="flex max-w-full flex-col items-start gap-2 self-start">
-      <Button className="h-auto min-h-12 max-w-full whitespace-normal" variant="outline" asChild={listo} disabled={!listo}>
-        {listo ? (
+    <div className="flex max-w-full flex-col items-start self-start">
+      {listo ? (
+        <Button className="h-auto min-h-12 max-w-full whitespace-normal" variant="outline" asChild>
           <a href={`/api/v1/tramites/${encodeURIComponent(folio)}/acuse/pdf`} target="_blank" rel="noreferrer">
             <FileCheck aria-hidden /> Descargar acuse de recibo
             <span className="sr-only"> (PDF, se abre en otra pestaña)</span>
           </a>
-        ) : (
-          <>
-            <FileCheck aria-hidden /> {estado === 'sin_acuse' ? 'Sin acuse de recibo' : 'Preparando acuse de recibo…'}
-          </>
-        )}
-      </Button>
-      {aviso && (
-        <div role="alert" className="flex flex-wrap items-center gap-2 text-sd text-muted-foreground">
-          <span className={tarda ? undefined : 'text-destructive'}>{aviso}</span>
-          <Button variant="link" className="h-auto p-0" disabled={reintentar.isPending || acuse.isFetching} onClick={otraVez}>
-            <RotateCw aria-hidden /> {reintentar.isPending ? 'Reintentando…' : 'Reintentar'}
-          </Button>
-        </div>
+        </Button>
+      ) : aviso ? (
+        <Button className="h-auto min-h-12 max-w-full whitespace-normal" variant="outline" title={aviso}
+          disabled={reintentar.isPending || acuse.isFetching} onClick={otraVez}>
+          <RotateCw aria-hidden /> {reintentar.isPending ? 'Reintentando acuse de recibo…' : 'Reintentar acuse de recibo'}
+          <span className="sr-only"> ({aviso})</span>
+        </Button>
+      ) : (
+        <Button className="h-auto min-h-12 max-w-full whitespace-normal" variant="outline" disabled>
+          <FileCheck aria-hidden /> {estado === 'sin_acuse' ? 'Sin acuse de recibo' : 'Preparando acuse de recibo…'}
+        </Button>
       )}
-      {reintentar.isError && <p role="alert" className="text-sd text-destructive">No se pudo pedir otro intento. Intenta de nuevo.</p>}
+      <p role="status" className="sr-only">
+        {reintentar.isError ? 'No se pudo pedir otro intento. Intenta de nuevo.' : (aviso ?? '')}
+      </p>
     </div>
   )
 }
