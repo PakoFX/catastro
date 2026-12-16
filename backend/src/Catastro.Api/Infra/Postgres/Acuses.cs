@@ -9,6 +9,23 @@ public sealed partial class PgTx : IRepoAcuses
 {
     private sealed record FilaAcuse(string Folio, Guid UuidPublico, string PdfStorageKey);
 
+    private sealed record FilaTrabajoAcuse(bool Terminado, bool ConError);
+
+    public async Task<TrabajoAcuse?> TrabajoAcuse(TramiteId tramite, CancellationToken ct = default)
+    {
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaTrabajoAcuse>(Cmd(
+            """
+            SELECT terminado_en IS NOT NULL AS terminado, ultimo_error IS NOT NULL OR intentos >= max_intentos AS con_error
+              FROM auditoria.cola_trabajo
+             WHERE tipo = 'emitir_acuse' AND (payload->>'tramite_id')::bigint = @id
+             ORDER BY trabajo_id DESC
+             LIMIT 1
+            """,
+            new { id = tramite.Valor },
+            ct));
+        return f is null ? null : new TrabajoAcuse(f.Terminado, f.ConError);
+    }
+
     public async Task<AcuseTramite?> AcuseDelTramite(TramiteId tramite, CancellationToken ct = default)
     {
         var a = await Conexion.QuerySingleOrDefaultAsync<FilaAcuse>(Cmd(

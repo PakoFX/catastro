@@ -7998,6 +7998,110 @@
         }
       }
     },
+    "/api/v1/tramites/{folio}/acuse": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "#1140: en qué va el acuse de recibo: listo, preparando, fallido o sin_acuse (trámites anteriores al acuse).",
+        "operationId": "estado_acuse",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcuseEstado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sin trámite",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/acuse/reintentar": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "#1140: si el acuse falló, pide otro intento; en otro estado no hace nada. Devuelve el estado.",
+        "operationId": "reintentar_acuse",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcuseEstado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sin trámite",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tramites/{folio}/acuse/pdf": {
       "get": {
         "tags": [
@@ -23263,6 +23367,24 @@
             "type": "integer",
             "description": "Cuántos bimestres se pagan, empezando por el más viejo.",
             "format": "int32"
+          }
+        }
+      },
+      "AcuseEstado": {
+        "required": [
+          "estado"
+        ],
+        "type": "object",
+        "properties": {
+          "estado": {
+            "enum": [
+              "listo",
+              "preparando",
+              "fallido",
+              "sin_acuse"
+            ],
+            "type": "string",
+            "description": "`fallido` se puede reintentar; `sin_acuse`, trámite anterior al acuse de recibo (#864)."
           }
         }
       },

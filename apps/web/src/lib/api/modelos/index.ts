@@ -11,6 +11,7 @@ export * from './abrirConsultaBody.zod';
 export * from './accesoSospechoso.zod';
 export * from './aceptarConstanciaBody.zod';
 export * from './actividadDeCuenta.zod';
+export * from './acuseEstado.zod';
 export * from './adeudoPredial.zod';
 export * from './agregarDiaBody.zod';
 export * from './altaDeclarada.zod';
