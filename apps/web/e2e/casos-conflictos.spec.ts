@@ -317,3 +317,28 @@ test('#1093 · el Director ve en la campana los trámites que esperan su firma',
   await lista.getByRole('link', { name: new RegExp(`Por firmar · ${FOLIO}`) }).click()
   await expect(page).toHaveURL(`/personal/bandeja/${FOLIO}`)
 })
+
+// #1122: aprobar pide confirmación; el foco queda en «Aprobar» y Enter confirma, para revisar varios seguidos.
+test('#1122 · aprobar un documento se confirma y Enter aprueba', async ({ page }) => {
+  const { s, detalle } = await preparar(page, gestor)
+  let revisiones = 0
+  await page.route(`${TRAMITE}/documentos/9/revision`, (r) => {
+    revisiones += 1
+    s.documento = 'aprobado_manual'
+    return r.fulfill({ json: detalle() })
+  })
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await page.getByRole('button', { name: 'Aprobar Predial' }).click()
+  const dialogo = page.getByRole('dialog', { name: '¿Aprobar «Predial»?' })
+  await expect(dialogo).toContainText('El solicitante verá que ya está aprobado.')
+  expect(revisiones).toBe(0)
+  // Cancelar no aprueba.
+  await dialogo.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(dialogo).toHaveCount(0)
+  expect(revisiones).toBe(0)
+  await page.getByRole('button', { name: 'Aprobar Predial' }).click()
+  await expect(dialogo.getByRole('button', { name: 'Aprobar' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Predial: aprobado')).toBeVisible()
+  expect(revisiones).toBe(1)
+})
