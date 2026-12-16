@@ -771,9 +771,13 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(clave, Texto(tr, "clave"));
     }
 
-    /// <summary>#700: en la cartografía los vecinos quedan a unos centímetros; la fusión cierra ese hueco y no más.</summary>
-    [Fact]
-    public async Task Rf_Mov_03_LaFusionCierraElHuecoEntreVecinos()
+    /// <summary>#700: la fusión cierra separaciones de hasta un metro entre vecinos.</summary>
+    [Theory]
+    [InlineData(0.03)]
+    [InlineData(0.15)]
+    [InlineData(0.6)]
+    [InlineData(1.0)]
+    public async Task Rf_Mov_03_LaFusionCierraElHuecoEntreVecinos(double separacion)
     {
         var (cc, _, ciu) = await Con(api, Rol.Ciudadano);
         var (ven, _, _) = await Con(api, Rol.Gestor);
@@ -781,8 +785,8 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (manzana, mx, my) = await Manzana();
         var (cx, cy) = (mx + 25, my + 25);
         var (_, a) = await PredioEn(manzana, ciu, cx - 10, cy - 5, cx, cy + 5);
-        var (_, b) = await PredioEn(manzana, ciu, cx + 0.03, cy - 5, cx + 10, cy + 5);
-        var (cId, c) = await PredioEn(manzana, ciu, cx + 10.15, cy - 5, cx + 20, cy + 5); // a 15 cm: ya no colinda
+        var (_, b) = await PredioEn(manzana, ciu, cx + separacion, cy - 5, cx + 10, cy + 5);
+        var (cId, c) = await PredioEn(manzana, ciu, cx + 11.2, cy - 5, cx + 20, cy + 5); // a 1.2 m de b
         Task<(HttpStatusCode, JsonElement)> Fusionar(params Guid[] predios) =>
             Pedir(cc, "POST", "/api/v1/tramites/movimiento", new { tipo = "fusion", predios });
 
@@ -807,6 +811,13 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (_, d) = await Pedir(ven, "GET", Ruta(""));
         Assert.True(d.GetProperty("lotes").GetArrayLength() == 1, d.ToString());
         Assert.True(d.GetProperty("validacion").GetProperty("valida").GetBoolean(), d.ToString());
+        Assert.Equal(200m, decimal.Parse(Texto(d.GetProperty("validacion"), "referencia_m2"), CultureInfo.InvariantCulture));
+        Assert.True(await Escalar<bool>(
+            """
+            SELECT ST_Covers(lotes[1], ST_Transform(ST_SetSRID(ST_MakePoint(@x, @cy), 32615), 4326))
+              FROM tramites.ot_predio WHERE ot_id = @id AND rol = 'resultado'
+            """,
+            new { id, x = cx + separacion / 2, cy }));
         (e, d) = await Pedir(ven, "PUT", Ruta("/trazo"), new { poligonos = d.GetProperty("lotes") });
         Assert.True(e == HttpStatusCode.OK, d.ToString());
         (e, d) = await Pedir(ven, "POST", Ruta("/enviar"));
@@ -829,6 +840,34 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(area, await Escalar<double>("SELECT superficie_m2::float8 FROM cartografia.predio p JOIN tramites.ot_predio x USING (predio_id) WHERE x.ot_id = @id AND p.estado = 'activo'", new { id })); // #702
         Assert.Equal(200.0, area, 0.5); // los 20 m de frente; el trazo viaja redondeado a 1 cm
         Assert.Equal("activo", await Escalar<string>("SELECT estado::text FROM cartografia.predio WHERE predio_id = @cId", new { cId }));
+    }
+
+    [Fact]
+    public async Task Rf_Mov_03_LaFusionRespetaLaMuescaDeLaCalle()
+    {
+        var (_, _, ciu) = await Con(api, Rol.Ciudadano);
+        var (manzana, mx, my) = await Manzana();
+        var (cx, cy) = (mx + 25, my + 25);
+        // La calle entra por el norte hasta la mitad del hueco de 60 cm.
+        await Escenario.Sql(
+            """
+            UPDATE cartografia.manzana
+               SET geom = ST_Multi(ST_Difference(geom, ST_Transform(
+                   ST_MakeEnvelope(@cx + 0.1, @cy, @cx + 0.5, @cy + 26, 32615), 4326)))
+             WHERE manzana_id = @manzana
+            """,
+            new { manzana, cx, cy });
+        var (a, _) = await PredioEn(manzana, ciu, cx - 10, cy - 5, cx, cy + 5);
+        var (b, _) = await PredioEn(manzana, ciu, cx + 0.6, cy - 5, cx + 10, cy + 5);
+        Assert.True(await Escalar<bool>(
+            """
+            WITH u AS (SELECT ST_Transform(cartografia.union_predios(ARRAY[@a, @b]), 32615) AS g)
+            SELECT ST_NumGeometries(g) = 1
+               AND ST_Covers(g, ST_SetSRID(ST_MakePoint(@cx + 0.3, @cy - 2), 32615))
+               AND NOT ST_Covers(g, ST_SetSRID(ST_MakePoint(@cx + 0.3, @cy + 2), 32615))
+              FROM u
+            """,
+            new { a, b, cx, cy }));
     }
 
     /// <summary>RF-MOV-03/04, RF-EDI-05 (movimientos.rs): fusión de dos predios y subdivisión del resultado.</summary>
