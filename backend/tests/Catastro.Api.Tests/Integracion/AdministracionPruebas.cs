@@ -760,7 +760,7 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         {
             ("POST", $"/api/v1/usuarios/{id}/bloquear", new { motivo = "Prueba de bloqueo" }), ("POST", $"/api/v1/usuarios/{id}/desbloquear", null),
             ("POST", $"/api/v1/usuarios/{id}/invitacion", null),
-            ("DELETE", $"/api/v1/usuarios/{id}/totp", null), ("DELETE", $"/api/v1/usuarios/{id}/efirma", null), ("DELETE", "/api/v1/roles/GES_X", null),
+            ("DELETE", $"/api/v1/usuarios/{id}/totp", null), ("DELETE", "/api/v1/roles/GES_X", null),
         })
         {
             var (e, p) = await Pedir(metodo, ruta, c, cuerpo);

@@ -176,7 +176,7 @@ const SECCIONES: { titulo: string; preguntas: { pregunta: string; respuesta: Rea
         respuesta: (
           <p>
             Firmar, autorizar, cambiar un rol o cancelar un recibo piden un segundo factor de los últimos 30 minutos. Da tu
-            código de la aplicación autenticadora (o tu e.firma) y repite la operación.
+            código de la aplicación autenticadora y repite la operación.
           </p>
         ),
       },

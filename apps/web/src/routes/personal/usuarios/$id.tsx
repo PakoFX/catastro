@@ -25,7 +25,6 @@ import {
   useDesbloquear,
   useEditarUsuario,
   useGenerarLlaveFirma,
-  useReiniciarEfirma,
   useReactivarUsuario,
   useReiniciarTotp,
   useReenviarInvitacion,
@@ -63,7 +62,6 @@ function DetalleUsuario() {
   const darDeBaja = useDarDeBaja()
   const reactivar = useReactivarUsuario()
   const reiniciarTotp = useReiniciarTotp()
-  const reiniciarEfirma = useReiniciarEfirma()
   const generarLlave = useGenerarLlaveFirma()
   const cerrarSesiones = useCerrarSesionesUsuario()
   const reenviar = useReenviarInvitacion()
@@ -115,7 +113,6 @@ function DetalleUsuario() {
         <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
           <Dato t="Rol">{u.rol.nombre}</Dato>
           <Dato t="Segundo factor (TOTP)">{u.tiene_totp ? 'Activo' : 'Sin activar'}</Dato>
-          <Dato t="e.firma">{u.tiene_efirma ? 'Registrada' : 'Sin registrar'}</Dato>
           {d.tiene_llave_firma != null && <Dato t="Llave de firma">{d.tiene_llave_firma ? 'Vigente' : 'Sin generar'}</Dato>}
           <Dato t="Correo verificado">{d.correo_verificado ? 'Sí' : 'No'}</Dato>
           {d.celular && <Dato t="Celular">{formatoCelular(d.celular)} · {d.celular_verificado ? 'verificado' : 'sin verificar'}</Dato>}
@@ -223,15 +220,6 @@ function DetalleUsuario() {
                 descripcion="Se cierran sus sesiones; la próxima vez que entre dará de alta su app autenticadora de nuevo."
                 confirmar="Reiniciar"
                 accion={() => reiniciarTotp.mutateAsync({ id }).then(conAviso('Segundo factor TOTP reiniciado'))}
-              />
-            )}
-            {u.tiene_efirma && (
-              <DialogoMotivo
-                disparador={<Button variant="outline">Reiniciar e.firma</Button>}
-                titulo="Reiniciar la e.firma"
-                descripcion="Se elimina el certificado registrado y se cierran sus sesiones; la persona deberá confirmarla de nuevo al entrar."
-                confirmar="Reiniciar"
-                accion={() => reiniciarEfirma.mutateAsync({ id }).then(conAviso('e.firma reiniciada'))}
               />
             )}
             {/* #703: sin llave, el Director no puede firmar. */}

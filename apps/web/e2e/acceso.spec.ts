@@ -234,7 +234,7 @@ for (const ruta of ['/ingreso', '/registro', '/recuperar', '/restablecer', '/ver
     await page.setViewportSize({ width: movil ? 360 : 1280, height: 800 })
     await page.emulateMedia({ colorScheme: movil ? 'dark' : 'light', reducedMotion: 'reduce' })
     await page.route('**/api/v1/sesiones/actual', (peticion) => ruta === '/segundo-factor'
-      ? peticion.fulfill({ json: { rol: 'GES', elevada: false, segundo_factor: false, tiene_efirma: true, permisos: [], codigos_recuperacion: 10 } })
+      ? peticion.fulfill({ json: { rol: 'GES', elevada: false, segundo_factor: false, permisos: [], codigos_recuperacion: 10 } })
       : peticion.fulfill({ status: 401 }))
     await page.route('**/api/v1/cuentas/verificar-correo', (peticion) => peticion.fulfill({
       status: 422,
