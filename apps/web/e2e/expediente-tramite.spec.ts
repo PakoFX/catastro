@@ -460,3 +460,48 @@ test('#993 · RF-CAS-02 · en observaciones lo corregido no se envía solo: se c
   await expect(page.getByText(`Trámite ${FOLIO} enviado a revisión`)).toBeVisible()
   await expect(enviar).toHaveCount(0)
 })
+
+// #1117: lo leído del ciudadano viene de la base: «Sin leer» arriba, «Leídas» abajo, se marca y desmarca sin abrirlo.
+test('#1117 · la campana del ciudadano separa lo leído y lo marca sin abrirlo', async ({ page }) => {
+  const OTRO = 'CAT-2026-000778'
+  const estados: Record<string, string> = { [FOLIO]: 'observaciones', [OTRO]: 'por_pagar' }
+  let leidos = [{ folio: FOLIO, estado: 'observaciones' }]
+  let todas: unknown = null
+  await simularApi(page, () => alta)
+  await page.route('**/api/v1/tramites/mios?**', (r) => {
+    const estado = new URL(r.request().url()).searchParams.get('estado')
+    const elementos = Object.entries(estados).filter(([, e]) => e === estado).map(([folio, e]) => ({ ...alta, folio, estado: e }))
+    return r.fulfill({ json: { elementos, total: elementos.length } })
+  })
+  await page.route('**/api/v1/avisos/leidos', (r) => {
+    if (r.request().method() === 'GET') return r.fulfill({ json: leidos })
+    todas = r.request().postDataJSON()
+    leidos = Object.entries(estados).map(([folio, estado]) => ({ folio, estado }))
+    return r.fulfill({ status: 204 })
+  })
+  await page.route('**/api/v1/tramites/*/avisos/leido', (r) => {
+    const folio = new URL(r.request().url()).pathname.split('/')[4]
+    leidos = leidos.filter((l) => l.folio !== folio)
+    if (r.request().method() === 'POST') leidos.push({ folio, estado: estados[folio] })
+    return r.fulfill({ status: 204 })
+  })
+  await page.goto('/mis-tramites')
+  await page.getByRole('button', { name: 'Notificaciones, hay trámites que necesitan tu atención' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Notificaciones' })
+  const sinLeer = dialogo.getByRole('region', { name: /^Sin leer/ })
+  const leidas = dialogo.getByRole('region', { name: /^Leídas/ })
+  await expect(sinLeer.getByRole('link')).toHaveText([new RegExp(`Ya puedes pagar · ${OTRO}`)])
+  await expect(leidas.getByRole('link')).toHaveText([new RegExp(`Hay observaciones · ${FOLIO}`)])
+
+  await sinLeer.getByRole('button', { name: `Marcar ${OTRO} como leída` }).click()
+  await expect(sinLeer).toHaveCount(0)
+  await expect(leidas.getByRole('link')).toHaveCount(2)
+  await expect(page.getByRole('button', { name: 'Notificaciones', exact: true })).toBeVisible()
+
+  await leidas.getByRole('button', { name: `Marcar ${FOLIO} como no leída` }).click()
+  await expect(sinLeer.getByRole('link')).toHaveText([new RegExp(`Hay observaciones · ${FOLIO}`)])
+
+  await dialogo.getByRole('button', { name: 'Marcar todas como leídas' }).click()
+  await expect(sinLeer).toHaveCount(0)
+  expect(todas).toEqual({ folios: [FOLIO] })
+})

@@ -336,9 +336,10 @@ test('#1120 · la campana ordena del aviso más reciente al más viejo', async (
   await page.getByRole('button', { name: /^Notificaciones, / }).click()
   const lista = page.getByRole('dialog', { name: 'Notificaciones' })
   const folios = () => lista.getByRole('link').evaluateAll((ls) => ls.map((l) => /CAT-\d{4}-\d{6}/.exec(l.textContent ?? '')?.[0]))
-  await expect.poll(folios).toEqual(['CAT-2026-000047', 'CAT-2026-000030', 'CAT-2026-000031', 'CAT-2026-000032'])
+  // #1117: primero «Sin leer» y luego «Leídas»; en cada grupo, del más reciente al más viejo.
+  await expect.poll(folios).toEqual(['CAT-2026-000047', 'CAT-2026-000030', 'CAT-2026-000032', 'CAT-2026-000031'])
   await lista.getByRole('button', { name: /^Trámites \(/ }).click()
-  await expect.poll(folios).toEqual(['CAT-2026-000047', 'CAT-2026-000031', 'CAT-2026-000032'])
+  await expect.poll(folios).toEqual(['CAT-2026-000047', 'CAT-2026-000032', 'CAT-2026-000031'])
 })
 
 // #1122: aprobar pide confirmación; el foco queda en «Aprobar» y Enter confirma, para revisar varios seguidos.
@@ -364,4 +365,47 @@ test('#1122 · aprobar un documento se confirma y Enter aprueba', async ({ page 
   await page.keyboard.press('Enter')
   await expect(page.getByText('Predial: aprobado')).toBeVisible()
   expect(revisiones).toBe(1)
+})
+
+// #1117: la campana del personal separa «Sin leer» y «Leídas»; cada aviso se marca o desmarca sin abrirlo.
+test('#1117 · el Gestor marca avisos como leídos o no leídos sin abrirlos', async ({ page }) => {
+  await preparar(page, gestor)
+  await page.route('**/api/v1/panel/resumen', (r) => r.fulfill({ json: {} }))
+  await page.route('**/api/v1/tramites?**', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+  const leidos = new Set(['CAT-2026-000917'])
+  let todas: unknown = null
+  await page.route('**/api/v1/casos/avisos', (r) => r.fulfill({ json: [
+    { folio: 'CAT-2026-000916', tipo: 'no_adeudo', recibido: false, por: null, lleva: null, motivo: null, nuevo: true, creado_en: '2026-12-12T15:00:00Z' },
+    { folio: 'CAT-2026-000917', tipo: 'cedula', recibido: false, por: null, lleva: null, motivo: null, nuevo: true, creado_en: '2026-12-12T14:00:00Z' },
+  ].map((a) => ({ ...a, leido: leidos.has(a.folio) })) }))
+  await page.route('**/api/v1/tramites/*/avisos/leido', (r) => {
+    const folio = new URL(r.request().url()).pathname.split('/')[4]
+    if (r.request().method() === 'POST') leidos.add(folio)
+    else leidos.delete(folio)
+    return r.fulfill({ status: 204 })
+  })
+  await page.route('**/api/v1/avisos/leidos', (r) => {
+    todas = r.request().postDataJSON()
+    leidos.add('CAT-2026-000916').add('CAT-2026-000917')
+    return r.fulfill({ status: 204 })
+  })
+  await page.goto('/personal')
+  await page.getByRole('button', { name: /Notificaciones, hay trámites nuevos, 1 sin leer/ }).click()
+  const lista = page.getByRole('dialog', { name: 'Notificaciones' })
+  const sinLeer = lista.getByRole('region', { name: /^Sin leer/ })
+  const leidas = lista.getByRole('region', { name: /^Leídas/ })
+  await expect(sinLeer.getByRole('link')).toHaveText([/CAT-2026-000916/])
+  await expect(leidas.getByRole('link')).toHaveText([/CAT-2026-000917/])
+
+  await leidas.getByRole('button', { name: 'Marcar CAT-2026-000917 como no leída' }).click()
+  await expect(sinLeer.getByRole('link')).toHaveText([/CAT-2026-000916/, /CAT-2026-000917/])
+  await expect(leidas).toHaveCount(0)
+
+  await sinLeer.getByRole('button', { name: 'Marcar CAT-2026-000916 como leída' }).click()
+  await expect(leidas.getByRole('link')).toHaveText([/CAT-2026-000916/])
+
+  await lista.getByRole('button', { name: 'Marcar todas como leídas' }).click()
+  await expect(sinLeer).toHaveCount(0)
+  expect(todas).toEqual({ folios: ['CAT-2026-000917'] })
+  await expect(page.getByRole('button', { name: 'Notificaciones', exact: true })).toBeVisible()
 })
