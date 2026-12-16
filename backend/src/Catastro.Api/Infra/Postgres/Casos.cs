@@ -161,7 +161,8 @@ public sealed partial class PgTx : IRepoDevolucion
                     SELECT * FROM cobros
                     UNION ALL
                     SELECT * FROM oposiciones) a
-            ORDER BY leido, documentos_corregidos DESC, urgente DESC, nuevo DESC, creado_en DESC, folio
+            -- #1120: del más reciente al más viejo (el urgente cuenta como de hoy); lo leído no cambia el orden.
+            ORDER BY CASE WHEN a.urgente AND a.evento IS NULL THEN date_trunc('day', now()) ELSE a.creado_en END DESC, a.folio DESC
             """,
             new { yo = yo.Valor, con_plazo = Prioridades.ConPlazoLegal.Select(x => x.Texto()).ToArray(), urgente = Prioridades.UrgenteConDiasRestantes }, ct)))
             .Select(f => new AvisoCaso(f.Folio, EnumBd.Parse<TipoTramite>(f.Tipo), f.Recibido, f.Por, f.Lleva, f.Motivo, Utc(f.CreadoEn), f.DocumentosCorregidos, f.Nuevo, f.SoltarRechazado, f.Urgente, f.Leido, f.Evento))];
@@ -179,7 +180,7 @@ public sealed partial class PgTx : IRepoDevolucion
 
     private sealed record FilaCasoPorAutorizar(string Folio, string Tipo, string? Gestor, DateTime LlegoEn, bool Leido);
 
-    /// <summary>#1093: los trámites en «por autorizar», del que más espera al más nuevo; los no leídos primero.</summary>
+    /// <summary>#1093: los trámites en «por autorizar», del más reciente al más viejo (#1120).</summary>
     public async Task<IReadOnlyList<CasoPorAutorizar>> CasosPorAutorizar(UsuarioId yo, CancellationToken ct = default) =>
         [.. (await Conexion.QueryAsync<FilaCasoPorAutorizar>(Cmd(
             $"""
@@ -192,7 +193,7 @@ public sealed partial class PgTx : IRepoDevolucion
               LEFT JOIN seguridad.usuario u ON u.usuario_id = t.asignado_a
               LEFT JOIN padron.persona pg ON pg.persona_id = u.persona_id
              WHERE t.estado = 'por_autorizar'
-             ORDER BY leido, llego.en, t.folio
+             ORDER BY llego.en DESC, t.folio DESC
              LIMIT 50
             """,
             new { yo = yo.Valor },
@@ -201,7 +202,7 @@ public sealed partial class PgTx : IRepoDevolucion
 
     private sealed record FilaCobroPorAutorizar(string Folio, string Tipo, string? Gestor, decimal Monto, DateTime PropuestoEn, bool Leido);
 
-    /// <summary>#1037: las propuestas de cobro que esperan al Director, de la más antigua a la más nueva.</summary>
+    /// <summary>#1037: las propuestas de cobro que esperan al Director, de la más reciente a la más vieja (#1120).</summary>
     public async Task<IReadOnlyList<CobroPorAutorizar>> CobrosPorAutorizar(UsuarioId yo, CancellationToken ct = default) =>
         [.. (await Conexion.QueryAsync<FilaCobroPorAutorizar>(Cmd(
             $"""
@@ -213,7 +214,7 @@ public sealed partial class PgTx : IRepoDevolucion
               LEFT JOIN seguridad.usuario u ON u.usuario_id = o.propuesta_por
               LEFT JOIN padron.persona pp ON pp.persona_id = u.persona_id
              WHERE o.estado = 'por_autorizar'
-             ORDER BY leido, o.creado_en, t.folio
+             ORDER BY o.creado_en DESC, t.folio DESC
              LIMIT 50
             """,
             new { yo = yo.Valor },

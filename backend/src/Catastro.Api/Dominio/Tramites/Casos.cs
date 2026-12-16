@@ -157,7 +157,7 @@ public sealed class CasosModulo : IModulo
             .WithSummary("RF-CAS-06 (#926): el Director aprueba (y elige otro Gestor o deja que elija el sistema) o rechaza con motivo la solicitud de soltar el caso. Permiso `caso:reasignar:todos`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         api.MapGet("/casos/por-autorizar", PorAutorizar).WithName("casos_por_autorizar").WithTags("tramites")
-            .WithSummary("#1093: trámites que esperan la firma del Director, del que más espera al más nuevo, con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`.")
+            .WithSummary("#1093: trámites que esperan la firma del Director, del más reciente al más viejo, con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`.")
             .ProducesProblem(401).ProducesProblem(403);
         api.MapGet("/casos/cobros-por-autorizar", CobrosPorAutorizar).WithName("cobros_por_autorizar").WithTags("tramites")
             .WithSummary("#1037: propuestas de cobro que esperan al Director, con quién las propuso y si ya abrió el trámite. Permiso `cobro:autorizar:todos`.")
