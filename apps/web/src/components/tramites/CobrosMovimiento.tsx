@@ -17,7 +17,7 @@ import { interpretarError } from '@/lib/api/cliente'
 import { getCobrosTramiteQueryKey, getCobrosTramiteQueryOptions, useDecidirCobros, useProponerCobros } from '@/lib/api/endpoints/pagos/pagos'
 import type { CobrosTramiteOutput } from '@/lib/api/modelos'
 import { SolicitudCobros, solicitudCobrosRenglonesItemCantidadMax } from '@/lib/api/modelos/solicitudCobros.zod'
-import { errorCantidad } from '@/lib/cobros'
+import { errorCantidad, leerImporte } from '@/lib/cobros'
 import { formatoPesos } from '@/lib/formato'
 import { MOTIVOS_DEVOLVER_COBROS, MOTIVOS_RECHAZO_TRAMITE } from '@/lib/motivos-sugeridos'
 
@@ -53,6 +53,8 @@ export function CobrosMovimiento({ folio, propone, autoriza, onCambio }: { folio
   const proponer = useProponerCobros()
   const decidir = useDecidirCobros()
   const [cantidades, setCantidades] = useState<Record<number, number | undefined>>({})
+  // #1119: lo que no se cobra por bloque se propone con el importe que escribe el Gestor.
+  const [importes, setImportes] = useState<Record<number, string>>({})
   const [confirmando, setConfirmando] = useState(false)
   const [error, setError] = useState('')
   const c = consulta.data?.data
@@ -87,24 +89,35 @@ export function CobrosMovimiento({ folio, propone, autoriza, onCambio }: { folio
   if (!c) return <Skeleton className="h-40 w-full" />
   const p = c.propuesta
   const sugerencia = c.sugerencia
-  const renglones = c.tarifas.flatMap(({ tarifa_id }) => {
+  const leidos = c.tarifas.map((t) => (t.por_unidad ? {} : leerImporte(importes[t.tarifa_id] ?? '')))
+  const renglones = c.tarifas.flatMap(({ tarifa_id, por_unidad }, indice): { tarifa_id: number; cantidad?: number; importe?: string }[] => {
+    if (!por_unidad) {
+      const importe = leidos[indice]?.importe
+      return importe ? [{ tarifa_id, importe }] : []
+    }
     const cantidad = cantidades[tarifa_id]
     return cantidad ? [{ tarifa_id, cantidad }] : []
   })
   const solicitud = SolicitudCobros.safeParse({ renglones })
-  const subtotales = c.tarifas.map((tarifa) => {
+  const subtotales = c.tarifas.map((tarifa, indice) => {
+    if (!tarifa.por_unidad) {
+      const { importe, error: fallo } = leidos[indice] ?? {}
+      return fallo ? null : importe ? montoEnCentavos.parse(importe) : 0n
+    }
     const cantidad = cantidades[tarifa.tarifa_id] ?? 0
     const monto = montoEnCentavos.safeParse(tarifa.monto)
     return cantidad === 0 ? 0n : monto.success && Number.isSafeInteger(cantidad) && cantidad > 0 ? monto.data * BigInt(cantidad) : null
   })
+  // «Sugerir precio»: lo que calcula el sistema (en el alta, por la superficie declarada); el Gestor lo puede cambiar.
+  const precioSugerido = (t: (typeof c.tarifas)[number]) => sugerencia?.renglones.find((r) => r.tarifa_id === t.tarifa_id)?.importe ?? t.monto
   const total = subtotales.reduce<bigint | null>((suma, subtotal) =>
     suma === null || subtotal === null ? null : suma + subtotal, 0n)
   const totalVisible = total === null ? 'No disponible' : pesosDeCentavos(total)
-  const errores = c.tarifas.map((t) => errorCantidad(cantidades[t.tarifa_id], solicitudCobrosRenglonesItemCantidadMax))
+  const errores = c.tarifas.map((t, indice) => (t.por_unidad ? errorCantidad(cantidades[t.tarifa_id], solicitudCobrosRenglonesItemCantidadMax) : leidos[indice]?.error))
   const permiteEnviar = solicitud.success && renglones.length > 0 && total !== null && !proponer.isPending
   // #1042: el botón desactivado dice por qué.
-  const motivoBloqueo = errores.some(Boolean) ? 'Corrige las cantidades marcadas.'
-    : renglones.length === 0 ? 'Escribe la cantidad de al menos un concepto.' : undefined
+  const motivoBloqueo = errores.some(Boolean) ? 'Corrige lo marcado en rojo.'
+    : renglones.length === 0 ? 'Escribe el importe (o la cantidad) de al menos un concepto.' : undefined
   const devuelto = propone && c.listo && p?.estado === 'cancelada' ? p.observaciones : undefined
   return (
     <Panel titulo="Cobros">
@@ -169,41 +182,59 @@ export function CobrosMovimiento({ folio, propone, autoriza, onCambio }: { folio
             <SugerenciaCobrosAlta
               sugerencia={sugerencia}
               tarifas={c.tarifas}
-              onUsar={() => setCantidades(Object.fromEntries(sugerencia.renglones.map((r) => [r.tarifa_id, r.cantidad])))}
+              onUsar={() => {
+                const porUnidad = (id: number) => c.tarifas.find((t) => t.tarifa_id === id)?.por_unidad ?? false
+                setCantidades(Object.fromEntries(sugerencia.renglones.filter((r) => porUnidad(r.tarifa_id)).map((r) => [r.tarifa_id, r.cantidad])))
+                setImportes(Object.fromEntries(sugerencia.renglones.filter((r) => !porUnidad(r.tarifa_id)).map((r) => [r.tarifa_id, r.importe])))
+              }}
             />
           )}
           {c.tarifas.map((t, indice) => {
             const subtotal = subtotales[indice]
             const fallo = errores[indice]
             return (
-              <div key={t.tarifa_id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_6rem] items-end gap-x-3 gap-y-2 rounded-md border border-border p-3">
-                <div className="min-w-0">
+              <div key={t.tarifa_id} className="grid min-w-0 gap-x-4 gap-y-2 rounded-md border border-border p-3 sm:grid-cols-[minmax(0,1fr)_13rem]">
+                <div className="min-w-0 self-center">
                   <p id={`concepto-${t.tarifa_id}`} className="text-sd font-semibold">{t.concepto}</p>
-                  <p className="text-sd text-muted-foreground">{formatoPesos(t.monto)} por unidad</p>
+                  <p className="text-sd text-muted-foreground">
+                    {t.por_unidad ? `${formatoPesos(t.monto)} por bloque` : `Tarifa de referencia: ${formatoPesos(t.monto)}`}
+                  </p>
                 </div>
-                <div className="grid gap-1">
-                  <Label id={`cantidad-${t.tarifa_id}`} htmlFor={`cobro-${t.tarifa_id}`}>Cantidad</Label>
+                <div className="grid content-start gap-1">
+                  <div className="flex items-end justify-between gap-2">
+                    <Label id={`etiqueta-${t.tarifa_id}`} htmlFor={`cobro-${t.tarifa_id}`}>{t.por_unidad ? 'Cantidad de bloques' : 'Importe (MXN)'}</Label>
+                    {!t.por_unidad && (
+                      <Button type="button" variant="link" className="h-auto p-0 text-sd" aria-describedby={`concepto-${t.tarifa_id}`}
+                        onClick={() => setImportes((actuales) => ({ ...actuales, [t.tarifa_id]: precioSugerido(t) }))}>
+                        Sugerir precio
+                      </Button>
+                    )}
+                  </div>
                   <Input
                     id={`cobro-${t.tarifa_id}`}
-                    aria-labelledby={`cantidad-${t.tarifa_id} concepto-${t.tarifa_id}`}
+                    aria-labelledby={`etiqueta-${t.tarifa_id} concepto-${t.tarifa_id}`}
                     aria-invalid={fallo ? true : undefined}
                     aria-describedby={fallo ? `error-cobro-${t.tarifa_id}` : undefined}
-                    type="number"
-                    min={0}
-                    max={solicitudCobrosRenglonesItemCantidadMax}
-                    step={1}
-                    value={cantidades[t.tarifa_id] ?? ''}
-                    onChange={(e) => {
-                      const cantidad = e.target.valueAsNumber
-                      setCantidades((actuales) => ({ ...actuales, [t.tarifa_id]: Number.isFinite(cantidad) ? cantidad : undefined }))
-                    }}
+                    className="w-full text-right tabular-nums"
+                    {...(t.por_unidad
+                      ? {
+                          type: 'number', min: 0, max: solicitudCobrosRenglonesItemCantidadMax, step: 1, value: cantidades[t.tarifa_id] ?? '',
+                          onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+                            const cantidad = e.target.valueAsNumber
+                            setCantidades((actuales) => ({ ...actuales, [t.tarifa_id]: Number.isFinite(cantidad) ? cantidad : undefined }))
+                          },
+                        }
+                      : {
+                          type: 'text', inputMode: 'decimal' as const, autoComplete: 'off', placeholder: '0.00', value: importes[t.tarifa_id] ?? '',
+                          onChange: (e: React.ChangeEvent<HTMLInputElement>) => setImportes((actuales) => ({ ...actuales, [t.tarifa_id]: e.target.value })),
+                        })}
                   />
+                  {fallo && <p id={`error-cobro-${t.tarifa_id}`} className="text-sd text-destructive">{fallo}</p>}
+                  <p className="flex justify-between gap-2 text-sd">
+                    <span>Subtotal</span>
+                    <span className="font-semibold tabular-nums">{subtotal == null ? '—' : pesosDeCentavos(subtotal)}</span>
+                  </p>
                 </div>
-                {fallo && <p id={`error-cobro-${t.tarifa_id}`} className="col-span-2 text-sd text-destructive">{fallo}</p>}
-                <p className="col-span-2 flex justify-between gap-2 text-sd">
-                  <span>Subtotal</span>
-                  <span className="font-semibold tabular-nums">{subtotal == null ? '—' : pesosDeCentavos(subtotal)}</span>
-                </p>
               </div>
             )
           })}
@@ -225,7 +256,7 @@ export function CobrosMovimiento({ folio, propone, autoriza, onCambio }: { folio
           <DialogHeader>
             <DialogTitle>Confirmar total de cobros</DialogTitle>
             <DialogDescription>
-              El total estimado es {totalVisible}. Revisa las cantidades antes de enviar la propuesta al Director.
+              El total estimado es {totalVisible}. Revisa los importes antes de enviar la propuesta al Director.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
