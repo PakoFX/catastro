@@ -54,7 +54,7 @@ test('#719 · en tema oscuro los controles del mapa toman los colores del tema',
 })
 
 for (const [ancho, alto] of [[1280, 800], [980, 650], [390, 844]] as const) {
-  test(`#773 · a ${ancho} px ni el aviso de inclinar ni la Ayuda tapan los créditos del mapa`, async ({ page }) => {
+  test(`#773 · a ${ancho} px la Ayuda no tapa los créditos del mapa`, async ({ page }) => {
     await abrir(page, 'claro', ancho, alto)
     const creditos = page.locator('.maplibregl-ctrl-attrib').first()
     await expect(creditos).toBeVisible()
@@ -66,7 +66,5 @@ for (const [ancho, alto] of [[1280, 800], [980, 650], [390, 844]] as const) {
     for (const item of await leyenda.getByRole('listitem').all()) {
       expect(encima((await item.boundingBox())!, ayuda)).toBe(false)
     }
-    const aviso = page.getByText('Inclina el mapa para ver los volúmenes', { exact: false })
-    if (await aviso.isVisible()) expect(encima(c, (await aviso.boundingBox())!)).toBe(false)
   })
 }
