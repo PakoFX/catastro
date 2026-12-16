@@ -5,9 +5,9 @@ import { Popover } from 'radix-ui'
 import { CampanaNotificaciones } from '@/components/marco/CampanaNotificaciones'
 import { Button } from '@/components/ui/button'
 import { getMisTramitesQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
-import { llaveAviso, marcarAvisoLeido, useAvisosLeidos } from '@/lib/avisos-leidos'
+import { ListaAvisos } from '@/components/marco/ListaAvisos'
+import { llaveAviso, useAvisosLeidos } from '@/lib/avisos-leidos'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
-import { cn } from '@/lib/utils'
 
 /**
  * Lo que la campana avisa al ciudadano: observaciones, trámites que ya puede pagar, emitidos, rechazados y vencidos.
@@ -24,7 +24,7 @@ const AVISOS = {
 export function NotificacionesCiudadanas({ puedeConsultar }: { puedeConsultar: boolean }) {
   // Como la campana del personal: cada 15 s, también con la pestaña en segundo plano y al volver a ella.
   const opciones = { query: { enabled: puedeConsultar, refetchInterval: 15_000, refetchIntervalInBackground: true, refetchOnWindowFocus: 'always' as const } }
-  const leidos = useAvisosLeidos()
+  const leidos = useAvisosLeidos(puedeConsultar)
   const observaciones = useQuery(getMisTramitesQueryOptions({ estado: 'observaciones', por_pagina: 10 }, opciones))
   const porPagar = useQuery(getMisTramitesQueryOptions({ estado: 'por_pagar', por_pagina: 10 }, opciones))
   const emitidos = useQuery(getMisTramitesQueryOptions({ estado: 'emitido', por_pagina: 10 }, opciones))
@@ -44,8 +44,8 @@ export function NotificacionesCiudadanas({ puedeConsultar }: { puedeConsultar: b
     ...(vencidos.data?.data.elementos ?? []).map((t) => ({ ...t, aviso: AVISOS.vencido })),
   ] : []
   const total = consultas.reduce((suma, c) => suma + (c.data?.data.total ?? 0), 0)
-  // Lo que ya abrió se sigue viendo, atenuado, pero ya no enciende la campana.
-  const esLeido = (t: { folio: string; estado: string }) => leidos.includes(llaveAviso(t.folio, t.estado))
+  // Lo que ya leyó se sigue viendo, en «Leídas», pero ya no enciende la campana.
+  const esLeido = (t: { folio: string; estado: string }) => leidos.has(llaveAviso(t.folio, t.estado))
   const sinLeer = lista.filter((t) => !esLeido(t))
 
   return (
@@ -58,20 +58,17 @@ export function NotificacionesCiudadanas({ puedeConsultar }: { puedeConsultar: b
         </div>
       ) : avisos.isPending ? <p role="status">Consultando notificaciones…</p>
         : lista.length === 0 ? <p>No tienes notificaciones.</p> : (
-          <ul className="divide-y divide-border">
-            {lista.map((tramite) => (
-              <li key={tramite.folio}>
-                <Popover.Close asChild>
-                  <Link to="/mis-tramites/$folio" params={{ folio: tramite.folio }} onClick={() => marcarAvisoLeido(tramite.folio, tramite.estado)}
-                    className={cn('flex flex-col gap-1 rounded-sm p-3 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring',
-                      esLeido(tramite) && 'opacity-70 [&_.font-semibold]:font-normal')}>
-                    <span className="font-semibold">{tramite.aviso.titulo} · {tramite.folio}</span>
-                    <span className="text-sd text-muted-foreground">{TIPOS_TRAMITE[tramite.tipo] ?? tramite.tipo}. {tramite.aviso.texto}</span>
-                  </Link>
-                </Popover.Close>
-              </li>
-            ))}
-          </ul>
+          <ListaAvisos avisos={lista.map((tramite) => ({
+            clave: tramite.folio, folio: tramite.folio, leido: esLeido(tramite), enlace: (
+              <Popover.Close asChild>
+                <Link to="/mis-tramites/$folio" params={{ folio: tramite.folio }}
+                  className="flex flex-col gap-1 rounded-sm p-3 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
+                  <span className="font-semibold">{tramite.aviso.titulo} · {tramite.folio}{esLeido(tramite) && <span className="sr-only"> (leído)</span>}</span>
+                  <span className="text-sd text-muted-foreground">{TIPOS_TRAMITE[tramite.tipo] ?? tramite.tipo}. {tramite.aviso.texto}</span>
+                </Link>
+              </Popover.Close>
+            ),
+          }))} />
         )}
       {puedeConsultar && total > lista.length && (
         <Popover.Close asChild><Link to="/mis-tramites" search={{ pagina: 1 }} className="font-semibold text-primary underline">Ver mis trámites</Link></Popover.Close>
