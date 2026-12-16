@@ -5,7 +5,7 @@ import { Popover } from 'radix-ui'
 import { CampanaNotificaciones } from '@/components/marco/CampanaNotificaciones'
 import { Button } from '@/components/ui/button'
 import { getCasoTramiteQueryOptions, getMisTramitesQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
-import { ListaAvisos } from '@/components/marco/ListaAvisos'
+import { ListaAvisos, MarcarTodas, foliosSinLeer, type Aviso } from '@/components/marco/ListaAvisos'
 import { llaveAviso, useAvisosLeidos } from '@/lib/avisos-leidos'
 import { formatoFecha } from '@/lib/formato'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
@@ -70,10 +70,22 @@ export function NotificacionesCiudadanas({ puedeConsultar }: { puedeConsultar: b
   // Lo que ya leyó se sigue viendo, en «Leídas», pero ya no enciende la campana.
   const esLeido = (t: { folio: string; estado: string }) => leidos.has(llaveAviso(t.folio, t.estado))
   const sinLeer = lista.filter((t) => !esLeido(t))
+  const filas: Aviso[] = lista.map((tramite) => ({
+    clave: tramite.folio, folio: tramite.folio, leido: esLeido(tramite), enlace: (
+      <Popover.Close asChild>
+        <Link to="/mis-tramites/$folio" params={{ folio: tramite.folio }}
+          className="flex flex-col gap-1 rounded-sm p-3 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
+          <span className="font-semibold">{tramite.aviso.titulo} · {tramite.folio}{esLeido(tramite) && <span className="sr-only"> (leído)</span>}</span>
+          <span className="text-sd text-muted-foreground">{TIPOS_TRAMITE[tramite.tipo] ?? tramite.tipo}. {tramite.aviso.texto}</span>
+        </Link>
+      </Popover.Close>
+    ),
+  }))
 
   return (
     <CampanaNotificaciones descripcion="Aquí aparecen los trámites que necesitan tu atención."
-      aviso={sinLeer.length > 0 ? 'hay trámites que necesitan tu atención' : undefined}>
+      aviso={sinLeer.length > 0 ? 'hay trámites que necesitan tu atención' : undefined}
+      acciones={puedeConsultar && !avisos.isPending && !avisos.isError && <MarcarTodas folios={foliosSinLeer(filas)} />}>
       {!puedeConsultar ? <p>No tienes notificaciones.</p> : avisos.isError ? (
         <div className="flex flex-col items-start gap-2">
           <p role="alert">No se pudieron consultar tus notificaciones.</p>
@@ -81,17 +93,7 @@ export function NotificacionesCiudadanas({ puedeConsultar }: { puedeConsultar: b
         </div>
       ) : avisos.isPending ? <p role="status">Consultando notificaciones…</p>
         : lista.length === 0 ? <p>No tienes notificaciones.</p> : (
-          <ListaAvisos avisos={lista.map((tramite) => ({
-            clave: tramite.folio, folio: tramite.folio, leido: esLeido(tramite), enlace: (
-              <Popover.Close asChild>
-                <Link to="/mis-tramites/$folio" params={{ folio: tramite.folio }}
-                  className="flex flex-col gap-1 rounded-sm p-3 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
-                  <span className="font-semibold">{tramite.aviso.titulo} · {tramite.folio}{esLeido(tramite) && <span className="sr-only"> (leído)</span>}</span>
-                  <span className="text-sd text-muted-foreground">{TIPOS_TRAMITE[tramite.tipo] ?? tramite.tipo}. {tramite.aviso.texto}</span>
-                </Link>
-              </Popover.Close>
-            ),
-          }))} />
+          <ListaAvisos avisos={filas} />
         )}
       {puedeConsultar && total > lista.length && (
         <Popover.Close asChild><Link to="/mis-tramites" search={{ pagina: 1 }} className="font-semibold text-primary underline">Ver mis trámites</Link></Popover.Close>
