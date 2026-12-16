@@ -127,6 +127,19 @@ test('La campana avisa al ciudadano cuando su trámite ya se puede pagar', async
   await expect(page).toHaveURL(`/mis-tramites/${FOLIO}`)
 })
 
+test('La campana avisa al ciudadano cuando le rechazan el trámite, igual que el correo', async ({ page }) => {
+  await simularApi(page, () => ({ ...alta, estado: 'rechazado' }))
+  await page.route('**/api/v1/tramites/mios?**', (r) => {
+    const rechazado = new URL(r.request().url()).searchParams.get('estado') === 'rechazado'
+    const elementos = rechazado ? [{ ...alta, estado: 'rechazado' }] : []
+    return r.fulfill({ json: { elementos, total: elementos.length } })
+  })
+  await page.goto('/mis-tramites')
+  await page.getByRole('button', { name: 'Notificaciones, hay trámites que necesitan tu atención' }).click()
+  await page.getByRole('dialog', { name: 'Notificaciones' }).getByRole('link', { name: new RegExp(`Tu trámite fue rechazado · ${FOLIO}`) }).click()
+  await expect(page).toHaveURL(`/mis-tramites/${FOLIO}`)
+})
+
 test('La notificación ciudadana de observaciones abre el motivo del rechazo', async ({ page }) => {
   const rechazado = {
     id: 1, estado: 'rechazado', mime: 'application/pdf', bytes: 1200,
