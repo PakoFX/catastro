@@ -631,8 +631,8 @@ public static class ServicioOrdenes
     /// Subdivisión: la madre a baja; cada lote nace con su clave y los propietarios de la madre.
     /// Baja, cambio de zona y de propietario: sin trazo.
     /// </summary>
-    public static Task<DetalleOt> Autorizar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, Action<TipoTramite> exigir, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoOrdenes, IRepoTramites, IRepoPropiedad, IRepoAperturaMovimientos =>
+    public static Task<DetalleOt> Autorizar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, Action<TipoTramite> exigir, string urlPublica, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoOrdenes, IRepoTramites, IRepoPropiedad, IRepoAperturaMovimientos, IColaTrabajo =>
         ConOt(almacen, ctx, id, new EventoOt.Autorizar(), async (tx, d, actor) =>
         {
             var folio = d.Resumen.TramiteFolio;
@@ -688,6 +688,9 @@ public static class ServicioOrdenes
                 {
                     throw new Conflicto(no);
                 }
+                // #921: los dueños de antes (los mismos a quienes se avisó del plazo de oposición) se enteran de que se
+                // autorizó; se leen antes de cambiar la propiedad, porque después ya no son dueños.
+                var antes = await tx.AvisosOposicion(t.Id, ct);
                 foreach (var p in d.Excluir())
                 {
                     var causa = $"Cambio de propietario a {d.Resumen.Titular} por el trámite {folio}";
@@ -695,6 +698,10 @@ public static class ServicioOrdenes
                     {
                         throw new Conflicto(m);
                     }
+                }
+                foreach (var (correo, clave, _) in antes)
+                {
+                    await tx.Encolar(Correos.CambioAutorizado(correo, clave, $"{urlPublica.TrimEnd('/')}/mis-predios"), null, ct);
                 }
                 await Firmar(tx, t, actor, ct);
                 return;

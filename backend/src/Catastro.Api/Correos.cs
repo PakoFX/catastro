@@ -234,6 +234,18 @@ public static class Correos
         ("Ver mi trámite", enlace), "Recibes este aviso porque iniciaste el trámite en el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
 
     /// <summary>
+    /// #921 (RF-MOV-02): se autorizó el cambio de propietario de un predio que era tuyo. Mismos datos que el aviso
+    /// de oposición: sin el nombre del comprador ni el folio, solo la clave y el enlace a Mis predios.
+    /// </summary>
+    public static EnviarCorreo CambioAutorizado(Correo para, string clave, string enlace) => new Plantilla(
+        "Se autorizó el cambio de propietario de tu predio",
+        "Se autorizó el cambio de propietario",
+        [$"La Dirección de Catastro autorizó el cambio de propietario de tu predio {clave}, porque nadie se opuso en el plazo o la oposición se resolvió a favor de quien lo pidió.",
+         "Si cediste solo una parte, conservas la tuya y la sigues viendo en Mis predios. Si no reconoces este cambio, acude a la Dirección de Catastro."],
+        ("Ir a Mis predios", enlace),
+        "Recibes este aviso porque tenías un predio a tu nombre en el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
+
+    /// <summary>
     /// RF-MOV-02 (EVE-12): pidieron un cambio de propietario sobre tu predio. Sin el nombre del
     /// comprador ni el folio: solo la clave, la fecha límite y el enlace a Mis predios.
     /// </summary>
