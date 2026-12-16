@@ -44,10 +44,11 @@ export function Requisitos({
                 </a>
               )}
               {/* #858: el archivo nuevo junto al motivo del que vino a corregir. */}
-              {d?.anterior && d.estado !== 'rechazado' && (
+              {/* #921: solo mientras espera revisión; ya aprobado, el rechazo de antes no importa y confunde. */}
+              {d?.anterior && ['pendiente', 'validando', 'en_revision_manual'].includes(d.estado) && (
                 <p className="text-sd text-muted-foreground">
-                  Subido el {formatoFecha(d.subido_en)}. Corrige el que se subió el {formatoFecha(d.anterior.subido_en)} y se rechazó
-                  {d.anterior.motivo ? <> por: «{d.anterior.motivo}»</> : '.'}
+                  El anterior se rechazó{d.anterior.motivo ? <> por: «{d.anterior.motivo}»</> : ''}. Este es el corregido,
+                  subido el {formatoFecha(d.subido_en)}
                 </p>
               )}
               {d?.motivo_rechazo && (
