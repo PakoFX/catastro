@@ -540,3 +540,21 @@ test('#921 · rechazado, el motivo va arriba y ya no se muestra la fecha límite
   await expect(aviso).not.toContainText('Fecha límite')
   await expect(page.getByRole('list', { name: 'Avance del trámite' })).toHaveCount(0)
 })
+
+test('#921 · la campana avisa al ciudadano de la visita a su predio, igual que el correo, y al abrirla se da por leída', async ({ page }) => {
+  const pagada = { ...alta, estado: 'pagado' }
+  await simularApi(page, () => pagada)
+  const visita = { id: 4, programada: '2026-12-18T16:00:00Z', nota: null, procede: null, resultado: null, realizada_en: null }
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: { ...caso, visitas: [visita] } }))
+  await page.route('**/api/v1/tramites/mios?**', (r) => {
+    const elementos = new URL(r.request().url()).searchParams.get('estado') === 'pagado' ? [pagada] : []
+    return r.fulfill({ json: { elementos, total: elementos.length } })
+  })
+  await page.goto('/mis-tramites')
+  await page.getByRole('button', { name: 'Notificaciones, hay trámites que necesitan tu atención' }).click()
+  const aviso = page.getByRole('dialog', { name: 'Notificaciones' }).getByRole('link', { name: new RegExp(`Programamos una visita · ${FOLIO}`) })
+  await expect(aviso).toContainText('Personal de Catastro irá a tu predio el')
+  await aviso.click()
+  await expect(page).toHaveURL(`/mis-tramites/${FOLIO}`)
+  await expect(page.getByRole('button', { name: 'Notificaciones' })).toBeVisible()
+})
