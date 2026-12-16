@@ -764,6 +764,12 @@ test('#855 · #959 · con la identidad validada, el ciudadano solo vincula predi
   await expect(dialogo.getByRole('textbox', { name: 'Tu CURP o RFC' })).toHaveValue(datosCuenta.curp)
   // #1066: sale de la cuenta y no se edita; el encabezado dice lo mismo que el formulario.
   await expect(dialogo.getByRole('textbox', { name: 'Tu CURP o RFC' })).not.toBeEditable()
+  // #1134: se ve fija: fondo gris, sin borde ni anillo de foco al darle clic, y se anuncia de solo lectura.
+  const fija = dialogo.getByRole('textbox', { name: 'Tu CURP o RFC' })
+  await expect(fija).toHaveAttribute('aria-readonly', 'true')
+  await fija.click()
+  expect(await fija.evaluate((e) => getComputedStyle(e).boxShadow)).not.toMatch(/[1-9]px/)
+  await expect(fija).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)')
   await expect(page.getByText('Agrega a tu cuenta un predio a tu nombre con el folio de su último recibo predial.')).toBeVisible()
   expect((await new AxeBuilder({ page }).include('main').analyze()).violations).toEqual([])
   await expect(dialogo.getByText(/Para el predio de otra persona/)).toHaveCount(0)

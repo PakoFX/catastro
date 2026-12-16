@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { Lock } from 'lucide-react'
+import { useEffect, type ComponentProps } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
@@ -10,6 +11,7 @@ import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
 import { PrediosSugeridos } from '@/components/predios/PrediosSugeridos'
 import { UltimaRevision } from '@/components/predios/UltimaRevision'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Form, FormControl, FormField, FormItem, FormLabel } from '@/components/ui/form'
 import {
   getSolicitudesVinculacionQueryKey,
@@ -34,6 +36,16 @@ const esquema = z
     path: ['identificador'],
     message: 'Escribe la CURP (18 caracteres) o el RFC (12 o 13) del propietario',
   })
+
+/** #1134: un dato que no se cambia aquí se ve fijo: fondo gris, candado y sin el anillo de foco de un campo que se escribe. */
+function CampoFijo(props: ComponentProps<'input'>) {
+  return (
+    <div className="relative">
+      <Lock aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted-foreground" />
+      <Input {...props} readOnly aria-readonly className="cursor-default border-transparent bg-muted ps-11 uppercase focus-visible:border-transparent focus-visible:ring-0" />
+    </div>
+  )
+}
 
 /**
  * RF-VIN-01/02: vincula un predio con la CURP o RFC del propietario y el folio del último recibo predial. El ciudadano
@@ -111,8 +123,11 @@ export function FormularioVincular({
             ayuda={ajenos ? 'Si el predio es de otra persona, lo verás cuando acepte desde su cuenta.' : 'Es la de tu cuenta y no se puede cambiar aquí.'}
             autoComplete="off"
             readOnly={!ajenos}
-            className={ajenos ? 'uppercase' : 'bg-muted uppercase'}
-          />
+            className="uppercase"
+          >
+            {/* #1134: la propia se ve fija: fondo gris, candado y sin el anillo de foco de un campo que se escribe. */}
+            {ajenos ? undefined : (campo) => <CampoFijo {...campo} />}
+          </Campo>
           <FormField
             control={form.control}
             name="otro_identificador"
