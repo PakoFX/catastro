@@ -66,9 +66,12 @@ export function AcuseRecibo({ folio }: { folio: string }) {
           <FileCheck aria-hidden /> {estado === 'sin_acuse' ? 'Sin acuse de recibo' : 'Preparando acuse de recibo…'}
         </Button>
       )}
-      <p role="status" className="sr-only">
-        {reintentar.isError ? 'No se pudo pedir otro intento. Intenta de nuevo.' : (aviso ?? '')}
-      </p>
+      {/* Solo cuando hay algo que avisar: así no se suma a los demás avisos de la página. */}
+      {(reintentar.isError || aviso) && (
+        <span role="status" className="sr-only">
+          {reintentar.isError ? 'No se pudo pedir otro intento. Intenta de nuevo.' : aviso}
+        </span>
+      )}
     </div>
   )
 }
