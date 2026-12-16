@@ -13,8 +13,14 @@ const TRAZO: Record<string, string> = {
   subdivision: 'Te toca: trazar los lotes nuevos y enviarlos a Dirección.',
 }
 
+/**
+ * #1174: lo que ve el caso de los cobros de un movimiento: el estado de la propuesta (`por_autorizar`, `pendiente`,
+ * `cancelada` si la devolvieron…) y si quien mira es quien los autoriza (el Director).
+ */
+export type CobrosCaso = { propuesta?: string | null; autoriza?: boolean }
+
 /** Qué falta y quién lo tiene, en una frase para el Gestor, según el paso real de cada tipo de trámite. */
-export function queFalta(t: Tramite): string {
+export function queFalta(t: Tramite, cobros: CobrosCaso = {}): string {
   const porRevisar = t.requisitos.filter((r) => ['validando', 'en_revision_manual'].includes(r.documento?.estado ?? '')).length
   const sinEntregar = t.requisitos.filter((r) => r.obligatorio && (!r.documento || ['rechazado', 'vencido'].includes(r.documento.estado))).length
   const docs = (n: number) => `${n} documento${n === 1 ? '' : 's'}`
@@ -29,7 +35,14 @@ export function queFalta(t: Tramite): string {
     case 'en_revision':
       if (porRevisar > 0) return `Te toca: revisar ${docs(porRevisar)} del expediente.`
       switch (t.tipo) {
-        case 'alta': case 'fusion': case 'subdivision': return 'Te toca: proponer los cobros; Dirección los autoriza y se abre el pago.'
+        case 'alta': case 'fusion': case 'subdivision':
+          // #1174: con los cobros propuestos ya no le toca al Gestor; al Director le toca decidir.
+          if (cobros.propuesta === 'por_autorizar') {
+            return cobros.autoriza ? 'Te toca: autorizar, devolver o rechazar los cobros propuestos.' : 'Espera a Dirección: autoriza los cobros propuestos.'
+          }
+          if (cobros.propuesta === 'pendiente') return 'Espera al solicitante: los cobros están autorizados, falta que pague.'
+          if (cobros.propuesta === 'cancelada') return 'Te toca: corregir los cobros que devolvió Dirección y volver a proponerlos.'
+          return 'Te toca: proponer los cobros; Dirección los autoriza y se abre el pago.'
         case 'baja': return 'Te toca: terminar la revisión; al aprobarla va directo a Dirección (sin cobro).'
         case 'cedula': return 'Te toca: terminar la revisión (aprobar o mandar observaciones).'
         case 'no_adeudo': return 'Te toca: terminar la revisión; se comprueba que el predio no deba predial.'
@@ -58,13 +71,13 @@ export function queFalta(t: Tramite): string {
 }
 
 /** Línea del tiempo del caso para el personal: en qué paso va el trámite y qué falta para terminarlo. */
-export function AvanceCaso({ tramite: t }: { tramite: Tramite }) {
+export function AvanceCaso({ tramite: t, cobros }: { tramite: Tramite; cobros?: CobrosCaso }) {
   const pagado = t.eventos?.some((e) => e.a === 'pagado') ?? false
   const { nombres, deEste } = pasosDelTramite(t.tipo, t.estado, pagado)
   return (
     <Panel titulo="Avance del trámite">
       <BarraPasos pasos={nombres} deEste={deEste} etiqueta="Avance del caso" />
-      <p role="status" className="text-b1"><span className="font-semibold">Qué falta: </span>{queFalta(t)}</p>
+      <p role="status" className="text-b1"><span className="font-semibold">Qué falta: </span>{queFalta(t, cobros)}</p>
     </Panel>
   )
 }
