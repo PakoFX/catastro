@@ -80,8 +80,8 @@ export function RevisarDocumento({
               <Check aria-hidden /> Aprobar<span className="sr-only"> {nombre}</span>
             </Button>
           }
-          titulo={`Aprobar ${nombre}`}
-          descripcion="Confirma que el documento es correcto. Si te equivocas, puedes rechazarlo con su motivo mientras el trámite siga en revisión."
+          titulo={`¿Aprobar «${nombre}»?`}
+          descripcion="El solicitante verá que ya está aprobado. Si te equivocas, puedes rechazarlo con su motivo mientras el trámite siga en revisión."
           confirmar="Aprobar"
           variante="default"
           accion={() => enviar(true).catch(conflicto)}

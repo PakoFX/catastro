@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useId, useState, type ComponentProps, type ReactNode } from 'react'
+import { useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 
@@ -49,6 +49,8 @@ export function DialogoMotivo({
   accion: (motivo: string) => Promise<unknown>
 }) {
   const [abierto, setAbierto] = useState(false)
+  // #1122: si solo se confirma (sin texto que escribir), el foco va al botón principal y Enter confirma.
+  const confirmarRef = useRef<HTMLButtonElement>(null)
   const idSugerencias = useId()
   const esquema = z.object({
     motivo: regla ?? (minimo ? z.string().trim().min(minimo, etiqueta === 'Motivo' ? `Explica el motivo en al menos ${minimo} caracteres` : `Escribe al menos ${minimo} caracteres`).max(500, 'Máximo 500 caracteres') : z.string()),
@@ -77,7 +79,11 @@ export function DialogoMotivo({
   return (
     <Dialog open={abierto} onOpenChange={(a) => (setAbierto(a), a || form.reset())}>
       <DialogTrigger asChild>{disparador}</DialogTrigger>
-      <DialogContent>
+      <DialogContent onOpenAutoFocus={(e) => {
+        if (minimo || regla) return
+        e.preventDefault()
+        confirmarRef.current?.focus()
+      }}>
         <DialogHeader>
           <DialogTitle>{titulo}</DialogTitle>
           <DialogDescription>
@@ -115,7 +121,7 @@ export function DialogoMotivo({
               <Button type="button" variant="outline" onClick={() => setAbierto(false)}>
                 Cancelar
               </Button>
-              <Button type="submit" variant={variante} disabled={form.formState.isSubmitting}>
+              <Button ref={confirmarRef} type="submit" variant={variante} disabled={form.formState.isSubmitting}>
                 {confirmar}
               </Button>
             </DialogFooter>
