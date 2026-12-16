@@ -47,7 +47,7 @@ for (const ancho of [360, 1280]) {
     await simularApi(page)
     await page.goto('/mis-predios')
     await page.getByText('Agregar predios', { exact: true }).click()
-    const botones = ['Agregar solicitud de predio', 'Alta a nombre de otro', 'Vincular predio']
+    const botones = ['Alta de predio', 'Alta a nombre de otro', 'Vincular predio']
     for (const nombre of botones) {
       // Alta y vincular abren su pantalla (enlaces); el alta a nombre de otro sigue siendo un diálogo.
       const boton = page.getByRole(nombre === 'Alta a nombre de otro' ? 'button' : 'link', { name: nombre, exact: true })
