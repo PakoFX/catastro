@@ -10,7 +10,8 @@ import * as zod from 'zod';
 export const TarifaCobro = zod.object({
   "tarifa_id": zod.int(),
   "concepto": zod.string(),
-  "monto": zod.string().describe('Importe de una unidad.')
+  "monto": zod.string().describe('Importe de una unidad; en lo que se propone con importe (#1119), el precio de referencia.'),
+  "por_unidad": zod.boolean().describe('Se cobra por bloque de superficie: se propone con cantidad. Si no, con importe en pesos (#1119).')
 })
 
 export type TarifaCobro = zod.input<typeof TarifaCobro>;

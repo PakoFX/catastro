@@ -9,10 +9,12 @@ import * as zod from 'zod';
 
 export const renglonPropuestoCantidadMax = 1000;
 
+export const renglonPropuestoImporteRegExp = new RegExp('^\\d{1,6}(\\.\\d{1,2})?$');
 
 export const RenglonPropuesto = zod.object({
   "tarifa_id": zod.int(),
-  "cantidad": zod.int().min(1).max(renglonPropuestoCantidadMax)
+  "cantidad": zod.int().min(1).max(renglonPropuestoCantidadMax).nullish().describe('Cuántos bloques, en lo que se cobra por unidad.'),
+  "importe": zod.string().regex(renglonPropuestoImporteRegExp).nullish().describe('#1119: cuánto se cobra, en pesos con hasta dos decimales, en lo demás.')
 })
 
 export type RenglonPropuesto = zod.input<typeof RenglonPropuesto>;
