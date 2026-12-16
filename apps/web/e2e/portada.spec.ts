@@ -302,3 +302,38 @@ for (const caso of [
     if (caso.probada) await expect(alta.getByRole('link', { name: 'Iniciar trámite de Alta de predio' })).toBeVisible()
   })
 }
+
+test('#1145 · la portada pasa sus fotos, la primera son las escolleras y se puede pausar o elegir', async ({ page }) => {
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
+  await page.clock.install()
+  await page.goto('/')
+  const portada = page.getByRole('region', { name: 'El Catastro de Coatzacoalcos a tu alcance' })
+  const visible = portada.locator('img.opacity-100')
+  await expect(visible).toHaveAttribute('src', /portada-escolleras/)
+  await expect(portada.locator('img')).toHaveCount(4)
+  await page.screenshot({ path: 'test-results/portada-carrusel.png' })
+
+  await page.clock.runFor(7500)
+  await expect(visible).toHaveAttribute('src', /banner-tramites-faro/)
+
+  await portada.getByRole('button', { name: 'Pausar las fotos' }).click()
+  await page.clock.runFor(20000)
+  await expect(visible).toHaveAttribute('src', /banner-tramites-faro/)
+  await expect(portada.getByRole('button', { name: 'Pasar las fotos' })).toBeVisible()
+
+  await portada.getByRole('button', { name: 'Coatzacoalcos y su río' }).click()
+  await expect(visible).toHaveAttribute('src', /banner-verificar/)
+  await expect(portada.getByRole('button', { name: 'Coatzacoalcos y su río' })).toHaveAttribute('aria-current', 'true')
+})
+
+test('#1145 · con «reducir movimiento» las fotos no pasan solas', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
+  await page.clock.install()
+  await page.goto('/')
+  const portada = page.getByRole('region', { name: 'El Catastro de Coatzacoalcos a tu alcance' })
+  await expect(portada.locator('img')).toHaveCount(4)
+  await page.clock.runFor(20000)
+  await expect(portada.locator('img.opacity-100')).toHaveAttribute('src', /portada-escolleras/)
+  await expect(portada.getByRole('button', { name: 'Pasar las fotos' })).toBeVisible()
+})
