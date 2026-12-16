@@ -309,11 +309,19 @@ public static class ServicioOrdenes
         var (encimados, dentro, hueco) = cada.All(v => v.Valida) && (lotes.Count > 1 || origen is not null)
             ? await tx.RevisarLotes(origen, lotes, ct)
             : (false, null, null);
-        // EVE-3: la fusión debe ser la unión de sus predios, no cualquier polígono editado.
-        var union = d.TipoTramite == TipoTramite.Fusion && lotes.Count == 1 && cada.All(v => v.Valida)
-            ? await tx.DiferenciaConUnion(excluir, lotes[0], ct)
-            : null;
-        return ReglasOrdenes.Evaluar(d.TipoTramite, cada, encimados, dentro, d.SuperficieReferencia(), union, hueco);
+        // La referencia y las diferencias de la fusión incluyen los huecos que cierra la unión.
+        decimal? referencia;
+        DiferenciaUnion? union = null;
+        if (d.TipoTramite == TipoTramite.Fusion)
+        {
+            var trazo = lotes.Count == 1 && cada[0].Valida ? lotes[0] : null;
+            (referencia, union) = await tx.DiferenciaConUnion(excluir, trazo, ct);
+        }
+        else
+        {
+            referencia = d.SuperficieReferencia();
+        }
+        return ReglasOrdenes.Evaluar(d.TipoTramite, cada, encimados, dentro, referencia, union, hueco);
     }
 
     public static async Task<IReadOnlyList<ResumenOt>> Listar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, IReadOnlyList<EstadoOt> estados, CancellationToken ct = default)

@@ -54,7 +54,7 @@ export function faltaManzanaParaProponer(v?: ValidacionTrazoOutput | null) {
 /** Con qué se compara el área trazada, según el movimiento. */
 export const ROTULO_REFERENCIA: Record<string, string> = {
   alta: 'Área en escritura',
-  fusion: 'Suma de los predios',
+  fusion: 'Área de la unión',
   subdivision: 'Predio madre',
 }
 

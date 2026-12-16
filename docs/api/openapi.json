@@ -21945,7 +21945,7 @@
               "string",
               "null"
             ],
-            "description": "Escritura (alta), suma de los predios (fusión) o predio madre (subdivisión). Null si en el alta no se declaró (#1139).",
+            "description": "Escritura (alta), área de la unión con los huecos cerrados (fusión) o predio madre (subdivisión). Null si en el alta no se declaró (#1139).",
             "example": "250.00"
           },
           "sector_rural": {

@@ -671,7 +671,7 @@ test('Fusión · muestra el aviso, el chip de unión, la leyenda, la tabla plega
   await page.goto('/personal/ordenes/42')
   await expect(
     page.getByRole('status').filter({
-      hasText: 'La unión ya viene trazada con el contorno de los 2 predios y mide lo mismo que ellos. Revisa que coincida con el croquis y confírmala. Si no coincide, devuelve o rechaza el trámite.',
+      hasText: 'La unión ya viene trazada con el contorno de los 2 predios, con los huecos entre ellos ya cerrados. Revisa que coincida con el croquis y confírmala. Si no coincide, devuelve o rechaza el trámite.',
     }),
   ).toBeVisible()
   await expect(page.getByText('Revisando la unión de 2 predios')).toBeVisible()

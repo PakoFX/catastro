@@ -275,7 +275,7 @@ function Orden() {
             <p role="status" className="flex gap-2 rounded-md border border-info-fg/30 bg-info-bg p-3 text-sd text-info-fg">
               <Info className="size-5 shrink-0" aria-hidden />
               <span>
-                La unión ya viene trazada con el contorno de los {originales.length} predios y mide lo mismo que ellos. Revisa que coincida con el croquis y confírmala. Si no coincide, devuelve o rechaza el trámite.
+                La unión ya viene trazada con el contorno de los {originales.length} predios, con los huecos entre ellos ya cerrados. Revisa que coincida con el croquis y confírmala. Si no coincide, devuelve o rechaza el trámite.
               </span>
             </p>
           )}
