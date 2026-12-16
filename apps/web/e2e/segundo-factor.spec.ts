@@ -67,7 +67,8 @@ test('PAK-14 · segundo factor respeta `volver` con parámetros de consulta', as
 
   await page.goto('/segundo-factor?volver=%2Fpersonal%2Fvisor-catastral%3Fzona%3Dsuburbana%26uso%3Dcomercial')
   await page.getByLabel('Código', { exact: true }).fill('123456')
-  await page.getByRole('button', { name: 'Verificar', exact: true }).click()
+  // #1193: con el código escrito, Enter verifica; no hace falta ir al botón.
+  await page.getByLabel('Código', { exact: true }).press('Enter')
 
   await expect(page.getByRole('heading', { name: 'Visor cartográfico' })).toBeVisible({ timeout: 15_000 })
   await expect(page).toHaveURL(
@@ -136,7 +137,7 @@ test('#889 · RF-CTA-15 · sin la app se entra con un código de recuperación y
   await page.getByRole('button', { name: 'Verificar', exact: true }).click()
   await expect(page.getByText('Escribe uno de tus códigos de recuperación, como 7K3M-QX9P')).toBeVisible()
   await campo.fill('7k3m-qx9p')
-  await page.getByRole('button', { name: 'Verificar', exact: true }).click()
+  await campo.press('Enter')
 
   await expect(page.getByText('Entraste con un código de recuperación')).toBeVisible()
   await expect(page.getByText(/Te queda 1 código\./)).toBeVisible()

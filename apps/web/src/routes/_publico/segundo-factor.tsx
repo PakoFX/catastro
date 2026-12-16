@@ -293,10 +293,11 @@ function SegundoFactor() {
                         <FormLabel>{recuperacion ? 'Código de recuperación' : 'Código'}</FormLabel>
                         <FormControl>
                           {recuperacion ? (
-                            <Input autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={11}
+                            <Input enviarConEnter autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={11}
                               className="font-mono text-sh1 tracking-widest uppercase" {...field} />
                           ) : (
                             <Input
+                              enviarConEnter
                               inputMode="numeric"
                               autoComplete="one-time-code"
                               maxLength={6}
