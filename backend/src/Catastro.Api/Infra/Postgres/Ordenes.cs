@@ -539,13 +539,13 @@ public sealed partial class PgTx : IRepoOrdenes
             new { lon, lat },
             ct))).Select(f => new RegionManzana(f.Id, f.Nombre, f.DistanciaM, f.SiguienteNumero, f.Ocupados))];
 
-    public Task<bool> ManzanaCubreLote(string geojson, string lote, CancellationToken ct = default) =>
+    public Task<bool> ManzanaValidaEnMunicipio(string geojson, string? lote, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<bool>(Cmd(
             $"""
             SELECT EXISTS (
                 SELECT 1 FROM cartografia.municipio m
                  WHERE m.municipio_id = '040' AND ST_CoveredBy({GeomOrden}, m.geom)
-                   AND ST_CoveredBy(ST_SetSRID(ST_GeomFromGeoJSON(@lote), 4326), ST_Buffer(({GeomOrden})::geography, 0.01)::geometry))
+                   AND (@lote::text IS NULL OR ST_CoveredBy(ST_SetSRID(ST_GeomFromGeoJSON(@lote), 4326), ST_Buffer(({GeomOrden})::geography, 0.01)::geometry)))
             """,
             new { geojson, lote },
             ct));

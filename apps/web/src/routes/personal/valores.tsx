@@ -1,8 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { useState } from 'react'
 import { toast } from 'sonner'
-import { Building2, LandPlot, MapPinned, UtilityPole, Upload } from 'lucide-react'
+import { Building2, LandPlot, MapPinned, UtilityPole, Pentagon } from 'lucide-react'
 import { z } from 'zod'
 
 import { AnchoPagina } from '@/components/datos/AnchoPagina'
@@ -14,7 +13,6 @@ import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
 import { BarraFiltros, FiltroOpciones } from '@/components/datos/Filtro'
 import { MarcoTabla } from '@/components/datos/MarcoTabla'
 import { Panel } from '@/components/datos/Panel'
-import { DialogoImportarTrazo } from '@/components/editor/DialogoImportarTrazo'
 import { MapaPropuestaManzana } from '@/components/mapa/MapaPropuestaManzana'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -30,7 +28,6 @@ import {
 } from '@/lib/api/endpoints/administracion/administracion'
 import type { CatalogoValoresOutput, PropuestaValorOutput, SolicitudValor } from '@/lib/api/modelos'
 import { formatoDia, formatoFecha, hoyLocal } from '@/lib/formato'
-import type { Vertice } from '@/lib/ordenes'
 import { consultaSesion } from '@/lib/sesion'
 import { exigirPermiso } from '@/lib/sesion-guardia'
 
@@ -250,38 +247,9 @@ function Proponer() {
           </Link>
         </Button>
       </div>
-      <Manzana enviar={(numero, poligono, m) => enviar({ ...base, tipo: 'manzana', objetivo: null, numero, poligono, desde: hoy, motivo: m })} />
+      <Button asChild variant="secondary" className="h-auto min-h-12 max-w-full whitespace-normal">
+        <Link to="/personal/valores/manzana-nueva"><Pentagon aria-hidden /> Crear manzana nueva</Link>
+      </Button>
     </Panel>
-  )
-}
-
-/**
- * La manzana se trae de un archivo KML o CSV (o del cuadro de construcción pegado), con vista previa; el servidor
- * revisa que no se encime ni salga de su región. #696: antes era un `<input type="file">` sin forma de botón.
- */
-function Manzana({ enviar }: { enviar: (numero: number, poligono: Vertice[], motivo: string) => Promise<void> }) {
-  const [poligono, setPoligono] = useState<Vertice[]>()
-
-  return (
-    <div className="flex flex-wrap items-end gap-3">
-      <DialogoImportarTrazo lotesEsperados={1} titulo="Importar manzana" onAplicar={(lotes) => setPoligono(lotes[0])}>
-        <Button type="button" variant="secondary" className="h-auto min-h-12 max-w-full whitespace-normal">
-          <Upload aria-hidden /> Importar manzana (KML o CSV)
-        </Button>
-      </DialogoImportarTrazo>
-      {poligono && (
-        <DialogoFormulario
-          disparador={<Button variant="outline">Proponer manzana</Button>}
-          titulo="Nueva manzana"
-          descripcion={`Polígono de ${poligono.length} vértices. La región se deduce del polígono.`}
-          confirmar="Proponer"
-          campos={[
-            { nombre: 'numero', etiqueta: 'Número', tipo: 'number' },
-            { nombre: 'motivo', etiqueta: 'Motivo', tipo: 'area', minimo: 5 },
-          ]}
-          accion={(v) => enviar(Math.trunc(Number(v.numero)), poligono, v.motivo!)}
-        />
-      )}
-    </div>
   )
 }

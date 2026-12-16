@@ -64,6 +64,7 @@ import { Route as PersonalOrdenesIdRouteImport } from './routes/personal/ordenes
 import { Route as PersonalUsuariosIndexRouteImport } from './routes/personal/usuarios/index'
 import { Route as PersonalUsuariosIdRouteImport } from './routes/personal/usuarios/$id'
 import { Route as PersonalValoresTipoRouteImport } from './routes/personal/valores_.$tipo'
+import { Route as PersonalValoresManzanaNuevaRouteImport } from './routes/personal/valores_.manzana-nueva'
 import { Route as PublicoMisTramitesFolioPagoRouteImport } from './routes/_publico/mis-tramites/$folio_.pago'
 
 const MapaRouteRoute = MapaRouteRouteImport.update({
@@ -344,6 +345,12 @@ const PersonalValoresTipoRoute = PersonalValoresTipoRouteImport.update({
   path: '/valores/$tipo',
   getParentRoute: () => PersonalRouteRoute,
 } as any)
+const PersonalValoresManzanaNuevaRoute =
+  PersonalValoresManzanaNuevaRouteImport.update({
+    id: '/valores_/manzana-nueva',
+    path: '/valores/manzana-nueva',
+    getParentRoute: () => PersonalRouteRoute,
+  } as any)
 const PublicoMisTramitesFolioPagoRoute =
   PublicoMisTramitesFolioPagoRouteImport.update({
     id: '/mis-tramites/$folio_/pago',
@@ -399,6 +406,7 @@ export interface FileRoutesByFullPath {
   '/personal/ordenes/$id': typeof PersonalOrdenesIdRoute
   '/personal/usuarios/$id': typeof PersonalUsuariosIdRoute
   '/personal/valores/$tipo': typeof PersonalValoresTipoRoute
+  '/personal/valores/manzana-nueva': typeof PersonalValoresManzanaNuevaRoute
   '/mis-consultas/': typeof PublicoMisConsultasIndexRoute
   '/mis-tramites/': typeof PublicoMisTramitesIndexRoute
   '/personal/bandeja/': typeof PersonalBandejaIndexRoute
@@ -454,6 +462,7 @@ export interface FileRoutesByTo {
   '/personal/ordenes/$id': typeof PersonalOrdenesIdRoute
   '/personal/usuarios/$id': typeof PersonalUsuariosIdRoute
   '/personal/valores/$tipo': typeof PersonalValoresTipoRoute
+  '/personal/valores/manzana-nueva': typeof PersonalValoresManzanaNuevaRoute
   '/mis-consultas': typeof PublicoMisConsultasIndexRoute
   '/mis-tramites': typeof PublicoMisTramitesIndexRoute
   '/personal/bandeja': typeof PersonalBandejaIndexRoute
@@ -513,6 +522,7 @@ export interface FileRoutesById {
   '/personal/ordenes/$id': typeof PersonalOrdenesIdRoute
   '/personal/usuarios/$id': typeof PersonalUsuariosIdRoute
   '/personal/valores_/$tipo': typeof PersonalValoresTipoRoute
+  '/personal/valores_/manzana-nueva': typeof PersonalValoresManzanaNuevaRoute
   '/_publico/mis-consultas/': typeof PublicoMisConsultasIndexRoute
   '/_publico/mis-tramites/': typeof PublicoMisTramitesIndexRoute
   '/personal/bandeja/': typeof PersonalBandejaIndexRoute
@@ -571,6 +581,7 @@ export interface FileRouteTypes {
     | '/personal/ordenes/$id'
     | '/personal/usuarios/$id'
     | '/personal/valores/$tipo'
+    | '/personal/valores/manzana-nueva'
     | '/mis-consultas/'
     | '/mis-tramites/'
     | '/personal/bandeja/'
@@ -626,6 +637,7 @@ export interface FileRouteTypes {
     | '/personal/ordenes/$id'
     | '/personal/usuarios/$id'
     | '/personal/valores/$tipo'
+    | '/personal/valores/manzana-nueva'
     | '/mis-consultas'
     | '/mis-tramites'
     | '/personal/bandeja'
@@ -684,6 +696,7 @@ export interface FileRouteTypes {
     | '/personal/ordenes/$id'
     | '/personal/usuarios/$id'
     | '/personal/valores_/$tipo'
+    | '/personal/valores_/manzana-nueva'
     | '/_publico/mis-consultas/'
     | '/_publico/mis-tramites/'
     | '/personal/bandeja/'
@@ -1086,6 +1099,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PersonalValoresTipoRouteImport
       parentRoute: typeof PersonalRouteRoute
     }
+    '/personal/valores_/manzana-nueva': {
+      id: '/personal/valores_/manzana-nueva'
+      path: '/valores/manzana-nueva'
+      fullPath: '/personal/valores/manzana-nueva'
+      preLoaderRoute: typeof PersonalValoresManzanaNuevaRouteImport
+      parentRoute: typeof PersonalRouteRoute
+    }
     '/_publico/mis-tramites/$folio_/pago': {
       id: '/_publico/mis-tramites/$folio_/pago'
       path: '/mis-tramites/$folio/pago'
@@ -1198,6 +1218,7 @@ interface PersonalRouteRouteChildren {
   PersonalOrdenesIdRoute: typeof PersonalOrdenesIdRoute
   PersonalUsuariosIdRoute: typeof PersonalUsuariosIdRoute
   PersonalValoresTipoRoute: typeof PersonalValoresTipoRoute
+  PersonalValoresManzanaNuevaRoute: typeof PersonalValoresManzanaNuevaRoute
   PersonalBandejaIndexRoute: typeof PersonalBandejaIndexRoute
   PersonalConsultasIndexRoute: typeof PersonalConsultasIndexRoute
   PersonalOrdenesIndexRoute: typeof PersonalOrdenesIndexRoute
@@ -1223,6 +1244,7 @@ const PersonalRouteRouteChildren: PersonalRouteRouteChildren = {
   PersonalOrdenesIdRoute: PersonalOrdenesIdRoute,
   PersonalUsuariosIdRoute: PersonalUsuariosIdRoute,
   PersonalValoresTipoRoute: PersonalValoresTipoRoute,
+  PersonalValoresManzanaNuevaRoute: PersonalValoresManzanaNuevaRoute,
   PersonalBandejaIndexRoute: PersonalBandejaIndexRoute,
   PersonalConsultasIndexRoute: PersonalConsultasIndexRoute,
   PersonalOrdenesIndexRoute: PersonalOrdenesIndexRoute,

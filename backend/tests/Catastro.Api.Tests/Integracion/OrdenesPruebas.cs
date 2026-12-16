@@ -2383,6 +2383,117 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{ruta}/autorizar")).Estado);
     }
 
+    private const string PropuestasManzana = "/api/v1/valores/propuestas-manzana";
+
+    [Theory]
+    [InlineData("existente", 332020)]
+    [InlineData("ampliar", 331850)]
+    [InlineData("nueva", 331700)]
+    public async Task Rf_Val_01_ManzanaSinOrdenSeAplicaConSuRegion(string region, int x)
+    {
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        var (manzana, _, _) = await Manzana();
+        var objetivo = await Escalar<long>("SELECT region_id FROM cartografia.manzana WHERE manzana_id = @manzana", new { manzana });
+        var y = await Escalar<double>(
+            """
+            SELECT y::float8 FROM generate_series(2002100, 2003900, 20) y,
+                   LATERAL (SELECT ST_Transform(ST_MakeEnvelope(@x, y, @x + 15, y + 15, 32615), 4326) AS g) e
+             WHERE NOT EXISTS (SELECT 1 FROM cartografia.manzana z WHERE ST_Intersects(z.geom, e.g))
+             ORDER BY y LIMIT 1
+            """, new { x });
+        var poligono = await Rect(x, y, x + 15, y + 15);
+        var ruta = FormattableString.Invariant($"/api/v1/valores/regiones-manzana?lon={poligono[0][0]}&lat={poligono[0][1]}");
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(dir, "GET", ruta)).Estado);
+        var (consulta, regiones) = await Pedir(ges, "GET", ruta);
+        Assert.Equal(HttpStatusCode.OK, consulta);
+        var elegida = regiones.EnumerateArray().Single(r => r.GetProperty("id").GetInt64() == objetivo);
+        Assert.DoesNotContain(elegida.GetProperty("siguiente_numero").GetInt32(), elegida.GetProperty("ocupados").Deserialize<int[]>()!);
+        // Como en AltaSinRegion: del 800 al 899, para no ganarle a Manzana() los números que reparte a las demás pruebas.
+        var numero = await Escalar<int>(
+            """
+            SELECT min(n) FROM generate_series(800, 899) n WHERE NOT EXISTS (
+                SELECT 1 FROM cartografia.manzana WHERE region_id = @objetivo AND numero = n::text)
+            """, new { objetivo });
+        if (region == "ampliar")
+        {
+            Assert.InRange(elegida.GetProperty("distancia_m").GetInt32(), 1, 1000);
+        }
+        var propuesta = new { objetivo, numero, region, poligono, motivo = "Manzana sin orden", tipo_zona = "suburbana", nombre_region = "El Prado" };
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(dir, "POST", PropuestasManzana, propuesta)).Estado);
+        var (estado, pendiente) = await Pedir(ges, "POST", PropuestasManzana, propuesta);
+        Assert.True(estado == HttpStatusCode.Created, pendiente.ToString());
+        Assert.Equal("por_autorizar", Texto(pendiente, "estado"));
+        var id = pendiente.GetProperty("id").GetInt64();
+        Assert.True(await Escalar<bool>(
+            """
+            SELECT NOT (datos ? 'ot_id') AND NOT EXISTS (
+                SELECT 1 FROM cartografia.manzana z WHERE ST_Equals(z.geom, ST_GeomFromGeoJSON(datos ->> 'geojson')))
+            FROM catalogo.propuesta_valor WHERE propuesta_id = @id
+            """, new { id }));
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", PropuestasManzana, propuesta)).Estado);
+
+        if (region == "existente")
+        {
+            var otra = propuesta with { poligono = await Rect(x + 20, y, x + 30, y + 10) };
+            Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", PropuestasManzana, otra)).Estado);
+        }
+        var (decision, aprobada) = await Pedir(dir, "POST", $"/api/v1/valores/propuestas/{id}/decision", new { decision = "aprueba" });
+        Assert.True(decision == HttpStatusCode.OK, aprobada.ToString());
+        Assert.Equal("aprobada", Texto(aprobada, "estado"));
+        Assert.True(await Escalar<bool>(
+            """
+            SELECT ST_Equals(z.geom, ST_GeomFromGeoJSON(v.datos ->> 'geojson')) AND ST_Covers(r.geom, z.geom)
+               AND CASE WHEN @region = 'nueva' THEN r.region_id <> @objetivo AND r.nombre = 'El Prado'
+                        AND r.tipo_zona = 'suburbana' AND z.numero = '001'
+                   ELSE r.region_id = @objetivo AND z.numero::int = @numero
+                        AND (v.datos ? 'region_anterior') = (@region = 'ampliar') END
+              FROM catalogo.propuesta_valor v JOIN cartografia.region r ON r.region_id = (v.datos ->> 'region_id')::bigint
+              JOIN cartografia.manzana z ON z.region_id = r.region_id AND z.numero = v.datos ->> 'numero'
+             WHERE v.propuesta_id = @id
+            """, new { id, objetivo, numero, region }));
+    }
+
+    [Fact]
+    public async Task Rf_Val_01_ManzanaSinOrdenRechazaTraslapeNumeroOcupadoYRegionLejana()
+    {
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (manzana, x, y) = await Manzana();
+        var objetivo = await Escalar<long>("SELECT region_id FROM cartografia.manzana WHERE manzana_id = @manzana", new { manzana });
+        var numero = await Escalar<int>(
+            """
+            SELECT min(n) FROM generate_series(800, 899) n WHERE NOT EXISTS (
+                SELECT 1 FROM cartografia.manzana WHERE region_id = @objetivo AND numero = n::text)
+            """, new { objetivo });
+        var propuesta = new { objetivo, numero, region = "existente", poligono = await Rect(x + 5, y + 5, x + 20, y + 20), motivo = "Verificar límites" };
+        var (estado, error) = await Pedir(ges, "POST", PropuestasManzana, propuesta);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, estado);
+        Assert.Equal("Se encima con otra manzana", Texto(error.GetProperty("campos"), "poligono"));
+
+        var v = propuesta.poligono;
+        var cruzada = propuesta with { poligono = new[] { v[0], v[2], v[1], v[3] } };
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "POST", PropuestasManzana, cruzada)).Estado);
+        var lejos = propuesta with { region = "ampliar", poligono = await Rect(330100, 2003200, 330115, 2003215) };
+        var (rechazo, problema) = await Pedir(ges, "POST", PropuestasManzana, lejos);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, rechazo);
+        Assert.Contains("más de 1 km", Texto(problema.GetProperty("campos"), "poligono"), StringComparison.Ordinal);
+
+        var fuera = lejos with { poligono = await Rect(335000, 2003200, 335015, 2003215) };
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "POST", PropuestasManzana, fuera)).Estado);
+        var libre = propuesta with { poligono = await Rect(332050, 2003000, 332060, 2003010) };
+        // Del 800 al 899, como los demás: un número más alto se lo puede tocar a Manzana() en otra prueba.
+        var ocupada = libre with { numero = numero + 1 };
+        await Escenario.Sql(
+            """
+            INSERT INTO cartografia.manzana (region_id, numero, geom)
+            VALUES (@objetivo, @ocupado::text, ST_Multi(ST_Transform(ST_MakeEnvelope(332070, 2003000, 332080, 2003010, 32615), 4326)))
+            ON CONFLICT (region_id, numero) DO NOTHING
+            """, new { objetivo, ocupado = numero + 1 });
+        var (ocupado, mensaje) = await Pedir(ges, "POST", PropuestasManzana, ocupada);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, ocupado);
+        Assert.Contains("ese número", Texto(mensaje.GetProperty("campos"), "poligono"), StringComparison.Ordinal);
+    }
+
     // Al oeste de la región de Manzana(), en una casilla aún sin cartografía.
     private async Task<(HttpClient Ges, HttpClient Dir, long Ot, SolicitudManzanaOt Solicitud)> AltaSinRegion(string region, bool encimada = false)
     {

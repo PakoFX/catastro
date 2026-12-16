@@ -113,8 +113,8 @@ export function MapaEditor({
   cercana?: number | null
   /** #490: centro de lo que se ve, al cargar y cada vez que el mapa termina de moverse. */
   onCentro?: (centro: Vertice) => void
-  /** #490: id de la región (teselas `regiones`) cuyo contorno se dibuja mientras se traza una manzana propuesta. */
-  region?: number | null
+  /** #490: id de la región (teselas `regiones`) cuyo contorno se dibuja. Sin lote de referencia se muestran todas hasta elegir una. */
+  region?: number | 'todas' | null
   /** Ctrl+Z (⌘Z) fuera de un trazo en curso y fuera de un campo: deshace el último cambio del trazo. */
   onDeshacer?: () => void
   /** Subdivisión: la herramienta «Cortar» traza una línea y la entrega aquí para partir los lotes que cruza. */
@@ -378,7 +378,7 @@ export function MapaEditor({
   }, [mapa, lotes, manzana, cercana])
 
   useEffect(() => {
-    mapa?.setFilter('region-destino', region == null ? SIN_MANZANA : ['==', ['id'], region])
+    mapa?.setFilter('region-destino', region === 'todas' ? null : region == null ? SIN_MANZANA : ['==', ['id'], region])
   }, [mapa, region])
 
   // Colores del tema (tokens de theme.css), como en MapaPredios.
