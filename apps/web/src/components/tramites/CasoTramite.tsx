@@ -54,7 +54,12 @@ export function DatosCaso({ folio }: { folio: string }) {
             <dd className="font-semibold">
               {MOTIVOS_CAMBIO[c.motivo_cambio] ?? c.motivo_cambio} · {c.porcentaje ?? 100} %{c.transmite && ` · transmite ${c.transmite}`}
             </dd>
-            {c.clave_solicitada && <dd className="font-mono">{formatoClave(c.clave_solicitada)}</dd>}
+          </div>
+        )}
+        {c.clave_solicitada && (
+          <div>
+            <dt className="text-muted-foreground">Clave catastral del predio</dt>
+            <dd className="font-mono font-semibold">{formatoClave(c.clave_solicitada)}</dd>
           </div>
         )}
         {c.causa_baja && (
@@ -65,10 +70,10 @@ export function DatosCaso({ folio }: { folio: string }) {
         )}
         {c.visitas.map((v) => (
           <div key={v.id}>
-            <dt className="text-muted-foreground">Visita</dt>
+            <dt className="text-muted-foreground">Visita al predio</dt>
             <dd className="font-semibold">{formatoFecha(v.programada)}</dd>
-            {v.nota && <dd>{v.nota}</dd>}
-            <dd>{v.resultado ? `${v.procede ? 'Procede' : 'No procede'}: ${v.resultado}` : 'Programada'}</dd>
+            {v.nota && <dd>Nota: {v.nota}</dd>}
+            <dd>{v.resultado ? `Resultado: ${v.procede ? 'procede' : 'no procede'}. ${v.resultado}` : 'Todavía no se realiza.'}</dd>
           </div>
         ))}
       </dl>
