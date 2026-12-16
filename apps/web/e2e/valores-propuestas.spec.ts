@@ -1,6 +1,7 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 
-// #696: en Zonas y valores, la colonia y la región se eligen con buscador y la manzana nueva se importa con vista previa.
+import { sinBrincos } from './sinBrincos'
 
 const gestor = { rol: 'GES', nombre: 'Demo Gestor', elevada: true, segundo_factor: true, tiene_efirma: false, permisos: ['valor:proponer:todos'] }
 const colonias = Array.from({ length: 150 }, (_, i) => ({ id: i + 1, nombre: `Colonia ${String(i + 1).padStart(3, '0')} · 96400`, detalle: null }))
@@ -246,33 +247,66 @@ test('RF-VAL-01 · el Director no entra a proponer en el mapa', async ({ page })
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: { ...gestor, rol: 'DIR', nombre: 'Demo Director', permisos: ['valor:autorizar:todos'] } }))
   await page.goto('/personal/valores/suelo')
   await expect(page.getByRole('img', { name: /Mapa para elegir/ })).toHaveCount(0)
+  await page.goto('/personal/valores/manzana-nueva')
+  await expect(page).toHaveURL(/\/error\/403$/)
 })
 
-test('#696 · la manzana nueva se importa con un botón y vista previa antes de proponerla', async ({ page }) => {
+test('RF-VAL-01 · crear una manzana sin orden a pantalla completa, importar KML y elegir región', async ({ page }) => {
+  test.slow()
   await simular(page)
+  await page.route('**/api/v1/valores/regiones-manzana?**', (r) => {
+    const punto = new URL(r.request().url()).searchParams
+    expect(Number(punto.get('lon'))).toBeCloseTo(-94.4585, 5)
+    expect(Number(punto.get('lat'))).toBeCloseTo(18.1453, 5)
+    return r.fulfill({ json: [
+      { id: 9, nombre: 'Región 01-01', distancia_m: 0, siguiente_numero: 2, ocupados: [1] },
+      { id: 12, nombre: 'Región 01-02', distancia_m: 45, siguiente_numero: 7, ocupados: [6] },
+    ] })
+  })
+  let enviada: unknown
+  await page.route('**/api/v1/valores/propuestas-manzana', (r) => {
+    enviada = r.request().postDataJSON()
+    return r.fulfill({ status: 201, json: { id: 9, tipo: 'manzana', descripcion: 'Manzana 007 en Región 01-02', motivo: 'Manzana nueva', desde: '2026-12-11', afectados: 0, estado: 'por_autorizar', mia: true, anulable: false } })
+  })
   await page.goto('/personal/valores')
-  await expect(page.getByRole('button', { name: 'Proponer manzana' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Importar manzana (KML o CSV)' }).click()
+  const menu = page.getByRole('navigation', { name: 'Secciones' })
+  await expect(menu).toBeVisible()
+  await page.getByRole('link', { name: 'Crear manzana nueva' }).click()
+  await expect(page).toHaveURL(/\/personal\/valores\/manzana-nueva$/)
+  await expect(menu).toHaveCount(0)
+  await expect(page.getByRole('banner')).toHaveCount(0)
+  const regreso = page.getByRole('link', { name: 'Regresar a Zonas y valores' })
+  await expect(regreso).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Trazar polígono' })).toBeVisible()
+  await page.getByRole('button', { name: 'Importar manzana' }).click()
   const dialogo = page.getByRole('dialog', { name: 'Importar manzana' })
-  await dialogo.getByLabel('O pega el cuadro de construcción').fill('x,y\n344600,2006360\n344640,2006360\n344640,2006400\n344600,2006400')
+  await dialogo.locator('input[type="file"]').setInputFiles('e2e/archivos/manzana.kml')
   await dialogo.getByRole('button', { name: 'Usar este trazo' }).click()
   await expect(dialogo).toBeHidden()
-  await page.getByRole('button', { name: 'Proponer manzana' }).click()
-  const nueva = page.getByRole('dialog', { name: 'Nueva manzana' })
-  await expect(nueva.getByText('Polígono de 4 vértices. La región se deduce del polígono.')).toBeVisible()
-  // Ya no se elige la región entre 150: la API la deduce del polígono.
-  await expect(nueva.getByRole('combobox', { name: 'Región' })).toHaveCount(0)
-  let enviada: Record<string, unknown> | undefined
-  await page.route('**/api/v1/valores/propuestas', (r) => {
-    if (r.request().method() !== 'POST') return r.fallback()
-    enviada = r.request().postDataJSON()
-    return r.fulfill({ status: 201, json: { id: 9, tipo: 'manzana', descripcion: 'Manzana 007 en Región 01-001', motivo: 'Manzana nueva', desde: '2026-12-11', afectados: 0, estado: 'por_autorizar', mia: true, anulable: false } })
+  await expect(page.getByText('Coordenadas (4 vértices)')).toBeVisible()
+  await expect(page.getByRole('radio', { name: '002 · siguiente libre' })).toBeChecked()
+  const borrar = page.getByRole('button', { name: 'Borrar', exact: true })
+  await sinBrincos(page, { regreso }, async () => {
+    await borrar.click()
+    await expect(page.getByText('Completa el trazo para elegir la región.')).toBeVisible()
+    await page.getByRole('button', { name: 'Deshacer' }).click()
+    await expect(page.getByRole('radio', { name: '002 · siguiente libre' })).toBeChecked()
   })
-  await nueva.getByLabel('Número').fill('7')
-  await nueva.getByLabel('Motivo').fill('Manzana nueva')
-  await nueva.getByRole('button', { name: 'Proponer' }).click()
-  await expect(nueva).toBeHidden()
-  expect(enviada).toMatchObject({ tipo: 'manzana', objetivo: null, numero: 7 })
+  await page.getByRole('radio', { name: 'Otra región' }).check()
+  await page.getByRole('combobox').click()
+  await page.getByRole('option', { name: /Región 01-02/ }).click()
+  await expect(page.getByRole('radio', { name: '007 · siguiente libre' })).toBeChecked()
+  await page.getByRole('radio', { name: 'Ampliar esta región para cubrir la manzana' }).check()
+  await page.getByLabel('Motivo').fill('Manzana nueva')
+  const axe = await new AxeBuilder({ page }).include('aside').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  expect(axe.violations.map((v) => v.id)).toEqual([])
+  await page.getByRole('button', { name: 'Enviar propuesta' }).click()
+  await expect(page).toHaveURL(/\/personal\/valores$/)
+  await expect(menu).toBeVisible()
+  expect(enviada).toEqual({
+    objetivo: 12, numero: 7, region: 'ampliar', motivo: 'Manzana nueva',
+    poligono: [[-94.4587, 18.1451], [-94.4583, 18.1451], [-94.4583, 18.1455], [-94.4587, 18.1455]],
+  })
 })
 
 const director = { rol: 'DIR', nombre: 'Demo Director', elevada: true, segundo_factor: true, tiene_efirma: false, permisos: ['valor:autorizar:todos'] }

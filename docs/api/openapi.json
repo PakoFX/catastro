@@ -14751,6 +14751,154 @@
         }
       }
     },
+    "/api/v1/valores/regiones-manzana": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Regiones por distancia al punto y números de manzana disponibles. Permiso `valor:proponer:todos`.",
+        "operationId": "regiones_manzana",
+        "parameters": [
+          {
+            "name": "lon",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "Longitud del centro del trazo (WGS84)."
+          },
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "Latitud del centro del trazo (WGS84)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RegionManzana"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/valores/propuestas-manzana": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Propone una manzana sin orden de trabajo. Permiso `valor:proponer:todos`.",
+        "operationId": "proponer_manzana",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudManzana"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropuestaValor"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "description": "El Director autoriza la manzana junto con la ampliación de hasta 1 km o la región nueva."
+      }
+    },
     "/api/v1/valores/propuestas": {
       "get": {
         "tags": [
@@ -24062,6 +24210,59 @@
             "description": "Manzana: la región (id de las teselas) donde quedaría."
           }
         }
+      },
+      "SolicitudManzana": {
+        "type": "object",
+        "properties": {
+          "objetivo": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "numero": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "poligono": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            }
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "region": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`existente` (por omisión), `ampliar` o `nueva`. Para una región nueva, `objetivo` indica la región elegida de la que se toma la zona. Se ignora `numero` y se asigna la manzana 001."
+          },
+          "tipo_zona": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`urbana`, `suburbana` o `rural`. Obligatorio para una región nueva."
+          },
+          "nombre_region": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre opcional de la región nueva, de hasta 120 caracteres."
+          }
+        },
+        "required": [
+          "objetivo",
+          "numero",
+          "poligono",
+          "motivo"
+        ]
       },
       "SolicitudManzanaOt": {
         "type": "object",

@@ -8,9 +8,9 @@ import { exigirPersonal } from '@/lib/sesion-guardia'
 
 /**
  * Pantallas aparte: sin la barra ni el menú, el mapa ocupa toda la ventana. El editor de una orden y las propuestas que
- * se hacen sobre el mapa (RF-VAL-01).
+ * se hacen sobre el mapa, incluida la manzana nueva (RF-VAL-01).
  */
-const PANTALLA_COMPLETA = new Set<string>(['/personal/ordenes/$id', '/personal/valores_/$tipo'])
+const PANTALLA_COMPLETA = new Set<string>(['/personal/ordenes/$id', '/personal/valores_/$tipo', '/personal/valores_/manzana-nueva'])
 
 export const Route = createFileRoute('/personal')({
   beforeLoad: ({ context, location }) => exigirPersonal(context.queryClient, location.href),

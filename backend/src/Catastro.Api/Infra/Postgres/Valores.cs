@@ -95,6 +95,15 @@ public sealed partial class PgTx
             new { ot },
             ct));
 
+    public Task<bool> NumeroManzanaPendiente(long region, string numero, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM catalogo.propuesta_valor
+                 WHERE tipo = 'manzana' AND estado = 'por_autorizar'
+                   AND datos ->> 'region_id' = @region::text AND datos ->> 'numero' = @numero)
+            """, new { region, numero }, ct));
+
     /// <summary>Ya espera al Director una propuesta del mismo tipo con los mismos datos.</summary>
     public Task<bool> PropuestaIgualPendiente(string tipo, string datos, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<bool>(Cmd(
