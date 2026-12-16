@@ -23,7 +23,25 @@ export const PropuestaValor = zod.object({
   "propuesta_por": zod.string().nullish().describe('Quién la propuso.'),
   "poligono": zod.array(zod.array(zod.number())).nullish().describe('Manzana: su contorno `[lng, lat]`, para verla en el mapa antes de decidir.'),
   "lote": zod.array(zod.array(zod.number())).nullish().describe('Manzana propuesta desde una orden de alta: el lote que la originó.'),
-  "region_id": zod.int().nullish().describe('Manzana: la región (id de las teselas) donde quedaría.')
+  "region_id": zod.int().nullish().describe('Manzana: la región (id de las teselas) donde quedaría.'),
+  "correccion": zod.union([zod.null(),zod.object({
+  "objetivo": zod.int().describe('Colonia (suelo o servicio), tipología (construcción) o región (zona).'),
+  "valor_m2": zod.string().nullish(),
+  "tipo_zona": zod.string().nullish(),
+  "servicio": zod.string().nullish(),
+  "disponible": zod.boolean().nullish(),
+  "calle": zod.union([zod.null(),zod.object({
+  "tramo": zod.int().describe('Un tramo de la calle: es lo que se manda en la propuesta.'),
+  "calle_id": zod.int(),
+  "colonia_id": zod.int().nullish(),
+  "nombre": zod.string(),
+  "colonia": zod.string().nullish(),
+  "valor_min": zod.string().nullish().describe('El menor valor vigente por m² de sus tramos, en texto decimal (null si ninguno tiene).'),
+  "valor_max": zod.string().nullish().describe('El mayor valor vigente por m² de sus tramos.'),
+  "tramos": zod.int().describe('Cuántos tramos tiene la calle en esa colonia.'),
+  "caja": zod.array(zod.number()).describe('[oeste, sur, este, norte] de la calle en esa colonia, para acercar el mapa.')
+}).describe('RF-VAL-01: una calle dentro de su colonia, encontrada por su nombre para proponerle valor de suelo.')]).optional().describe('Valor de suelo por calle: la calle dentro de su colonia, como la da la búsqueda.')
+}).describe('Lo que el Gestor propuso, tal como lo pide SolicitudValor, para llenar el formulario otra vez.')]).optional().describe('Solo en una propuesta devuelta de quien pregunta (suelo, construcción, zona o servicio): lo que propuso, para corregirlo y proponerlo de nuevo.')
 })
 
 export type PropuestaValor = zod.input<typeof PropuestaValor>;

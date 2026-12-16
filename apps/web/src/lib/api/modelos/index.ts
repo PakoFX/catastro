@@ -81,6 +81,7 @@ export * from './conteoDia.zod';
 export * from './conteoEntidad.zod';
 export * from './conteoRolEstado.zod';
 export * from './contribuyentePredial.zod';
+export * from './correccionValor.zod';
 export * from './correoCuentaFila.zod';
 export * from './correoVerificado.zod';
 export * from './correosCuenta.zod';

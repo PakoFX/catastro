@@ -24344,6 +24344,66 @@
             ],
             "format": "int64",
             "description": "Manzana: la región (id de las teselas) donde quedaría."
+          },
+          "correccion": {
+            "description": "Solo en una propuesta devuelta de quien pregunta (suelo, construcción, zona o servicio): lo que propuso, para corregirlo y proponerlo de nuevo.",
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CorreccionValor"
+              }
+            ]
+          }
+        }
+      },
+      "CorreccionValor": {
+        "type": "object",
+        "description": "Lo que el Gestor propuso, tal como lo pide SolicitudValor, para llenar el formulario otra vez.",
+        "required": [
+          "objetivo"
+        ],
+        "properties": {
+          "objetivo": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Colonia (suelo o servicio), tipología (construcción) o región (zona)."
+          },
+          "valor_m2": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo_zona": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "servicio": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "disponible": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "calle": {
+            "description": "Valor de suelo por calle: la calle dentro de su colonia, como la da la búsqueda.",
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CalleBuscada"
+              }
+            ]
           }
         }
       },
