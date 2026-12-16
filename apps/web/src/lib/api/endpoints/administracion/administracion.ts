@@ -26,6 +26,7 @@ import type {
 
 import {
   ActividadDeCuenta,
+  CalleBuscada,
   CatalogoValores,
   CorreosCuenta,
   ListaAccesos,
@@ -57,6 +58,8 @@ import type {
   ActividadDeCuentaOutput,
   AltaPersonal,
   AnulacionValor,
+  CalleBuscadaOutput,
+  CallesValorParams,
   CambioRol,
   CatalogoValoresOutput,
   ConceptosTarifaParams,
@@ -6769,6 +6772,155 @@ export function useCatalogoValores<TData = Awaited<ReturnType<typeof catalogoVal
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getCatalogoValoresQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type callesValorResponse200 = {
+  data: CalleBuscadaOutput[]
+  status: 200
+}
+
+export type callesValorResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type callesValorResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type callesValorResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type callesValorResponseSuccess = (callesValorResponse200) & {
+  headers: Headers;
+};
+export type callesValorResponseError = (callesValorResponse401 | callesValorResponse403 | callesValorResponse422) & {
+  headers: Headers;
+};
+
+export const getCallesValorUrl = (params?: CallesValorParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${entorno.VITE_API_URL}/api/v1/valores/calles?${stringifiedParams}` : `${entorno.VITE_API_URL}/api/v1/valores/calles`
+}
+
+/**
+ * @summary Calles cuyo nombre contiene el texto (sin importar acentos), una por colonia; hasta 20. Permiso `valor:proponer:todos`.
+ */
+export const callesValor = async (params?: CallesValorParams, options?: RequestInit): Promise<callesValorResponseSuccess> => {
+
+  const res = await fetch(getCallesValorUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: callesValorResponseError['data'], status?: number} = new globalThis.Error();
+    const data : callesValorResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(CalleBuscada).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as callesValorResponseSuccess
+}
+
+
+
+
+
+export const getCallesValorQueryKey = (params?: CallesValorParams,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/valores/calles`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getCallesValorQueryOptions = <TData = Awaited<ReturnType<typeof callesValor>>, TError = globalThis.Error & { info?: Problema; status?: number }>(params?: CallesValorParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof callesValor>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getCallesValorQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof callesValor>>> = ({ signal }) => callesValor(params, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof callesValor>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type CallesValorQueryResult = NonNullable<Awaited<ReturnType<typeof callesValor>>>
+export type CallesValorQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary Calles cuyo nombre contiene el texto (sin importar acentos), una por colonia; hasta 20. Permiso `valor:proponer:todos`. */
+export function useCallesValor<TData = Awaited<ReturnType<typeof callesValor>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: undefined |  CallesValorParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof callesValor>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof callesValor>>,
+          TError,
+          Awaited<ReturnType<typeof callesValor>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Calles cuyo nombre contiene el texto (sin importar acentos), una por colonia; hasta 20. Permiso `valor:proponer:todos`. */
+export function useCallesValor<TData = Awaited<ReturnType<typeof callesValor>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: CallesValorParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof callesValor>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof callesValor>>,
+          TError,
+          Awaited<ReturnType<typeof callesValor>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Calles cuyo nombre contiene el texto (sin importar acentos), una por colonia; hasta 20. Permiso `valor:proponer:todos`. */
+export function useCallesValor<TData = Awaited<ReturnType<typeof callesValor>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: CallesValorParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof callesValor>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Calles cuyo nombre contiene el texto (sin importar acentos), una por colonia; hasta 20. Permiso `valor:proponer:todos`. */
+export function useCallesValor<TData = Awaited<ReturnType<typeof callesValor>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: CallesValorParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof callesValor>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getCallesValorQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

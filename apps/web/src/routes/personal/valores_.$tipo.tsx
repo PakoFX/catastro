@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, notFound, useNavigate } from '@tanstack/react-router'
-import { type ComponentProps, useMemo, useState } from 'react'
+import { type ComponentProps, useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
@@ -14,9 +14,16 @@ import { MapaElegirArea } from '@/components/mapa/MapaElegirArea'
 import { type CalleElegida, MapaElegirCalle } from '@/components/mapa/MapaElegirCalle'
 import { Button } from '@/components/ui/button'
 import { Form, FormField, FormItem, FormMessage } from '@/components/ui/form'
+import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { getCatalogoValoresQueryOptions, getPropuestasValorQueryKey, useProponerValor } from '@/lib/api/endpoints/administracion/administracion'
+import {
+  getCallesValorQueryOptions,
+  getCatalogoValoresQueryOptions,
+  getPropuestasValorQueryKey,
+  useProponerValor,
+} from '@/lib/api/endpoints/administracion/administracion'
 import type { SolicitudValor } from '@/lib/api/modelos'
+import { CalleBuscada } from '@/lib/api/modelos/calleBuscada.zod'
 import { useFormularioUnico } from '@/lib/envio'
 import { formatoPesos, hoyLocal } from '@/lib/formato'
 import { aplicarErrorApi } from '@/lib/formulario'
@@ -88,6 +95,71 @@ type Valores = z.infer<typeof esquema>
 /** Qué campos pide cada tipo, además del lugar y el motivo. */
 const PIDE: Record<Tipo, (keyof Valores)[]> = { suelo: ['valor_m2', 'desde'], zona: ['tipo_zona'], servicio: ['servicio', 'disponible'] }
 
+/**
+ * RF-VAL-01: la calle también se busca por su nombre. Cada resultado es la calle dentro de una colonia, como la elige
+ * el mapa; al elegirla, el mapa se acerca a ella.
+ */
+function BuscarCalle({ onElegir }: { onElegir: (calle: CalleElegida, caja: readonly number[]) => void }) {
+  const [texto, setTexto] = useState('')
+  const [buscar, setBuscar] = useState('')
+  useEffect(() => {
+    const t = setTimeout(() => setBuscar(texto.trim()), 300)
+    return () => clearTimeout(t)
+  }, [texto])
+  const consulta = useQuery({
+    ...getCallesValorQueryOptions({ buscar }),
+    enabled: buscar.length >= 3,
+    select: (r) => z.array(CalleBuscada).parse(r.data),
+  })
+  const calles = buscar.length >= 3 ? consulta.data : undefined
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor="buscar-calle" className="text-sd font-medium">Buscar la calle por su nombre</label>
+      <Input
+        id="buscar-calle"
+        type="search"
+        autoComplete="off"
+        placeholder="Escribe al menos 3 letras"
+        value={texto}
+        onChange={(e) => setTexto(e.target.value)}
+      />
+      {consulta.isFetching && buscar.length >= 3 && <p className="text-sd text-muted-foreground">Buscando…</p>}
+      {calles && calles.length === 0 && <p className="text-sd text-muted-foreground">No hay calles con ese nombre.</p>}
+      {calles && calles.length > 0 && (
+        <ul aria-label="Calles encontradas" className="flex max-h-56 flex-col overflow-y-auto rounded-md border">
+          {calles.map((c) => (
+            <li key={`${c.calle_id}-${c.colonia_id ?? 'sin'}`} className="border-b last:border-b-0">
+              <button
+                type="button"
+                className="flex w-full flex-col items-start px-3 py-2 text-left text-sd hover:bg-muted focus-visible:outline-2"
+                onClick={() => {
+                  onElegir(
+                    {
+                      tramoId: c.tramo,
+                      calleId: c.calle_id,
+                      coloniaId: c.colonia_id ?? null,
+                      nombre: c.nombre,
+                      colonia: c.colonia ?? null,
+                      valorMin: c.valor_min == null ? null : Number(c.valor_min),
+                      valorMax: c.valor_max == null ? null : Number(c.valor_max),
+                      tramos: c.tramos,
+                    },
+                    c.caja,
+                  )
+                  setTexto('')
+                }}
+              >
+                <span className="font-semibold">{c.nombre}</span>
+                <span className="text-muted-foreground">{c.colonia ?? 'Sin colonia'}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 function tituloCalle(c: CalleElegida) {
   const nombre = /^calle\b/i.test(c.nombre) ? c.nombre : `Calle ${c.nombre}`
   return c.colonia ? `${nombre} · colonia ${c.colonia}` : nombre
@@ -110,6 +182,7 @@ function ProponerEnMapa() {
   const hoy = hoyLocal()
   const [alcance, setAlcance] = useState<Alcance>('colonia')
   const [calleElegida, setCalleElegida] = useState<CalleElegida>()
+  const [cajaCalle, setCajaCalle] = useState<readonly number[]>()
   const porCalle = tipo === 'suelo' && alcance === 'calle'
 
   const resolver = useMemo(
@@ -178,6 +251,7 @@ function ProponerEnMapa() {
           <MapaElegirCalle
             className="lg:h-full"
             elegida={calleElegida}
+            caja={cajaCalle}
             onElegir={(calle) => {
               setCalleElegida(calle)
               form.setValue('tramo', String(calle.tramoId), { shouldValidate: true, shouldTouch: true })
@@ -272,10 +346,17 @@ function ProponerEnMapa() {
                               </span>
                             </>
                           ) : (
-                            <span className="text-muted-foreground">Acércate en el mapa y haz clic en una calle para elegirla.</span>
+                            <span className="text-muted-foreground">Búscala por su nombre abajo, o acércate en el mapa y haz clic en ella.</span>
                           )}
                         </div>
                         <FormMessage />
+                        <BuscarCalle
+                          onElegir={(calle, caja) => {
+                            setCalleElegida(calle)
+                            setCajaCalle(caja)
+                            form.setValue('tramo', String(calle.tramoId), { shouldValidate: true, shouldTouch: true })
+                          }}
+                        />
                       </FormItem>
                     )}
                   />

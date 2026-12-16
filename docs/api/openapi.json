@@ -14751,6 +14751,73 @@
         }
       }
     },
+    "/api/v1/valores/calles": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Calles cuyo nombre contiene el texto (sin importar acentos), una por colonia; hasta 20. Permiso `valor:proponer:todos`.",
+        "operationId": "calles_valor",
+        "parameters": [
+          {
+            "name": "buscar",
+            "in": "query",
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "De 3 a 100 letras del nombre de la calle."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CalleBuscada"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/valores/regiones-manzana": {
       "get": {
         "tags": [
@@ -19985,6 +20052,75 @@
           "total": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "CalleBuscada": {
+        "type": "object",
+        "description": "RF-VAL-01: una calle dentro de su colonia, encontrada por su nombre para proponerle valor de suelo.",
+        "required": [
+          "tramo",
+          "calle_id",
+          "nombre",
+          "tramos",
+          "caja"
+        ],
+        "properties": {
+          "tramo": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Un tramo de la calle: es lo que se manda en la propuesta."
+          },
+          "calle_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "colonia_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Malecón Costero"
+          },
+          "colonia": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Puerto Esperanza"
+          },
+          "valor_min": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El menor valor vigente por m² de sus tramos, en texto decimal (null si ninguno tiene).",
+            "example": "1200.00"
+          },
+          "valor_max": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El mayor valor vigente por m² de sus tramos.",
+            "example": "1500.00"
+          },
+          "tramos": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Cuántos tramos tiene la calle en esa colonia."
+          },
+          "caja": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "[oeste, sur, este, norte] de la calle en esa colonia, para acercar el mapa."
           }
         }
       },
