@@ -132,6 +132,7 @@ test('RF-40 · historial del predial por año, completo aunque pase de una pági
 
   await anio.click()
   await page.getByRole('option', { name: '2025' }).click()
+  await expect(anio).toHaveText('2025')
   const [archivo] = await Promise.all([page.waitForEvent('download'), descargar.click()])
   expect(archivo.suggestedFilename()).toBe(`predial-${predio.clave}-2025.csv`)
   const csv = (await readFile(await archivo.path())).toString('utf8')
