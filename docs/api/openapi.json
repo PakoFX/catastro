@@ -23734,6 +23734,27 @@
           },
           "motivo": {
             "type": "string"
+          },
+          "region": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`existente` (por omisión), `ampliar` o `nueva`. Para una región nueva, `objetivo` indica la región más cercana de la que se toma la zona. Se ignora `numero` y se asigna la manzana 001."
+          },
+          "tipo_zona": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`urbana`, `suburbana` o `rural`. Obligatorio para una región nueva."
+          },
+          "nombre_region": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre opcional de la región nueva, de hasta 120 caracteres."
           }
         },
         "required": [

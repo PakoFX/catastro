@@ -196,18 +196,33 @@ public sealed class ServicioValores(Pg pg, IReloj reloj)
         return motivo;
     }
 
-    internal static async Task<(JsonObject Datos, string Descripcion)> DatosManzana(PgTx tx, long region, string nombre, int? numero, string geojson, CancellationToken ct)
+    internal static async Task<(JsonObject Datos, string Descripcion)> DatosManzana(PgTx tx, long region, string nombre, int? numero, string geojson, string? accionRegion, CancellationToken ct)
     {
         if (numero is not (>= 1 and <= 999))
         {
             throw new Validacion("numero", "Escribe un número de 1 a 999");
         }
         var codigo = numero.Value.ToString("000", CultureInfo.InvariantCulture);
-        if (await tx.MotivoNoManzana(region, codigo, geojson, ct) is { } no)
+        const string fuera = "La manzana sale de su región";
+        var ampliar = accionRegion == "ampliar";
+        if (ampliar && await tx.MotivoNoRegion(region, geojson, ct) is { } motivo)
         {
-            throw new Validacion("poligono", no);
+            throw new Validacion("poligono", motivo);
         }
-        return (new JsonObject { ["region_id"] = region, ["numero"] = codigo, ["geojson"] = geojson }, $"Manzana {codigo} en {nombre}");
+        if (await tx.MotivoNoManzana(region, codigo, geojson, ct) is { } no && !(ampliar && no == fuera))
+        {
+            throw new Validacion("poligono", accionRegion == "existente" && no == fuera
+                ? "La manzana sale de su región: elige «Ampliar la región» o «Región nueva»"
+                : no);
+        }
+        var datos = new JsonObject { ["region_id"] = region, ["numero"] = codigo, ["geojson"] = geojson };
+        var descripcion = $"Manzana {codigo} en {nombre}";
+        if (ampliar)
+        {
+            datos["ampliar"] = true;
+            descripcion += " · amplía la región";
+        }
+        return (datos, descripcion);
     }
 
     public async Task<PropuestaValor> Proponer(Contexto ctx, SolicitudValor c, CancellationToken ct)
@@ -263,7 +278,7 @@ public sealed class ServicioValores(Pg pg, IReloj reloj)
                 descripcion = $"Servicio en {nombre}: {((c.Disponible ?? true) ? "con" : "sin")} {servicio}";
                 break;
             case "manzana":
-                (datos, descripcion) = await DatosManzana(tx, objetivo, nombre, c.Numero, ServicioOrdenes.Poligono(c.Poligono ?? []), ct);
+                (datos, descripcion) = await DatosManzana(tx, objetivo, nombre, c.Numero, ServicioOrdenes.Poligono(c.Poligono ?? []), null, ct);
                 break;
             default:
                 throw new Validacion("tipo", "Elige suelo, construccion, zona, servicio o manzana");

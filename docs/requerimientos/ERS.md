@@ -500,7 +500,10 @@ sequenceDiagram
 
 Fusión y subdivisión reutilizan este flujo: la OT lleva varios predios en `ot_predio` con rol origen o resultado, y la autorización del Director aplica todos los cambios en una sola transacción.
 
-Cuando falta una manzana, el Gestor puede dibujar su perímetro y proponerla desde la OT. El lote queda en borrador hasta que el Director apruebe la manzana en Zonas y valores. Para un alta rural fuera de la mancha urbana, el Director registra el sector 900–999 al autorizar la OT, en la misma transacción que activa el predio y asigna su clave.
+Cuando falta una manzana, el Gestor puede dibujar su perímetro y proponerla desde la OT. El lote queda en borrador hasta que el Director apruebe la manzana en Zonas y valores.
+Si la manzana queda a 1 km o menos de la región elegida, el Gestor puede proponer que se amplíe para cubrirla. También puede proponer una región nueva en la zona de la región que elija (se sugiere la más cercana), indicar el tipo de zona y darle un nombre opcional. En la región nueva, la manzana recibe el número 001.
+El Director decide la región y la manzana juntas. Si rechaza la propuesta, la cartografía queda sin cambios.
+Para un alta rural fuera de la mancha urbana, el Director registra el sector 900–999 al autorizar la OT, en la misma transacción que activa el predio y asigna su clave.
 
 ## 8. Máquinas de estado
 
