@@ -40,3 +40,13 @@ export const EnlaceRegreso = createLink(function Enlace({
     </a>
   )
 })
+
+/**
+ * #1128: «Cancelar» de un formulario hace lo mismo que el enlace de regreso: vuelve a la página anterior; abierto
+ * directo, hace `abiertoDirecto`.
+ */
+export function useRegresar() {
+  const router = useRouter()
+  const puedeRegresar = useCanGoBack()
+  return (abiertoDirecto: () => void) => (puedeRegresar ? router.history.back() : abiertoDirecto())
+}
