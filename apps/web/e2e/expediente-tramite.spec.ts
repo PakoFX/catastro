@@ -166,6 +166,12 @@ test('La notificación ciudadana de observaciones abre el motivo del rechazo', a
   await dialogo.getByRole('link', { name: new RegExp(`Hay observaciones · ${FOLIO}`) }).click()
   await expect(page).toHaveURL(`/mis-tramites/${FOLIO}`)
   await expect(page.getByText('La identificación está borrosa.')).toBeVisible()
+  // #1121: solo «Motivo:» en negritas y rojo; el texto del motivo, en el color normal.
+  const motivo = page.getByText('La identificación está borrosa.')
+  const etiqueta = motivo.locator('strong', { hasText: 'Motivo:' })
+  await expect(etiqueta).toHaveCSS('font-weight', '700')
+  const [colorTexto, colorEtiqueta] = await Promise.all([motivo.evaluate((e) => getComputedStyle(e).color), etiqueta.evaluate((e) => getComputedStyle(e).color)])
+  expect(colorTexto).not.toBe(colorEtiqueta)
   await expect(page.getByRole('button', { name: 'Subir versión corregida Identificación oficial' })).toBeVisible()
 })
 
