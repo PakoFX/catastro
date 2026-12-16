@@ -317,3 +317,26 @@ test('#1093 · el Director ve en la campana los trámites que esperan su firma',
   await lista.getByRole('link', { name: new RegExp(`Por firmar · ${FOLIO}`) }).click()
   await expect(page).toHaveURL(`/personal/bandeja/${FOLIO}`)
 })
+
+// #1120: el aviso más nuevo va arriba en «Todas» y en cada pestaña, aunque otros sean de otro tipo o ya estén leídos.
+test('#1120 · la campana ordena del aviso más reciente al más viejo', async ({ page }) => {
+  await preparar(page, { ...director, permisos: [...director.permisos, 'documento:revisar:todos', 'cobro:autorizar:todos'] })
+  await page.route('**/api/v1/panel/resumen', (r) => r.fulfill({ json: {} }))
+  await page.route('**/api/v1/tramites?**', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+  await page.route('**/api/v1/consultas?**', (r) => r.fulfill({ json: [] }))
+  await page.route('**/api/v1/casos/cobros-por-autorizar', (r) => r.fulfill({ json: [
+    { folio: 'CAT-2026-000030', tipo: 'fusion', gestor: null, monto: '500.00', propuesto_en: '2026-12-15T06:43:00Z', leido: false },
+  ] }))
+  await page.route('**/api/v1/casos/avisos', (r) => r.fulfill({ json: [
+    { folio: 'CAT-2026-000031', tipo: 'cedula', recibido: true, creado_en: '2026-12-15T06:36:00Z', leido: true },
+    { folio: 'CAT-2026-000047', tipo: 'cedula', recibido: true, creado_en: '2026-12-16T04:35:00Z', leido: false },
+    { folio: 'CAT-2026-000032', tipo: 'cedula', recibido: true, creado_en: '2026-12-14T04:55:00Z', leido: false },
+  ] }))
+  await page.goto('/personal')
+  await page.getByRole('button', { name: /^Notificaciones, / }).click()
+  const lista = page.getByRole('dialog', { name: 'Notificaciones' })
+  const folios = () => lista.getByRole('link').evaluateAll((ls) => ls.map((l) => /CAT-\d{4}-\d{6}/.exec(l.textContent ?? '')?.[0]))
+  await expect.poll(folios).toEqual(['CAT-2026-000047', 'CAT-2026-000030', 'CAT-2026-000031', 'CAT-2026-000032'])
+  await lista.getByRole('button', { name: /^Trámites \(/ }).click()
+  await expect.poll(folios).toEqual(['CAT-2026-000047', 'CAT-2026-000031', 'CAT-2026-000032'])
+})
