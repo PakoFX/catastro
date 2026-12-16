@@ -21,6 +21,9 @@ import { Requisitos } from './Requisitos'
 /** RF-TRA-03 (#677): los trámites que pide alguien llevan acuse (la misma lista que `LlevaAcuse` en la API). */
 const TIPOS_CON_ACUSE = new Set(['cedula', 'no_adeudo', 'alta', 'cambio_propietario', 'fusion', 'subdivision', 'baja'])
 
+/** Estados terminados donde no se muestra el acceso rápido al mapa (los emitidos llevan su propio aviso). */
+const ESTADOS_CERRADOS = new Set(['emitido', 'cancelado', 'rechazado', 'vencido'])
+
 /**
  * Un movimiento del predio ya emitido no entrega un documento para descargar: se dice qué quedó y se lleva al predio
  * (la gente no siempre sabe que lo ve en Mis predios).
@@ -31,6 +34,24 @@ const MOVIMIENTO_EMITIDO: Record<string, string> = {
   fusion: 'La fusión quedó registrada: tus predios ya son uno solo, con su clave catastral.',
   subdivision: 'La subdivisión quedó registrada: cada lote ya tiene su propia clave catastral y el predio original se dio de baja.',
   baja: 'La baja quedó registrada: el predio salió del padrón y su historial se conserva.',
+}
+
+function EnlacePredioMapa({
+  predio,
+  variant = 'default',
+  children,
+}: {
+  predio?: string | null
+  variant?: 'default' | 'outline'
+  children: ReactNode
+}) {
+  return (
+    <Button variant={variant} asChild>
+      <Link to="/mis-predios" search={predio ? { predio } : {}}>
+        <MapPin aria-hidden /> {children}
+      </Link>
+    </Button>
+  )
 }
 
 /**
@@ -74,6 +95,7 @@ export function FichaTramite({
   const clave = t.clave?.trim()
   const personal = audiencia === 'personal'
   const movimientoListo = !personal && t.estado === 'emitido' ? MOVIMIENTO_EMITIDO[t.tipo] : undefined
+  const predioEnMapa = !personal && t.predio_uuid && !ESTADOS_CERRADOS.has(t.estado) ? t.predio_uuid : null
   // RF-TRA-03: el acuse se firma al enviar el expediente a revisión, con los documentos que lleva; antes no existe.
   const acuse = TIPOS_CON_ACUSE.has(t.tipo) && t.estado !== 'recibido' && <AcuseRecibo folio={t.folio} />
   const datosSolicitud = (
@@ -126,21 +148,26 @@ export function FichaTramite({
         {movimientoListo && (
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
             <p role="status" className="text-b1 font-semibold">{movimientoListo}</p>
-            <Button asChild>
-              {/* La subdivisión, la fusión y la baja cambian el predio: se ven todos; el alta y el cambio, ese predio. */}
-              <Link to="/mis-predios" search={t.predio_uuid && ['alta', 'cambio_propietario'].includes(t.tipo) ? { predio: t.predio_uuid } : {}}>
-                <MapPin aria-hidden /> {['alta', 'cambio_propietario'].includes(t.tipo) && t.predio_uuid ? 'Ver el predio' : 'Ver mis predios'}
-              </Link>
-            </Button>
+            {/* La subdivisión, la fusión y la baja cambian el predio: se ven todos; el alta y el cambio, ese predio. */}
+            <EnlacePredioMapa predio={['alta', 'cambio_propietario'].includes(t.tipo) ? t.predio_uuid : undefined}>
+              {['alta', 'cambio_propietario'].includes(t.tipo) && t.predio_uuid ? 'Ver el predio' : 'Ver mis predios'}
+            </EnlacePredioMapa>
           </div>
         )}
-        <p role={envioExpediente || movimientoListo ? undefined : 'status'} className={cn('text-b1', !envioExpediente && !movimientoListo && 'min-h-[3lh] sm:min-h-0')}>
-          {!envioExpediente && !movimientoListo && `${estado.ayuda} `}
-          Fecha límite de atención: <strong>{formatoDia(t.fecha_limite)}</strong>.
-          <span className="mt-1 block text-sd text-muted-foreground">
-            El plazo cuenta solo días hábiles: no cuenta sábados, domingos ni días inhábiles.
-          </span>
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p role={envioExpediente || movimientoListo ? undefined : 'status'} className={cn('text-b1', !envioExpediente && !movimientoListo && 'min-h-[3lh] sm:min-h-0')}>
+            {!envioExpediente && !movimientoListo && `${estado.ayuda} `}
+            Fecha límite de atención: <strong>{formatoDia(t.fecha_limite)}</strong>.
+            <span className="mt-1 block text-sd text-muted-foreground">
+              El plazo cuenta solo días hábiles: no cuenta sábados, domingos ni días inhábiles.
+            </span>
+          </p>
+          {predioEnMapa && (
+            <EnlacePredioMapa predio={predioEnMapa} variant="outline">
+              Ver mi predio en el mapa
+            </EnlacePredioMapa>
+          )}
+        </div>
       </div>
 
       {barra}

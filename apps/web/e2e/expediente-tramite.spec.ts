@@ -505,3 +505,18 @@ test('#1117 · la campana del ciudadano separa lo leído y lo marca sin abrirlo'
   await expect(sinLeer).toHaveCount(0)
   expect(todas).toEqual({ folios: [FOLIO] })
 })
+
+test('El detalle ciudadano muestra «Ver mi predio en el mapa» cuando el trámite en revisión tiene predio_uuid', async ({ page }) => {
+  const predioUuid = '01950000-0000-7000-8000-000000000001'
+  let predio: string | null = predioUuid
+  await simularApi(page, () => ({ ...enRevision({ puede: false, hasta: null, motivo: null }), predio_uuid: predio }))
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  const enlace = page.getByRole('link', { name: 'Ver mi predio en el mapa' })
+  await expect(enlace).toBeVisible()
+  await expect(enlace).toHaveAttribute('href', new RegExp(`/mis-predios\\?predio=${predioUuid}`))
+
+  predio = null
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Expediente' })).toBeVisible()
+  await expect(enlace).toHaveCount(0)
+})
