@@ -1260,6 +1260,13 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         var (e, p) = await Post(ca, $"/api/v1/tramites/{folio}/enviar-revision");
         Assert.Equal(HttpStatusCode.Conflict, e);
         Assert.StartsWith("Primero acepta tu solicitud", Texto(p, "detail"), StringComparison.Ordinal);
+        // La moral, sin aceptar y sin su carta poder: primero se le dice que acepte, que es el primer paso.
+        var (mor, m) = await Escenario.ClienteCon(api, Rol.Moral);
+        var (_, predioM) = await Escenario.Predio(await Escenario.PersonaDe(m));
+        var (_, tm) = await Post(mor, "/api/v1/tramites", new { tipo = "no_adeudo", predio = predioM });
+        var (em, pm) = await Post(mor, $"/api/v1/tramites/{Texto(tm, "folio")}/enviar-revision");
+        Assert.Equal(HttpStatusCode.Conflict, em);
+        Assert.StartsWith("Primero acepta tu solicitud", Texto(pm, "detail"), StringComparison.Ordinal);
     }
 
     /// <summary>
