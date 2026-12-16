@@ -24144,7 +24144,7 @@
               "integer",
               "null"
             ],
-            "description": "Id de la colonia (suelo y servicio), de la tipología (construcción) o de la región (zona y manzana). En una manzana es opcional: sin él, la región se deduce del polígono.",
+            "description": "Id de la colonia (suelo y servicio), de la tipología (construcción) o de la región (zona y manzana). En una manzana es opcional: sin él, la región se deduce del polígono. En suelo por calle es opcional: se deduce de `tramo`.",
             "format": "int64"
           },
           "valor_m2": {
@@ -24204,6 +24204,14 @@
           },
           "motivo": {
             "type": "string"
+          },
+          "tramo": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Solo en `suelo`: id de un tramo de calle para proponer el valor únicamente para esa calle dentro de su colonia.",
+            "format": "int64"
           }
         }
       },
