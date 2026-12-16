@@ -571,3 +571,11 @@ test('#921 · vencido, lo que no se envió no se ve pendiente, y se puede pedir 
   await page.getByRole('link', { name: 'Pedirlo de nuevo' }).click()
   await expect(page).toHaveURL('/servicios/cedula')
 })
+
+test('#921 · lo que venció sin pagarse no muestra un recuadro de recibos vacío', async ({ page }) => {
+  await simularApi(page, () => ({ ...alta, tipo: 'cedula', estado: 'vencido', cancelacion: { puede: false, hasta: null, motivo: null } }))
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: { ...ciudadano, permisos: [...ciudadano.permisos, 'pago:pagar:propios'] } }))
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  await expect(page.getByRole('heading', { name: 'Historial' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Recibos oficiales' })).toHaveCount(0)
+})

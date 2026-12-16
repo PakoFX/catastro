@@ -19,7 +19,9 @@ async function simularExpediente(page: Page, estado = 'cancelado') {
     json: { rol: 'CIU', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['tramite:solicitar:propios', 'pago:pagar:propios'] },
   }))
   await page.route(`**${API}`, (r) => r.fulfill({ json: {
-    folio: FOLIO, tipo: 'alta', estado, titular: 'DEMO CIU', requisitos: [], eventos: [],
+    // Un trámite con recibos pasó por el pago (#921: sin él no se muestra el recuadro).
+    folio: FOLIO, tipo: 'alta', estado, titular: 'DEMO CIU', requisitos: [],
+    eventos: [{ de: 'por_pagar', a: 'pagado', motivo: null, creado_en: '2026-12-02T10:00:00Z', quien: 'Sistema' }],
     fecha_solicitud: '2026-12-01T09:23:35Z', fecha_limite: '2026-12-22',
   } }))
   await page.route(`**${API}/caso`, (r) => r.fulfill({
