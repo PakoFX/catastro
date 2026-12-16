@@ -239,7 +239,7 @@ public sealed record DetalleOrden(
     /// <summary>Con la orden en trazo, lo que falta en el trámite (visita, captura) para poder enviarla; <c>null</c> si nada.</summary>
     public string? FaltaParaEnviar { get; init; }
 
-    /// <summary>Alta sin visita programada: por qué todavía no se puede trazar (#1054); <c>null</c> si ya se puede.</summary>
+    /// <summary>Alta sin visita procedente: por qué todavía no se puede trazar (#1054); <c>null</c> si ya se puede.</summary>
     public string? FaltaParaTrazar { get; init; }
 
     /// <summary>Cambio de propietario: motivo, quién transmite, quién recibe y los dueños vigentes (#1063).</summary>

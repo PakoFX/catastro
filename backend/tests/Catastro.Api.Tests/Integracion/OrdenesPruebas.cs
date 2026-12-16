@@ -619,12 +619,30 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 
         // --- Trazo, dueño de la OT, envío -------------------------------------------------
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", Ruta("/enviar"))).Estado); // sin borrador no se envía
-        // #1054 (RF-MOV-08): sin visita programada no se traza, y el detalle de la orden lo dice; con la cita, ya.
-        (e, p) = await Pedir(ges, "PUT", Ruta("/trazo"), new { poligonos = new[] { libre } });
-        Assert.True(e == HttpStatusCode.Conflict, p.ToString());
-        Assert.StartsWith("Primero programa la visita", Texto(p, "detail"), StringComparison.Ordinal);
-        Assert.Equal(Texto(p, "detail"), Texto((await Pedir(ges, "GET", Ruta(""))).Cuerpo, "falta_para_trazar"));
+        // #1054 (RF-MOV-08): el alta se traza con lo visto en campo: hasta que una visita procede. El detalle de la orden lo dice.
+        async Task<string> SinTrazo()
+        {
+            var (et, r) = await Pedir(ges, "PUT", Ruta("/trazo"), new { poligonos = new[] { libre } });
+            Assert.True(et == HttpStatusCode.Conflict, r.ToString());
+            Assert.Equal(Texto(r, "detail"), Texto((await Pedir(ges, "GET", Ruta(""))).Cuerpo, "falta_para_trazar"));
+            return Texto(r, "detail");
+        }
+        Assert.StartsWith("Primero programa la visita", await SinTrazo(), StringComparison.Ordinal);
         await Visita(ges, folio, procede: null);
+        Assert.StartsWith("Primero registra el resultado de la visita", await SinTrazo(), StringComparison.Ordinal);
+        var pendiente = (await Pedir(ges, "GET", $"/api/v1/tramites/{folio}/caso")).Cuerpo.GetProperty("visitas")[0].GetProperty("id").GetInt64();
+        await Escenario.Sql("UPDATE tramites.visita SET programada = now() - interval '1 hour' WHERE visita_id = @pendiente", new { pendiente });
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", $"/api/v1/tramites/{folio}/visitas/{pendiente}/resultado", new { procede = false, resultado = "No había nadie" })).Estado);
+        Assert.StartsWith("La visita al predio resultó improcedente", await SinTrazo(), StringComparison.Ordinal);
+        // #1055: una visita capturada después pero con fecha anterior, aunque procediera, no tapa la improcedente más reciente.
+        await Escenario.Sql(
+            """
+            INSERT INTO tramites.visita (tramite_id, programada, programada_por, procede, resultado, realizada_por, realizada_en)
+            SELECT tramite_id, programada - interval '1 day', programada_por, true, 'Visita anterior', programada_por, programada - interval '1 day'
+              FROM tramites.visita WHERE visita_id = @pendiente
+            """, new { pendiente });
+        Assert.StartsWith("La visita al predio resultó improcedente", await SinTrazo(), StringComparison.Ordinal);
+        await Visita(ges, folio, procede: true); // otra visita, ahora procedente
         Assert.Equal(JsonValueKind.Null, (await Pedir(ges, "GET", Ruta(""))).Cuerpo.GetProperty("falta_para_trazar").ValueKind);
         (e, p) = await Pedir(ges, "PUT", Ruta("/trazo"), new { poligonos = new[] { encima } });
         Assert.True(e == HttpStatusCode.UnprocessableEntity, p.ToString());
@@ -649,7 +667,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "PUT", Ruta("/trazo"), new { poligonos = new[] { libre }, version = Texto(dp, "version_borrador") })).Estado);
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(otroEdi, "PUT", Ruta("/trazo"), new { poligonos = new[] { libre } })).Estado); // la OT ya es de otro editor
 
-        // EVE-4 (RF-MOV-08): con la visita pendiente o improcedente, el plano no va al Director.
+        // EVE-4 (RF-MOV-08): la visita ya procedió; ahora falta la captura.
         async Task<string> EnviarSinVisita()
         {
             var (ev, r) = await Pedir(ges, "POST", Ruta("/enviar"));
@@ -659,20 +677,6 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             Assert.Equal(motivo, Texto((await Pedir(ges, "GET", Ruta(""))).Cuerpo, "falta_para_enviar"));
             return motivo;
         }
-        Assert.Equal("La visita al predio aún no tiene resultado", await EnviarSinVisita());
-        var pendiente = (await Pedir(ges, "GET", $"/api/v1/tramites/{folio}/caso")).Cuerpo.GetProperty("visitas")[0].GetProperty("id").GetInt64();
-        await Escenario.Sql("UPDATE tramites.visita SET programada = now() - interval '1 hour' WHERE visita_id = @pendiente", new { pendiente });
-        Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", $"/api/v1/tramites/{folio}/visitas/{pendiente}/resultado", new { procede = false, resultado = "No había nadie" })).Estado);
-        Assert.StartsWith("La visita al predio resultó improcedente", await EnviarSinVisita(), StringComparison.Ordinal);
-        // #1055: una visita capturada después pero con fecha anterior, aunque procediera, no tapa la improcedente más reciente.
-        await Escenario.Sql(
-            """
-            INSERT INTO tramites.visita (tramite_id, programada, programada_por, procede, resultado, realizada_por, realizada_en)
-            SELECT tramite_id, programada - interval '1 day', programada_por, true, 'Visita anterior', programada_por, programada - interval '1 day'
-              FROM tramites.visita WHERE visita_id = @pendiente
-            """, new { pendiente });
-        Assert.StartsWith("La visita al predio resultó improcedente", await EnviarSinVisita(), StringComparison.Ordinal);
-        await Visita(ges, folio, procede: true); // otra visita, ahora procedente
         // MIG-12 (#311): sin captura, o con el destino «Indefinido», el plano tampoco va. Lo declarado solo es el punto de partida.
         Assert.StartsWith("Falta capturar el uso", await EnviarSinVisita(), StringComparison.Ordinal);
         var (ec, cap) = await Pedir(ges, "GET", $"/api/v1/tramites/{folio}/captura");
@@ -706,6 +710,17 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal("pagado", Texto((await Pedir(cc, "GET", $"/api/v1/tramites/{folio}")).Cuerpo, "estado"));
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", Ruta("/enviar"))).Estado);
         Assert.Equal(((string?)null, "devolver: Es un solo plano | reenviar | devolver: Ajusta el frente | reenviar"), await Devuelto(ges, folio));
+        // #1054: con otra visita programada después del envío, el Director espera su resultado.
+        var tardia = await Escalar<long>(
+            """
+            INSERT INTO tramites.visita (tramite_id, programada, programada_por)
+            SELECT tramite_id, now() + interval '1 day', programada_por FROM tramites.visita WHERE visita_id = @pendiente
+            RETURNING visita_id
+            """, new { pendiente });
+        (e, d) = await Pedir(dir, "POST", Ruta("/autorizar"));
+        Assert.True(e == HttpStatusCode.Conflict, d.ToString());
+        Assert.Equal("La visita al predio aún no tiene resultado", Texto(d, "detail"));
+        await Escenario.Sql("DELETE FROM tramites.visita WHERE visita_id = @tardia", new { tardia });
         (e, d) = await Pedir(dir, "POST", Ruta("/autorizar"));
         Assert.True(e == HttpStatusCode.OK, d.ToString());
         Assert.Equal("cerrada", Texto(d, "estado"));

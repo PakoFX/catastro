@@ -358,9 +358,14 @@ public static class ReglasOrdenes
         _ => null,
     };
 
-    /// <summary>#1054: el plano del alta se traza con la visita ya programada (<c>null</c> = puede trazarse).</summary>
-    public static string? MotivoSinCita(EstadoVisita visita) =>
-        visita == EstadoVisita.SinVisita ? "Primero programa la visita al predio; después podrás trazar" : null;
+    /// <summary>#1054: el plano del alta se traza con lo visto en campo, después de una visita procedente (<c>null</c> = puede trazarse).</summary>
+    public static string? MotivoParaTrazar(EstadoVisita visita) => visita switch
+    {
+        EstadoVisita.SinVisita => "Primero programa la visita al predio y registra su resultado; después podrás trazar",
+        EstadoVisita.Pendiente => "Primero registra el resultado de la visita al predio; después podrás trazar",
+        EstadoVisita.Improcedente => "La visita al predio resultó improcedente: programa otra; cuando proceda podrás trazar",
+        _ => null,
+    };
 
     /// <summary>Tolerancia para cuadrar superficies: 0.5 % de la referencia, y al menos 1 m².</summary>
     public static decimal Tolerancia(decimal referenciaM2) => Math.Max(referenciaM2 * 0.005m, 1m);

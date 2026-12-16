@@ -94,7 +94,7 @@ function Orden() {
   const centroVista = useRef<Vertice | undefined>(undefined)
 
   const traza = !!o && permisos.includes('predio:trazar:ot') && ['abierta', 'en_trazo'].includes(o.estado)
-  // #1054: el alta no se traza hasta programar la visita; la API también lo rechaza (409).
+  // #1054: el alta no se traza hasta que la visita procede; la API también lo rechaza (409).
   const editable = traza && !o.falta_para_trazar
   const decide = !!o && permisos.includes(o.tipo === 'alta' ? 'movimiento:autorizar:alta' : 'movimiento:autorizar:todos')
   const autoriza = decide && o.estado === 'por_autorizar'
@@ -258,7 +258,7 @@ function Orden() {
             <div role="status" className="flex flex-col items-start gap-3 rounded-md border border-warning-fg/30 bg-warning-bg p-3 text-sd text-warning-fg">
               <p>{o.falta_para_trazar}.</p>
               <Button asChild variant="outline" size="sm">
-                <Link to="/personal/bandeja/$folio" params={{ folio: o.tramite_folio }}>Ir al trámite a programarla</Link>
+                <Link to="/personal/bandeja/$folio" params={{ folio: o.tramite_folio }}>Ir al trámite</Link>
               </Button>
             </div>
           )}
@@ -323,7 +323,7 @@ function Orden() {
                         : o.estado === 'por_autorizar'
                           ? 'El trazo espera la autorización del Director.'
                           : traza
-                          ? 'El trazo se habilita al programar la visita.'
+                          ? 'El trazo se habilita cuando la visita procede.'
                           : 'El trazo sigue en manos de quien lo dibuja.'
                   }
                 />
