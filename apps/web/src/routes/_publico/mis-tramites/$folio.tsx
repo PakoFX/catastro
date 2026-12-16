@@ -115,7 +115,6 @@ function MiTramite() {
               onEnviado={actualizar}
             />
           )}
-          ayuda={t.estado === 'pagado' && ['alta', 'fusion', 'subdivision'].includes(t.tipo) ? 'Pago confirmado; sigue el trazo del predio y la autorización de Dirección.' : undefined}
           accionesDocumento={(r) => {
             const estado = r.documento?.estado
             // #635: antes de enviarlo, lo que espera en «pendiente» se cambia o se quita.
