@@ -38,11 +38,20 @@ function PaginaTramites() {
   return (
     <div className="mx-auto grid w-full max-w-[1800px] gap-5 px-4 pt-4 pb-9 sm:gap-8 sm:px-6 sm:pt-5 sm:pb-12 2xl:px-8">
       <div className="grid min-w-0 gap-2 sm:gap-3">
-        {/* #1046: regresa a la página de la que se llegó y dice cuál; abierta directo, va a Mis predios. */}
-        <EnlaceRegreso to="/mis-predios" search={{ predio: actual?.uuid }} textoRegreso={textoVolver(anterior) ?? 'Regresar'}
-          className="min-h-12 gap-2 rounded-md text-b1 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&>svg]:size-5">
-          Volver a Mis predios
-        </EnlaceRegreso>
+        {/* #1046: regresa a la página de la que se llegó y dice cuál; abierta directo, va a Mis predios. #1132: si el
+            trámite se eligió en el inicio, regresa a su sección «Trámites en línea» (el navegador recuerda el scroll);
+            abierta directo con un trámite elegido, también. */}
+        {tipo ? (
+          <EnlaceRegreso to="/" hash="tramites" replace={anterior === '/'} usarHistorial={anterior !== '/'} textoRegreso={textoVolver(anterior) ?? 'Regresar'}
+            className="min-h-12 gap-2 rounded-md text-b1 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&>svg]:size-5">
+            Volver a los trámites
+          </EnlaceRegreso>
+        ) : (
+          <EnlaceRegreso to="/mis-predios" search={{ predio: actual?.uuid }} textoRegreso={textoVolver(anterior) ?? 'Regresar'}
+            className="min-h-12 gap-2 rounded-md text-b1 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&>svg]:size-5">
+            Volver a Mis predios
+          </EnlaceRegreso>
+        )}
         <header className="relative isolate overflow-hidden rounded-2xl border-b-4 border-progress bg-brand-wine px-5 py-5 text-white sm:px-8 sm:py-8 lg:px-10">
           <img src={foto} alt="" className="absolute inset-y-0 right-0 -z-20 size-full object-cover object-center opacity-45 sm:w-2/3 sm:opacity-80" />
           <div aria-hidden className="absolute inset-0 -z-10 bg-brand-wine/75 sm:bg-transparent sm:bg-linear-to-r sm:from-brand-wine sm:via-brand-wine sm:to-brand-wine/35" />
