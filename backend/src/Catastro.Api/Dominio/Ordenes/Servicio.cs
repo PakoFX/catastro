@@ -19,7 +19,7 @@ namespace Catastro.Api.Dominio.Ordenes;
 /// <summary>Lo que declara el ciudadano al dar de alta su predio.</summary>
 /// <param name="CalleId">#506: calle del catálogo del mapa; sin ella, el domicilio queda como referencia.</param>
 /// <param name="EntreCalles">#506: hasta dos calles del catálogo entre las que está el terreno.</param>
-public sealed record DatosAlta(string TipoPredio, decimal SuperficieM2, long? Colonia, string Domicilio, double[]? Punto = null, string? Terreno = null, long? CalleId = null, long[]? EntreCalles = null);
+public sealed record DatosAlta(string TipoPredio, decimal? SuperficieM2, long? Colonia, string Domicilio, double[]? Punto = null, string? Terreno = null, long? CalleId = null, long[]? EntreCalles = null);
 
 /// <summary>
 /// Casos de uso del editor cartográfico (RF-EDI-01..04), del alta en línea (RF-MOV-01), de los movimientos
@@ -31,6 +31,9 @@ public sealed record DatosCambio(string Clave, MotivoCambio Motivo, decimal Porc
 
 public static class ServicioOrdenes
 {
+    /// <summary>#1139: el punto del alta cayó en el mar o en otro municipio.</summary>
+    public const string FueraDelMunicipio = "Ese punto está fuera del municipio de Coatzacoalcos; marca tu terreno dentro del límite municipal";
+
     private static NoEncontrado SinOrden() => new("orden de trabajo");
 
     private static Conflicto CambioMientras() => new("El trámite cambió mientras tanto");
@@ -69,10 +72,15 @@ public static class ServicioOrdenes
         var colonia = s.Colonia;
         if (s.Punto is [var lng, var lat])
         {
+            if (!await tx.EnMunicipio(lng, lat, ct))
+            {
+                throw new Validacion("punto", FueraDelMunicipio);
+            }
             var delPunto = await tx.ColoniaDelPunto(lng, lat, s.Colonia, ct);
             if (s.Colonia is null)
             {
-                colonia = delPunto?.Id ?? throw new Validacion("colonia_id", "Ese punto no cae en ninguna colonia; elige la colonia");
+                // #1139: zona rural o sin catalogar. La colonia queda por definir; si el trazo cae en una, se pone al autorizar.
+                colonia = delPunto?.Id;
             }
             else if (delPunto is { } otra && otra.Id != s.Colonia)
             {
@@ -86,7 +94,7 @@ public static class ServicioOrdenes
             throw new Validacion(malo.Campo, malo.Mensaje);
         }
         // #1130: el alta crea su predio, así que el candado es por cuenta: dos envíos iguales a la vez dejan un solo trámite.
-        var (superficie, domicilio) = (Math.Round(s.SuperficieM2, 2), s.Domicilio.Trim());
+        var (superficie, domicilio) = (s.SuperficieM2 is { } m2 ? Math.Round(m2, 2) : (decimal?)null, s.Domicilio.Trim());
         await tx.BloquearPredio($"alta:{actor.UsuarioId.Valor}", ct);
         if (await tx.AltaIgualAbierta(actor.UsuarioId, s.TipoPredio, superficie, s.Colonia, domicilio, s.Punto, ct) is { } abierta)
         {
@@ -112,7 +120,8 @@ public static class ServicioOrdenes
         {
             throw new Validacion("tipo_predio", "Elige urbano, suburbano o rural");
         }
-        if (s.SuperficieM2 <= 0 || s.SuperficieM2 > 10_000_000)
+        // #1139: puede faltar; si viene, tiene que ser una superficie de verdad.
+        if (s.SuperficieM2 is <= 0 or > 10_000_000)
         {
             throw new Validacion("superficie_m2", "Escribe la superficie de tu escritura en m²");
         }

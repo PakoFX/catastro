@@ -241,6 +241,14 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         """,
         new { nombre = $"Colonia prueba {Guid.CreateVersion7():N}" });
 
+    /// <summary>#1139: la franja de pruebas queda al oeste del límite real del municipio; aquí se le agrega.</summary>
+    private static Task<int> LimiteConFranjaDePruebas() => Escalar<int>(
+        """
+        UPDATE cartografia.limite_municipal
+           SET geom = ST_Multi(ST_Union(geom, ST_Transform(ST_MakeEnvelope(329000, 1999000, 334000, 2004000, 32615), 4326)))
+         WHERE municipio_id = '040' RETURNING 1
+        """);
+
     private static string Texto(JsonElement e, string p) => e.GetProperty(p).GetString()!;
 
     [Fact]
@@ -391,7 +399,8 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     [InlineData("1000", 0)]
     [InlineData("1000.01", 1)]
     [InlineData("1250", 3)]
-    public async Task Rf_Cob_01_SugerirCobrosDeAltaUsaSuperficieDeclaradaSinCrearOrden(string superficie, int bloques)
+    [InlineData(null, 0)]
+    public async Task Rf_Cob_01_SugerirCobrosDeAltaUsaSuperficieDeclaradaSinCrearOrden(string? superficie, int bloques)
     {
         var (cc, _, _) = await Con(api, Rol.Ciudadano);
         var (ges, _, _) = await Con(api, Rol.Gestor);
@@ -407,7 +416,10 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var plano = tarifas["Plano catastral (hasta 1,000 m²)"].GetProperty("tarifa_id").GetInt64();
         var adicional = tarifas["Plano: cada 100 m² adicionales"].GetProperty("tarifa_id").GetInt64();
         var renglones = sugerencia.GetProperty("renglones").EnumerateArray().ToArray();
-        Assert.Equal(decimal.Parse(superficie, CultureInfo.InvariantCulture), decimal.Parse(Texto(sugerencia, "superficie_declarada_m2"), CultureInfo.InvariantCulture));
+        // #1139: sin superficie declarada se sugiere solo el plano base.
+        Assert.Equal(
+            superficie is null ? null : decimal.Parse(superficie, CultureInfo.InvariantCulture),
+            sugerencia.GetProperty("superficie_declarada_m2").GetString() is { } dicha ? decimal.Parse(dicha, CultureInfo.InvariantCulture) : (decimal?)null);
         void Renglon(JsonElement r, string concepto, int cantidad)
         {
             var tarifa = tarifas[concepto];
@@ -433,7 +445,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, excesoBloques);
         var mensaje = Texto(problemaBloques.GetProperty("campos"), "renglones");
-        Assert.Contains(bloques == 0 ? "no admite bloques" : $"{bloques} bloques adicionales", mensaje, StringComparison.Ordinal);
+        Assert.Contains(superficie is null ? "No se declaró la superficie" : bloques == 0 ? "no admite bloques" : $"{bloques} bloques adicionales", mensaje, StringComparison.Ordinal);
 
         if (bloques > 0)
         {
@@ -2366,6 +2378,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     [Theory]
     [InlineData("64", "300.00", "400.00")]
     [InlineData("1250", "150.00", "250.00")]
+    [InlineData("", "300.00", "400.00")] // #1139: no declaró la superficie; pagó solo el plano base.
     public async Task Rf_Mov_08_SeCobraLaDiferenciaSiMideMas(string declarada, string primeraDiferencia, string diferenciaCorregida)
     {
         var (ges, _, _) = await Con(api, Rol.Gestor);
@@ -2383,17 +2396,24 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         // #490: el Director tiene a la mano el trazo, y el detector avisa (sin bloquear) que el lote no mide lo de la escritura.
         // Los bloques sí cuadran con el trazo, así que de eso no avisa.
         Assert.Equal(ot.ToString(), vista.GetProperty("ot_id").GetRawText());
-        var aviso = Assert.Single(vista.GetProperty("avisos").EnumerateArray());
-        Assert.Equal("superficie", Texto(aviso, "clave"));
-        Assert.Contains("1,600.00 m²", Texto(aviso, "mensaje"), StringComparison.Ordinal);
+        if (declarada.Length == 0)
+        {
+            Assert.Empty(vista.GetProperty("avisos").EnumerateArray());
+        }
+        else
+        {
+            var aviso = Assert.Single(vista.GetProperty("avisos").EnumerateArray());
+            Assert.Equal("superficie", Texto(aviso, "clave"));
+            Assert.Contains("1,600.00 m²", Texto(aviso, "mensaje"), StringComparison.Ordinal);
+        }
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", Ruta("/autorizar"))).Estado);
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"{cobros}/decision", new { decision = "rechaza", motivo = "no procede" })).Estado);
         Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{cobros}/decision", new { decision = "autoriza" })).Estado);
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", Ruta("/autorizar"))).Estado);
         // #490: el solicitante ve por qué se le cobra la diferencia, y el correo se lo dice sin cifras.
         var explicacion = Texto((await Pedir(cc, "GET", $"/api/v1/tramites/{folio}/pago")).Cuerpo, "explicacion");
-        Assert.Contains($"tiene 1,600 m²; tu escritura dice {(declarada == "64" ? "64" : "1,250")} m²", explicacion, StringComparison.Ordinal);
-        Assert.Contains($"se cobran {(declarada == "64" ? 6 : 3)} bloques más", explicacion, StringComparison.Ordinal);
+        Assert.Contains(declarada.Length == 0 ? "tiene 1,600 m². El plano" : $"tiene 1,600 m²; tu escritura dice {(declarada == "64" ? "64" : "1,250")} m²", explicacion, StringComparison.Ordinal);
+        Assert.Contains($"se cobran {(declarada == "1250" ? 3 : 6)} bloques más", explicacion, StringComparison.Ordinal);
         await Escalar<int>("UPDATE seguridad.usuario SET correo_verificado_en = now() WHERE usuario_id = (SELECT solicitante_id FROM tramites.tramite WHERE folio = @folio) RETURNING 1", new { folio });
         var correos = new CorreosEnMemoria();
         var tramiteId = await Escalar<long>("SELECT tramite_id FROM tramites.tramite WHERE folio = @folio", new { folio });
@@ -2413,6 +2433,18 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(1L, await Escalar<long>("SELECT count(*) FROM tramites.orden_trabajo JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio", new { folio }));
         var (e, d) = await Pedir(dir, "POST", Ruta("/autorizar"));
         Assert.True((e, Texto(d, "estado")) == (HttpStatusCode.OK, "cerrada"), d.ToString());
+        if (declarada.Length == 0)
+        {
+            // Queda la superficie del trazo, sin decir que la declaró el ciudadano.
+            Assert.True(await Escalar<bool>(
+                """
+                SELECT p.superficie_m2 = p.superficie_calc_m2 AND p.superficie_medida FROM tramites.tramite t
+                  JOIN tramites.tramite_predio USING (tramite_id) JOIN cartografia.predio p USING (predio_id) WHERE t.folio = @folio
+                """,
+                new { folio }));
+            var (_, detalle) = await Pedir(cc, "GET", $"/api/v1/tramites/{folio}");
+            Assert.Equal(JsonValueKind.Null, detalle.GetProperty("alta").GetProperty("superficie_m2").ValueKind);
+        }
     }
 
     /// <summary>#490 (RF-MOV-08): la diferencia se paga en 15 días hábiles; si no, el alta vence sin devolución.</summary>
@@ -2516,6 +2548,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     [Fact]
     public async Task Rf_Mov_01_LaColoniaDelAltaSaleDelPuntoYNoSeContradice()
     {
+        await LimiteConFranjaDePruebas();
         var sufijo = Guid.CreateVersion7().ToString("N")[^6..];
         Task<long> ColoniaEn(double x0, double y0, double x1, double y1, string nombre) => Escalar<long>(
             """
@@ -2571,11 +2604,41 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         // En la orilla (30 m fuera de A, 70 m de B) se respeta la que eligió.
         Assert.Equal(HttpStatusCode.Created, (await Pedir(cc, "POST", "/api/v1/tramites/alta", Alta(a, orillaDeA))).Estado);
 
-        // Ni colonia ni punto: se pide la colonia. Un punto que no cae en ninguna, también.
+        // Ni colonia ni punto: se pide la colonia. #1139: con un punto que no cae en ninguna, la colonia queda por definir.
         var (sinNada, e1) = await Pedir(cc, "POST", "/api/v1/tramites/alta", Alta(null, null));
         Assert.True(sinNada == HttpStatusCode.UnprocessableEntity && e1.GetProperty("campos").TryGetProperty("colonia_id", out _), e1.ToString());
-        var (sinColonia, e2) = await Pedir(cc, "POST", "/api/v1/tramites/alta", Alta(null, lejos));
-        Assert.True(sinColonia == HttpStatusCode.UnprocessableEntity && e2.GetProperty("campos").TryGetProperty("colonia_id", out _), e2.ToString());
+        var (sinColonia, porDefinir) = await Pedir(cc, "POST", "/api/v1/tramites/alta", Alta(null, lejos));
+        Assert.True(sinColonia == HttpStatusCode.Created, porDefinir.ToString());
+        Assert.Equal(JsonValueKind.Null, porDefinir.GetProperty("alta").GetProperty("colonia").ValueKind);
+    }
+
+    /// <summary>#1139: en el mar o en otro municipio no se pide el alta, aunque el punto caiga en el rectángulo del mapa.</summary>
+    [Theory]
+    [InlineData(-94.45, 18.165, false)] // mar, frente al malecón
+    [InlineData(-94.40, 18.07, false)] // Nanchital
+    [InlineData(-94.30, 18.09, true)] // zona rural de Coatzacoalcos, sin colonia
+    public async Task Rf_Mov_01_ElPuntoDelAltaVaDentroDelMunicipio(double lng, double lat, bool dentro)
+    {
+        var (cc, _, _) = await Con(api, Rol.Ciudadano);
+        var (consulta, _) = await Pedir(cc, "GET", string.Create(CultureInfo.InvariantCulture, $"/api/v1/colonias/en-punto?lng={lng}&lat={lat}"));
+        Assert.Equal(dentro ? HttpStatusCode.NotFound : HttpStatusCode.UnprocessableEntity, consulta);
+        var colonia = dentro ? (long?)null : await Colonia();
+        var alta = new { tipo_predio = "rural", colonia_id = colonia, domicilio = "Camino vecinal S/N", punto = new[] { lng, lat } };
+        var (e, t) = await Pedir(cc, "POST", "/api/v1/tramites/alta", alta);
+        if (!dentro)
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, e);
+            Assert.Contains("fuera del municipio", Texto(t.GetProperty("campos"), "punto"), StringComparison.Ordinal);
+            return;
+        }
+        Assert.True(e == HttpStatusCode.Created, t.ToString());
+        Assert.Equal(JsonValueKind.Null, t.GetProperty("alta").GetProperty("superficie_m2").ValueKind);
+        // #1130: sin superficie ni colonia también se reconoce la solicitud repetida.
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(cc, "POST", "/api/v1/tramites/alta", alta)).Estado);
+        // «Mis predios» la muestra sin inventar una superficie.
+        var (lista, predios) = await Pedir(cc, "GET", "/api/v1/predios/mios");
+        Assert.True(lista == HttpStatusCode.OK, predios.ToString());
+        Assert.All(predios.EnumerateArray(), p => Assert.Equal(JsonValueKind.Null, p.GetProperty("superficie_m2").ValueKind));
     }
 
     /// <summary>#506: la calle del alta sale del catálogo cercano y el Gestor ve si coincide con la del trazo.</summary>
@@ -2584,6 +2647,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     {
         var (ges, _, _) = await Con(api, Rol.Gestor);
         var (dir, _, _) = await Con(api, Rol.Director);
+        await LimiteConFranjaDePruebas();
         var (_, mx, my) = await Manzana();
         var sufijo = Guid.CreateVersion7().ToString("N")[^6..];
         // Una calle sobre el frente sur del lote, otra a 30 m al norte y otra a varios kilómetros.

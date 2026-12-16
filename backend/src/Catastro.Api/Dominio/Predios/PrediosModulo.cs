@@ -75,7 +75,7 @@ public sealed class PrediosModulo : IModulo
         mapa.MapGet("/colonias", Colonias).WithName("colonias")
             .WithSummary("Colonias con su caja envolvente, para el buscador y para acercar el mapa. Público.");
         mapa.MapGet("/colonias/en-punto", ColoniaEnPunto).WithName("colonia_en_punto")
-            .WithSummary("RF-MOV-01: la colonia de un punto (la que lo contiene o la que pasa a 50 m o menos), para llenarla sola al marcar el terreno. Público.")
+            .WithSummary("RF-MOV-01: la colonia de un punto (la que lo contiene o la que pasa a 50 m o menos), para llenarla sola al marcar el terreno. 404 si no cae en ninguna; 422 si está fuera del municipio. Público.")
             .ProducesProblem(404).ProducesProblem(422);
         mapa.MapGet("/manzanas/en-punto", ManzanaEnPunto).WithName("manzana_en_punto")
             .WithSummary("La manzana de un punto (la que lo contiene o la que queda a 15 m o menos), para llenarla sola al marcar el terreno en el alta. Público.")
@@ -222,6 +222,11 @@ public sealed class PrediosModulo : IModulo
             throw new Validacion("lng", "El punto está fuera del municipio");
         }
         await using var tx = await pg.Iniciar(a.Ctx, ct);
+        // #1139: 422 fuera del municipio (no se puede pedir el alta) y 404 dentro pero sin colonia (sí se puede).
+        if (!await tx.EnMunicipio(lng, lat, ct))
+        {
+            throw new Validacion("lng", Ordenes.ServicioOrdenes.FueraDelMunicipio);
+        }
         var c = await tx.ColoniaDelPunto(lng, lat, null, ct) ?? throw new NoEncontrado("colonia");
         await tx.Confirmar(ct);
         return TypedResults.Ok(ColoniaMapa.De(c));

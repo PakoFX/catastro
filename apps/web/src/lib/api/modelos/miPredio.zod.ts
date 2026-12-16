@@ -20,7 +20,7 @@ export const MiPredio = zod.object({
   "movimiento_tipo": zod.union([zod.literal('alta'),zod.literal('fusion'),zod.literal('subdivision'),zod.literal('baja'),zod.literal('cambio_propietario'),zod.literal(null)]).nullish().describe('Tipo del movimiento en curso; `null` si no hay. Con `movimiento_folio` en `null`, es un cambio de propietario que pidió otra persona: solo frena los movimientos.'),
   "numero_postal": zod.string().nullish(),
   "propio": zod.boolean().describe('Quien consulta es dueño vigente. Solo el dueño abre fusión, subdivisión o baja; el resto lo ve por seguimiento, instrumento notarial o vínculo.'),
-  "superficie_m2": zod.string(),
+  "superficie_m2": zod.string().nullish().describe('Null si en el alta no se declaró (#1139).'),
   "uuid": zod.uuid()
 }).describe('Fila de «mis predios».')
 

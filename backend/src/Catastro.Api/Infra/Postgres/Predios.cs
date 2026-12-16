@@ -19,7 +19,7 @@ public sealed partial class PgTx : IRepoPredios
         public string? Colonia { get; init; }
         public string? CalleFrente { get; init; }
         public string? NumeroPostal { get; init; }
-        public decimal SuperficieM2 { get; init; }
+        public decimal? SuperficieM2 { get; init; }
         public string Estado { get; init; } = "";
         public bool AlCorriente { get; init; }
         public string? CedulaFolio { get; init; }
@@ -42,7 +42,7 @@ public sealed partial class PgTx : IRepoPredios
         public string TipoPredio { get; init; } = "";
         public string Uso { get; init; } = "";
         public string TipoRegistro { get; init; } = "";
-        public decimal SuperficieM2 { get; init; }
+        public decimal? SuperficieM2 { get; init; }
         public decimal? SuperficieCalcM2 { get; init; }
         public string? Zona { get; init; }
         public string? Region { get; init; }

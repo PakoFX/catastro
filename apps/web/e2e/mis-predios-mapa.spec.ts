@@ -172,7 +172,7 @@ test('RF-MOV-01 · el alta envía la colonia, el punto, la calle del mapa y la d
   await page.getByText('Agregar predios', { exact: true }).click()
   await page.getByRole('link', { name: 'Agregar solicitud de predio', exact: true }).click()
   const dialogo = page.getByRole('region', { name: 'Dar de alta un predio' })
-  const superficie = dialogo.getByLabel('Superficie según la escritura (m²)', { exact: true })
+  const superficie = dialogo.getByLabel('Superficie según la escritura (m²) (opcional)', { exact: true })
   await expect(superficie.locator('..').getByText('m²', { exact: true })).toBeVisible()
   await superficie.fill('120')
   const colonia = dialogo.getByRole('textbox', { name: 'Colonia' })
@@ -440,13 +440,67 @@ test('RF-MOV-01 · el alta pide el número con reglas claras y avisa si el punto
   expect(cuerpo).toMatchObject({ colonia_id: 34, superficie_m2: '120.5', domicilio: 'Prolongación Hidalgo S/N Mz 3 Lt 5 edif. Torre B int. B', calle_id: null })
   await expect(page).toHaveURL(/mis-tramites\/CAT-2026-000316$/)
 
-  // Un punto fuera de toda colonia lo dice y deja elegirla.
+  // Un punto fuera de toda colonia lo dice y deja seguir (#1139).
   conColonia = false
   await page.goto('/mis-predios')
   await page.getByText('Agregar predios', { exact: true }).click()
   await page.getByRole('link', { name: 'Agregar solicitud de predio', exact: true }).click()
   await page.getByRole('region', { name: 'Dar de alta un predio' }).getByRole('region', { name: 'Mapa para marcar tu terreno' }).locator('canvas').click({ position: { x: 100, y: 100 } })
-  await expect(page.getByText('Ese punto no cae en ninguna colonia del mapa; elige la colonia de la lista.')).toBeVisible()
+  await expect(page.getByText(/no cae en ninguna colonia del mapa\. Puedes continuar/)).toBeVisible()
+})
+
+test('#1139 · el alta no sigue con un punto fuera del municipio; sin colonia ni superficie sí', async ({ page }) => {
+  await simularApi(page)
+  await page.route('**/api/v1/calles/cercanas?**', (r) => r.fulfill({ json: [] }))
+  const respuestas = {
+    centro: { json: { id: 12, nombre: 'Centro', codigo_postal: '96400', bbox: [-94.47, 18.13, -94.45, 18.15] } },
+    fuera: { status: 422, contentType: 'application/problem+json', json: { type: 'validacion-fallida', title: 'Hay datos por corregir', status: 422, campos: { lng: 'Fuera' } } },
+    sinColonia: { status: 404, contentType: 'application/problem+json', json: { type: 'no-encontrado', title: 'No encontrado', status: 404 } },
+  }
+  let caso: keyof typeof respuestas = 'centro'
+  await page.route('**/api/v1/colonias', (r) => r.fulfill({ json: [respuestas.centro.json] }))
+  await page.route('**/api/v1/colonias/en-punto?**', (r) => r.fulfill(respuestas[caso]))
+  const envios: Record<string, unknown>[] = []
+  const tramite = {
+    folio: 'CAT-2026-000317', tipo: 'alta', estado: 'recibido', titular: 'DEMO CIU',
+    fecha_limite: '2026-12-31', fecha_solicitud: '2026-12-10T10:00:00-06:00', eventos: [], requisitos: [],
+  }
+  await page.route('**/api/v1/tramites/alta', (r) => {
+    envios.push(r.request().postDataJSON())
+    return r.fulfill({ status: 201, json: tramite })
+  })
+  await page.route(`**/api/v1/tramites/${tramite.folio}`, (r) => r.fulfill({ json: tramite }))
+
+  await page.goto('/mis-predios/alta')
+  const alta = page.getByRole('region', { name: 'Dar de alta un predio' })
+  const canvas = alta.getByRole('region', { name: 'Mapa para marcar tu terreno' }).locator('canvas')
+  const colonia = alta.getByRole('textbox', { name: 'Colonia' })
+  await expect(alta.getByText('Si no la sabes, se mide en la visita.')).toBeVisible()
+  await canvas.click({ position: { x: 100, y: 100 } })
+  await expect(colonia).toHaveValue('Centro')
+  await alta.getByLabel('Calle', { exact: true }).fill('Camino vecinal')
+  await alta.getByLabel('Sin número').check()
+
+  // Fuera del municipio: se explica, se quita la colonia del punto anterior y no se envía.
+  caso = 'fuera'
+  await canvas.click({ position: { x: 140, y: 100 } })
+  await expect(alta.getByText(/Ese punto está fuera del municipio de Coatzacoalcos/)).toBeVisible()
+  await expect(colonia).toHaveValue('')
+  await alta.getByRole('button', { name: 'Solicitar alta' }).click()
+  await expect(alta.getByText(/Ese punto está fuera del municipio de Coatzacoalcos/)).toBeVisible()
+  expect(envios).toEqual([])
+
+  // Dentro, pero sin colonia en el mapa: avisa y deja seguir, también sin la superficie.
+  caso = 'sinColonia'
+  await canvas.click({ position: { x: 180, y: 100 } })
+  await expect(alta.getByText(/Puedes continuar: la colonia queda por definir/)).toBeVisible()
+  await expect(alta.getByText(/fuera del municipio/)).toHaveCount(0)
+  await alta.getByRole('button', { name: 'Solicitar alta' }).click()
+  await expect(page).toHaveURL(/mis-tramites\/CAT-2026-000317$/)
+  expect(envios).toHaveLength(1)
+  expect(envios[0]).toMatchObject({ colonia_id: null, domicilio: 'Camino vecinal S/N' })
+  expect(envios[0]).not.toHaveProperty('superficie_m2')
+  expect(envios[0]).not.toHaveProperty('ubicacion')
 })
 
 test('#523 · el mapa del alta abre con los créditos plegados y se ven con la «i»', async ({ page }) => {

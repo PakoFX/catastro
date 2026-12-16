@@ -12,7 +12,7 @@ export const PredioOrden = zod.object({
   "contorno": zod.array(zod.array(zod.array(zod.number()))).describe('Geometría vigente: anillos `[lng, lat]`, uno por parte.'),
   "estado": zod.string(),
   "rol": zod.string().describe('`origen` (cambia o se da de baja) o `resultado` (queda).'),
-  "superficie_m2": zod.string(),
+  "superficie_m2": zod.string().nullish().describe('Null si en el alta no se declaró (#1139).'),
   "uuid": zod.uuid()
 }).describe('Predio de la orden con su papel.')
 

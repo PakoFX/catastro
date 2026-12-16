@@ -10,12 +10,12 @@ import { etiquetaTerreno } from '@/lib/terreno'
 export function AltaDeclarada({ alta, audiencia }: { alta: AltaDeclaradaOutput; audiencia: 'solicitante' | 'personal' }) {
   const domicilio = alta.domicilio ?? alta.calle
   const renglones: [string, string][] = [
-    ['Colonia', alta.colonia ?? '—'],
+    ['Colonia', alta.colonia ?? (alta.con_punto ? 'Por definir: el punto no cae en ninguna colonia del mapa' : '—')],
     ['Calle y número', domicilio ?? '—'],
     ...(alta.calle && domicilio !== alta.calle ? ([['Calle elegida en el mapa', alta.calle]] as [string, string][]) : []),
     ...(alta.entre_calles.length ? ([['Entre', alta.entre_calles.join(' y ')]] as [string, string][]) : []),
     ['Tipo de predio', alta.tipo_predio === 'rural' ? 'Rural' : alta.tipo_predio === 'urbano' ? 'Urbano' : '—'],
-    ['Superficie según escritura', formatoSuperficie(alta.superficie_m2)],
+    ['Superficie según escritura', alta.superficie_m2 ? formatoSuperficie(alta.superficie_m2) : 'Sin declarar: se mide en la visita'],
     ['En el terreno hay', etiquetaTerreno(alta.terreno) ?? '—'],
     ['Ubicación en el mapa', alta.con_punto ? 'Marcada' : 'Sin marcar'],
   ]

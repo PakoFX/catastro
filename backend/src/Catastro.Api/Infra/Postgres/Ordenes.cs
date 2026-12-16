@@ -66,6 +66,15 @@ public sealed partial class PgTx : IRepoOrdenes
             new { predio = predio.Valor, tramite = tramite.Valor, causa },
             ct));
 
+    public Task<bool> EnMunicipio(double lng, double lat, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            """
+            SELECT EXISTS (SELECT 1 FROM cartografia.limite_municipal
+                            WHERE ST_DWithin(geom::geography, ST_SetSRID(ST_MakePoint(@lng, @lat), 4326)::geography, 50))
+            """,
+            new { lng, lat },
+            ct));
+
     public async Task<Catastro.Core.Predios.Colonia?> ColoniaDelPunto(double lng, double lat, long? preferida = null, CancellationToken ct = default)
     {
         var f = await Conexion.QueryFirstOrDefaultAsync<FilaPredioColonia>(Cmd(
@@ -103,14 +112,14 @@ public sealed partial class PgTx : IRepoOrdenes
         return null;
     }
 
-    public Task<string?> AltaIgualAbierta(UsuarioId usuario, string tipoPredio, decimal superficieM2, long? colonia, string domicilio, double[]? punto, CancellationToken ct = default) =>
+    public Task<string?> AltaIgualAbierta(UsuarioId usuario, string tipoPredio, decimal? superficieM2, long? colonia, string domicilio, double[]? punto, CancellationToken ct = default) =>
         Conexion.QueryFirstOrDefaultAsync<string?>(Cmd(
             """
             SELECT t.folio FROM tramites.tramite t
               JOIN tramites.tramite_predio tp USING (tramite_id)
               JOIN cartografia.predio p USING (predio_id)
              WHERE t.solicitante_id = @usuario AND t.tipo = 'alta' AND t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado')
-               AND p.tipo_predio = @tipoPredio::text::catalogo.tipo_predio AND p.superficie_m2 = @superficieM2
+               AND p.tipo_predio = @tipoPredio::text::catalogo.tipo_predio AND p.superficie_m2 IS NOT DISTINCT FROM @superficieM2::numeric
                AND p.colonia_id IS NOT DISTINCT FROM @colonia AND lower(p.domicilio_declarado) = lower(@domicilio)
                AND ST_X(p.punto_referencia) IS NOT DISTINCT FROM @lng::float8 AND ST_Y(p.punto_referencia) IS NOT DISTINCT FROM @lat::float8
              LIMIT 1
@@ -118,7 +127,7 @@ public sealed partial class PgTx : IRepoOrdenes
             new { usuario = usuario.Valor, tipoPredio, superficieM2, colonia, domicilio, lng = punto?[0], lat = punto?[1] },
             ct));
 
-    public async Task<PredioId> CrearPredioEnTramite(string tipoPredio, decimal superficieM2, long? colonia, string domicilio, double[]? punto, string? terreno, long? calle, long[]? entreCalles, CancellationToken ct = default) =>
+    public async Task<PredioId> CrearPredioEnTramite(string tipoPredio, decimal? superficieM2, long? colonia, string domicilio, double[]? punto, string? terreno, long? calle, long[]? entreCalles, CancellationToken ct = default) =>
         // `solicitado_por` sale de app.usuario_id (default): la política predio_alta_ver lo deja ver.
         new(await Conexion.ExecuteScalarAsync<long>(Cmd(
             """
@@ -205,7 +214,7 @@ public sealed partial class PgTx : IRepoOrdenes
         string Rol,
         string? Clave,
         string Estado,
-        decimal Superficie,
+        decimal? Superficie,
         string Contorno,
         string Lotes);
 
@@ -678,6 +687,9 @@ public sealed partial class PgTx : IRepoOrdenes
             UPDATE cartografia.predio p
                SET geom = ST_Multi({GeomOrden}), manzana_id = @manzana_id, zona = @zona, localidad = '0001', region = @region,
                    manzana = @manzana, lote = @lote, digito_verificador = @digito, estado = 'activo', fecha_alta = catalogo.hoy(),
+                   -- #1139: sin superficie declarada vale la del trazo, y queda dicho que no salió de la escritura.
+                   superficie_m2 = coalesce(p.superficie_m2, round(ST_Area(ST_Transform({GeomOrden}, 32615))::numeric, 2)),
+                   superficie_medida = p.superficie_m2 IS NULL,
                    colonia_id = coalesce((SELECT c.colonia_id FROM cartografia.colonia c
                                            WHERE ST_Covers(c.geom, ST_PointOnSurface({GeomOrden})) LIMIT 1), p.colonia_id),
                    -- RF-EDI-02: el índice da los 10 tramos más cercanos en grados; entre ellos decide la distancia en UTM 15N.

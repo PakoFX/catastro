@@ -368,7 +368,7 @@ export const getColoniaEnPuntoUrl = (params: ColoniaEnPuntoParams,) => {
 }
 
 /**
- * @summary RF-MOV-01: la colonia de un punto (la que lo contiene o la que pasa a 50 m o menos), para llenarla sola al marcar el terreno. Público.
+ * @summary RF-MOV-01: la colonia de un punto (la que lo contiene o la que pasa a 50 m o menos), para llenarla sola al marcar el terreno. 404 si no cae en ninguna; 422 si está fuera del municipio. Público.
  */
 export const coloniaEnPunto = async (params: ColoniaEnPuntoParams, options?: RequestInit): Promise<coloniaEnPuntoResponseSuccess> => {
 
@@ -429,7 +429,7 @@ export type ColoniaEnPuntoQueryResult = NonNullable<Awaited<ReturnType<typeof co
 export type ColoniaEnPuntoQueryError = globalThis.Error & { info?: Problema; status?: number }
 
 
-/** @summary RF-MOV-01: la colonia de un punto (la que lo contiene o la que pasa a 50 m o menos), para llenarla sola al marcar el terreno. Público. */
+/** @summary RF-MOV-01: la colonia de un punto (la que lo contiene o la que pasa a 50 m o menos), para llenarla sola al marcar el terreno. 404 si no cae en ninguna; 422 si está fuera del municipio. Público. */
 export function useColoniaEnPunto<TData = Awaited<ReturnType<typeof coloniaEnPunto>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params: ColoniaEnPuntoParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof coloniaEnPunto>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -440,7 +440,7 @@ export function useColoniaEnPunto<TData = Awaited<ReturnType<typeof coloniaEnPun
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary RF-MOV-01: la colonia de un punto (la que lo contiene o la que pasa a 50 m o menos), para llenarla sola al marcar el terreno. Público. */
+/** @summary RF-MOV-01: la colonia de un punto (la que lo contiene o la que pasa a 50 m o menos), para llenarla sola al marcar el terreno. 404 si no cae en ninguna; 422 si está fuera del municipio. Público. */
 export function useColoniaEnPunto<TData = Awaited<ReturnType<typeof coloniaEnPunto>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params: ColoniaEnPuntoParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof coloniaEnPunto>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -451,12 +451,12 @@ export function useColoniaEnPunto<TData = Awaited<ReturnType<typeof coloniaEnPun
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary RF-MOV-01: la colonia de un punto (la que lo contiene o la que pasa a 50 m o menos), para llenarla sola al marcar el terreno. Público. */
+/** @summary RF-MOV-01: la colonia de un punto (la que lo contiene o la que pasa a 50 m o menos), para llenarla sola al marcar el terreno. 404 si no cae en ninguna; 422 si está fuera del municipio. Público. */
 export function useColoniaEnPunto<TData = Awaited<ReturnType<typeof coloniaEnPunto>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params: ColoniaEnPuntoParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof coloniaEnPunto>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary RF-MOV-01: la colonia de un punto (la que lo contiene o la que pasa a 50 m o menos), para llenarla sola al marcar el terreno. Público. */
+/** @summary RF-MOV-01: la colonia de un punto (la que lo contiene o la que pasa a 50 m o menos), para llenarla sola al marcar el terreno. 404 si no cae en ninguna; 422 si está fuera del municipio. Público. */
 export function useColoniaEnPunto<TData = Awaited<ReturnType<typeof coloniaEnPunto>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params: ColoniaEnPuntoParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof coloniaEnPunto>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient

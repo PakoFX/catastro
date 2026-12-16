@@ -4,7 +4,7 @@ import { Fragment } from 'react'
 import type { PredioOrdenOutput, ValidacionTrazoOutput } from '@/lib/api/modelos'
 import { formatoClave } from '@/lib/formato'
 
-const m2 = (v: string | number) => `${Number(v).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m²`
+const m2 = (v?: string | number | null) => v == null ? '—' : `${Number(v).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m²`
 
 /** RF-EDI-03 / RF-MOV-04: área contra la referencia y las revisiones. Misma altura con o sin validación. */
 export function ResumenTrazo({
@@ -15,7 +15,8 @@ export function ResumenTrazo({
   aviso,
 }: {
   validacion?: ValidacionTrazoOutput | null
-  referencia: string
+  /** Null: en el alta no se declaró la superficie (#1139). */
+  referencia: string | null
   /** «Área en escritura», «Suma de los predios», «Predio madre». */
   rotulo: string
   subdivision: boolean
@@ -45,7 +46,7 @@ export function ResumenTrazo({
         <dt className="text-muted-foreground">Área calculada (UTM 15N)</dt>
         <dd className="text-right font-mono">{v ? m2(v.area_m2) : '—'}</dd>
         <dt className="text-muted-foreground">{rotulo}</dt>
-        <dd className="text-right font-mono">{m2(referencia)}</dd>
+        <dd className="text-right font-mono">{referencia == null ? 'Sin declarar' : m2(referencia)}</dd>
         <dt className="text-muted-foreground">Diferencia</dt>
         <dd className={`text-right font-mono ${muyDistinta ? 'font-semibold text-warning-fg' : ''}`}>{diferencia === undefined ? '—' : `${diferencia.toFixed(1)} %`}</dd>
       </dl>

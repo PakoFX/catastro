@@ -34,7 +34,7 @@ export const CobrosTramite = zod.object({
   "observaciones": zod.string().nullish().describe('Motivo del Director si la devolvió o rechazó.')
 })]).optional(),
   "sugerencia": zod.union([zod.null(),zod.object({
-  "superficie_declarada_m2": zod.string(),
+  "superficie_declarada_m2": zod.string().nullish().describe('Null si en el alta no se declaró (#1139).'),
   "renglones": zod.array(zod.object({
   "tarifa_id": zod.int(),
   "cantidad": zod.int().min(1),

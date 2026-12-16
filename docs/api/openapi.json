@@ -1525,7 +1525,7 @@
         "tags": [
           "mapa"
         ],
-        "summary": "RF-MOV-01: la colonia de un punto (la que lo contiene o la que pasa a 50 m o menos), para llenarla sola al marcar el terreno. Público.",
+        "summary": "RF-MOV-01: la colonia de un punto (la que lo contiene o la que pasa a 50 m o menos), para llenarla sola al marcar el terreno. 404 si no cae en ninguna; 422 si está fuera del municipio. Público.",
         "operationId": "colonia_en_punto",
         "parameters": [
           {
@@ -17081,7 +17081,7 @@
               "string",
               "null"
             ],
-            "description": "Superficie según la escritura que declaró."
+            "description": "Superficie según la escritura que declaró. Null si no la declaró: se mide en la visita (#1139)."
           },
           "terreno": {
             "type": [
@@ -17944,7 +17944,6 @@
           "uso",
           "tipo_registro",
           "exento",
-          "superficie_m2",
           "valor_autorizado",
           "saldo_predial",
           "al_corriente"
@@ -18039,8 +18038,11 @@
             "example": "212.50"
           },
           "superficie_m2": {
-            "type": "string",
-            "description": "Superficie legal (documento).",
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Superficie legal (documento). Null si en el alta no se declaró (#1139).",
             "example": "212.50"
           },
           "tipo_predio": {
@@ -18443,7 +18445,6 @@
         "description": "Fila de «mis predios».",
         "required": [
           "uuid",
-          "superficie_m2",
           "estado",
           "al_corriente",
           "propio"
@@ -18535,8 +18536,12 @@
             "description": "Quien consulta es dueño vigente. Solo el dueño abre fusión, subdivisión o baja; el resto lo ve por seguimiento, instrumento notarial o vínculo."
           },
           "superficie_m2": {
-            "type": "string",
-            "example": "212.50"
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "212.50",
+            "description": "Null si en el alta no se declaró (#1139)."
           },
           "uuid": {
             "type": "string",
@@ -19209,7 +19214,6 @@
           "uuid",
           "rol",
           "estado",
-          "superficie_m2",
           "contorno"
         ],
         "properties": {
@@ -19243,8 +19247,12 @@
             "example": "resultado"
           },
           "superficie_m2": {
-            "type": "string",
-            "example": "250.00"
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "250.00",
+            "description": "Null si en el alta no se declaró (#1139)."
           },
           "uuid": {
             "type": "string",
@@ -20152,7 +20160,6 @@
         "type": "object",
         "required": [
           "tipo_predio",
-          "superficie_m2",
           "domicilio"
         ],
         "properties": {
@@ -20169,7 +20176,8 @@
               "integer",
               "null"
             ],
-            "format": "int64"
+            "format": "int64",
+            "description": "Obligatoria sin `punto`. Con un punto dentro del municipio que no cae en ninguna colonia puede faltar: queda por definir (#1139)."
           },
           "domicilio": {
             "type": "string",
@@ -20195,11 +20203,14 @@
               "type": "number",
               "format": "double"
             },
-            "description": "`[longitud, latitud]` WGS84 donde el ciudadano marcó su terreno (opcional, pero es el camino normal). Con el punto, la colonia sale sola (`GET /colonias/en-punto`); si se manda una que no le queda a 50 m o menos, 422 en `punto`."
+            "description": "`[longitud, latitud]` WGS84 donde el ciudadano marcó su terreno (opcional, pero es el camino normal). Con el punto, la colonia sale sola (`GET /colonias/en-punto`); si se manda una que no le queda a 50 m o menos, 422 en `punto`. Fuera del municipio (límite de INEGI, 50 m de tolerancia), 422 en `punto` (#1139)."
           },
           "superficie_m2": {
-            "type": "string",
-            "description": "Superficie según la escritura.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Superficie según la escritura. Opcional: si falta, se mide en la visita y el cobro sugerido es el plano base (#1139).",
             "example": "250.00"
           },
           "terreno": {
@@ -21763,7 +21774,6 @@
         "required": [
           "valida",
           "area_m2",
-          "referencia_m2",
           "dentro_municipio",
           "lotes"
         ],
@@ -21812,8 +21822,11 @@
             "description": "Primer problema en lenguaje llano; `null` si el trazo se puede guardar."
           },
           "referencia_m2": {
-            "type": "string",
-            "description": "Escritura (alta), suma de los predios (fusión) o predio madre (subdivisión).",
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Escritura (alta), suma de los predios (fusión) o predio madre (subdivisión). Null si en el alta no se declaró (#1139).",
             "example": "250.00"
           },
           "sector_rural": {
@@ -22137,13 +22150,16 @@
       "SugerenciaCobro": {
         "type": "object",
         "required": [
-          "superficie_declarada_m2",
           "renglones",
           "total"
         ],
         "properties": {
           "superficie_declarada_m2": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null si en el alta no se declaró (#1139)."
           },
           "renglones": {
             "type": "array",
