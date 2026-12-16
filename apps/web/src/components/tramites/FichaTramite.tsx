@@ -12,6 +12,7 @@ import { TIPOS_TRAMITE, estadoTramite } from '@/lib/tramites'
 import { cn } from '@/lib/utils'
 
 import { AcuseRecibo } from './AcuseRecibo'
+import { SITUACION_PREDIO } from './PredioDelTramite'
 import { AltaDeclarada } from './AltaDeclarada'
 import { DocumentoEmitido } from './DocumentoEmitido'
 import { Historial } from './Historial'
@@ -139,6 +140,10 @@ export function FichaTramite({
             <p className="wrap-anywhere text-b1 text-muted-foreground">
               {direccion}{direccion && clave && ' · '}{clave && <span className="font-mono">{formatoClave(clave)}</span>}
             </p>
+          )}
+          {/* #1116: si ya no es suyo, la clave y la dirección son las guardadas en el trámite; aquí, por qué. */}
+          {t.predio_situacion && SITUACION_PREDIO[t.predio_situacion] && (
+            <p className="text-sd text-muted-foreground">{SITUACION_PREDIO[t.predio_situacion]}</p>
           )}
         </div>
         <Chip tono={estado.tono}>{estado.etiqueta}</Chip>

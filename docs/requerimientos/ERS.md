@@ -554,6 +554,11 @@ Se agregaron dos estados al PDF: `por_pagar` (expediente listo, falta el pago) y
 - Si no la paga, el trámite pasa de `por_autorizar` a `vencido`: se cancelan la orden de pago, la orden de trabajo y el borrador del predio. Lo pagado no se devuelve, porque el levantamiento ya se hizo.
 - La orden de pago y el correo le explican por qué se le cobra y el plazo.
 
+**El predio en el historial de trámites (#1116; cambio del 16 dic 2026).**
+- Cada trámite guarda la clave catastral y la dirección de su predio, y las actualiza si el predio cambia de clave o de dirección (el último dato conocido). Así «Mis trámites» y el detalle del trámite dicen sobre qué predio fue, aunque el solicitante ya no lo vea: lo vendió, se dio de baja, se fusionó o se subdividió.
+- Debajo va, en gris, por qué ya no lo ve: «Ya no está vinculado a tu cuenta», «Transferido a otro propietario» o «Predio dado de baja». Si no hay ningún dato, dice «Predio no disponible».
+- La ficha del predio sigue protegida por el RLS: solo se guardan esos dos textos, y el motivo se le dice solo a quien pidió el trámite. El documento emitido se sigue descargando.
+
 **Envío a revisión (DIO-11; cambio del 9 dic 2026).**
 - Subir el último documento obligatorio no cambia el estado: el solicitante pulsa «Enviar a revisión». Hasta entonces el trámite sigue en `recibido` y puede subir opcionales (por ejemplo, el plano topográfico del alta) o cancelar.
 - La constancia, además, tiene que estar aceptada con su código (RF-TRA-12).

@@ -24,6 +24,7 @@ public sealed partial class PgTx : IRepoTramites
         Guid? PredioUuid,
         string? Clave,
         string? Direccion,
+        string? PredioSituacion,
         string? Asignado,
         int? DiasHabiles,
         string? Devolucion,
@@ -56,7 +57,8 @@ public sealed partial class PgTx : IRepoTramites
         // #927: la prioridad es para el personal (quien recibe «mio») y solo en casos abiertos.
         f.Mio is not null && f.DiasHabiles is { } restan && f.DiasTranscurridos is { } llevan
             ? Prioridades.De(EnumBd.Parse<TipoTramite>(f.Tipo), restan, llevan, f.DocumentoEsperando)
-            : null);
+            : null,
+        f.PredioSituacion is null ? null : EnumBd.Parse<SituacionPredio>(f.PredioSituacion));
 
     /// <remarks>#689: el predio de un alta aún no tiene calle oficial; su dirección es el domicilio que declaró quien la pidió.</remarks>
     private const string ColumnasResumen =
@@ -64,10 +66,21 @@ public sealed partial class PgTx : IRepoTramites
         t.folio, t.tipo::text AS tipo, t.estado::text AS estado, t.fecha_solicitud, t.fecha_limite,
         """ + "\n" + Titular + ",\n" +
         """
-        pf.uuid_publico AS predio_uuid, pf.clave_catastral::text AS clave,
+        pf.uuid_publico AS predio_uuid,
+        """ + PredioGuardado + ", " + AsignadoYPlazo + ", " + Devolucion + ", " + OrdenYMio + ", " + Corregidos + ", " + Antiguedad;
+
+    /// <summary>
+    /// #1116: la clave y la dirección del predio. Si quien consulta ya no lo ve (RLS: lo vendió, se dio de baja…), salen
+    /// del trámite (<c>tramite_predio</c>, el último dato conocido) y <c>predio_situacion</c> dice por qué.
+    /// </summary>
+    private const string PredioGuardado =
+        """
+        coalesce(pf.clave_catastral::text, tp.clave) AS clave,
         coalesce(nullif(concat_ws(' ', pf.calle_frente, pf.numero_postal), ''),
-                 (SELECT d.domicilio_declarado FROM cartografia.predio d WHERE d.predio_id = pf.predio_id)) AS direccion,
-        """ + AsignadoYPlazo + ", " + Devolucion + ", " + OrdenYMio + ", " + Corregidos + ", " + Antiguedad;
+                 (SELECT d.domicilio_declarado FROM cartografia.predio d WHERE d.predio_id = pf.predio_id), tp.direccion) AS direccion,
+        CASE WHEN tp.predio_id IS NOT NULL AND pf.predio_id IS NULL
+             THEN tramites.situacion_predio(t.tramite_id, tp.predio_id) END AS predio_situacion
+        """;
 
     /// <summary>
     /// #927: días hábiles que lleva abierto el trámite y, para el personal, los que lleva esperando revisión el documento
@@ -159,7 +172,7 @@ public sealed partial class PgTx : IRepoTramites
         """
         FROM tramites.tramite t
         JOIN padron.persona pe ON pe.persona_id = t.titular_id
-        LEFT JOIN LATERAL (SELECT predio_id FROM tramites.tramite_predio
+        LEFT JOIN LATERAL (SELECT predio_id, clave, direccion FROM tramites.tramite_predio
                             WHERE tramite_id = t.tramite_id ORDER BY predio_id LIMIT 1) tp ON true
         LEFT JOIN cartografia.v_predio_ficha pf ON pf.predio_id = tp.predio_id
         LEFT JOIN LATERAL (SELECT w.ot_id, w.estado::text AS estado,
@@ -479,6 +492,7 @@ public sealed partial class PgTx : IRepoTramites
         Guid? PredioUuid,
         string? Clave,
         string? Direccion,
+        string? PredioSituacion,
         string? Asignado,
         int? DiasHabiles,
         string? Devolucion,
@@ -508,9 +522,8 @@ public sealed partial class PgTx : IRepoTramites
             SELECT t.tramite_id, t.folio, t.tipo::text AS tipo, t.estado::text AS estado, t.fecha_solicitud,
                    t.fecha_limite, t.observaciones,
                    {Titular},
-                   pf.uuid_publico AS predio_uuid, pf.clave_catastral::text AS clave,
-                   coalesce(nullif(concat_ws(' ', pf.calle_frente, pf.numero_postal), ''),
-                 (SELECT d.domicilio_declarado FROM cartografia.predio d WHERE d.predio_id = pf.predio_id)) AS direccion,
+                   pf.uuid_publico AS predio_uuid,
+                   {PredioGuardado},
                    {AsignadoYPlazo}, {Devolucion}, {OrdenYMio},
                    coalesce(t.solicitante_id = seguridad.usuario_actual(), false) AS es_mio, t.asignado_a IS NOT NULL AS tomado,
                    EXISTS (SELECT 1 FROM pagos.orden_pago o WHERE o.tramite_id = t.tramite_id) AS con_cobros, now() AS ahora,
@@ -554,7 +567,7 @@ public sealed partial class PgTx : IRepoTramites
             "SELECT gestor, director FROM tramites.responsables_tramite(@id)", new { id = f.TramiteId }, ct));
         var (requisitos, documentos) = await Expediente(folio, ct);
         var resumen = AResumen(new FilaResumen(
-            f.Folio, f.Tipo, f.Estado, f.FechaSolicitud, f.FechaLimite, f.Titular, f.PredioUuid, f.Clave, f.Direccion, f.Asignado, f.DiasHabiles, f.Devolucion, f.OrdenId, f.OrdenEstado, f.OposicionHasta, f.Mio, f.Corregidos,
+            f.Folio, f.Tipo, f.Estado, f.FechaSolicitud, f.FechaLimite, f.Titular, f.PredioUuid, f.Clave, f.Direccion, f.PredioSituacion, f.Asignado, f.DiasHabiles, f.Devolucion, f.OrdenId, f.OrdenEstado, f.OposicionHasta, f.Mio, f.Corregidos,
             f.DiasTranscurridos, f.DocumentoEsperando));
         // DIO-12: la hora es la de la base, la misma que fecha los eventos.
         var cancelacion = !f.EsMio ? null
