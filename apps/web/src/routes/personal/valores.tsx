@@ -115,6 +115,8 @@ function Fila({ p, autoriza }: { p: PropuestaValorOutput; autoriza: boolean }) {
   const decidible = autoriza && p.estado === 'por_autorizar'
   // #696: un valor aprobado que aún no entra en vigor se anula; el que regía antes sigue.
   const anulable = autoriza && p.anulable
+  // #1210: el Gestor corrige su propuesta devuelta y la propone de nuevo (la API solo manda `correccion` en ese caso).
+  const corregible = p.correccion != null && p.tipo in TIPO_CORREGIBLE
   return (
     <TableRow>
       {/* #695: el cambio se parte en renglones para que Estado y los botones del Director quepan sin desplazar. */}
@@ -138,7 +140,8 @@ function Fila({ p, autoriza }: { p: PropuestaValorOutput; autoriza: boolean }) {
           {e.etiqueta}
         </Chip>
       </TableCell>
-      <TableCell etiquetaMovil={decidible || anulable ? 'Acciones' : undefined}>
+      <TableCell etiquetaMovil={decidible || anulable || corregible ? 'Acciones' : undefined}>
+        {corregible && p.correccion && <Corregir p={p} c={p.correccion} />}
         {anulable && (
           <DialogoMotivo
             disparador={<Button variant="outline">Anular</Button>}
@@ -176,6 +179,62 @@ function Fila({ p, autoriza }: { p: PropuestaValorOutput; autoriza: boolean }) {
         )}
       </TableCell>
     </TableRow>
+  )
+}
+
+const TIPO_CORREGIBLE = { suelo: true, construccion: true, zona: true, servicio: true } as const
+const BOTON_CORREGIR = 'Corregir y proponer de nuevo'
+
+/**
+ * #1210: lo devuelto se vuelve a abrir con lo que el Gestor propuso, para que corrija lo que pidió el Director y la mande
+ * como una propuesta nueva; la devuelta queda en el historial. Suelo, zona y servicio van a su pantalla con mapa.
+ */
+function Corregir({ p, c }: { p: PropuestaValorOutput; c: NonNullable<PropuestaValorOutput['correccion']> }) {
+  const queryClient = useQueryClient()
+  const catalogo = useQuery(getCatalogoValoresQueryOptions()).data?.data
+  const proponer = useProponerValor()
+  if (p.tipo !== 'construccion') {
+    return (
+      <Button asChild variant="outline">
+        <Link to="/personal/valores/$tipo" params={{ tipo: p.tipo as 'suelo' | 'zona' | 'servicio' }} search={{ corregir: p.id }}>
+          {BOTON_CORREGIR}
+        </Link>
+      </Button>
+    )
+  }
+  if (!catalogo) return null
+  const hoy = hoyLocal()
+  return (
+    <DialogoFormulario
+      disparador={<Button variant="outline">{BOTON_CORREGIR}</Button>}
+      titulo="Corregir el valor de construcción"
+      descripcion={`El Director la devolvió: ${p.motivo_decision ?? 'sin motivo'}. Corrige lo que haga falta; se manda como una propuesta nueva.`}
+      confirmar="Proponer"
+      campos={[
+        { nombre: 'objetivo', etiqueta: 'Tipología', tipo: 'opciones', opciones: opciones(catalogo.tipologias), inicial: String(c.objetivo) },
+        { nombre: 'valor_m2', etiqueta: 'Valor por m²', inicial: c.valor_m2 ?? '' },
+        { nombre: 'desde', etiqueta: 'Vale desde', tipo: 'date', inicial: p.desde > hoy ? p.desde : hoy },
+        { nombre: 'motivo', etiqueta: 'Motivo', tipo: 'area', minimo: 5, inicial: p.motivo },
+      ]}
+      accion={async (v) => {
+        const r = await proponer.mutateAsync({
+          data: {
+            tipo: 'construccion',
+            objetivo: Number(v.objetivo),
+            valor_m2: v.valor_m2!,
+            desde: v.desde!,
+            motivo: v.motivo!,
+            tipo_zona: null,
+            servicio: null,
+            disponible: null,
+            numero: null,
+            poligono: null,
+          },
+        })
+        await queryClient.invalidateQueries({ queryKey: [getPropuestasValorQueryKey()[0]] })
+        toast.success(`Propuesta enviada: cambia ${r.data.afectados.toLocaleString('es-MX')} predios`)
+      }}
+    />
   )
 }
 
