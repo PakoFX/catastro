@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { z } from 'zod'
 
 import { RequiereIdentidad } from '@/components/acceso/IdentidadPrimero'
+import { useRegresar } from '@/components/datos/EnlaceRegreso'
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { AvisoMovimientoEnCurso } from '@/components/predios/AvisoMovimientoEnCurso'
 import { AvisoSinTramites } from '@/components/predios/AvisoSinTramites'
@@ -29,7 +30,9 @@ function PaginaMovimiento() {
   const predios = consulta.data?.data ?? []
   const predio = predios.find((p) => p.uuid === uuid)
   const t = TEXTOS_MOVIMIENTO[tipo]
-  const volver = () => navegar({ to: '/mis-predios/tramites', search: { predio: uuid } })
+  // #1128: «Cancelar» regresa a la página anterior, como «Volver»; abierta directo, a Trámites del predio.
+  const regresar = useRegresar()
+  const volver = () => regresar(() => navegar({ to: '/mis-predios/tramites', search: { predio: uuid } }))
   const enlace = 'font-semibold text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring'
 
   return (
