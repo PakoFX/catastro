@@ -84,22 +84,34 @@ export function GrupoTramites({ nombre, tipos }: { nombre: string; tipos: readon
   )
 }
 
-/** Recibos del predial y vincular un predio: consultas que no son trámites. */
+/**
+ * #1133: recibos del predial y vincular un predio, con la misma tarjeta que los trámites (ícono, descripción, qué se
+ * necesita, botón y «Ver más»). No son trámites: no se cobran ni abren expediente. Sin sesión, la pantalla pide entrar.
+ */
 export function ConsultasYVinculacion() {
+  const sesion = useQuery(consultaSesion()).data?.data
+  const personal = !!sesion && esPersonal(sesion.rol)
+  const vincula = !sesion || sesion.permisos.includes('predio:vincular:propios')
   return (
     <div className="grid gap-4">
       <h3 className="text-xl font-semibold text-primary">Consultas y vinculación</h3>
-      <div className="grid gap-5 sm:grid-cols-2">
-        <Link to="/servicios/$tipo" params={{ tipo: 'recibos' }}
-          className="flex items-start gap-4 rounded-2xl border bg-card p-6 shadow-sm hover:border-primary focus-visible:outline-2 focus-visible:outline-ring">
-          <ReceiptText aria-hidden className="size-7 shrink-0 text-primary" />
-          <span><strong className="mb-1 block text-lg text-primary">Consultar recibos del predial</strong>{FICHAS_SERVICIOS.recibos.descripcion}</span>
-        </Link>
-        <Link to="/mis-predios/vincular"
-          className="flex items-start gap-4 rounded-2xl border bg-card p-6 shadow-sm hover:border-primary focus-visible:outline-2 focus-visible:outline-ring">
-          <Link2 aria-hidden className="size-7 shrink-0 text-primary" />
-          <span><strong className="mb-1 block text-lg text-primary">Vincular mi predio</strong>Agrega a tu cuenta un predio registrado con el folio del último recibo predial.</span>
-        </Link>
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <FichaServicio icono={ReceiptText} titulo="Consultar mis recibos" descripcion={FICHAS_SERVICIOS.recibos.descripcion}
+          enlace={<Link to="/servicios/$tipo" params={{ tipo: 'recibos' }}>Ver más<span className="sr-only"> sobre Consultar mis recibos</span></Link>}
+          accion={!personal && (
+            <Button asChild className="w-full"><Link to="/recibos">Consultar mis recibos</Link></Button>
+          )}>
+          <p>Necesitas una cuenta con un predio vinculado.</p>
+          <p className="font-semibold">Sin costo · Inmediato</p>
+        </FichaServicio>
+        <FichaServicio icono={Link2} titulo="Vincular un predio" descripcion="Agrega a tu cuenta un predio registrado con el folio de su último recibo predial."
+          enlace={<Link to="/ayuda" search={{ pregunta: 'vincular-predio' }}>Ver más<span className="sr-only"> sobre Vincular un predio</span></Link>}
+          accion={!personal && vincula && (
+            <Button asChild className="w-full"><Link to="/mis-predios/vincular">Vincular un predio</Link></Button>
+          )}>
+          <p>Necesitas una cuenta, la CURP o el RFC del propietario y el folio del último recibo predial.</p>
+          <p className="font-semibold">Sin costo · Inmediato</p>
+        </FichaServicio>
       </div>
     </div>
   )
