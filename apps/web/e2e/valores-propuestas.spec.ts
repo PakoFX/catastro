@@ -378,3 +378,89 @@ test('RF-VAL-01 · el Director distingue en Zonas y valores una propuesta por ca
   await expect(page.getByRole('row').filter({ hasText: 'la calle Juárez en la colonia Centro' })).toBeVisible()
   await expect(page.getByRole('row').filter({ hasText: 'Suelo en la colonia Centro: $2,500.00 por m²' })).toBeVisible()
 })
+
+// #1210: el Gestor corrige lo que el Director le devolvió y lo propone de nuevo, sin llenar todo otra vez.
+const devuelta = (extra: Record<string, unknown>) => ({
+  id: 7,
+  tipo: 'suelo',
+  descripcion: 'Suelo en la colonia Magnolias: $250.50 por m²',
+  motivo: 'Estudio de mercado',
+  desde: '2026-01-02',
+  afectados: 12,
+  estado: 'devuelta',
+  motivo_decision: 'Falta el estudio de mercado',
+  mia: true,
+  anulable: false,
+  propuesta_en: '2026-12-16T10:00:00Z',
+  correccion: { objetivo: 121, valor_m2: '250.50', tipo_zona: null, servicio: null, disponible: null, calle: null },
+  ...extra,
+})
+
+async function simularDevuelta(page: Page, propuesta: Record<string, unknown>) {
+  await simular(page)
+  await page.route('**/api/v1/valores/catalogo', (r) =>
+    r.fulfill({ json: { colonias, tipologias: [{ id: 3, nombre: 'Habitacional media', detalle: '5200.00' }], regiones: [], servicios: [] } }),
+  )
+  const enviados: Record<string, unknown>[] = []
+  await page.route('**/api/v1/valores/propuestas**', (r) => {
+    if (r.request().method() === 'POST') {
+      enviados.push(r.request().postDataJSON())
+      return r.fulfill({ status: 201, json: { ...propuesta, id: 8, estado: 'por_autorizar', correccion: null } })
+    }
+    return r.fulfill({ json: [propuesta] })
+  })
+  return enviados
+}
+
+test('#1210 · el Gestor corrige el valor de suelo devuelto en el mapa con todo ya lleno', async ({ page }) => {
+  const enviados = await simularDevuelta(page, devuelta({}))
+  await page.goto('/personal/valores')
+  await page.getByRole('link', { name: 'Corregir y proponer de nuevo' }).click()
+  await expect(page).toHaveURL(/\/personal\/valores\/suelo\?corregir=7$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Corregir: valor de suelo' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'El Director la devolvió: Falta el estudio de mercado' })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Colonia: Magnolias · 96536' })).toBeVisible()
+  await expect(page.getByLabel('Valor por m²')).toHaveValue('250.50')
+  await expect(page.getByLabel('Motivo')).toHaveValue('Estudio de mercado')
+  // La fecha original ya pasó: se propone desde hoy.
+  await expect(page.getByLabel('Vale desde')).not.toHaveValue('2026-01-02')
+  await page.getByLabel('Valor por m²').fill('260')
+  await page.getByRole('button', { name: 'Proponer' }).click()
+  await expect(page).toHaveURL(/\/personal\/valores$/)
+  expect(enviados).toMatchObject([{ tipo: 'suelo', objetivo: 121, valor_m2: '260', motivo: 'Estudio de mercado' }])
+})
+
+test('#1210 · el valor de suelo por calle devuelto vuelve con su calle elegida', async ({ page }) => {
+  const calle = { tramo: 55, calle_id: 4, colonia_id: 121, nombre: 'Las Barrillas', colonia: 'Magnolias', valor_min: '100.00', valor_max: '100.00', tramos: 3, caja: [-94.5, 18.1, -94.49, 18.11] }
+  const enviados = await simularDevuelta(page, devuelta({ correccion: { objetivo: 121, valor_m2: '300', tipo_zona: null, servicio: null, disponible: null, calle } }))
+  await page.goto('/personal/valores/suelo?corregir=7')
+  await expect(page.getByRole('radio', { name: 'Una calle' })).toBeChecked()
+  await expect(page.getByText('Calle Las Barrillas · colonia Magnolias')).toBeVisible()
+  await page.getByRole('button', { name: 'Proponer' }).click()
+  await expect(page).toHaveURL(/\/personal\/valores$/)
+  expect(enviados).toMatchObject([{ tipo: 'suelo', objetivo: null, tramo: 55, valor_m2: '300' }])
+})
+
+test('#1210 · el valor de construcción devuelto se corrige en su diálogo', async ({ page }) => {
+  const enviados = await simularDevuelta(
+    page,
+    devuelta({ tipo: 'construccion', descripcion: 'Construcción Habitacional media: $5,500.00 por m²', desde: '2099-01-01', correccion: { objetivo: 3, valor_m2: '5500', tipo_zona: null, servicio: null, disponible: null, calle: null } }),
+  )
+  await page.goto('/personal/valores')
+  await page.getByRole('button', { name: 'Corregir y proponer de nuevo' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Corregir el valor de construcción' })
+  await expect(dialogo.getByText('El Director la devolvió: Falta el estudio de mercado')).toBeVisible()
+  await expect(dialogo.getByLabel('Valor por m²')).toHaveValue('5500')
+  await expect(dialogo.getByLabel('Vale desde')).toHaveValue('2099-01-01')
+  await dialogo.getByLabel('Valor por m²').fill('5400')
+  await dialogo.getByRole('button', { name: 'Proponer' }).click()
+  await expect(dialogo).toBeHidden()
+  expect(enviados).toMatchObject([{ tipo: 'construccion', objetivo: 3, valor_m2: '5400', desde: '2099-01-01', motivo: 'Estudio de mercado' }])
+})
+
+test('#1210 · sin «correccion» (otra persona o el Director) no se ofrece corregir', async ({ page }) => {
+  await simularDevuelta(page, devuelta({ mia: false, correccion: null }))
+  await page.goto('/personal/valores')
+  await expect(page.getByText('Director: Falta el estudio de mercado')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Corregir y proponer de nuevo' })).toHaveCount(0)
+})

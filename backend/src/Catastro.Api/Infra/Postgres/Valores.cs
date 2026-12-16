@@ -20,9 +20,16 @@ public sealed partial class PgTx
         double Oeste, double Sur, double Este, double Norte);
 
     /// <summary>RF-VAL-01: calles por nombre (sin acentos), agrupadas por colonia como las elige el mapa.</summary>
-    public async Task<IReadOnlyList<CalleBuscada>> BuscarCallesValor(string texto, CancellationToken ct = default) =>
+    public Task<IReadOnlyList<CalleBuscada>> BuscarCallesValor(string texto, CancellationToken ct = default) =>
+        CallesValor("cartografia.sin_acentos(c.nombre) ILIKE cartografia.sin_acentos(@patron)", new { patron = PatronPredios(texto) }, ct);
+
+    /// <summary>#1210: una calle dentro de su colonia, como la da la búsqueda.</summary>
+    private async Task<CalleBuscada?> CalleValor(long calle, long colonia, CancellationToken ct) =>
+        (await CallesValor("t.calle_id = @calle AND t.colonia_id = @colonia", new { calle, colonia }, ct)).SingleOrDefault();
+
+    private async Task<IReadOnlyList<CalleBuscada>> CallesValor(string filtro, object parametros, CancellationToken ct) =>
         [.. (await Conexion.QueryAsync<FilaCalleBuscada>(Cmd(
-            """
+            $"""
             SELECT min(t.tramo_id) AS tramo, t.calle_id, t.colonia_id, c.nombre, col.nombre AS colonia,
                    min(v.valor_m2)::text AS valor_min, max(v.valor_m2)::text AS valor_max, count(DISTINCT t.tramo_id)::int AS tramos,
                    ST_XMin(ST_Extent(t.geom)) AS oeste, ST_YMin(ST_Extent(t.geom)) AS sur,
@@ -31,12 +38,12 @@ public sealed partial class PgTx
               JOIN cartografia.calle c USING (calle_id)
               LEFT JOIN cartografia.colonia col USING (colonia_id)
               LEFT JOIN cartografia.valor_suelo v ON v.tramo_id = t.tramo_id AND v.autorizado AND v.vigencia @> catalogo.hoy()
-             WHERE cartografia.sin_acentos(c.nombre) ILIKE cartografia.sin_acentos(@patron)
+             WHERE {filtro}
              GROUP BY t.calle_id, t.colonia_id, c.nombre, col.nombre
              ORDER BY c.nombre, col.nombre NULLS LAST
              LIMIT 20
             """,
-            new { patron = PatronPredios(texto) },
+            parametros,
             ct)))
             .Select(f => new CalleBuscada(f.Tramo, f.CalleId, f.ColoniaId, f.Nombre, f.Colonia, f.ValorMin, f.ValorMax, f.Tramos, [f.Oeste, f.Sur, f.Este, f.Norte]))];
 
@@ -148,12 +155,14 @@ public sealed partial class PgTx
 
     private sealed record FilaPropuestaValor(
         long PropuestaId, string Tipo, string Descripcion, string Motivo, DateOnly Desde, int Afectados, string Estado, string? MotivoDecision, bool Anulable, bool Mia, DateTime PropuestaEn,
-        string? Poligono, string? Lote, long? RegionId, string? Actual, string? PropuestaPor);
+        string? Poligono, string? Lote, long? RegionId, string? Actual, string? PropuestaPor,
+        long? CorrigeObjetivo, string? CorrigeValor, string? CorrigeZona, string? CorrigeServicio, bool? CorrigeDisponible, long? CorrigeCalle);
 
     private static double[][]? Anillo(string? json) => json is null ? null : System.Text.Json.JsonSerializer.Deserialize<double[][]>(json);
 
-    public async Task<IReadOnlyList<PropuestaValor>> PropuestasValor(string? estado, long? id, CancellationToken ct = default) =>
-        [.. (await Conexion.QueryAsync<FilaPropuestaValor>(Cmd(
+    public async Task<IReadOnlyList<PropuestaValor>> PropuestasValor(string? estado, long? id, CancellationToken ct = default)
+    {
+        var filas = (await Conexion.QueryAsync<FilaPropuestaValor>(Cmd(
             """
             SELECT v.propuesta_id, v.tipo, v.descripcion, v.motivo, v.desde, v.afectados, v.estado,
                    coalesce(v.motivo_anulacion, v.motivo_decision) AS motivo_decision,
@@ -166,17 +175,38 @@ public sealed partial class PgTx
                      ORDER BY op.rol DESC LIMIT 1) AS lote,
                    CASE WHEN v.tipo = 'manzana' THEN (v.datos ->> 'region_id')::bigint END AS region_id,
                    CASE WHEN v.estado = 'por_autorizar' THEN catalogo.valor_actual_propuesta(v.tipo, v.datos) END AS actual,
-                   coalesce(nullif(concat_ws(' ', pp.nombres, pp.apellido_paterno), ''), pu.correo::text) AS propuesta_por
+                   coalesce(nullif(concat_ws(' ', pp.nombres, pp.apellido_paterno), ''), pu.correo::text) AS propuesta_por,
+                   -- #1210: lo que propuso, para corregirlo; solo en sus devueltas y en lo que se propone con un formulario.
+                   c.objetivo AS corrige_objetivo, c.datos ->> 'valor_m2' AS corrige_valor, c.datos ->> 'tipo_zona' AS corrige_zona,
+                   c.datos ->> 'servicio' AS corrige_servicio, (c.datos ->> 'disponible')::boolean AS corrige_disponible,
+                   (c.datos ->> 'calle_id')::bigint AS corrige_calle
               FROM catalogo.propuesta_valor v
+              LEFT JOIN LATERAL (
+                    SELECT v.datos, coalesce(v.datos ->> 'colonia_id', v.datos ->> 'tipologia_id', v.datos ->> 'region_id')::bigint AS objetivo
+                     WHERE v.estado = 'devuelta' AND v.propuesta_por = seguridad.usuario_actual()
+                       AND v.tipo IN ('suelo', 'construccion', 'zona', 'servicio')) c ON true
               LEFT JOIN seguridad.usuario pu ON pu.usuario_id = v.propuesta_por
               LEFT JOIN padron.persona pp ON pp.persona_id = pu.persona_id
              WHERE (@estado::text IS NULL OR v.estado = @estado) AND (@id::bigint IS NULL OR v.propuesta_id = @id)
              ORDER BY v.propuesta_id DESC LIMIT 200
             """,
             new { estado, id },
-            ct))).Select(f => new PropuestaValor(
+            ct))).ToList();
+        var propuestas = new List<PropuestaValor>(filas.Count);
+        foreach (var f in filas)
+        {
+            CorreccionValor? correccion = null;
+            if (f.CorrigeObjetivo is { } objetivo)
+            {
+                var calle = f.CorrigeCalle is { } calleId ? await CalleValor(calleId, objetivo, ct) : null;
+                correccion = new CorreccionValor(objetivo, f.CorrigeValor, f.CorrigeZona, f.CorrigeServicio, f.CorrigeDisponible, calle);
+            }
+            propuestas.Add(new PropuestaValor(
                 f.PropuestaId, f.Tipo, f.Descripcion, f.Motivo, f.Desde, f.Afectados, f.Estado, f.MotivoDecision, f.Mia, Utc(f.PropuestaEn),
-                Anillo(f.Poligono), Anillo(f.Lote), f.RegionId, f.Anulable, f.Actual, f.PropuestaPor))];
+                Anillo(f.Poligono), Anillo(f.Lote), f.RegionId, f.Anulable, f.Actual, f.PropuestaPor, correccion));
+        }
+        return propuestas;
+    }
 
     /// <summary>#696: anula un valor futuro aprobado; null si se pudo, si no el motivo.</summary>
     public Task<string?> AnularPropuestaValor(long id, string motivo, CancellationToken ct = default) =>

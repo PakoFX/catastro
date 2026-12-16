@@ -3658,6 +3658,58 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 
     /// <summary>RF-VAL-01: nada cambia hasta que el Director aprueba; un valor rechazado no mueve ningún avalúo.</summary>
     [Fact]
+    public async Task Rf_Val_01_ElGestorCorrigeSuPropuestaDevueltaYLaProponeDeNuevo()
+    {
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (otro, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        await using var c = Dueno();
+        var colonia = await c.ExecuteScalarAsync<long>(
+            "INSERT INTO cartografia.colonia (nombre, tipo_asentamiento, codigo_postal, geom) VALUES ('Colonia devuelta', 'colonia', '96400', ST_Multi(ST_Transform(ST_MakeEnvelope(2000, 2000, 2010, 2010, 32615), 4326))) RETURNING colonia_id");
+        var tramo = await c.ExecuteScalarAsync<long>(
+            """
+            WITH x AS (INSERT INTO cartografia.calle (codigo_calle, tipo_vialidad, nombre) VALUES (@codigo, 'calle', 'Devuelta') RETURNING calle_id)
+            INSERT INTO cartografia.tramo_calle (calle_id, colonia_id, geom)
+            SELECT calle_id, @colonia, ST_Transform(ST_SetSRID(ST_MakeLine(ST_MakePoint(2000, 2000), ST_MakePoint(2010, 2000)), 32615), 4326) FROM x RETURNING tramo_id
+            """,
+            new { colonia, codigo = Guid.CreateVersion7().ToString("N") });
+        await c.ExecuteAsync("INSERT INTO cartografia.valor_suelo (tramo_id, valor_m2, vigencia, autorizado) VALUES (@tramo, 100, daterange('2026-01-01', NULL), true)", new { tramo });
+        const string Ruta = "/api/v1/valores/propuestas";
+        var hoy = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-6));
+        async Task<long> ProponerYDevolver(object propuesta)
+        {
+            var (e, p) = await Pedir(ges, "POST", Ruta, propuesta);
+            Assert.True(e == HttpStatusCode.Created, p.ToString());
+            var id = p.GetProperty("id").GetInt64();
+            Assert.Equal(JsonValueKind.Null, p.GetProperty("correccion").ValueKind);
+            var (d, dp) = await Pedir(dir, "POST", $"{Ruta}/{id}/decision", new { decision = "devuelve", motivo = "Falta el estudio de mercado" });
+            Assert.True(d == HttpStatusCode.OK, dp.ToString());
+            return id;
+        }
+        static JsonElement De(JsonElement lista, long id) => lista.EnumerateArray().Single(p => p.GetProperty("id").GetInt64() == id);
+
+        // Por colonia: solo quien la propuso recibe lo que propuso, para corregirlo.
+        var id = await ProponerYDevolver(new { tipo = "suelo", objetivo = colonia, valor_m2 = "250.50", desde = hoy, motivo = "Estudio de mercado" });
+        var (_, suyas) = await Pedir(ges, "GET", $"{Ruta}?estado=devuelta");
+        var correccion = De(suyas, id).GetProperty("correccion");
+        Assert.Equal(colonia, correccion.GetProperty("objetivo").GetInt64());
+        Assert.Equal(250.50m, decimal.Parse(Texto(correccion, "valor_m2"), CultureInfo.InvariantCulture));
+        Assert.Equal(JsonValueKind.Null, correccion.GetProperty("calle").ValueKind);
+        Assert.Equal(JsonValueKind.Null, De((await Pedir(otro, "GET", $"{Ruta}?estado=devuelta")).Cuerpo, id).GetProperty("correccion").ValueKind);
+        Assert.Equal(JsonValueKind.Null, De((await Pedir(dir, "GET", $"{Ruta}?estado=devuelta")).Cuerpo, id).GetProperty("correccion").ValueKind);
+        // La devuelta ya no está por autorizar: la misma propuesta, o la corregida, se manda de nuevo.
+        Assert.Equal(HttpStatusCode.Created, (await Pedir(ges, "POST", Ruta, new { tipo = "suelo", objetivo = colonia, valor_m2 = "260", desde = hoy, motivo = "Con el estudio de mercado" })).Estado);
+
+        // Por calle: también trae la calle, como la da la búsqueda, para elegirla otra vez en el mapa.
+        var porCalle = await ProponerYDevolver(new { tipo = "suelo", tramo, valor_m2 = "300", desde = hoy.AddDays(1), motivo = "La calle se pavimentó" });
+        var calle = De((await Pedir(ges, "GET", $"{Ruta}?estado=devuelta")).Cuerpo, porCalle).GetProperty("correccion").GetProperty("calle");
+        Assert.Equal(tramo, calle.GetProperty("tramo").GetInt64());
+        Assert.Equal(colonia, calle.GetProperty("colonia_id").GetInt64());
+        Assert.Equal("Devuelta", Texto(calle, "nombre"));
+        Assert.Equal(4, calle.GetProperty("caja").GetArrayLength());
+    }
+
+    [Fact]
     public async Task Rf_Val_01_ProponeElGestorYApruebaElDirector()
     {
         var (ges, gestor, _) = await Con(api, Rol.Gestor);

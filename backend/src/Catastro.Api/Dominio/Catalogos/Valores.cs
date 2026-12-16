@@ -68,6 +68,7 @@ public sealed record SolicitudValor(
 /// <param name="Anulable">Valor de suelo o de construcción aprobado que aún no entra en vigor: el Director lo puede anular (#696).</param>
 /// <param name="Actual">Por autorizar: lo que rige hoy para lo mismo («$1,200.00 por m²», «zona urbana», «44 de 53 tramos con el servicio»).</param>
 /// <param name="PropuestaPor">Quién la propuso.</param>
+/// <param name="Correccion">#1210: solo en una propuesta devuelta de quien pregunta (suelo, construcción, zona o servicio): lo que propuso, para corregirlo y proponerlo de nuevo.</param>
 public sealed record PropuestaValor(
     long Id,
     string Tipo,
@@ -84,7 +85,13 @@ public sealed record PropuestaValor(
     long? RegionId = null,
     bool Anulable = false,
     string? Actual = null,
-    string? PropuestaPor = null);
+    string? PropuestaPor = null,
+    CorreccionValor? Correccion = null);
+
+/// <summary>#1210: lo que el Gestor propuso, tal como lo pide <see cref="SolicitudValor"/>, para llenar el formulario otra vez.</summary>
+/// <param name="Objetivo">Colonia (suelo o servicio), tipología (construcción) o región (zona).</param>
+/// <param name="Calle">Valor de suelo por calle: la calle dentro de su colonia, como la da la búsqueda.</param>
+public sealed record CorreccionValor(long Objetivo, string? ValorM2, string? TipoZona, string? Servicio, bool? Disponible, CalleBuscada? Calle);
 
 /// <param name="Decision"><c>aprueba</c>, <c>devuelve</c> o <c>rechaza</c>.</param>
 public sealed record DecisionValor(string Decision, string? Motivo);

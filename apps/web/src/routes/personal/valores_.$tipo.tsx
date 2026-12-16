@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, notFound, useNavigate } from '@tanstack/react-router'
-import { type ComponentProps, useEffect, useMemo, useState } from 'react'
+import { type ComponentProps, useEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
@@ -20,6 +20,7 @@ import {
   getCallesValorQueryOptions,
   getCatalogoValoresQueryOptions,
   getPropuestasValorQueryKey,
+  getPropuestasValorQueryOptions,
   useProponerValor,
 } from '@/lib/api/endpoints/administracion/administracion'
 import type { SolicitudValor } from '@/lib/api/modelos'
@@ -67,6 +68,8 @@ export const Route = createFileRoute('/personal/valores_/$tipo')({
     },
     stringify: ({ tipo }) => ({ tipo }),
   },
+  // #1210: la propuesta devuelta que se corrige; su contenido llena el formulario.
+  validateSearch: z.object({ corregir: z.coerce.number().int().positive().optional().catch(undefined) }),
   beforeLoad: ({ context }) => exigirPermiso(context.sesion, ['valor:proponer:todos']),
   head: ({ params }) => ({ meta: [{ title: `${TIPOS[params.tipo].titulo} · Backoffice Catastro` }] }),
   component: ProponerEnMapa,
@@ -174,6 +177,7 @@ function textoValorVigente(c: CalleElegida) {
 
 function ProponerEnMapa() {
   const { tipo } = Route.useParams()
+  const { corregir } = Route.useSearch()
   const t = TIPOS[tipo]
   const navegar = useNavigate()
   const queryClient = useQueryClient()
@@ -207,6 +211,41 @@ function ProponerEnMapa() {
     defaultValues: { objetivo: '', tramo: '', valor_m2: '', desde: hoy, tipo_zona: '', servicio: '', disponible: '', motivo: '' },
   })
   const unaVez = useFormularioUnico()
+
+  // #1210: lo que el Gestor propuso y el Director le devolvió; se llena una sola vez para no borrar lo que corrija.
+  const devueltas = useQuery({ ...getPropuestasValorQueryOptions({ estado: 'devuelta' }), enabled: corregir != null }).data?.data
+  const original = devueltas?.find((p) => p.id === corregir && p.tipo === tipo && p.correccion != null)
+  const llenado = useRef(false)
+  useEffect(() => {
+    const c = original?.correccion
+    if (!original || !c || llenado.current) return
+    llenado.current = true
+    if (c.calle) {
+      setAlcance('calle')
+      setCalleElegida({
+        tramoId: c.calle.tramo,
+        calleId: c.calle.calle_id,
+        coloniaId: c.calle.colonia_id ?? null,
+        nombre: c.calle.nombre,
+        colonia: c.calle.colonia ?? null,
+        valorMin: c.calle.valor_min == null ? null : Number(c.calle.valor_min),
+        valorMax: c.calle.valor_max == null ? null : Number(c.calle.valor_max),
+        tramos: c.calle.tramos,
+      })
+      setCajaCalle(c.calle.caja)
+    }
+    form.reset({
+      objetivo: String(c.objetivo),
+      tramo: c.calle ? String(c.calle.tramo) : '',
+      valor_m2: c.valor_m2 ?? '',
+      // Si la fecha ya pasó, se propone desde hoy (no se acepta una fecha anterior).
+      desde: original.desde > hoy ? original.desde : hoy,
+      tipo_zona: c.tipo_zona ?? '',
+      servicio: c.servicio ?? '',
+      disponible: c.disponible == null ? '' : c.disponible ? 'si' : 'no',
+      motivo: original.motivo,
+    })
+  }, [original, form, hoy])
 
   const lugares = catalogo ? (t.capa === 'colonias' ? catalogo.colonias : catalogo.regiones) : []
   const opciones = lugares.map((o) => ({ valor: String(o.id), etiqueta: o.nombre }))
@@ -280,12 +319,18 @@ function ProponerEnMapa() {
         <aside className="flex flex-col gap-5 rounded-md border bg-card p-6 *:shrink-0 lg:overflow-y-auto">
           <div className="flex flex-col gap-1">
             <p className="text-sd text-muted-foreground">Propuesta para el Director</p>
-            <h1 className="text-h2">{t.titulo}</h1>
+            <h1 className="text-h2">{original ? `Corregir: ${t.titulo.toLowerCase()}` : t.titulo}</h1>
             <p className="text-sd text-muted-foreground">
               {porCalle
                 ? 'Acércate en el mapa y elige una calle. El valor se aplica a todos sus tramos dentro de esa colonia.'
                 : t.descripcion}
             </p>
+            {original && (
+              <p role="status" className="mt-2 rounded-lg bg-warning-bg px-3 py-2 text-sd text-warning-fg">
+                <span className="font-semibold">El Director la devolvió:</span> {original.motivo_decision ?? 'sin motivo'}. Corrige lo que haga
+                falta; se manda como una propuesta nueva y la devuelta queda en el historial.
+              </p>
+            )}
           </div>
           {tipo === 'suelo' && (
             <fieldset className="flex flex-col gap-1.5">
