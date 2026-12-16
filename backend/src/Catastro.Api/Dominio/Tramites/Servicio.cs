@@ -337,6 +337,11 @@ public static class ServicioTramites
         }
         var corrige = t.Estado == EstadoTramite.Observaciones;
         var cambio = t.Transicionar(corrige ? EventoTramite.Corregir : EventoTramite.EnviarARevision, actor, null);
+        // RF-TRA-12: aceptar es el primer paso de la constancia; se dice antes que lo que falta subir.
+        if (await tx.FaltaAceptar(t.Id, ct))
+        {
+            throw new Conflicto("Primero acepta tu solicitud con el código que llega a tu correo");
+        }
         var (requisitos, vigentes) = await tx.Expediente(folio, ct);
         var s = Documentos.Situacion(requisitos, vigentes);
         // #993: lo vencido se reemplaza aunque sea opcional (DIO-5); si no, volvería a revisión sin nada que revisar.
@@ -345,10 +350,6 @@ public static class ServicioTramites
         if (faltan.Count > 0)
         {
             throw new Conflicto($"Falta subir: {string.Join(", ", faltan)}");
-        }
-        if (await tx.FaltaAceptar(t.Id, ct))
-        {
-            throw new Conflicto("Primero acepta tu solicitud con el código que llega a tu correo");
         }
         // #635: lo que esperaba en «pendiente» entra a revisión hasta ahora.
         foreach (var p in vigentes.Where(v => v.Estado == EstadoDocumento.Pendiente && requisitos.Any(r => r.Clave == v.Clave)))
