@@ -75,6 +75,7 @@ public sealed class Sesion
         var servicios = http.RequestServices;
         var pg = servicios.GetRequiredService<Pg>();
         var ahora = servicios.GetRequiredService<IReloj>().Ahora();
+        var sinTotp = servicios.GetRequiredService<Configuracion>().SinSegundoFactor;
         var requestId = SolicitudId.De(http);
 
         // Una transacción corta por request para validar la sesión y sus permisos.
@@ -95,8 +96,9 @@ public sealed class Sesion
         return new Sesion
         {
             Id = id,
-            Elevada = sesion.Elevada(ahora),
-            SegundoFactor = sesion.ConSegundoFactor,
+            // SIN_SEGUNDO_FACTOR=1 (solo local): el personal no confirma TOTP para probar los flujos.
+            Elevada = sinTotp || sesion.Elevada(ahora),
+            SegundoFactor = sinTotp || sesion.ConSegundoFactor,
             Ctx = new Contexto(actor, requestId),
             Permisos = permisos,
         };

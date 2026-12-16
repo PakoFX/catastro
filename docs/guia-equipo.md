@@ -44,7 +44,7 @@ La contraseña de todas es `demo-catastro-2026`. Es pública a propósito: **sol
 | Administrador | `adm@demo.catastro.example` | Sí |
 | Ciudadano que aún no entrega su INE: solo ve «Mi identidad» (#973) | `sinine@demo.catastro.example` | No |
 
-**Segundo factor (TOTP):** la primera vez, la página muestra un QR. Escanéalo con una app autenticadora o copia el secreto, y guárdalo: se pide en cada sesión. Con `make` (necesita `python3`), `make totp CLAVE="EL SECRETO"` da el código sin la app. Si lo pierdes, el Administrador lo reinicia en Usuarios.
+**Segundo factor (TOTP):** la primera vez, la página muestra un QR. Escanéalo con una app autenticadora o copia el secreto, y guárdalo: se pide en cada sesión. Con `make` (necesita `python3`), `make totp CLAVE="EL SECRETO"` da el código sin la app. Si lo pierdes, el Administrador lo reinicia en Usuarios. Para probar flujos en local sin el código: `SIN_SEGUNDO_FACTOR=1` en tu `.env` y reinicia la API; la API no arranca con él si `URL_PUBLICA` no es localhost, así que en staging y producción el TOTP sigue siendo obligatorio.
 
 **Cuentas viejas en una base local que ya tenías:**
 

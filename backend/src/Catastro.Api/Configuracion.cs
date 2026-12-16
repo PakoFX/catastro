@@ -28,12 +28,24 @@ public sealed record Configuracion
     /// <summary>Basic Auth que Openpay manda en cada webhook. Sin ella, el webhook responde 401 a todo.</summary>
     public CredencialesWebhook? WebhookOpenpay { get; init; }
 
+    /// <summary>
+    /// <c>SIN_SEGUNDO_FACTOR=1</c>: el personal entra sin TOTP, para probar los flujos en local. Solo con
+    /// <c>URL_PUBLICA</c> en localhost: en staging o producción la API no arranca con él.
+    /// </summary>
+    public bool SinSegundoFactor { get; init; }
+
     public static Configuracion DesdeEntorno(Func<string, string?>? leer = null)
     {
         leer ??= Environment.GetEnvironmentVariable;
         string Exigir(string n) => leer(n) is { Length: > 0 } v
             ? v
             : throw new InvalidOperationException($"falta la variable de entorno {n}");
+        var urlPublica = leer("URL_PUBLICA") ?? "http://localhost:5173";
+        var sinSegundoFactor = leer("SIN_SEGUNDO_FACTOR") == "1";
+        if (sinSegundoFactor && !EsLocal(urlPublica))
+        {
+            throw new InvalidOperationException("SIN_SEGUNDO_FACTOR=1 solo se permite en local (URL_PUBLICA en localhost)");
+        }
         return new Configuracion
         {
             Direccion = leer("API_DIRECCION") ?? "0.0.0.0:8080",
@@ -41,14 +53,18 @@ public sealed record Configuracion
             DatabaseUrlPublico = Exigir("DATABASE_URL_PUBLICO"),
             OrigenesCors = (leer("API_ORIGENES_CORS") ?? "")
                 .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
-            UrlPublica = leer("URL_PUBLICA") ?? "http://localhost:5173",
+            UrlPublica = urlPublica,
             ResendApiKey = leer("RESEND_API_KEY") is { Length: > 0 } k ? k : null,
             CorreoRemitente = leer("CORREO_REMITENTE") ?? "Catastro Coatzacoalcos <no-responder@catastro.example>",
             DiditApiKey = leer("DIDIT_API_KEY") is { Length: > 0 } d ? d : null,
             WebhookOpenpay = CredencialesWebhook.Nuevas(
                 leer("OPENPAY_WEBHOOK_USER") ?? "", leer("OPENPAY_WEBHOOK_PASSWORD") ?? ""),
+            SinSegundoFactor = sinSegundoFactor,
         };
     }
+
+    private static bool EsLocal(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.IsLoopback || u.Host == "localhost");
 }
 
 /// <summary>Usuario y contraseña del webhook de Openpay (<c>OPENPAY_WEBHOOK_USER</c>/<c>_PASSWORD</c>).</summary>
