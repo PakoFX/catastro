@@ -85,7 +85,14 @@ public static class ServicioOrdenes
         {
             throw new Validacion(malo.Campo, malo.Mensaje);
         }
-        var predio = await tx.CrearPredioEnTramite(s.TipoPredio, Math.Round(s.SuperficieM2, 2), s.Colonia, s.Domicilio.Trim(), s.Punto, s.Terreno, s.CalleId, s.EntreCalles, ct);
+        // #1130: el alta crea su predio, así que el candado es por cuenta: dos envíos iguales a la vez dejan un solo trámite.
+        var (superficie, domicilio) = (Math.Round(s.SuperficieM2, 2), s.Domicilio.Trim());
+        await tx.BloquearPredio($"alta:{actor.UsuarioId.Valor}", ct);
+        if (await tx.AltaIgualAbierta(actor.UsuarioId, s.TipoPredio, superficie, s.Colonia, domicilio, s.Punto, ct) is { } abierta)
+        {
+            throw new Conflicto($"Ya pediste el alta de este predio: {abierta}. Si es otro predio, cambia el domicilio o el punto en el mapa");
+        }
+        var predio = await tx.CrearPredioEnTramite(s.TipoPredio, superficie, s.Colonia, domicilio, s.Punto, s.Terreno, s.CalleId, s.EntreCalles, ct);
         var d = await CrearYDetallar(tx, reloj, TipoTramite.Alta, actor.UsuarioId, actor.PersonaId, [predio], ct);
         await tx.Confirmar(ct);
         return d;

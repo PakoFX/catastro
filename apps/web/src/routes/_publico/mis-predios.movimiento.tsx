@@ -7,15 +7,16 @@ import { RequiereIdentidad } from '@/components/acceso/IdentidadPrimero'
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { AvisoMovimientoEnCurso } from '@/components/predios/AvisoMovimientoEnCurso'
 import { AvisoSinTramites } from '@/components/predios/AvisoSinTramites'
-import { FormularioMovimiento, TEXTOS_MOVIMIENTO, TIPOS_MOVIMIENTO } from '@/components/predios/FormularioMovimiento'
+import { FormularioMovimiento, TEXTOS_MOVIMIENTO } from '@/components/predios/FormularioMovimiento'
 import { PaginaAccionPredio } from '@/components/predios/PaginaAccionPredio'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getMisPrediosQueryOptions } from '@/lib/api/endpoints/predios/predios'
+import { tipoMovimiento } from '@/lib/fichas-servicios'
 import { exigirSesion } from '@/lib/sesion-guardia'
 
 // RF-MOV-03/04/05: la fusión, la subdivisión y la baja van en su propia pantalla, como el alta.
 export const Route = createFileRoute('/_publico/mis-predios/movimiento')({
-  validateSearch: z.object({ tipo: z.enum(TIPOS_MOVIMIENTO), predio: z.uuid() }),
+  validateSearch: z.object({ tipo: tipoMovimiento, predio: z.uuid() }),
   beforeLoad: ({ context, location }) => exigirSesion(context.queryClient, location.href, ['tramite:solicitar:propios']),
   head: () => ({ meta: [{ title: 'Movimiento del predio · Catastro Coatzacoalcos' }] }),
   component: () => <RequiereIdentidad><PaginaMovimiento /></RequiereIdentidad>,

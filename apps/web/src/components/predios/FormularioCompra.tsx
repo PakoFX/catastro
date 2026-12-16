@@ -13,6 +13,7 @@ import { useSolicitarCambioPropietario } from '@/lib/api/endpoints/ordenes/orden
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
 import { SolicitudCambioPropietario } from '@/lib/api/modelos/solicitudCambioPropietario.zod'
 import { claveCatastral } from '@/lib/esquemas/comunes'
+import { useFormularioUnico } from '@/lib/envio'
 import { aplicarErrorApi } from '@/lib/formulario'
 
 const esquema = SolicitudCambioPropietario.extend({
@@ -41,6 +42,7 @@ export function FormularioCompra({
     if (!parcial) clearErrors('transmite')
   }, [parcial, clearErrors])
 
+  const unaVez = useFormularioUnico()
   async function enviar(datos: z.output<typeof esquema>) {
     try {
       const { data } = await solicitar.mutateAsync({ data: { ...datos, transmite: datos.transmite || null } })
@@ -74,7 +76,7 @@ export function FormularioCompra({
       </section>
       <div className="min-w-0">
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
+          <form onSubmit={unaVez(form.handleSubmit(enviar))} noValidate className="flex flex-col gap-2">
             <Campo
               control={form.control}
               name="clave"

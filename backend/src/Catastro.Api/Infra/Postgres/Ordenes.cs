@@ -103,6 +103,21 @@ public sealed partial class PgTx : IRepoOrdenes
         return null;
     }
 
+    public Task<string?> AltaIgualAbierta(UsuarioId usuario, string tipoPredio, decimal superficieM2, long? colonia, string domicilio, double[]? punto, CancellationToken ct = default) =>
+        Conexion.QueryFirstOrDefaultAsync<string?>(Cmd(
+            """
+            SELECT t.folio FROM tramites.tramite t
+              JOIN tramites.tramite_predio tp USING (tramite_id)
+              JOIN cartografia.predio p USING (predio_id)
+             WHERE t.solicitante_id = @usuario AND t.tipo = 'alta' AND t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado')
+               AND p.tipo_predio = @tipoPredio::text::catalogo.tipo_predio AND p.superficie_m2 = @superficieM2
+               AND p.colonia_id IS NOT DISTINCT FROM @colonia AND lower(p.domicilio_declarado) = lower(@domicilio)
+               AND ST_X(p.punto_referencia) IS NOT DISTINCT FROM @lng::float8 AND ST_Y(p.punto_referencia) IS NOT DISTINCT FROM @lat::float8
+             LIMIT 1
+            """,
+            new { usuario = usuario.Valor, tipoPredio, superficieM2, colonia, domicilio, lng = punto?[0], lat = punto?[1] },
+            ct));
+
     public async Task<PredioId> CrearPredioEnTramite(string tipoPredio, decimal superficieM2, long? colonia, string domicilio, double[]? punto, string? terreno, long? calle, long[]? entreCalles, CancellationToken ct = default) =>
         // `solicitado_por` sale de app.usuario_id (default): la política predio_alta_ver lo deja ver.
         new(await Conexion.ExecuteScalarAsync<long>(Cmd(

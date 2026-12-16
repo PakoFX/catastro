@@ -33,7 +33,7 @@ public sealed class OrdenesModulo : IModulo
             .WithSummary("El ciudadano pide el alta de un predio que aún no está en el padrón.")
             .WithDescription("Abre un trámite «alta» con su expediente (INE, escritura, croquis…); al aprobarse, se abre la orden de "
                 + "trabajo para el editor. Permiso `tramite:solicitar:propios` o `tramite:solicitar:instrumento`.")
-            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(409).ProducesProblem(422);
         g.MapPost("/tramites/movimiento", SolicitarMovimiento).WithName("solicitar_movimiento")
             .WithSummary("El ciudadano pide fusionar predios colindantes suyos o subdividir uno (RF-MOV-03/04).")
             .WithDescription("Mismos propietarios, misma manzana, predial al corriente. Abre el trámite con su expediente; al aprobarse, "

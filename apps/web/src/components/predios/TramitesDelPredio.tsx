@@ -10,7 +10,7 @@ import { interpretarError } from '@/lib/api/cliente'
 import { useSolicitar } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput, MiPredioOutput } from '@/lib/api/modelos'
 import { useEnvioUnico } from '@/lib/envio'
-import { FICHAS_SERVICIOS, type TipoServicio } from '@/lib/fichas-servicios'
+import { FICHAS_SERVICIOS, tipoMovimiento, type TipoServicio } from '@/lib/fichas-servicios'
 import { PERMISOS_MIS_TRAMITES, tieneAlgunPermiso } from '@/lib/roles'
 
 const ICONOS = { cedula: FileText, no_adeudo: FileCheck2, recibos: ReceiptText, fusion: Layers, subdivision: PanelsTopLeft, baja: MapPinOff }
@@ -36,7 +36,8 @@ export function TramitesDelPredio({
   const documentos = tieneAlgunPermiso({ permisos }, PERMISOS_MIS_TRAMITES)
     ? (['cedula', 'no_adeudo'] as const).filter((tipo) => !elegido || elegido === tipo)
     : []
-  const movimientos = puedeMover ? (['fusion', 'subdivision', 'baja'] as const).filter((tipo) => !elegido || elegido === tipo) : []
+  // #1130: un movimiento ya elegido abre su pantalla sin pasar por aquí.
+  const movimientos = puedeMover && !elegido ? tipoMovimiento.options : []
   const recibos = !elegido || elegido === 'recibos'
   const unaVez = useEnvioUnico()
 
@@ -111,7 +112,7 @@ export function TramitesDelPredio({
               {movimientos.map((tipo) => (
                 <FilaTramite key={tipo} tipo={tipo}>
                   {/* RF-MOV-03/04/05: cada movimiento abre su propia pantalla, como el alta. */}
-                  <Button asChild variant={tipo === elegido ? 'default' : 'outline'} className={boton}>
+                  <Button asChild variant="outline" className={boton}>
                     <Link to="/mis-predios/movimiento" search={{ tipo, predio }}>{FICHAS_SERVICIOS[tipo].boton}</Link>
                   </Button>
                 </FilaTramite>

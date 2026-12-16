@@ -7497,6 +7497,16 @@
               }
             }
           },
+          "409": {
+            "description": "Ya tiene abierta un alta con los mismos datos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
           "422": {
             "description": "",
             "content": {

@@ -431,6 +431,9 @@ public sealed record UbicacionClave(long ManzanaId, string Zona, string Region, 
 /// </summary>
 public interface IRepoOrdenes
 {
+    /// <summary>#1130: folio del alta abierta de quien consulta con los mismos datos del predio, o <c>null</c>.</summary>
+    Task<string?> AltaIgualAbierta(UsuarioId usuario, string tipoPredio, decimal superficieM2, long? colonia, string domicilio, double[]? punto, CancellationToken ct = default);
+
     /// <summary>RF-MOV-01: predio en trámite (sin geometría ni clave) que solo ve quien lo pide.</summary>
     Task<PredioId> CrearPredioEnTramite(string tipoPredio, decimal superficieM2, long? colonia, string domicilio, double[]? punto, string? terreno, long? calle, long[]? entreCalles, CancellationToken ct = default);
 

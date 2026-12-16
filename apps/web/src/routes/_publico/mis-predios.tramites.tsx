@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link, createFileRoute } from '@tanstack/react-router'
+import { Link, Navigate, createFileRoute } from '@tanstack/react-router'
 import { MapPin } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
@@ -17,7 +17,7 @@ import { TramitesDelPredio } from '@/components/predios/TramitesDelPredio'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { DetalleTramiteOutput, MiPredioOutput } from '@/lib/api/modelos'
 import { getMisPrediosQueryOptions } from '@/lib/api/endpoints/predios/predios'
-import { servicioDelPredio } from '@/lib/fichas-servicios'
+import { servicioDelPredio, tipoMovimiento } from '@/lib/fichas-servicios'
 import { formatoClave, formatoDireccion, formatoSuperficie } from '@/lib/formato'
 import { textoVolver, usePaginaAnterior } from '@/lib/pagina-anterior'
 import { PERMISOS_MIS_PREDIOS, puedeAbrirServicio } from '@/lib/roles'
@@ -42,14 +42,20 @@ function PaginaTramites() {
   const predios = consulta.data?.data ?? []
   const actual = predio === undefined && predios.length === 1 ? predios[0] : predios.find((p) => p.uuid === predio)
   const elegido = tipo && puedeAbrirServicio(sesion, tipo) ? tipo : undefined
+  // #1130: con el movimiento ya elegido (ficha, asistente) no se vuelve a elegir: su pantalla es la única confirmación.
+  const movimiento = tipoMovimiento.safeParse(elegido).data
   const selector = <ListaMisPredios predios={predios} seleccionado={actual?.uuid} puedeAgregar={false}
     claseEtiqueta={actual ? 'sr-only' : undefined}
-    onSeleccionar={(uuid) => navegar({ search: { predio: uuid, tipo: elegido }, replace: true, resetScroll: false })} />
+    onSeleccionar={(uuid) => movimiento
+      ? navegar({ to: '/mis-predios/movimiento', search: { tipo: movimiento, predio: uuid } })
+      : navegar({ search: { predio: uuid, tipo: elegido }, replace: true, resetScroll: false })} />
 
   function iniciado(t: DetalleTramiteOutput) {
     toast.success(`Trámite ${t.folio} recibido; ${t.requisitos.length > 0 ? 'ahora sube tus documentos' : 'ahora acéptalo y envíalo'}`)
     navegar({ to: '/mis-tramites/$folio', params: { folio: t.folio } })
   }
+
+  if (movimiento && actual) return <Navigate to="/mis-predios/movimiento" search={{ tipo: movimiento, predio: actual.uuid }} replace />
 
   return (
     <div className="mx-auto grid w-full max-w-[1800px] gap-5 px-4 pt-4 pb-9 sm:gap-8 sm:px-6 sm:pt-5 sm:pb-12 2xl:px-8">

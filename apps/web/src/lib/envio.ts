@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useRef, type FormEvent } from 'react'
 
 /**
  * #650: `disabled={mutacion.isPending}` no basta contra un doble clic. TanStack Query avisa el cambio a `isPending`
@@ -16,4 +16,16 @@ export function useEnvioUnico() {
       enCurso.current = false
     }
   }, [])
+}
+
+/**
+ * #1130: el mismo candado para el `onSubmit` de un formulario. Va por fuera de `handleSubmit`: por dentro, el segundo
+ * clic terminaría enseguida y volvería a activar el botón con el primer envío todavía en curso.
+ */
+export function useFormularioUnico() {
+  const unaVez = useEnvioUnico()
+  return (enviar: () => Promise<void>) => (e: FormEvent) => {
+    e.preventDefault()
+    void unaVez(enviar)
+  }
 }
