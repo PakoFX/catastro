@@ -73,6 +73,15 @@ public sealed partial class PgTx
         return CrearOrden(tramite, conceptos, Cobro.MontoOrden(conceptos), limite, ct);
     }
 
+    public async Task GenerarPredial(TramiteId tramite, CancellationToken ct = default)
+    {
+        if (await Conexion.ExecuteScalarAsync<int>(Cmd("SELECT padron.generar_predial(@id)", new { id = tramite.Valor }, ct)) > 0)
+        {
+            // La ficha y «Mis predios» leen el adeudo de una vista: se refresca después de confirmar, como al pagar.
+            await Encolar(new Core.Puertos.RefrescarAdeudos(), null, ct);
+        }
+    }
+
     /// <summary>Abona todo o nada. Regresa el motivo si algún bimestre ya cambió.</summary>
     public Task<string?> AbonarPredial(OrdenPagoId orden, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT padron.abonar_predial(@id)", new { id = orden.Valor }, ct));

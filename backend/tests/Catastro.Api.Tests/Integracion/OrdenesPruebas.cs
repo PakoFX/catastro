@@ -871,8 +871,37 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             Assert.Equal(2, fichas);
         }
 
-        // --- Subdivisión del predio fusionado -----------------------------------------
+        // #1158: el predio que resulta recibe su predial desde el bimestre en curso; el que ya es baja, nada nuevo.
+        var hoy = DateTime.UtcNow.AddHours(-6);
+        var actual = (hoy.Month + 1) / 2;
+        async Task<List<(int Ejercicio, int Periodo, decimal Importe, decimal Saldo)>> Predial(Guid predio)
+        {
+            await using var c = Dueno();
+            return (await c.QueryAsync<(int, int, decimal, decimal)>(
+                """
+                SELECT h.ejercicio::int, h.periodo::int, h.importe_base, h.saldo FROM padron.historial_predial h
+                  JOIN cartografia.predio p USING (predio_id)
+                 WHERE p.uuid_publico = @predio AND (h.ejercicio, h.periodo) <> (2026, 1) ORDER BY 1, 2
+                """,
+                new { predio })).AsList();
+        }
         var madre = await Escalar<Guid>("SELECT uuid_publico FROM cartografia.predio WHERE clave_catastral = @conserva", new { conserva });
+        var debe = await Predial(madre);
+        Assert.Equal(Enumerable.Range(actual, 7 - actual).Where(x => (hoy.Year, x) != (2026, 1)), debe.Select(x => x.Periodo));
+        Assert.All(debe, x => Assert.Equal((hoy.Year, x.Importe), (x.Ejercicio, x.Saldo)));
+        Assert.All(debe, x => Assert.True(x.Importe >= 120m));
+        Assert.Empty(await Predial(madre == a ? b : a));
+        Assert.True(await Escalar<long>("SELECT count(*) FROM auditoria.cola_trabajo WHERE tipo = 'refrescar_adeudos' AND ejecutar_en <= now()") > 0);
+
+        // --- Subdivisión del predio fusionado -----------------------------------------
+        // Con ese predial pendiente no se subdivide (RF-MOV-04): ni se pide ni, si aparece después, se autoriza.
+        async Task Saldar(Guid predio) => await Escenario.Sql(
+            "UPDATE padron.historial_predial SET pagado = importe_base WHERE predio_id = (SELECT predio_id FROM cartografia.predio WHERE uuid_publico = @predio)",
+            new { predio });
+        (e, p) = await PedirMov("subdivision", madre);
+        Assert.True(e == HttpStatusCode.UnprocessableEntity, p.ToString());
+        Assert.Contains("predial pendiente", p.ToString(), StringComparison.Ordinal);
+        await Saldar(madre);
         (e2, t) = await PedirMov("subdivision", madre);
         Assert.True(e2 == HttpStatusCode.Created, t.ToString());
         folio = Texto(t, "folio");
@@ -916,6 +945,22 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(0L, await Escalar<long>("SELECT count(*) FROM tramites.ot_predio WHERE ot_id = @id AND rol = 'resultado'", new { id }));
         await Escenario.Sql("UPDATE cartografia.predio SET lote = @loteB WHERE predio_id = @bId", new { bId, loteB });
 
+        // #1158: si la madre vuelve a deber mientras tanto, el Director no puede autorizar.
+        await Escenario.Sql(
+            "UPDATE padron.historial_predial SET pagado = 0 WHERE predio_id = (SELECT predio_id FROM cartografia.predio WHERE uuid_publico = @madre)", new { madre });
+        (e, d) = await Pedir(dir, "POST", Ruta("/autorizar"));
+        Assert.True(e == HttpStatusCode.Conflict && d.ToString().Contains("predial pendiente", StringComparison.Ordinal), d.ToString());
+        await Saldar(madre);
+
+        // La calle del frente vale $8,000 por m²: un lote de 100 m² paga 100 × 8,000 × 0.025 % = $200 por bimestre.
+        await Calle($"Frente {Guid.CreateVersion7():N}", cx - 30, cy - 6, cx + 30, cy - 6);
+        await Escenario.Sql(
+            """
+            INSERT INTO cartografia.valor_suelo (tramo_id, valor_m2, vigencia, autorizado)
+            SELECT x.tramo_id, 8000, daterange('2020-01-01', NULL), true
+              FROM (SELECT tramo_id FROM cartografia.tramo_calle ORDER BY tramo_id DESC LIMIT 1) x
+            """,
+            new { });
         (e, d) = await Pedir(dir, "POST", Ruta("/autorizar"));
         Assert.True(e == HttpStatusCode.OK, d.ToString());
         var nuevos = d.GetProperty("predios").EnumerateArray().Where(x => Texto(x, "rol") == "resultado").ToList();
@@ -946,6 +991,27 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
                 """,
                 new { madre, id, persona = ciu.Valor });
             Assert.Equal(("baja", 2L), (madreEstado, duenosNuevos));
+        }
+        // #1158: cada lote nace con su propio predial, calculado con su superficie y el valor de su calle.
+        foreach (var n in nuevos)
+        {
+            var bimestres = await Predial(n.GetProperty("uuid").GetGuid());
+            Assert.Equal(Enumerable.Range(actual, 7 - actual).Where(x => (hoy.Year, x) != (2026, 1)), bimestres.Select(x => x.Periodo));
+            Assert.All(bimestres, x => Assert.InRange(x.Importe, 199m, 201m));
+        }
+        // Ninguna sesión puede escribir el historial por su cuenta, ni generarlo fuera de la autorización.
+        var tramiteId = await Escalar<long>("SELECT tramite_id FROM tramites.tramite WHERE folio = @folio", new { folio });
+        foreach (var sql in new[]
+        {
+            "SELECT padron.generar_predial(@tramiteId)",
+            "INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base) VALUES (@bId, 2020, 1, 1)",
+        })
+        {
+            await using var c = await api.Fuente.OpenConnectionAsync();
+            await using var sesion = await c.BeginTransactionAsync();
+            await c.ExecuteAsync("SELECT set_config('app.rol', 'DIR', true)", transaction: sesion);
+            var rechazo = await Assert.ThrowsAsync<PostgresException>(() => c.ExecuteAsync(sql, new { tramiteId, bId }, sesion));
+            Assert.Equal("P0020", rechazo.SqlState);
         }
         var (_, tr) = await Pedir(cc, "GET", $"/api/v1/tramites/{folio}");
         Assert.True(Texto(tr, "estado") == "emitido", tr.ToString());

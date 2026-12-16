@@ -780,6 +780,10 @@ public static class ServicioOrdenes
             {
                 throw new Conflicto(rechazo);
             }
+            if (d.TipoTramite is TipoTramite.Fusion or TipoTramite.Subdivision)
+            {
+                await tx.GenerarPredial(t.Id, ct);
+            }
             await Firmar(tx, t, actor, ct);
             // MIG-12 (#311): lo que capturó el Gestor (destino y construcciones) pasa al predio nuevo, igual que al firmar una cédula.
             if (d.TipoTramite == TipoTramite.Alta && tx is PgTx emitido)
