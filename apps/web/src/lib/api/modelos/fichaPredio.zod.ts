@@ -18,6 +18,7 @@ export const FichaPredio = zod.object({
   "estado": zod.string(),
   "exento": zod.boolean().describe('Exento de pago (dominio público, ejido, institución).'),
   "manzana": zod.string().nullish(),
+  "nombre_region": zod.string().nullish().describe('Nombre de la región catastral (la AGEB de INEGI, p. ej. «AGEB 019-0»), si lo tiene.'),
   "numero_postal": zod.string().nullish(),
   "region": zod.string().nullish(),
   "saldo_predial": zod.string(),

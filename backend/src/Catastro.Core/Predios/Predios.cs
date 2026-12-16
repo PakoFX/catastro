@@ -196,6 +196,8 @@ public sealed record FichaPredio
     public required decimal? SuperficieCalcM2 { get; init; }
     public required string? Zona { get; init; }
     public required string? Region { get; init; }
+    /// <summary>Nombre de la región catastral (la AGEB de INEGI), si lo tiene.</summary>
+    public string? NombreRegion { get; init; }
     public required string? Manzana { get; init; }
     public required string? Colonia { get; init; }
     public required string? CodigoPostal { get; init; }

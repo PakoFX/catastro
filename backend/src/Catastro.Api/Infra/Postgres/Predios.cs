@@ -46,6 +46,7 @@ public sealed partial class PgTx : IRepoPredios
         public decimal? SuperficieCalcM2 { get; init; }
         public string? Zona { get; init; }
         public string? Region { get; init; }
+        public string? NombreRegion { get; init; }
         public string? Manzana { get; init; }
         public string? Colonia { get; init; }
         public string? CodigoPostal { get; init; }
@@ -173,6 +174,7 @@ public sealed partial class PgTx : IRepoPredios
                    f.tipo_predio::text AS tipo_predio, f.uso::text AS uso, f.tipo_registro::text AS tipo_registro,
                    f.superficie_m2, f.superficie_calc_m2, f.zona::text AS zona,
                    f.region_numero::text AS region, f.manzana_numero::text AS manzana, f.colonia,
+                   (SELECT r.nombre FROM cartografia.region r WHERE r.zona = f.zona AND r.numero = f.region_numero) AS nombre_region,
                    f.codigo_postal::text AS codigo_postal, f.calle_frente, f.numero_postal, f.valor_suelo_m2,
                    f.valor_autorizado, f.nombre_titular, f.copropietarios,
                    greatest(f.saldo_predial, 0) AS saldo_predial, f.al_corriente,
@@ -195,6 +197,7 @@ public sealed partial class PgTx : IRepoPredios
             SuperficieCalcM2 = f.SuperficieCalcM2,
             Zona = f.Zona,
             Region = f.Region,
+            NombreRegion = f.NombreRegion,
             Manzana = f.Manzana,
             Colonia = f.Colonia,
             CodigoPostal = f.CodigoPostal,
