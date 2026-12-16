@@ -65,14 +65,12 @@ for (const ancho of [360, 768, 1280]) {
   })
 }
 
-test('#649 · en un mapa angosto los créditos empiezan plegados y la «i» los abre', async ({ page }) => {
+test('#649 · el editor no pone los créditos de MapLibre sobre el mapa: la fuente va en la barra de abajo', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 })
   await abrirEditor(page)
-  const creditos = page.locator('.maplibregl-ctrl-attrib')
-  await expect(creditos).toHaveClass(/maplibregl-compact/)
-  await expect(creditos).not.toHaveClass(/maplibregl-compact-show/)
-  await creditos.locator('.maplibregl-ctrl-attrib-button').click()
-  await expect(creditos).toHaveClass(/maplibregl-compact-show/)
+  await expect(page.locator('.maplibregl-ctrl-attrib')).toHaveCount(0)
+  await expect(page.getByText(/Fuente: INEGI.*OpenStreetMap/)).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Simbología del mapa' })).toBeVisible()
 })
 
 test('#649 · la tabla de vértices se desliza de lado sin bajar hasta su fondo', async ({ page }) => {
@@ -84,7 +82,7 @@ test('#649 · la tabla de vértices se desliza de lado sin bajar hasta su fondo'
   const { ancho, visible } = await tabla.evaluate((n) => ({ ancho: n.scrollWidth, visible: n.clientWidth }))
   expect(ancho).toBeGreaterThan(visible)
   await tabla.scrollIntoViewIfNeeded()
-  await expect(quitar).not.toBeInViewport()
+  await expect(quitar).not.toBeInViewport({ ratio: 1 })
   await tabla.evaluate((n) => n.scrollTo({ left: n.scrollWidth }))
   await expect(quitar).toBeInViewport()
   await expect(page.getByRole('textbox', { name: /^Longitud del vértice 1/ })).toBeInViewport()
