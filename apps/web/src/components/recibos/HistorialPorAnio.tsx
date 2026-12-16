@@ -51,11 +51,11 @@ export function HistorialPorAnio({
       <h2 id="historial" className="sr-only">
         Historial del predial
       </h2>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="grid w-40 gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
           <Label htmlFor="anio">Año</Label>
           <Select value={elegido?.toString() ?? ''} onValueChange={(v) => onCambiarAnio(Number(v))} disabled={anios.length === 0}>
-            <SelectTrigger id="anio" className="w-full">
+            <SelectTrigger id="anio" className="w-36">
               <SelectValue placeholder={cargando ? 'Cargando…' : 'Sin recibos'} />
             </SelectTrigger>
             <SelectContent>

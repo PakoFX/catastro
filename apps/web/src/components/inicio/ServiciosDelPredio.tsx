@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { CreditCard, FileCheck2, FileText, HousePlus, Layers, MapPinOff, PanelsTopLeft, ReceiptText, Link2, UserRound } from 'lucide-react'
+import { CreditCard, FileCheck2, FileText, HousePlus, Layers, MapPinOff, PanelsTopLeft, Link2, UserRound } from 'lucide-react'
 
 import { FichaServicio } from '@/components/inicio/FichaServicio'
 import { IniciarServicio } from '@/components/servicios/IniciarServicio'
@@ -84,17 +84,12 @@ export function GrupoTramites({ nombre, tipos }: { nombre: string; tipos: readon
   )
 }
 
-/** Recibos del predial y vincular un predio: consultas que no son trámites. */
+/** Vincular un predio: acción de cuenta que no es un trámite (#1136: el predial vive en una sola entrada). */
 export function ConsultasYVinculacion() {
   return (
     <div className="grid gap-4">
-      <h3 className="text-xl font-semibold text-primary">Consultas y vinculación</h3>
+      <h3 className="text-xl font-semibold text-primary">Vinculación</h3>
       <div className="grid gap-5 sm:grid-cols-2">
-        <Link to="/servicios/$tipo" params={{ tipo: 'recibos' }}
-          className="flex items-start gap-4 rounded-2xl border bg-card p-6 shadow-sm hover:border-primary focus-visible:outline-2 focus-visible:outline-ring">
-          <ReceiptText aria-hidden className="size-7 shrink-0 text-primary" />
-          <span><strong className="mb-1 block text-lg text-primary">Consultar recibos del predial</strong>{FICHAS_SERVICIOS.recibos.descripcion}</span>
-        </Link>
         <Link to="/mis-predios/vincular"
           className="flex items-start gap-4 rounded-2xl border bg-card p-6 shadow-sm hover:border-primary focus-visible:outline-2 focus-visible:outline-ring">
           <Link2 aria-hidden className="size-7 shrink-0 text-primary" />

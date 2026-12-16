@@ -40,11 +40,11 @@ export const FICHAS_SERVICIOS = {
     resultado: 'Constancia firmada digitalmente, con código QR para verificarla. Se emite en cuanto se confirma tu pago.',
   },
   predial: {
-    titulo: 'Pago del predial',
-    descripcion: 'Revisa cuánto debes de impuesto predial y elige cómo pagarlo.',
-    boton: 'Pagar mi predial',
+    titulo: 'Pagos del predial',
+    descripcion: 'Consulta tu adeudo del impuesto predial, paga bimestres en línea y descarga tus recibos.',
+    boton: 'Ir a Pagos del predial',
     requisitos: ['Selecciona el predio y revisa el saldo antes de pagar.'],
-    resultado: 'Podrás consultar tu recibo cuando se confirme el pago.',
+    resultado: 'Podrás consultar y descargar tu recibo oficial y tu historial de pagos.',
   },
   alta: {
     titulo: 'Alta de predio',
@@ -61,11 +61,11 @@ export const FICHAS_SERVICIOS = {
     resultado: 'Al autorizar el cambio, Catastro actualiza los datos del propietario.',
   },
   recibos: {
-    titulo: 'Recibos del predial',
-    descripcion: 'Elige un año para consultar tus recibos. Puedes descargar el historial en una tabla.',
-    boton: 'Recibos del predial',
+    titulo: 'Pagos del predial',
+    descripcion: 'Consulta tu adeudo del impuesto predial, paga bimestres en línea y descarga tus recibos.',
+    boton: 'Pagos del predial',
     requisitos: ['Inicia sesión y elige una vivienda o lote vinculado a tu cuenta.'],
-    resultado: 'Historial del predial por año desde que adquiriste el predio, disponible para descargar en CSV.',
+    resultado: 'Bimestres por pagar e historial del predial por año, disponible para descargar en CSV.',
   },
   fusion: {
     titulo: 'Fusión de predios',

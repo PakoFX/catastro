@@ -3,11 +3,14 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
+import { Chip } from '@/components/datos/Chip'
+import { MarcoTabla } from '@/components/datos/MarcoTabla'
 import { Panel } from '@/components/datos/Panel'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { interpretarError, textoError } from '@/lib/api/cliente'
 import { getFichaQueryOptions } from '@/lib/api/endpoints/predios/predios'
 import { getAdeudoPredialQueryOptions, usePagarPredial } from '@/lib/api/endpoints/recibos/recibos'
@@ -84,41 +87,70 @@ export function PagarPredial({ predio }: { predio: string }) {
   }
   const nombre = (n: number) => `Predial ${a.bimestres[n]!.ejercicio}, bimestre ${a.bimestres[n]!.periodo}`
   return (
-    <Panel titulo="Pagar predial">
-      <div className="flex flex-wrap items-end gap-4">
-        <div className="grid w-full gap-1.5 sm:w-80">
-          <Label htmlFor="hasta">Pagar hasta</Label>
-          <Select value={String(cuantos)} onValueChange={(v) => setElegidos(Number(v))}>
-            <SelectTrigger id="hasta" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {a.bimestres.map((b, i) => (
-                <SelectItem key={b.id} value={String(i + 1)}>
-                  {nombre(i)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <p className="font-semibold">
-          {cuantos} {cuantos === 1 ? 'bimestre' : 'bimestres'} · {formatoPesos(total.toFixed(2))}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <Button disabled={pagar.isPending} onClick={() => void abrir()}>
-            {pagar.isPending ? 'Abriendo…' : 'Continuar al pago'}
-          </Button>
-          {cambiando && (
-            <Button type="button" variant="ghost" disabled={pagar.isPending} onClick={() => setCambiando(false)}>
-              Cancelar
+    <div className="flex flex-col gap-4">
+      <Panel titulo="Pagar predial">
+        <div className="flex flex-wrap items-end gap-4">
+          <div className="grid w-full gap-1.5 sm:w-80">
+            <Label htmlFor="hasta">Pagar hasta</Label>
+            <Select value={String(cuantos)} onValueChange={(v) => setElegidos(Number(v))}>
+              <SelectTrigger id="hasta" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {a.bimestres.map((b, i) => (
+                  <SelectItem key={b.id} value={String(i + 1)}>
+                    {nombre(i)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <p className="font-semibold">
+            {cuantos} {cuantos === 1 ? 'bimestre' : 'bimestres'} · {formatoPesos(total.toFixed(2))}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={pagar.isPending} onClick={() => void abrir()}>
+              {pagar.isPending ? 'Abriendo…' : 'Continuar al pago'}
             </Button>
-          )}
+            {cambiando && (
+              <Button type="button" variant="ghost" disabled={pagar.isPending} onClick={() => setCambiando(false)}>
+                Cancelar
+              </Button>
+            )}
+          </div>
         </div>
-      </div>
-      <p className="text-sd text-muted-foreground">
-        Se pagan del más viejo ({nombre(0)}) al más nuevo.
-      </p>
-    </Panel>
+        <p className="text-sd text-muted-foreground">
+          Se pagan del más viejo ({nombre(0)}) al más nuevo.
+        </p>
+      </Panel>
+      <MarcoTabla>
+        <Table movil="filas" aria-label="Bimestres por pagar">
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead>Periodo</TableHead>
+              <TableHead className="text-right">Importe</TableHead>
+              <TableHead>En este pago</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {a.bimestres.map((b, i) => {
+              const incluido = i < cuantos
+              return (
+                <TableRow key={b.id}>
+                  <TableCell etiquetaMovil="Periodo" className="font-semibold">{nombre(i)}</TableCell>
+                  <TableCell etiquetaMovil="Importe" className="font-semibold tabular-nums sm:text-right">{formatoPesos(b.saldo)}</TableCell>
+                  <TableCell etiquetaMovil="En este pago">
+                    <Chip tono={incluido ? 'exito' : 'neutro'} tamano="chico">
+                      {incluido ? 'Incluido' : 'Después'}
+                    </Chip>
+                  </TableCell>
+                </TableRow>
+              )
+            })}
+          </TableBody>
+        </Table>
+      </MarcoTabla>
+    </div>
   )
 }
 

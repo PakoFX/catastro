@@ -10,8 +10,8 @@ function siguientePaso(tramite: DetalleTramiteOutput, caso?: CasoTramiteOutput) 
   const { estado, tipo } = tramite
   if (tipo === 'predial') {
     return {
-      mensaje: 'Tu pago quedó aplicado al adeudo predial. Descarga tu recibo oficial o consúltalo cuando quieras en Mis recibos.',
-      accion: 'Ir a Mis recibos',
+      mensaje: 'Tu pago quedó aplicado al adeudo predial. Descarga tu recibo oficial o consúltalo cuando quieras en Pagos del predial.',
+      accion: 'Ir a Pagos del predial',
       aRecibos: true,
     }
   }
