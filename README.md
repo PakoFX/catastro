@@ -30,6 +30,7 @@
 - Mapa con sus predios y ficha de cada uno. Un predio ajeno solo se ve con permiso del dueño.
 - Cédula catastral (formato DGCV-015) y constancia de no adeudo, que se acepta con un código del correo.
 - Alta, fusión, subdivisión, baja y cambio de propietario (compra, herencia o sentencia), con oposición del dueño.
+- Mis trámites dice siempre sobre qué predio fue cada trámite, aunque el predio ya no sea suyo o se haya dado de baja.
 - Pago con tarjeta, SPEI o efectivo en tienda (Openpay en sandbox), incluido el predial por bimestre.
 - Documentos firmados con Ed25519 y QR, que cualquiera puede verificar sin iniciar sesión.
 
@@ -43,6 +44,17 @@
 
 Nadie autoriza lo que propuso, capturó o trazó, y todo pago lo confirma Openpay ([ADR-0007](docs/adr/0007-tres-roles-y-flujos-corregidos.md)). En alta, fusión, subdivisión y cambio de propietario se paga antes de trabajar el trámite.
 
+**Movimientos cartográficos**
+
+| Movimiento | Cómo se traza |
+| --- | --- |
+| Alta | El Gestor visita el predio y lo traza con lo que vio en campo: sin una visita procedente no se traza ni va al Director. La visita se puede registrar con su fecha real, aunque ya haya pasado |
+| Fusión | Predios colindantes del mismo dueño y la misma manzana (se toleran huecos de hasta 1 m de la cartografía). La unión ya viene trazada: el Gestor la revisa y la confirma |
+| Subdivisión | El Gestor corta el predio madre en los lotes del plano, sin huecos ni encimarse |
+| Baja y cambio de propietario | Sin trazo: van directo al Director |
+
+Al autorizarse, el predio nuevo recibe su clave catastral y su predial del año en curso. Si el predio queda fuera de una región, el Gestor puede ampliarla o crear una nueva al proponer la manzana.
+
 El Director y el personal con permiso tienen además un **visor municipal** (`/personal/visor-catastral`) con todos los predios, búsqueda y ficha completa.
 
 ### Capturas
@@ -54,7 +66,7 @@ El Director y el personal con permiso tienen además un **visor municipal** (`/p
 | ![Vista 3D sobre el satelital](docs/capturas/03-vista-3d.jpg) | ![Visor municipal del personal](docs/capturas/04-visor-municipal.jpg) |
 | Vista 3D sobre el satelital: cada predio con su volumen ilustrativo | Visor municipal del personal, por regiones |
 
-Salen de la app local con datos ficticios. Para volver a tomarlas después de un cambio de diseño: `make all` y luego `make capturas` (con `CAPTURA_3D_BUSCAR=<clave de un predio con edificio>` para acercar la vista 3D).
+Todas las capturas usan datos ficticios.
 
 ---
 
@@ -87,7 +99,7 @@ backend/
   src/Catastro.Core/   reglas puras, con pruebas unitarias
   src/Catastro.Datagen/ generador del padrón y la cartografía de prueba
   tests/               xUnit: unitarias e integración contra PostGIS
-db/migrations/         44 migraciones, solo hacia adelante
+db/migrations/         171 migraciones, solo hacia adelante
 tests/k6/              Escenarios: humo, carga, estrés, pico y resistencia
 tests/fixtures/        Respuestas grabadas de los sandboxes
 infra/                 Compose de despliegue, Caddy, Dockerfile de la web
@@ -140,90 +152,10 @@ La base guarda los componentes y genera la clave como columna `UNIQUE`: no se pu
 ### Cartografía
 
 - Manzanas, regiones (AGEB) y calles del Marco Geoestadístico 2025 de INEGI.
-- Ajustados a OpenStreetMap (`make osm` y `make ajustar`) para que cuadren con el satelital; el original de INEGI queda en `db/inegi/crudo/`. Los datos ajustados no son oficiales de INEGI ([`db/inegi/LEEME.md`](db/inegi/LEEME.md)).
+- Ajustados a OpenStreetMap para que cuadren con el satelital; el original de INEGI queda en `db/inegi/crudo/`. Los datos ajustados no son oficiales de INEGI ([`db/inegi/LEEME.md`](db/inegi/LEEME.md)).
 - 1,254 polígonos del levantamiento catastral del Fraccionamiento Paraíso, con número exterior, calle y estado físico. Entran completos, sin recortarse a la manzana de INEGI, y los terrenos sin uso quedan como baldíos.
-- En local, `Catastro.Datagen` lotifica el resto del municipio: **184,235 predios**, 5,463 manzanas y 152 regiones, con un padrón ficticio de unas 141,800 personas. Producción tiene el padrón ficticio cargado el 2026-11-23, con la cartografía anterior al ajuste.
+- `Catastro.Datagen` lotifica el resto del municipio: **184,235 predios**, 5,463 manzanas y 152 regiones, con un padrón ficticio de unas 141,800 personas.
 - El mapa cambia de capa con el zoom: municipio, regiones, colonias, manzanas y, desde z 16.5, los lotes con su clave.
-
----
-
-## Levantar en local
-
-**Requisitos:** Docker Desktop, .NET 10 SDK, `bun` y `make`.
-
-```bash
-git clone https://github.com/PakoFX/catastro.git
-cd catastro
-cp .env.example .env     # llaves de sandbox: Openpay, Resend, R2
-
-make all                 # PostGIS, datos, Martin, API (:8080) y web (:5173)
-```
-
-`make` necesita bash: en Windows, usa Git Bash. Sin `make` (en `cmd`), los mismos pasos están en [`AGENTS.md`](AGENTS.md#levantar-en-local). La primera vez, `make all` genera el municipio completo y tarda varios minutos.
-
-| URL | Qué es |
-| --- | --- |
-| http://localhost:5173 | Web (proxy `/api` hacia `:8080`) |
-| http://localhost:8080/api/v1/docs | Swagger UI |
-| http://localhost:8080/api/v1/salud/lista | Salud de la API y versión de PostGIS |
-
-### Cuentas de demostración
-
-`make demo` crea un usuario por rol con la contraseña `demo-catastro-2026` (solo local y test):
-
-| Rol | Correo |
-| --- | --- |
-| Ciudadano | `ciu@demo.catastro.example` |
-| Persona moral o notaría | `mor@demo.catastro.example` |
-| Gestor de casos | `ges@demo.catastro.example` |
-| Director | `dir@demo.catastro.example` |
-| Administrador | `adm@demo.catastro.example` |
-| Ciudadano que aún no entrega su INE (#973) | `sinine@demo.catastro.example` |
-
-Qué cambió, cómo actualizar tu copia y qué pasó con las cuentas viejas: [guía del equipo](docs/guia-equipo.md).
-
-El personal enrola su TOTP al entrar por primera vez. Sin app autenticadora, `make totp CLAVE="..."` da el código del momento.
-
-### Demostrar un pago sin llaves de Openpay
-
-Usa una base local o de test con datos ficticios. Para emitir recibos se requiere el worker de la API activo, una llave registrada (`make demo llave` en una base nueva) y Typst. `ARCHIVOS=disco` permite conservar los PDF entre reinicios sin usar R2.
-
-Reinicia la API con `ASPNETCORE_ENVIRONMENT=Development` en local (o `Test` en una instancia de test) y `PASARELA_COMPLETAR=1`. Puedes pasar las variables al proceso sin editar `.env`. En PowerShell, desde la raíz:
-
-```powershell
-$env:ASPNETCORE_ENVIRONMENT = 'Development'
-$env:PASARELA_COMPLETAR = '1'
-$env:ARCHIVOS = 'disco'
-dotnet run --project backend/src/Catastro.Api
-```
-
-Sin llaves de Openpay la API selecciona la pasarela ficticia. Para usarla en una copia que sí tiene llaves de sandbox, agrega `$env:PASARELA = 'falsa'` en la misma terminal antes de iniciar la API. El log de arranque muestra si el modo de demostración quedó activo.
-
-1. Abre la web e inicia sesión con `ciu@demo.catastro.example` y la contraseña demo indicada arriba.
-2. En **Mis trámites**, abre una cédula de ese ciudadano en **Por pagar**. Si todavía no hay una, solicita una cédula desde la cuenta demo y aprueba su expediente con la cuenta Gestor.
-3. Pulsa **Pagar**, elige **Transferencia SPEI** o **Efectivo en tienda** y pulsa el botón con el importe. La cédula queda **Pagada** para que el Gestor continúe su captura.
-4. Espera a que el worker emita el recibo y abre el PDF desde la confirmación. Usa otra cédula **Por pagar** para probar el otro método.
-
-Para desactivar el modo, reinicia con `PASARELA_COMPLETAR=0`. SPEI y tienda vuelven a generar referencias pendientes. Las referencias ficticias creadas antes de activar el modo se pueden cerrar con `make pagar FOLIO=CAT-…` en local o test. Tarjeta requiere las llaves públicas para tokenizar con Openpay.js y se prueba con el flujo de Openpay Sandbox.
-
-Para probar un cambio de propietario completo sin esperar los 15 días hábiles de oposición, `make vencer-plazo FOLIO=CAT-…` termina el plazo (solo local o test).
-
-### Comandos
-
-`make` sin argumentos muestra la ayuda completa.
-
-| Comando | Para qué |
-| --- | --- |
-| `make dev` | PostGIS en Docker, migraciones y API con logs |
-| `make datos` | Padrón y cartografía de prueba (idempotente, semilla 2026) |
-| `make test` | Todas las pruebas sobre una base desechable en `:5433` |
-| `make check` | Lo mismo que el CI sin base: formato, compilación sin avisos, pruebas unitarias y web |
-| `make respaldar` | Copia de la base del ambiente (quedan las 5 últimas) |
-| `make openapi` | Regenera el cliente de la web desde `docs/api/openapi.json` |
-| `make psql` | Consola SQL como la API (`DUENO=1` para entrar como dueño) |
-| `make capturas` | Vuelve a tomar las capturas del README desde la app local |
-| `make estres PERFIL=humo` | Prueba de carga con k6 (`carga`, `estres`, `pico`, `resistencia`) |
-| `make up`, `down`, `logs`, `ps`, `borrar` | Ciclo de vida del ambiente (`AMBIENTE=local\|test\|staging\|produccion`) |
 
 ---
 
@@ -299,7 +231,7 @@ Cada módulo tiene un dueño; las tareas viven en los [issues](https://github.co
 | Miguel ([@CarMig212](https://github.com/CarMig212)) | **Operación del personal** | Casos y bandeja, administración y bitácora |
 | Jessica ([@JessicaHZ](https://github.com/JessicaHZ)) | **Pagos** | Pagos y recibos, verificador público |
 
-¿Quieres colaborar? Lee [`AGENTS.md`](AGENTS.md): cómo se levanta en local, cómo se trabaja (rama → PR → CI en verde → «Rebase and merge») y qué hacer si algo falla.
+Cómo trabaja el equipo (rama → PR → CI en verde → «Rebase and merge») y qué hacer si algo falla: [`AGENTS.md`](AGENTS.md).
 
 ---
 
