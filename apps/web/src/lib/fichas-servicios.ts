@@ -16,6 +16,9 @@ export const tipoServicio = z.enum([...tramitesCiudadanos, 'recibos'] as const)
 export const servicioDelPredio = tipoServicio.exclude(['alta', 'cambio_propietario', 'predial'])
 export type TipoServicio = z.infer<typeof tipoServicio>
 
+/** RF-MOV-03/04/05: cambian el predio y se piden en su propia pantalla. */
+export const tipoMovimiento = z.enum(gruposTramites[2].tipos)
+
 export const requisitoRepresentacionPredioAjeno = 'Instrumento público o carta poder notariada, si el predio es de otra persona.'
 
 export const FICHAS_SERVICIOS = {

@@ -17,6 +17,7 @@ import { useCallesCercanas, useColoniaEnPunto, useColonias, useManzanaEnPunto } 
 import { useSolicitarAlta } from '@/lib/api/endpoints/ordenes/ordenes'
 import type { CalleCercanaOutput, DetalleTramiteOutput } from '@/lib/api/modelos'
 import { componerDomicilio } from '@/lib/domicilio'
+import { useFormularioUnico } from '@/lib/envio'
 import { aplicarErrorApi } from '@/lib/formulario'
 import { OPCIONES_TERRENO } from '@/lib/terreno'
 
@@ -218,6 +219,7 @@ export function FormularioAlta({
     setAvisoCalles(undefined)
   }, [sinPunto, form])
 
+  const unaVez = useFormularioUnico()
   async function enviar(v: z.output<typeof esquema>) {
     const nombreCalle = v.calle_id != null ? (lista.find((c) => c.id === v.calle_id)?.nombre ?? v.calle_escrita) : v.calle_escrita
     const entre = [v.entre_1, v.entre_2].filter((c) => c != null)
@@ -247,7 +249,7 @@ export function FormularioAlta({
 
   return (
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(enviar)} noValidate
+          <form onSubmit={unaVez(form.handleSubmit(enviar))} noValidate
             className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(22rem,2fr)] lg:items-start lg:gap-8">
             {/* El mapa se queda a la vista mientras se llena el domicilio. */}
             <fieldset className="flex min-w-0 flex-col gap-2 lg:sticky lg:top-4">

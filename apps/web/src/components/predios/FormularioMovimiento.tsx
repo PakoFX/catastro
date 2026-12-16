@@ -8,10 +8,11 @@ import { Button } from '@/components/ui/button'
 import { useSolicitarMovimiento } from '@/lib/api/endpoints/ordenes/ordenes'
 import type { DetalleTramiteOutput, MiPredioOutput } from '@/lib/api/modelos'
 import { formatoClave, formatoDireccion, formatoSuperficie } from '@/lib/formato'
+import { useFormularioUnico } from '@/lib/envio'
+import { tipoMovimiento } from '@/lib/fichas-servicios'
 import { aplicarErrorApi } from '@/lib/formulario'
 
-export const TIPOS_MOVIMIENTO = ['fusion', 'subdivision', 'baja'] as const
-export type TipoMovimiento = (typeof TIPOS_MOVIMIENTO)[number]
+type TipoMovimiento = z.infer<typeof tipoMovimiento>
 
 export const TEXTOS_MOVIMIENTO = {
   fusion: {
@@ -72,6 +73,7 @@ export function FormularioMovimiento({
   onSolicitado: (t: DetalleTramiteOutput) => void
   onCancelar: () => void
 }) {
+  const unaVez = useFormularioUnico()
   const movimiento = useSolicitarMovimiento()
   const fusion = tipo === 'fusion'
   const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { causa: '', predios: fusion ? [] : [predio.uuid] } })
@@ -98,7 +100,7 @@ export function FormularioMovimiento({
           {t.pasos.map((paso) => <li key={paso}>{paso}</li>)}
         </ol>
       </section>
-      <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex min-w-0 flex-col gap-4">
+      <form onSubmit={unaVez(form.handleSubmit(enviar))} noValidate className="flex min-w-0 flex-col gap-4">
         <section aria-labelledby="predio-movimiento" className="grid gap-1 rounded-xl border border-border p-4">
           <h2 id="predio-movimiento" className="font-semibold">{fusion ? 'Predio principal' : 'Predio'}</h2>
           <p className="font-mono text-sd wrap-anywhere">{predio.clave ? formatoClave(predio.clave) : 'Sin clave asignada'}</p>

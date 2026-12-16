@@ -1773,6 +1773,11 @@ export type solicitarAltaResponse403 = {
   status: 403
 }
 
+export type solicitarAltaResponse409 = {
+  data: Problema
+  status: 409
+}
+
 export type solicitarAltaResponse422 = {
   data: Problema
   status: 422
@@ -1781,7 +1786,7 @@ export type solicitarAltaResponse422 = {
 export type solicitarAltaResponseSuccess = (solicitarAltaResponse201) & {
   headers: Headers;
 };
-export type solicitarAltaResponseError = (solicitarAltaResponse401 | solicitarAltaResponse403 | solicitarAltaResponse422) & {
+export type solicitarAltaResponseError = (solicitarAltaResponse401 | solicitarAltaResponse403 | solicitarAltaResponse409 | solicitarAltaResponse422) & {
   headers: Headers;
 };
 

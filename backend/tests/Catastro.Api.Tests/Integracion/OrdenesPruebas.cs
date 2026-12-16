@@ -958,6 +958,21 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await Escenario.AsignarClave(vendidoId);
         var clave = await Escalar<string>("SELECT clave_catastral::text FROM cartografia.predio WHERE predio_id = @vendidoId", new { vendidoId });
         UnoYElRestoConflicto(await AlMismoTiempo(4, () => Pedir(compradorHttp, "POST", "/api/v1/tramites/cambio-propietario", new { clave })));
+
+        // #1130: el alta crea su propio predio; se compara con las altas abiertas de la misma cuenta.
+        var colonia = await Colonia();
+        Task<(HttpStatusCode Estado, JsonElement Cuerpo)> Alta(HttpClient http, string domicilio) =>
+            Pedir(http, "POST", "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "123", colonia_id = colonia, domicilio });
+        UnoYElRestoConflicto(await AlMismoTiempo(5, () => Alta(cc, "Calle Prueba 12")));
+        var repetida = await Alta(cc, " calle prueba 12 ");
+        Assert.Equal(HttpStatusCode.Conflict, repetida.Estado);
+        var folio = await Escalar<string>("SELECT t.folio FROM tramites.tramite t JOIN seguridad.usuario u ON u.usuario_id = t.solicitante_id WHERE t.tipo = 'alta' AND u.persona_id = @p", new { p = ciu.Valor });
+        Assert.Contains(folio, Texto(repetida.Cuerpo, "detail"), StringComparison.Ordinal);
+        // Otro domicilio u otra persona no chocan; cancelada, se puede volver a pedir.
+        Assert.Equal(HttpStatusCode.Created, (await Alta(cc, "Calle Prueba 14")).Estado);
+        Assert.Equal(HttpStatusCode.Created, (await Alta(compradorHttp, "Calle Prueba 12")).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(cc, "POST", $"/api/v1/tramites/{folio}/cancelar")).Estado);
+        Assert.Equal(HttpStatusCode.Created, (await Alta(cc, "Calle Prueba 12")).Estado);
     }
 
     /// <summary>
