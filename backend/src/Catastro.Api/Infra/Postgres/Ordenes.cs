@@ -127,17 +127,17 @@ public sealed partial class PgTx : IRepoOrdenes
             new { usuario = usuario.Valor, tipoPredio, superficieM2, colonia, domicilio, lng = punto?[0], lat = punto?[1] },
             ct));
 
-    public async Task<PredioId> CrearPredioEnTramite(string tipoPredio, decimal? superficieM2, long? colonia, string domicilio, double[]? punto, string? terreno, long? calle, long[]? entreCalles, CancellationToken ct = default) =>
+    public async Task<PredioId> CrearPredioEnTramite(string tipoPredio, decimal? superficieM2, long? colonia, string domicilio, double[]? punto, string? terreno, long? calle, long[]? entreCalles, string? numeroExterior, CancellationToken ct = default) =>
         // `solicitado_por` sale de app.usuario_id (default): la política predio_alta_ver lo deja ver.
         new(await Conexion.ExecuteScalarAsync<long>(Cmd(
             """
             INSERT INTO cartografia.predio (tipo_predio, superficie_m2, colonia_id, domicilio_declarado, punto_referencia, terreno_declarado,
-                                            calle_declarada_id, entre_calles_declaradas)
+                                            calle_declarada_id, entre_calles_declaradas, numero_exterior_declarado)
             VALUES (@tipoPredio::text::catalogo.tipo_predio, @superficieM2, @colonia, @domicilio,
                     CASE WHEN @lng::float8 IS NULL THEN NULL ELSE ST_SetSRID(ST_MakePoint(@lng::float8, @lat::float8), 4326) END,
-                    @terreno, @calle, @entre) RETURNING predio_id
+                    @terreno, @calle, @entre, @numeroExterior) RETURNING predio_id
             """,
-            new { tipoPredio, superficieM2, colonia, domicilio, lng = punto?[0], lat = punto?[1], terreno, calle, entre = entreCalles is { Length: > 0 } ? entreCalles : null },
+            new { tipoPredio, superficieM2, colonia, domicilio, lng = punto?[0], lat = punto?[1], terreno, calle, entre = entreCalles is { Length: > 0 } ? entreCalles : null, numeroExterior },
             ct)));
 
     private sealed record FilaOrdenResumen(
@@ -701,6 +701,8 @@ public sealed partial class PgTx : IRepoOrdenes
                    -- #1139: sin superficie declarada vale la del trazo, y queda dicho que no salió de la escritura.
                    superficie_m2 = coalesce(p.superficie_m2, round(ST_Area(ST_Transform({GeomOrden}, 32615))::numeric, 2)),
                    superficie_medida = p.superficie_m2 IS NULL,
+                   -- #1173: el número que declaró quien pidió el alta; un lote de subdivisión no trae.
+                   numero_postal = coalesce(p.numero_postal, p.numero_exterior_declarado),
                    colonia_id = coalesce((SELECT c.colonia_id FROM cartografia.colonia c
                                            WHERE ST_Covers(c.geom, ST_PointOnSurface({GeomOrden})) LIMIT 1), p.colonia_id),
                    -- RF-EDI-02: el índice da los 10 tramos más cercanos en grados; entre ellos decide la distancia en UTM 15N.

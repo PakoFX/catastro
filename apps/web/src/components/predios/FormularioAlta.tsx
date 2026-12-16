@@ -253,6 +253,8 @@ export function FormularioAlta({
           superficie_m2: v.superficie_m2 || undefined,
           colonia_id: v.colonia_id,
           domicilio: componerDomicilio(nombreCalle, v.numero, v.sin_numero, v),
+          // #1173: también aparte, para que quede en la ficha del predio.
+          numero_exterior: v.sin_numero ? undefined : v.numero,
           punto: v.sin_punto ? undefined : (v.punto ?? undefined),
           terreno: v.terreno === SIN_DECLARAR ? undefined : v.terreno,
           calle_id: v.calle_id,
@@ -263,9 +265,10 @@ export function FormularioAlta({
     } catch (e) {
       const error = aplicarErrorApi(form, e)
       // El domicilio se arma de la calle y el número: su error va al número, que es lo que la persona escribe.
-      if (error.campos.domicilio) {
+      const domicilio = error.campos.numero_exterior ?? error.campos.domicilio
+      if (domicilio) {
         form.clearErrors('root')
-        form.setError('numero', { message: error.campos.domicilio }, { shouldFocus: true })
+        form.setError('numero', { message: domicilio }, { shouldFocus: true })
       }
     }
   }

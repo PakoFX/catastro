@@ -12,6 +12,7 @@ export const SolicitudAlta = zod.object({
   "colonia_id": zod.int().nullish().describe('Obligatoria sin `punto`. Con un punto dentro del municipio que no cae en ninguna colonia puede faltar: queda por definir (#1139).'),
   "domicilio": zod.string(),
   "entre_calles": zod.array(zod.int()).nullish().describe('Hasta dos calles del catálogo entre las que está el terreno (#506).'),
+  "numero_exterior": zod.string().nullish().describe('El número exterior de `domicilio`, aparte: al autorizar queda como número del predio. Hasta 20 caracteres y con al menos un dígito; si no tiene número, se omite (#1173).'),
   "punto": zod.array(zod.number()).nullish().describe('`[longitud, latitud]` WGS84 donde el ciudadano marcó su terreno (opcional, pero es el camino normal). Con el punto, la colonia sale sola (`GET /colonias/en-punto`); si se manda una que no le queda a 50 m o menos, 422 en `punto`. Fuera del municipio (límite de INEGI, 50 m de tolerancia), 422 en `punto` (#1139).'),
   "superficie_m2": zod.string().nullish().describe('Superficie según la escritura. Opcional: si falta, se mide en la visita y el cobro sugerido es el plano base (#1139).'),
   "terreno": zod.string().nullish().describe('Qué declara el ciudadano que hay en el terreno (opcional): `baldio`, `casa_1`, `casa_2`, `casa_3`, `local`, `casa_con_local`, `en_construccion`, `bodega_taller` u `otro`. Lo oficial lo captura el Gestor.'),

@@ -13,7 +13,8 @@ namespace Catastro.Api.Dominio.Ordenes;
 /// <param name="Domicilio">Calle y número. Con <c>calle_id</c>, la calle es la del catálogo; sin ella, es una referencia.</param>
 /// <param name="CalleId">#506: calle del catálogo del mapa (<c>GET /calles/cercanas</c>).</param>
 /// <param name="EntreCalles">#506: hasta dos calles del catálogo entre las que está el terreno.</param>
-public sealed record SolicitudAlta(string TipoPredio, string? SuperficieM2, long? ColoniaId, string Domicilio, double[]? Punto = null, string? Terreno = null, long? CalleId = null, long[]? EntreCalles = null)
+/// <param name="NumeroExterior">#1173: el número de <c>domicilio</c>, aparte; al autorizar queda en la ficha del predio. Sin número, falta.</param>
+public sealed record SolicitudAlta(string TipoPredio, string? SuperficieM2, long? ColoniaId, string Domicilio, double[]? Punto = null, string? Terreno = null, long? CalleId = null, long[]? EntreCalles = null, string? NumeroExterior = null)
 {
     public DatosAlta Datos() => new(
         TipoPredio,
@@ -25,7 +26,8 @@ public sealed record SolicitudAlta(string TipoPredio, string? SuperficieM2, long
         Punto,
         Terreno,
         CalleId,
-        EntreCalles);
+        EntreCalles,
+        string.IsNullOrWhiteSpace(NumeroExterior) ? null : NumeroExterior.Trim());
 }
 
 /// <param name="Tipo"><c>fusion</c>, <c>subdivision</c> o <c>baja</c>.</param>

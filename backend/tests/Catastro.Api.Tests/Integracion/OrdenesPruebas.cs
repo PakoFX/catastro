@@ -494,9 +494,16 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             Assert.Equal(HttpStatusCode.UnprocessableEntity, e);
             Assert.True(p.GetProperty("campos").TryGetProperty("domicilio", out _), p.ToString());
         }
-        var (e2, t) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "64", colonia_id = colonia, domicilio = "Calle Prueba 12", terreno = "casa_2" });
+        // #1173: el número exterior va aparte y con la misma regla de la pantalla.
+        foreach (var malo in new[] { "abc", "-12", "12; x", new string('1', 21) })
+        {
+            (e, p) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "64", colonia_id = colonia, domicilio = "Calle Prueba 12", numero_exterior = malo });
+            Assert.True(e == HttpStatusCode.UnprocessableEntity, p.ToString());
+            Assert.True(p.GetProperty("campos").TryGetProperty("numero_exterior", out _), p.ToString());
+        }
+        var (e2, t) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "64", colonia_id = colonia, domicilio = "Calle Prueba 12 int. B", terreno = "casa_2", numero_exterior = " 12 " });
         Assert.True(e2 == HttpStatusCode.Created, t.ToString());
-        Assert.Equal("Calle Prueba 12", Texto(t, "direccion"));
+        Assert.Equal("Calle Prueba 12 int. B", Texto(t, "direccion"));
         Assert.Equal("alta", Texto(t, "tipo"));
         var folio = Texto(t, "folio");
         var predioUuid = t.GetProperty("predio_uuid").GetGuid();
@@ -704,6 +711,9 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal("cerrada", Texto(d, "estado"));
         var clave = Texto(d.GetProperty("predios")[0], "clave");
         ClaveCatastral.Nueva(clave);
+
+        // #1173: el número declarado queda en la ficha del predio (sin el interior).
+        Assert.Equal("12", await Escalar<string>("SELECT numero_postal FROM cartografia.predio WHERE uuid_publico = @uuid", new { uuid = predioUuid }));
 
         // #1168: el predio nace con su predial del año, del bimestre en curso al último, todo por pagar.
         var hoy = DateTime.UtcNow.AddHours(-6);
