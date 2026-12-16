@@ -24,7 +24,9 @@ internal static class Texto
 /// seguimiento, instrumento notarial o vínculo.</param>
 /// <param name="MovimientoFolio">Folio de la fusión, subdivisión, baja o cambio de propietario en curso: mientras siga abierto no
 /// se pide cédula ni constancia, y si es fusión, subdivisión o baja tampoco otro movimiento (#641, #1072).</param>
-/// <param name="MovimientoTipo">Tipo de ese movimiento: <c>fusion</c>, <c>subdivision</c>, <c>baja</c> o <c>cambio_propietario</c>.</param>
+/// <param name="MovimientoTipo">Tipo de ese movimiento: <c>alta</c>, <c>fusion</c>, <c>subdivision</c>, <c>baja</c> o
+/// <c>cambio_propietario</c>; este último sin folio si lo pidió otra persona (#1135).</param>
+/// <param name="Impedimento">Por qué no se inicia ningún trámite: <c>alta</c> (sin autorizar) o <c>sin_dueno</c> (#1135).</param>
 public sealed record MiPredio(
     Guid Uuid,
     string? Clave,
@@ -38,13 +40,14 @@ public sealed record MiPredio(
     DateOnly? CedulaVence,
     bool Propio,
     string? MovimientoFolio,
-    string? MovimientoTipo)
+    string? MovimientoTipo,
+    string? Impedimento)
 {
     public static MiPredio De(PredioMio p)
     {
         ArgumentNullException.ThrowIfNull(p);
         return new(p.Uuid, p.Clave?.Valor, p.Colonia, p.CalleFrente, p.NumeroPostal, Texto.Decimal(p.SuperficieM2),
-            EnumBd.Texto(p.Estado), p.AlCorriente, p.CedulaFolio, p.CedulaVence, p.Propio, p.MovimientoFolio, p.MovimientoTipo);
+            EnumBd.Texto(p.Estado), p.AlCorriente, p.CedulaFolio, p.CedulaVence, p.Propio, p.MovimientoFolio, p.MovimientoTipo, p.Impedimento);
     }
 }
 

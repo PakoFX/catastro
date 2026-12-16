@@ -18485,12 +18485,24 @@
             "type": "string",
             "example": "activo"
           },
+          "impedimento": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "alta",
+              "sin_dueno",
+              null
+            ],
+            "description": "Por qué no se inicia ningún trámite del predio: su alta no se ha autorizado (`alta`) o no tiene dueño en el padrón (`sin_dueno`); `null` si los admite."
+          },
           "movimiento_folio": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Folio de la fusión, subdivisión, baja o cambio de propietario en curso: mientras siga abierto no se pide cédula ni constancia, y si es fusión, subdivisión o baja tampoco otro movimiento."
+            "description": "Folio del alta, fusión, subdivisión, baja o cambio de propietario en curso que pidió quien consulta: mientras siga abierto no se pide cédula, constancia ni otro movimiento."
           },
           "movimiento_tipo": {
             "type": [
@@ -18498,13 +18510,14 @@
               "null"
             ],
             "enum": [
+              "alta",
               "fusion",
               "subdivision",
               "baja",
               "cambio_propietario",
               null
             ],
-            "description": "Tipo del movimiento en curso de `movimiento_folio`; `null` si no hay."
+            "description": "Tipo del movimiento en curso; `null` si no hay. Con `movimiento_folio` en `null`, es un cambio de propietario que pidió otra persona: solo frena los movimientos."
           },
           "numero_postal": {
             "type": [

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Catastro.Api.Dominio.Catalogos;
+using Catastro.Api.Dominio.Tramites;
 using Catastro.Api.Infra.Postgres;
 using Catastro.Core;
 using Catastro.Core.Estadisticas;
@@ -162,7 +163,7 @@ public static class ServicioOrdenes
         var encontrados = new List<PredioParaTramite>();
         foreach (var uuid in predios)
         {
-            encontrados.Add(await tx.PredioParaTramite(uuid, ct) ?? throw new NoEncontrado("predio"));
+            encontrados.Add(await tx.ExigirPredioParaTramite(uuid, ct));
         }
         // #637: en orden de id, para que dos fusiones con los mismos predios en distinto orden no se esperen entre sí.
         foreach (var id in encontrados.Select(e => e.PredioId.Valor).Distinct().Order())
@@ -176,7 +177,8 @@ public static class ServicioOrdenes
             {
                 throw new Prohibido("Solo el dueño del predio puede pedir este movimiento");
             }
-            foreach (var abierto in new[] { TipoTramite.Fusion, TipoTramite.Subdivision, TipoTramite.Baja })
+            // #1135: también su propio cambio de propietario, desde que lo pide; el de otra persona lo revisa MotivoNoMovimiento.
+            foreach (var abierto in TramitesExtensiones.MovimientosDelPredio)
             {
                 if (await tx.TramiteAbierto(p.PredioId, abierto, ct) is { } folio)
                 {

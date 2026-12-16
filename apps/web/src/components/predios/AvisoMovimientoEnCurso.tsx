@@ -5,6 +5,7 @@ import type { MiPredioOutput } from '@/lib/api/modelos'
 import { cn } from '@/lib/utils'
 
 const MOVIMIENTOS: Record<NonNullable<MiPredioOutput['movimiento_tipo']>, string> = {
+  alta: 'un alta',
   fusion: 'una fusión',
   subdivision: 'una subdivisión',
   baja: 'una baja',
@@ -18,7 +19,8 @@ const MOVIMIENTOS: Record<NonNullable<MiPredioOutput['movimiento_tipo']>, string
  */
 export function AvisoMovimientoEnCurso({ id, folio, tipo, para, className }: {
   id?: string
-  folio: string
+  /** Sin folio: el cambio de propietario que pidió otra persona. */
+  folio?: string | null
   tipo?: MiPredioOutput['movimiento_tipo']
   /** Lo que se podrá pedir: «la cédula catastral», «otro movimiento»… */
   para: string
@@ -28,8 +30,8 @@ export function AvisoMovimientoEnCurso({ id, folio, tipo, para, className }: {
     <p id={id} className={cn('flex items-start gap-2 text-b1', className)}>
       <Clock3 className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
       <span className="min-w-0 wrap-anywhere">
-        Este predio tiene {tipo ? MOVIMIENTOS[tipo] : 'un movimiento'} en curso:{' '}
-        <Link to="/mis-tramites/$folio" params={{ folio }} className="font-semibold text-primary underline underline-offset-4">{folio}</Link>.
+        Este predio tiene {tipo ? MOVIMIENTOS[tipo] : 'un movimiento'} en curso
+        {folio && <>: <Link to="/mis-tramites/$folio" params={{ folio }} className="font-semibold text-primary underline underline-offset-4">{folio}</Link></>}.
         {' '}Podrás pedir {para} cuando termine.
       </span>
     </p>

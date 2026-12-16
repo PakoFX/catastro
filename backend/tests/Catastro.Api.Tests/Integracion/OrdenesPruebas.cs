@@ -1024,6 +1024,82 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Contains(Texto(d, "folio"), p6.ToString(), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// #1135: un predio que aún no está a nombre de nadie no admite trámites. «Mis predios» dice por qué y la API
+    /// responde 409 con el motivo (no un 404), sin crear nada.
+    /// </summary>
+    [Theory]
+    [InlineData(Rol.Ciudadano)]
+    [InlineData(Rol.Moral)]
+    public async Task Rf_Vin_03_PredioSinAdjudicarNoAdmiteTramites(Rol rol)
+    {
+        var (cc, usuario, persona) = await Con(api, rol);
+        var (creada, alta) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "123", colonia_id = await Colonia(), domicilio = "Calle Prueba 12" });
+        Assert.True(creada == HttpStatusCode.Created, alta.ToString());
+        var enAlta = (await Pedir(cc, "GET", "/api/v1/predios/mios")).Cuerpo.EnumerateArray().Single();
+        Assert.Equal(("alta", Texto(alta, "folio"), "alta"), (Texto(enAlta, "impedimento"), Texto(enAlta, "movimiento_folio"), Texto(enAlta, "movimiento_tipo")));
+
+        // Vinculado, pero su dueño dejó de serlo y nadie lo reemplazó.
+        var (sinDuenoId, sinDueno) = await Escenario.Predio(persona);
+        await Escenario.AsignarClave(sinDuenoId);
+        await Escenario.Sql(
+            """
+            INSERT INTO padron.predio_vinculado (persona_id, predio_id, propietario_id, medio) VALUES (@p, @id, @p, 'gestor');
+            UPDATE padron.propietario_predio SET vigencia = daterange(lower(vigencia), lower(vigencia)) WHERE predio_id = @id;
+            """,
+            new { p = persona.Valor, id = sinDuenoId });
+        var huerfano = (await Pedir(cc, "GET", "/api/v1/predios/mios")).Cuerpo.EnumerateArray().Single(x => x.GetProperty("uuid").GetGuid() == sinDueno);
+        Assert.Equal("sin_dueno", Texto(huerfano, "impedimento"));
+
+        foreach (var (predio, motivo) in new[] { (enAlta.GetProperty("uuid").GetGuid(), "cuando se autorice su alta"), (sinDueno, "no tiene dueño en el padrón") })
+        {
+            foreach (var (ruta, cuerpo) in new (string, object)[]
+            {
+                ("/api/v1/tramites", new { tipo = "cedula", predio }),
+                ("/api/v1/tramites", new { tipo = "no_adeudo", predio }),
+                ("/api/v1/tramites/movimiento", new { tipo = "baja", predios = new[] { predio }, causa = "duplicado" }),
+                ("/api/v1/tramites/movimiento", new { tipo = "subdivision", predios = new[] { predio } }),
+                ($"/api/v1/predios/{predio}/predial/pago", new { cuantos = 1 }),
+            })
+            {
+                var (e, p) = await Pedir(cc, "POST", ruta, cuerpo);
+                Assert.True(e == HttpStatusCode.Conflict && Texto(p, "detail").Contains(motivo, StringComparison.Ordinal), $"{ruta}: {e} {p}");
+            }
+        }
+        Assert.Equal(1L, await Escalar<long>("SELECT count(*) FROM tramites.tramite WHERE solicitante_id = @u", new { u = usuario.Valor }));
+
+        // Quien no ve el predio sigue sin saber que existe.
+        var (otro, _, _) = await Con(api, Rol.Ciudadano);
+        Assert.Equal(HttpStatusCode.NotFound, (await Pedir(otro, "POST", "/api/v1/tramites", new { tipo = "cedula", predio = sinDueno })).Estado);
+    }
+
+    /// <summary>#1135: el cambio de propietario en curso que pidió otra persona frena los movimientos del dueño, que lo sabe de entrada y sin el folio.</summary>
+    [Fact]
+    public async Task Rf_Vin_03_CambioDePropietarioAjenoFrenaMovimientosSinMostrarElFolio()
+    {
+        var (cc, _, dueno) = await Con(api, Rol.Ciudadano);
+        var (_, comprador, compradorPersona) = await Con(api, Rol.Ciudadano);
+        var (id, predio) = await Escenario.Predio(dueno);
+        await Escenario.AsignarClave(id);
+        async Task<JsonElement> Mio() => (await Pedir(cc, "GET", "/api/v1/predios/mios")).Cuerpo.EnumerateArray().Single();
+        Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), ((await Mio()).GetProperty("movimiento_tipo").ValueKind, (await Mio()).GetProperty("impedimento").ValueKind));
+
+        await Escenario.Sql(
+            """
+            WITH t AS (INSERT INTO tramites.tramite (folio, tipo, estado, solicitante_id, titular_id, fecha_limite)
+                       VALUES (@folio, 'cambio_propietario', 'por_autorizar', @u, @p, catalogo.hoy() + 15) RETURNING tramite_id)
+            INSERT INTO tramites.tramite_predio (tramite_id, predio_id) SELECT tramite_id, @id FROM t
+            """,
+            new { folio = $"CAT-2026-{Random.Shared.Next(700_000, 999_999)}", u = comprador.Valor, p = compradorPersona.Valor, id });
+        var mio = await Mio();
+        Assert.Equal("cambio_propietario", Texto(mio, "movimiento_tipo"));
+        Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), (mio.GetProperty("movimiento_folio").ValueKind, mio.GetProperty("impedimento").ValueKind));
+        var (e, p) = await Pedir(cc, "POST", "/api/v1/tramites/movimiento", new { tipo = "baja", predios = new[] { predio }, causa = "duplicado" });
+        Assert.True(e == HttpStatusCode.UnprocessableEntity, p.ToString());
+        // Sigue siendo el dueño: sus documentos no se frenan.
+        Assert.Equal(HttpStatusCode.Created, (await Pedir(cc, "POST", "/api/v1/tramites", new { tipo = "cedula", predio })).Estado);
+    }
+
     /// <summary>RF-MOV-05 (movimientos.rs): baja sin adeudo y sin trazo; quien abrió la OT no la autoriza.</summary>
     [Fact]
     public async Task Rf_Mov_05_BajaSinAdeudoYSinTrazo()

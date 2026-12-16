@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { RequiereIdentidad } from '@/components/acceso/IdentidadPrimero'
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { AvisoMovimientoEnCurso } from '@/components/predios/AvisoMovimientoEnCurso'
+import { AvisoSinTramites } from '@/components/predios/AvisoSinTramites'
 import { FormularioMovimiento, TEXTOS_MOVIMIENTO, TIPOS_MOVIMIENTO } from '@/components/predios/FormularioMovimiento'
 import { PaginaAccionPredio } from '@/components/predios/PaginaAccionPredio'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -28,8 +29,6 @@ function PaginaMovimiento() {
   const predio = predios.find((p) => p.uuid === uuid)
   const t = TEXTOS_MOVIMIENTO[tipo]
   const volver = () => navegar({ to: '/mis-predios/tramites', search: { predio: uuid } })
-  // #641: una fusión, subdivisión o baja abierta frena otro movimiento.
-  const enCurso = predio?.movimiento_folio && predio.movimiento_tipo !== 'cambio_propietario' ? predio.movimiento_folio : undefined
   const enlace = 'font-semibold text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring'
 
   return (
@@ -40,10 +39,13 @@ function PaginaMovimiento() {
           <p role="status" className="text-b1">
             No encontramos ese predio en tu cuenta. <Link to="/mis-predios" className={enlace}>Elige uno en Mis predios</Link>.
           </p>
+        ) : predio.impedimento ? (
+          <AvisoSinTramites impedimento={predio.impedimento} folio={predio.movimiento_folio} />
         ) : !predio.propio ? (
           <p className="text-b1 text-muted-foreground">Solo el dueño del predio puede pedir fusión, subdivisión o baja.</p>
-        ) : enCurso ? (
-          <AvisoMovimientoEnCurso folio={enCurso} tipo={predio.movimiento_tipo} para="otro movimiento" />
+        ) : predio.movimiento_tipo ? (
+          // #641, #1135: un movimiento o un cambio de propietario abierto frena otro.
+          <AvisoMovimientoEnCurso folio={predio.movimiento_folio} tipo={predio.movimiento_tipo} para="otro movimiento" />
         ) : (
           <FormularioMovimiento tipo={tipo} predio={predio} predios={predios} onCancelar={volver}
             onSolicitado={(tramite) => {

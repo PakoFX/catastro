@@ -11,6 +11,7 @@ import { Chip } from '@/components/datos/Chip'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { AvisoTramiteElegido } from '@/components/predios/AvisoTramiteElegido'
+import { AvisoVinculoPendiente } from '@/components/predios/AvisoVinculoPendiente'
 import { ListaMisPredios } from '@/components/predios/ListaMisPredios'
 import { TramitesDelPredio } from '@/components/predios/TramitesDelPredio'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -96,6 +97,7 @@ function PaginaTramites() {
               </section>
               <div className="grid min-w-0 gap-5">
                 {actual && <TramitesDelPredio key={actual.uuid} predio={actual} permisos={sesion.permisos} elegido={elegido} onSolicitado={iniciado} />}
+                {!actual && sesion.permisos.includes('predio:vincular:propios') && <AvisoVinculoPendiente />}
                 {!actual && predios.length > 0 && !elegido && (
                   <p className="rounded-2xl border border-dashed border-border p-5 text-b1 text-muted-foreground">Selecciona un predio para ver sus trámites.</p>
                 )}
