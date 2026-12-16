@@ -705,6 +705,22 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var clave = Texto(d.GetProperty("predios")[0], "clave");
         ClaveCatastral.Nueva(clave);
 
+        // #1168: el predio nace con su predial del año, del bimestre en curso al último, todo por pagar.
+        var hoy = DateTime.UtcNow.AddHours(-6);
+        var actual = (hoy.Month + 1) / 2;
+        await using (var c = Dueno())
+        {
+            var predial = (await c.QueryAsync<(int Ejercicio, int Periodo, bool Importe)>(
+                """
+                SELECT h.ejercicio::int, h.periodo::int,
+                       h.saldo = h.importe_base AND h.importe_base = greatest(round(coalesce(p.superficie_m2 * vs.valor_m2, 0) * 0.00025, 2), 120)
+                  FROM padron.historial_predial h JOIN cartografia.predio p USING (predio_id)
+                  LEFT JOIN cartografia.valor_suelo vs ON vs.tramo_id = p.tramo_frente_id AND vs.vigencia @> catalogo.hoy()
+                 WHERE p.uuid_publico = @uuid ORDER BY 1, 2
+                """,
+                new { uuid = predioUuid })).ToList();
+            Assert.Equal(Enumerable.Range(actual, 7 - actual).Select(x => (hoy.Year, x, true)), predial);
+        }
         await using (var c = Dueno())
         {
             var (estado, duenoOk, ficha) = await c.QuerySingleAsync<(string, bool, bool)>(
@@ -3263,6 +3279,9 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
              WHERE t.folio = @folio
             """,
             new { folio, rfc }));
+        // #1168: exento, no recibe predial.
+        Assert.Equal(0L, await Escalar<long>(
+            "SELECT count(*) FROM padron.historial_predial JOIN tramites.tramite_predio USING (predio_id) JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio", new { folio }));
         Assert.Equal(0L, await Escalar<long>("SELECT count(*) FROM pagos.orden_pago JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio", new { folio }));
     }
 
