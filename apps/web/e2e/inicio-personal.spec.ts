@@ -12,7 +12,7 @@ for (const [rol, nombre] of [
       json: { rol, nombre, elevada: true, segundo_factor: true, tiene_efirma: false, permisos: [] },
     }))
     await page.route('**/api/v1/panel/resumen', (ruta) => ruta.fulfill({
-      json: rol === 'DIR' ? { solicitudes_24h: { total: 2309, errores_5xx: 0, p95_ms: 244 } } : {},
+      json: rol === 'GES' ? {} : { solicitudes_24h: { total: 2309, errores_5xx: 0, p95_ms: 244 } },
     }))
     await page.goto('/personal')
 
@@ -22,7 +22,12 @@ for (const [rol, nombre] of [
     await expect(page.getByRole('region', { name: 'Clima actual', exact: true })).toHaveCount(0)
     if (rol === 'ADM') await expect(page.getByRole('region', { name: 'Bandeja de trabajo' })).toHaveCount(0)
 
+    // #1129: las métricas del servidor solo las ve el Administrador.
     if (rol === 'DIR') {
+      await expect(page.getByText('Solicitudes en 24 h')).toHaveCount(0)
+      await expect(page.getByText('Latencia p95')).toHaveCount(0)
+    }
+    if (rol === 'ADM') {
       const solicitudes = page.getByRole('listitem').filter({ hasText: 'Solicitudes en 24 h' }).locator(':scope > div')
       const latencia = page.getByRole('listitem').filter({ hasText: 'Latencia p95' }).locator(':scope > div')
       await expect(solicitudes).toBeVisible()
@@ -67,6 +72,9 @@ for (const rol of ['GES', 'DIR', 'ADM'] as const) {
       await expect(page.getByRole('link', { name: 'Mis casos' })).toHaveAttribute('href', /caso=mios/)
       await expect(page.getByRole('link', { name: /Órdenes de trabajo/ })).toHaveAttribute('href', '/personal/ordenes')
       await expect(indicadores).toHaveCount(0)
+    } else if (rol === 'DIR') {
+      // #1129: sin métricas del servidor, el Director no tiene indicadores que cargar.
+      await expect(indicadores).toHaveCount(0)
     } else {
       await expect(indicadores).toHaveAttribute('aria-busy', 'true')
       await expect(indicadores.locator('[data-slot="skeleton"]')).toHaveCount(2)
@@ -78,6 +86,7 @@ for (const rol of ['GES', 'DIR', 'ADM'] as const) {
     await page.getByRole('button', { name: 'Reintentar', exact: true }).click()
     await expect(alerta).toHaveCount(0)
     if (rol === 'GES') await expect(page.getByRole('link', { name: 'Mis casos' })).toBeVisible()
+    else if (rol === 'DIR') await expect(indicadores).toHaveCount(0)
     else await expect(indicadores).toHaveAttribute('aria-busy', 'false')
   })
 }
