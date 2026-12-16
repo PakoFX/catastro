@@ -4660,7 +4660,7 @@ export const getCobrosPorAutorizarUrl = () => {
 }
 
 /**
- * @summary #1037: propuestas de cobro que esperan al Director, de la más antigua a la más nueva, con quién las propuso y si ya abrió el trámite (`leido`). Permiso `cobro:autorizar:todos`.
+ * @summary #1037: propuestas de cobro que esperan al Director, de la más reciente a la más vieja (#1120), con quién las propuso y si ya abrió el trámite (`leido`). Permiso `cobro:autorizar:todos`.
  */
 export const cobrosPorAutorizar = async ( options?: RequestInit): Promise<cobrosPorAutorizarResponseSuccess> => {
 
@@ -4721,7 +4721,7 @@ export type CobrosPorAutorizarQueryResult = NonNullable<Awaited<ReturnType<typeo
 export type CobrosPorAutorizarQueryError = globalThis.Error & { info?: Problema; status?: number }
 
 
-/** @summary #1037: propuestas de cobro que esperan al Director, de la más antigua a la más nueva, con quién las propuso y si ya abrió el trámite (`leido`). Permiso `cobro:autorizar:todos`. */
+/** @summary #1037: propuestas de cobro que esperan al Director, de la más reciente a la más vieja (#1120), con quién las propuso y si ya abrió el trámite (`leido`). Permiso `cobro:autorizar:todos`. */
 export function useCobrosPorAutorizar<TData = Awaited<ReturnType<typeof cobrosPorAutorizar>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof cobrosPorAutorizar>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -4732,7 +4732,7 @@ export function useCobrosPorAutorizar<TData = Awaited<ReturnType<typeof cobrosPo
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary #1037: propuestas de cobro que esperan al Director, de la más antigua a la más nueva, con quién las propuso y si ya abrió el trámite (`leido`). Permiso `cobro:autorizar:todos`. */
+/** @summary #1037: propuestas de cobro que esperan al Director, de la más reciente a la más vieja (#1120), con quién las propuso y si ya abrió el trámite (`leido`). Permiso `cobro:autorizar:todos`. */
 export function useCobrosPorAutorizar<TData = Awaited<ReturnType<typeof cobrosPorAutorizar>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof cobrosPorAutorizar>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -4743,12 +4743,12 @@ export function useCobrosPorAutorizar<TData = Awaited<ReturnType<typeof cobrosPo
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary #1037: propuestas de cobro que esperan al Director, de la más antigua a la más nueva, con quién las propuso y si ya abrió el trámite (`leido`). Permiso `cobro:autorizar:todos`. */
+/** @summary #1037: propuestas de cobro que esperan al Director, de la más reciente a la más vieja (#1120), con quién las propuso y si ya abrió el trámite (`leido`). Permiso `cobro:autorizar:todos`. */
 export function useCobrosPorAutorizar<TData = Awaited<ReturnType<typeof cobrosPorAutorizar>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof cobrosPorAutorizar>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary #1037: propuestas de cobro que esperan al Director, de la más antigua a la más nueva, con quién las propuso y si ya abrió el trámite (`leido`). Permiso `cobro:autorizar:todos`. */
+/** @summary #1037: propuestas de cobro que esperan al Director, de la más reciente a la más vieja (#1120), con quién las propuso y si ya abrió el trámite (`leido`). Permiso `cobro:autorizar:todos`. */
 export function useCobrosPorAutorizar<TData = Awaited<ReturnType<typeof cobrosPorAutorizar>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof cobrosPorAutorizar>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
@@ -4797,7 +4797,7 @@ export const getCasosPorAutorizarUrl = () => {
 }
 
 /**
- * @summary #1093: trámites que esperan la firma del Director, del que más espera al más nuevo, con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`.
+ * @summary #1093: trámites que esperan la firma del Director, del más reciente al más viejo (#1120), con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`.
  */
 export const casosPorAutorizar = async ( options?: RequestInit): Promise<casosPorAutorizarResponseSuccess> => {
 
@@ -4858,7 +4858,7 @@ export type CasosPorAutorizarQueryResult = NonNullable<Awaited<ReturnType<typeof
 export type CasosPorAutorizarQueryError = globalThis.Error & { info?: Problema; status?: number }
 
 
-/** @summary #1093: trámites que esperan la firma del Director, del que más espera al más nuevo, con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`. */
+/** @summary #1093: trámites que esperan la firma del Director, del más reciente al más viejo (#1120), con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`. */
 export function useCasosPorAutorizar<TData = Awaited<ReturnType<typeof casosPorAutorizar>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof casosPorAutorizar>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -4869,7 +4869,7 @@ export function useCasosPorAutorizar<TData = Awaited<ReturnType<typeof casosPorA
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary #1093: trámites que esperan la firma del Director, del que más espera al más nuevo, con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`. */
+/** @summary #1093: trámites que esperan la firma del Director, del más reciente al más viejo (#1120), con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`. */
 export function useCasosPorAutorizar<TData = Awaited<ReturnType<typeof casosPorAutorizar>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof casosPorAutorizar>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -4880,12 +4880,12 @@ export function useCasosPorAutorizar<TData = Awaited<ReturnType<typeof casosPorA
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary #1093: trámites que esperan la firma del Director, del que más espera al más nuevo, con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`. */
+/** @summary #1093: trámites que esperan la firma del Director, del más reciente al más viejo (#1120), con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`. */
 export function useCasosPorAutorizar<TData = Awaited<ReturnType<typeof casosPorAutorizar>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof casosPorAutorizar>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary #1093: trámites que esperan la firma del Director, del que más espera al más nuevo, con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`. */
+/** @summary #1093: trámites que esperan la firma del Director, del más reciente al más viejo (#1120), con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`. */
 export function useCasosPorAutorizar<TData = Awaited<ReturnType<typeof casosPorAutorizar>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof casosPorAutorizar>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient

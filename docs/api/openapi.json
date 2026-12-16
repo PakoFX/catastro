@@ -12669,7 +12669,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "#1037: propuestas de cobro que esperan al Director, de la más antigua a la más nueva, con quién las propuso y si ya abrió el trámite (`leido`). Permiso `cobro:autorizar:todos`.",
+        "summary": "#1037: propuestas de cobro que esperan al Director, de la más reciente a la más vieja (#1120), con quién las propuso y si ya abrió el trámite (`leido`). Permiso `cobro:autorizar:todos`.",
         "operationId": "cobros_por_autorizar",
         "responses": {
           "200": {
@@ -12713,7 +12713,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "#1093: trámites que esperan la firma del Director, del que más espera al más nuevo, con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`.",
+        "summary": "#1093: trámites que esperan la firma del Director, del más reciente al más viejo (#1120), con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`.",
         "operationId": "casos_por_autorizar",
         "responses": {
           "200": {

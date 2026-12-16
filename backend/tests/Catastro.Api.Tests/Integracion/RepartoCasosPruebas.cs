@@ -123,6 +123,12 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
             new { id, p = (await Escenario.PersonaDe(ciu)).Valor });
         Assert.NotNull(await Aviso(a => Evento(a) == "oposicion"));
 
+        // #1120: la lista va del más reciente al más viejo, leídos o no.
+        var (_, todos) = await Leer(await cGes.GetAsync(U("/api/v1/casos/avisos")));
+        var fechas = todos.EnumerateArray().Where(a => !a.GetProperty("urgente").GetBoolean()).Select(a => a.GetProperty("creado_en").GetDateTimeOffset()).ToList();
+        Assert.True(fechas.Count >= 2);
+        Assert.Equal(fechas.OrderByDescending(f => f), fechas);
+
         // Llega a la firma: el Director lo ve en su campana hasta que lo abre; el Gestor no ve esa lista.
         await Paso("en_revision", "por_autorizar", ges);
         JsonElement? PorFirmar(JsonElement l) => l.EnumerateArray().Where(c => c.GetProperty("folio").GetString() == folio).Cast<JsonElement?>().SingleOrDefault();
