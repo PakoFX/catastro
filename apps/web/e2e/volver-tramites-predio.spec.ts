@@ -62,3 +62,24 @@ test('#1059 · el predio y el servicio elegido van en un bloque, y los trámites
   await expect(acciones.getByRole('article')).toHaveCount(0)
   expect(await acciones.locator('li').evaluateAll((filas) => filas.filter((f) => getComputedStyle(f).borderTopLeftRadius !== '0px').length)).toBe(0)
 })
+
+test('Subdividir · «Volver» regresa a Trámites del predio y lo dice', async ({ page }) => {
+  await simularApi(page)
+  await page.goto(`/mis-predios/tramites?predio=${A}`)
+  await expect(titulo(page)).toBeVisible()
+  await page.getByRole('link', { name: 'Subdividir', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Subdividir el predio', level: 1 })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Volver a Mis predios' })).toHaveCount(0)
+
+  await page.getByRole('link', { name: 'Volver a Trámites del predio' }).click()
+  await expect(titulo(page)).toBeVisible()
+  await expect(page).toHaveURL((url) => url.pathname === '/mis-predios/tramites' && url.searchParams.get('predio') === A)
+})
+
+test('Subdividir · abierta directo, «Volver a Trámites del predio» lleva a los trámites de ese predio', async ({ page }) => {
+  await simularApi(page)
+  await page.goto(`/mis-predios/movimiento?tipo=subdivision&predio=${A}`)
+  await expect(page.getByRole('heading', { name: 'Subdividir el predio', level: 1 })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Volver a Trámites del predio' }))
+    .toHaveAttribute('href', `/mis-predios/tramites?predio=${A}`)
+})

@@ -820,7 +820,8 @@ for (const [accion, [grupo, opcion, boton, titulo]] of Object.entries(caminoAsis
       await ayuda.getByRole('link', { name: boton }).click()
       await expect(page.getByRole('heading', { name: titulo, level: 1 })).toBeVisible()
       await expect(page).not.toHaveURL(/accion=/)
-      await page.getByRole('link', { name: 'Volver a Mis predios' }).click()
+      // Regresa con el historial; si no sabe de qué página se llegó, dice «Regresar» (#1046).
+      await page.getByRole('link', { name: /^(Volver a Mis predios|Regresar)$/ }).click()
       await expect(page.getByRole('heading', { name: 'Mis predios', level: 1 })).toBeVisible()
     }
   })
