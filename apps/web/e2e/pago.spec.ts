@@ -672,3 +672,24 @@ test('RF-PAG-02 · tarjeta en charge_pending no muestra Pago confirmado ni recar
   await expect(page.getByText('000000000000000001')).toHaveCount(0)
   expect(consultasDetalle).toBe(detalleAntesDePagar)
 })
+
+test('RF-PAG-09 · predial muestra sus propios pasos y en confirmación lleva a Mis recibos', async ({ page }) => {
+  await simularApi(page, {
+    tipo: 'predial',
+    estado: 'emitido',
+    eventos: [{ a: 'pagado', creado_en: '2026-12-09T12:00:00Z' }],
+    pagoInicial: pagoConfirmado,
+  })
+  await page.goto(RUTA)
+  const pasos = page.getByRole('list', { name: 'Avance del trámite' })
+  await expect(pasos.getByRole('listitem')).toContainText(['Bimestres', 'Pago', 'Recibo'])
+  await expect(pasos.getByRole('listitem')).toHaveCount(3)
+  await expect(page.getByText('Datos del predio')).toHaveCount(0)
+
+  const aviso = page.locator('[data-slot="pago-confirmado"]')
+  await expect(aviso).toContainText('Pago confirmado')
+  await expect(aviso).toContainText('Tu pago quedó aplicado al adeudo predial.')
+  await expect(aviso.getByRole('link', { name: 'Ir a Mis recibos' })).toHaveAttribute('href', '/recibos')
+  await expect(page.getByRole('link', { name: 'Descargar recibo oficial (PDF)' })).toHaveAttribute('href', `/api/v1/tramites/${FOLIO}/recibos/${reciboConfirmado.folio}/pdf`)
+  await expect(page.getByRole('link', { name: 'Ver avance del trámite' })).toHaveCount(0)
+})

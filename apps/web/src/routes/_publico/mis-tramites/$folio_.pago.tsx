@@ -42,7 +42,9 @@ function Pago() {
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6">
-      <EnlaceRegreso to="/mis-tramites/$folio" params={{ folio }}>Expediente</EnlaceRegreso>
+      {t?.tipo === 'predial'
+        ? <EnlaceRegreso to="/recibos">Mis recibos</EnlaceRegreso>
+        : <EnlaceRegreso to="/mis-tramites/$folio" params={{ folio }}>Expediente</EnlaceRegreso>}
       <div>
         <h1 className="font-serif text-h1">Pago de tu trámite</h1>
         {/* Renglón reservado: el tipo llega con el detalle sin mover lo de abajo. */}
@@ -54,7 +56,7 @@ function Pago() {
         <ErrorConsulta consulta={detalle} />
       ) : (
         <>
-          <PasosTramite alta={t?.tipo === 'alta'} estado={t?.estado} pasoPorPago={t?.tipo !== 'alta' || pasoPorPago} />
+          <PasosTramite alta={t?.tipo === 'alta'} predial={t?.tipo === 'predial'} estado={t?.estado} pasoPorPago={t?.tipo !== 'alta' || pasoPorPago} />
           {!t ? (
             <EsqueletoPago />
           ) : mostrarPago ? (
