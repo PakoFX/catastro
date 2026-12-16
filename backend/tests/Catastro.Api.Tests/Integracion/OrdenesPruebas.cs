@@ -312,12 +312,23 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var tarifa = inicial.GetProperty("tarifas").EnumerateArray()
             .First(x => Texto(x, "concepto").StartsWith("Plano catastral", StringComparison.Ordinal));
         var renglon = new { tarifa_id = tarifa.GetProperty("tarifa_id").GetInt64(), cantidad = 1 };
+        // #1119: el plano se propone con importe; lo que se cobra por bloque de superficie, con cantidad.
+        Assert.False(tarifa.GetProperty("por_unidad").GetBoolean());
+        Assert.Contains(inicial.GetProperty("tarifas").EnumerateArray(), x => x.GetProperty("por_unidad").GetBoolean());
+        var plano = tarifa.GetProperty("tarifa_id").GetInt64();
+        object Importe(string importe, int? cantidad = null) => new { renglones = new[] { new { tarifa_id = plano, cantidad, importe } } };
         object[] solicitudesInvalidas =
         [
             new { },
             new { renglones = (object?)null },
             new { renglones = new object?[] { null } },
             new { renglones = new object?[] { renglon, null } },
+            Importe("abc"),
+            Importe("0"),
+            Importe("-5"),
+            Importe("10.555"),
+            Importe("1000000"),
+            Importe("100", cantidad: 2),
         ];
         foreach (var invalida in solicitudesInvalidas)
         {
@@ -331,11 +342,14 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(0L, await db.ExecuteScalarAsync<long>(
             "SELECT count(*) FROM pagos.orden_pago o JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio", new { folio }));
 
-        var solicitud = new { renglones = new[] { renglon } };
+        var solicitud = Importe("735.50");
         var (propuesta, primera) = await Pedir(ges, "POST", ruta, solicitud);
         Assert.Equal(HttpStatusCode.OK, propuesta);
         Assert.Equal("por_autorizar", Texto(primera.GetProperty("propuesta"), "estado"));
-        Assert.Equal(Texto(tarifa, "monto"), Texto(primera.GetProperty("propuesta"), "monto"));
+        Assert.Equal("735.50", Texto(primera.GetProperty("propuesta"), "monto"));
+        Assert.Equal(735.50m, await db.ExecuteScalarAsync<decimal>(
+            "SELECT c.monto FROM pagos.orden_pago_concepto c JOIN pagos.orden_pago o USING (orden_pago_id) JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio",
+            new { folio }));
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(adm, "POST", ruta, solicitud)).Estado);
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(adm, "POST", $"{ruta}/decision", new { decision = "autoriza" })).Estado);
         var (estadoAdm, cobrosAdm) = await Pedir(adm, "GET", ruta);

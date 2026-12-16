@@ -22042,7 +22042,8 @@
         "required": [
           "tarifa_id",
           "concepto",
-          "monto"
+          "monto",
+          "por_unidad"
         ],
         "properties": {
           "tarifa_id": {
@@ -22055,7 +22056,11 @@
           "monto": {
             "type": "string",
             "example": "500.00",
-            "description": "Importe de una unidad."
+            "description": "Importe de una unidad; en lo que se propone con importe (#1119), el precio de referencia."
+          },
+          "por_unidad": {
+            "type": "boolean",
+            "description": "Se cobra por bloque de superficie: se propone con cantidad. Si no, con importe en pesos (#1119)."
           }
         }
       },
@@ -22210,8 +22215,7 @@
       "RenglonPropuesto": {
         "type": "object",
         "required": [
-          "tarifa_id",
-          "cantidad"
+          "tarifa_id"
         ],
         "properties": {
           "tarifa_id": {
@@ -22219,10 +22223,23 @@
             "format": "int64"
           },
           "cantidad": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int32",
             "minimum": 1,
-            "maximum": 1000
+            "maximum": 1000,
+            "description": "Cuántos bloques, en lo que se cobra por unidad."
+          },
+          "importe": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "735.50",
+            "pattern": "^\\d{1,6}(\\.\\d{1,2})?$",
+            "description": "#1119: cuánto se cobra, en pesos con hasta dos decimales, en lo demás."
           }
         }
       },

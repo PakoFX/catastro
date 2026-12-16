@@ -9,11 +9,13 @@ import * as zod from 'zod';
 
 export const proponerCobrosBodyRenglonesItemCantidadMax = 1000;
 
+export const proponerCobrosBodyRenglonesItemImporteRegExp = new RegExp('^\\d{1,6}(\\.\\d{1,2})?$');
 
 export const ProponerCobrosBody = zod.object({
   "renglones": zod.array(zod.object({
   "tarifa_id": zod.int(),
-  "cantidad": zod.int().min(1).max(proponerCobrosBodyRenglonesItemCantidadMax)
+  "cantidad": zod.int().min(1).max(proponerCobrosBodyRenglonesItemCantidadMax).nullish().describe('Cuántos bloques, en lo que se cobra por unidad.'),
+  "importe": zod.string().regex(proponerCobrosBodyRenglonesItemImporteRegExp).nullish().describe('#1119: cuánto se cobra, en pesos con hasta dos decimales, en lo demás.')
 }))
 })
 

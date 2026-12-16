@@ -11,8 +11,9 @@ using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Catastro.Api.Dominio.Pagos;
 
-/// <param name="Monto">Importe de una unidad.</param>
-public sealed record TarifaCobro(long TarifaId, string Concepto, Dinero Monto);
+/// <param name="Monto">Importe de una unidad; en lo que se propone con importe (#1119), el precio de referencia.</param>
+/// <param name="PorUnidad">Se cobra por bloque de superficie: se propone con cantidad. Si no, con importe en pesos (#1119).</param>
+public sealed record TarifaCobro(long TarifaId, string Concepto, Dinero Monto, bool PorUnidad);
 
 /// <param name="Estado"><c>por_autorizar</c>, <c>pendiente</c>, <c>pagada</c>, <c>expirada</c> o <c>cancelada</c> (devuelta).</param>
 /// <param name="Observaciones">Motivo del Director si la devolvió o rechazó.</param>
@@ -26,7 +27,9 @@ public sealed record CobrosTramite(bool Listo, IReadOnlyList<TarifaCobro> Tarifa
 public sealed record SugerenciaCobro(string SuperficieDeclaradaM2, IReadOnlyList<RenglonSugerido> Renglones, Dinero Total);
 public sealed record RenglonSugerido(long TarifaId, int Cantidad, Dinero Importe);
 
-public sealed record RenglonPropuesto(long TarifaId, int Cantidad);
+/// <param name="Cantidad">Cuántos bloques, en lo que se cobra por unidad.</param>
+/// <param name="Importe">#1119: cuánto se cobra, en pesos con hasta dos decimales, en lo demás.</param>
+public sealed record RenglonPropuesto(long TarifaId, int? Cantidad = null, string? Importe = null);
 
 public sealed record SolicitudCobros(IReadOnlyList<RenglonPropuesto> Renglones);
 
@@ -72,7 +75,27 @@ public sealed class CobrosModulo : IModulo
         {
             throw new Validacion("renglones", "Los renglones deben contener conceptos válidos");
         }
-        return TypedResults.Ok(await cobros.Proponer(s.Ctx, folio, [.. c.Renglones.Select(r => new RenglonCobro(r.TarifaId, r.Cantidad))], ct));
+        return TypedResults.Ok(await cobros.Proponer(s.Ctx, folio, [.. c.Renglones.Select(Renglon)], ct));
+    }
+
+    private static RenglonCobro Renglon(RenglonPropuesto r)
+    {
+        if (r.Importe is null)
+        {
+            return new(r.TarifaId, r.Cantidad ?? 0);
+        }
+        if (r.Cantidad is not (null or 1))
+        {
+            throw new Validacion("renglones", "Escribe el importe o la cantidad, no los dos");
+        }
+        try
+        {
+            return new(r.TarifaId, 1, Dinero.Parse(r.Importe.Trim()));
+        }
+        catch (ErrorDinero)
+        {
+            throw new Validacion("renglones", "Escribe el importe en pesos, con hasta dos decimales");
+        }
     }
 
     private static async Task<Ok<CobrosTramite>> Decidir(string folio, SolicitudDecisionCobros c, Sesion s, ServicioCobros cobros, CancellationToken ct)
@@ -109,7 +132,7 @@ public sealed class ServicioCobros(Pg pg, IReloj reloj)
         var trazo = t.Tipo == TipoTramite.Alta ? await tx.TrazoDelCobro(t.Id, ct) : null;
         return new CobrosTramite(
             listo,
-            [.. tarifas.Select(x => new TarifaCobro(x.TarifaId, x.Descripcion, x.Monto))],
+            [.. tarifas.Select(x => new TarifaCobro(x.TarifaId, x.Descripcion, x.Monto, Cobro.PorUnidad(x)))],
             p is null ? null : new PropuestaCobroDto(p.Orden.Estado.Texto(), p.Orden.Monto, [.. p.Conceptos.Select(c => new ConceptoPago(c.Descripcion, c.Monto))], p.Observaciones),
             sugerencia,
             trazo?.OtId,
