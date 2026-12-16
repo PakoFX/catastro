@@ -143,6 +143,21 @@ test('La notificación ciudadana de observaciones abre el motivo del rechazo', a
   await expect(page.getByRole('button', { name: 'Subir versión corregida Identificación oficial' })).toBeVisible()
 })
 
+test('La notificación ciudadana avisa cuando el trámite ya se puede pagar y lleva al pago', async ({ page }) => {
+  await simularApi(page, () => ({ ...alta, estado: 'por_pagar' }))
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: { ...ciudadano, permisos: [...ciudadano.permisos, 'pago:pagar:propios'] } }))
+  await page.route('**/api/v1/tramites/mios?**', (r) => {
+    const porPagar = new URL(r.request().url()).searchParams.get('estado') === 'por_pagar'
+    const elementos = porPagar ? [{ ...alta, estado: 'por_pagar' }] : []
+    return r.fulfill({ json: { elementos, total: elementos.length } })
+  })
+  await page.goto('/mis-tramites')
+  await page.getByRole('button', { name: 'Notificaciones, hay trámites por pagar' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Notificaciones' })
+  await dialogo.getByRole('link', { name: new RegExp(`Listo para pagar · ${FOLIO}`) }).click()
+  await expect(page).toHaveURL(`/mis-tramites/${FOLIO}/pago`)
+})
+
 test('DIO-10 · RF-DOC-01 · un archivo con formato no válido dice qué formatos se aceptan', async ({ page }) => {
   await simularApi(page, () => alta)
   await page.route(`**/api/v1/tramites/${FOLIO}/documentos`, (r) =>
