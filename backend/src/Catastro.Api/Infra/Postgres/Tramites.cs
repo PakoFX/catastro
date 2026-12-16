@@ -586,7 +586,7 @@ public sealed partial class PgTx : IRepoTramites
             SELECT c.nombre AS colonia, p.domicilio_declarado AS domicilio, ca.nombre AS calle,
                    coalesce((SELECT array_agg(e.nombre ORDER BY array_position(p.entre_calles_declaradas, e.calle_id))
                                FROM cartografia.calle e WHERE e.calle_id = ANY (p.entre_calles_declaradas)), '{}') AS entre,
-                   p.tipo_predio::text AS tipo_predio, p.superficie_m2, p.terreno_declarado AS terreno,
+                   p.tipo_predio::text AS tipo_predio, CASE WHEN NOT p.superficie_medida THEN p.superficie_m2 END AS superficie_m2, p.terreno_declarado AS terreno,
                    p.punto_referencia IS NOT NULL AS con_punto
               FROM tramites.tramite_predio tp
               JOIN cartografia.predio p USING (predio_id)

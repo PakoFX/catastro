@@ -152,7 +152,10 @@ function Orden() {
   const cambio = o.tipo === 'cambio_propietario'
   // Guía punteada: lo que hoy existe (los que se fusionan, la madre); en un alta, nada.
   const referencia = o.predios.filter((p) => p.estado !== 'en_tramite').flatMap((p) => p.contorno) as Vertice[][]
-  const referencia_m2 = validacion?.referencia_m2 ?? o.predios.filter((p) => !subdivision || p.rol === 'origen').reduce((a, p) => a + Number(p.superficie_m2), 0).toFixed(2)
+  const comparados = o.predios.filter((p) => !subdivision || p.rol === 'origen')
+  // #1139: si en el alta no se declaró la superficie, no hay contra qué comparar el trazo.
+  const referencia_m2 = validacion?.referencia_m2
+    ?? (comparados.some((p) => p.superficie_m2 == null) ? null : comparados.reduce((a, p) => a + Number(p.superficie_m2), 0).toFixed(2))
   const claves = o.predios.filter((p) => p.rol === 'resultado' && p.clave).map((p) => p.clave)
   const cortar = (linea: Vertice[]) => {
     const { lotes: nuevos, cortados } = cortarLotes(vigentes.current, linea)
@@ -308,7 +311,7 @@ function Orden() {
               ) : (
                 <ResumenTrazo
                   validacion={validacion}
-                  referencia={String(referencia_m2)}
+                  referencia={referencia_m2}
                   rotulo={ROTULO_REFERENCIA[o.tipo] ?? 'Referencia'}
                   subdivision={subdivision}
                   // #654: quien traza ve que no puede autorizar lo suyo; el Director, qué revisar; los demás, en qué va.

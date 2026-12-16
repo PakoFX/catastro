@@ -76,6 +76,16 @@ test('#1123 · sin orden se indica cuándo se abre el mapa', async ({ page }) =>
   await expect(page.getByRole('link', { name: /en el mapa/ })).toHaveCount(0)
 })
 
+test('#1139 · sin superficie declarada se sugiere solo el plano base', async ({ page }) => {
+  await simular(page, 'GES', ['cobro:proponer:todos'], {
+    listo: true, tarifas, avisos: [], propuesta: null, sugerencia: { ...sugerencia('', 0, '', '500.00'), superficie_declarada_m2: null },
+  })
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await expect(page.getByText('Cobro sugerido sin superficie declarada')).toBeVisible()
+  await expect(page.getByText(/se cobra solo el plano base/)).toBeVisible()
+  await expect(page.getByText('Total sugerido $500.00')).toBeVisible()
+})
+
 test('RF-COB-01 · el Gestor usa la sugerencia y corrige un exceso antes de proponer', async ({ page }) => {
   const envios = await simular(page, 'GES', ['cobro:proponer:todos'], {
     listo: true, tarifas, avisos: [], propuesta: null, sugerencia: sugerencia('1250.00', 3, '150.00', '650.00'),

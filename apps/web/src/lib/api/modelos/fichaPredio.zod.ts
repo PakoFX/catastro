@@ -23,7 +23,7 @@ export const FichaPredio = zod.object({
   "region": zod.string().nullish(),
   "saldo_predial": zod.string(),
   "superficie_calc_m2": zod.string().nullish().describe('Superficie calculada en UTM 15N.'),
-  "superficie_m2": zod.string().describe('Superficie legal (documento).'),
+  "superficie_m2": zod.string().nullish().describe('Superficie legal (documento). Null si en el alta no se declaró (#1139).'),
   "tipo_predio": zod.string(),
   "tipo_registro": zod.string(),
   "titular": zod.string().nullish().describe('Titular de mayor porción + «y copropietario(s)» (RF-VIN-04).'),

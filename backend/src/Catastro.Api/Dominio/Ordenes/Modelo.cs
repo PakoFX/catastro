@@ -8,15 +8,16 @@ namespace Catastro.Api.Dominio.Ordenes;
 // los cuerpos de propiedad.rs y zona.rs). Superficies como texto decimal ("250.00"); coordenadas [lng, lat] WGS84.
 
 /// <param name="TipoPredio"><c>urbano</c>, <c>suburbano</c> o <c>rural</c>.</param>
-/// <param name="SuperficieM2">Superficie según la escritura, como texto decimal (<c>"250.00"</c>).</param>
+/// <param name="SuperficieM2">Superficie según la escritura, como texto decimal (<c>"250.00"</c>). Opcional: si falta, se mide en la visita (#1139).</param>
+/// <param name="ColoniaId">Con un punto que no cae en ninguna colonia puede faltar: queda por definir (#1139).</param>
 /// <param name="Domicilio">Calle y número. Con <c>calle_id</c>, la calle es la del catálogo; sin ella, es una referencia.</param>
 /// <param name="CalleId">#506: calle del catálogo del mapa (<c>GET /calles/cercanas</c>).</param>
 /// <param name="EntreCalles">#506: hasta dos calles del catálogo entre las que está el terreno.</param>
-public sealed record SolicitudAlta(string TipoPredio, string SuperficieM2, long? ColoniaId, string Domicilio, double[]? Punto = null, string? Terreno = null, long? CalleId = null, long[]? EntreCalles = null)
+public sealed record SolicitudAlta(string TipoPredio, string? SuperficieM2, long? ColoniaId, string Domicilio, double[]? Punto = null, string? Terreno = null, long? CalleId = null, long[]? EntreCalles = null)
 {
     public DatosAlta Datos() => new(
         TipoPredio,
-        decimal.TryParse(SuperficieM2, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var s)
+        string.IsNullOrWhiteSpace(SuperficieM2) ? null : decimal.TryParse(SuperficieM2, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var s)
             ? s
             : throw new Validacion("superficie_m2", "El dato no tiene el formato esperado"),
         ColoniaId,
@@ -68,6 +69,8 @@ internal static class TextoOrden
 {
     public static string Decimal(decimal d) => d.ToString(CultureInfo.InvariantCulture);
 
+    public static string? Decimal(decimal? d) => d?.ToString(CultureInfo.InvariantCulture);
+
     /// <summary>Uno o varios estados separados por coma; por omisión las abiertas.</summary>
     public static IReadOnlyList<EstadoOt> Estados(string? texto) =>
         [.. (texto ?? "abierta,en_trazo,por_autorizar").Split(',').Select(e =>
@@ -81,7 +84,7 @@ public sealed record ValidacionLote(bool Valida, string AreaM2, bool DentroMunic
 /// <summary>RF-EDI-03 / RF-MOV-04: cómo valida el trazo completo.</summary>
 /// <param name="Valida">Sin problema: se puede guardar y enviar.</param>
 /// <param name="AreaM2">Suma de los lotes en m² (UTM 15N).</param>
-/// <param name="ReferenciaM2">Escritura (alta), suma de los predios (fusión) o predio madre (subdivisión).</param>
+/// <param name="ReferenciaM2">Escritura (alta; null si no se declaró), suma de los predios (fusión) o predio madre (subdivisión).</param>
 /// <param name="DentroMunicipio">Todos los lotes dentro del municipio.</param>
 /// <param name="Manzana">Manzana del primer lote.</param>
 /// <param name="SectorRural">Número previsto para un alta rural sin manzana. Se asigna al autorizar.</param>
@@ -92,7 +95,7 @@ public sealed record ValidacionLote(bool Valida, string AreaM2, bool DentroMunic
 public sealed record ValidacionTrazoDto(
     bool Valida,
     string AreaM2,
-    string ReferenciaM2,
+    string? ReferenciaM2,
     bool DentroMunicipio,
     string? Manzana,
     string? SectorRural,
@@ -141,7 +144,7 @@ public sealed record ResumenOrden(
 /// <summary>Predio de la orden con su papel.</summary>
 /// <param name="Rol"><c>origen</c> (cambia o se da de baja) o <c>resultado</c> (queda).</param>
 /// <param name="Contorno">Geometría vigente: anillos <c>[lng, lat]</c>, uno por parte.</param>
-public sealed record PredioOrden(Guid Uuid, string Rol, string? Clave, string Estado, string SuperficieM2, IReadOnlyList<double[][]> Contorno);
+public sealed record PredioOrden(Guid Uuid, string Rol, string? Clave, string Estado, string? SuperficieM2, IReadOnlyList<double[][]> Contorno);
 
 public sealed record ZonaOrden(string? Actual, string Propuesta, string Motivo);
 

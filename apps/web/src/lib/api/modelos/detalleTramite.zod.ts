@@ -37,7 +37,7 @@ export const DetalleTramite = zod.object({
   "calle": zod.string().nullish().describe('La calle que eligió del mapa, si eligió una.'),
   "entre_calles": zod.array(zod.string()),
   "tipo_predio": zod.string().nullish().describe('`urbano` o `rural`.'),
-  "superficie_m2": zod.string().nullish().describe('Superficie según la escritura que declaró.'),
+  "superficie_m2": zod.string().nullish().describe('Superficie según la escritura que declaró. Null si no la declaró: se mide en la visita (#1139).'),
   "terreno": zod.string().nullish().describe('Qué dijo que hay en el terreno (`baldio`, `casa_1`…).'),
   "con_punto": zod.boolean().describe('Marcó su terreno en el mapa.')
 }).describe('#774 (RF-MOV-01): lo que declaró quien pidió el alta. Lo oficial lo fijan el Gestor y el Director.')]).optional().describe('#774: en un alta, lo que declaró el solicitante; `null` en los demás trámites o si no se ve el predio.'),

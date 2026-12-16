@@ -153,7 +153,7 @@ public sealed record PredioMio(
     string? Colonia,
     string? CalleFrente,
     string? NumeroPostal,
-    decimal SuperficieM2,
+    decimal? SuperficieM2,
     EstadoPredio Estado,
     bool AlCorriente,
     string? CedulaFolio,
@@ -192,7 +192,7 @@ public sealed record FichaPredio
     public required TipoPredio TipoPredio { get; init; }
     public required UsoPredio Uso { get; init; }
     public required TipoRegistro TipoRegistro { get; init; }
-    public required decimal SuperficieM2 { get; init; }
+    public required decimal? SuperficieM2 { get; init; }
     public required decimal? SuperficieCalcM2 { get; init; }
     public required string? Zona { get; init; }
     public required string? Region { get; init; }

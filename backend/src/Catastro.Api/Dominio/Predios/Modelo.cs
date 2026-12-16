@@ -16,6 +16,8 @@ internal static class Texto
 {
     /// <summary>Decimal de la BD como texto con su escala (como <c>rust_decimal</c> con <c>serde-with-str</c>).</summary>
     public static string Decimal(decimal d) => d.ToString(CultureInfo.InvariantCulture);
+
+    public static string? Decimal(decimal? d) => d?.ToString(CultureInfo.InvariantCulture);
 }
 
 /// <summary>Fila de «mis predios».</summary>
@@ -33,7 +35,7 @@ public sealed record MiPredio(
     string? Colonia,
     string? CalleFrente,
     string? NumeroPostal,
-    string SuperficieM2,
+    string? SuperficieM2,
     string Estado,
     bool AlCorriente,
     string? CedulaFolio,
@@ -53,7 +55,7 @@ public sealed record MiPredio(
 
 /// <summary>Ficha del predio para el panel lateral del mapa.</summary>
 /// <param name="Exento">Exento de pago (dominio público, ejido, institución).</param>
-/// <param name="SuperficieM2">Superficie legal (documento).</param>
+/// <param name="SuperficieM2">Superficie legal (documento); null si el alta en trámite no la declaró (#1139).</param>
 /// <param name="SuperficieCalcM2">Superficie calculada en UTM 15N.</param>
 /// <param name="ValorAutorizado">Sin valor autorizado la cédula sale con valor provisional (RF-TRA-06).</param>
 /// <param name="Titular">Titular de mayor porción + «y copropietario(s)» (RF-VIN-04).</param>
@@ -68,7 +70,7 @@ public sealed record FichaPredioDto(
     string Uso,
     string TipoRegistro,
     bool Exento,
-    string SuperficieM2,
+    string? SuperficieM2,
     string? SuperficieCalcM2,
     string? Zona,
     string? Region,

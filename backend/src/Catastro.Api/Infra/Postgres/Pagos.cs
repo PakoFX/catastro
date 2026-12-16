@@ -240,7 +240,7 @@ public sealed partial class PgTx
     public Task<decimal?> SuperficieDeclaradaAlta(TramiteId tramite, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<decimal?>(Cmd(
             """
-            SELECT CASE WHEN count(*) = 1 AND bool_and(NOT p.exento) THEN max(p.superficie_m2) END
+            SELECT CASE WHEN count(*) = 1 AND bool_and(NOT p.exento) THEN max(p.superficie_m2) FILTER (WHERE NOT p.superficie_medida) END
               FROM tramites.tramite_predio tp JOIN cartografia.predio p USING (predio_id)
              WHERE tp.tramite_id = @id
             """,
@@ -261,7 +261,7 @@ public sealed partial class PgTx
                         WHERE o.tramite_id = @id AND t.tipo = 'alta' ORDER BY o.orden_pago_id DESC LIMIT 1),
                  v AS (SELECT * FROM catalogo.tarifa WHERE tipo_tramite = 'alta'
                           AND vigencia @> (now() AT TIME ZONE 'America/Mexico_City')::date)
-            SELECT (SELECT CASE WHEN count(*) = 1 THEN max(p.superficie_m2) END
+            SELECT (SELECT CASE WHEN count(*) = 1 AND NOT bool_or(p.superficie_medida) THEN max(p.superficie_m2) END
                       FROM tramites.tramite_predio tp JOIN cartografia.predio p USING (predio_id) WHERE tp.tramite_id = @id) AS declarada_m2,
                    (SELECT round(ST_Area(ST_Transform(op.lotes[1], 32615))::numeric, 2)
                       FROM tramites.orden_trabajo ot JOIN tramites.ot_predio op USING (ot_id)

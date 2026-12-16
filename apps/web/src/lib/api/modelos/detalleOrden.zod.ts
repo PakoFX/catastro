@@ -82,7 +82,7 @@ export const DetalleOrden = zod.object({
   "contorno": zod.array(zod.array(zod.array(zod.number()))).describe('Geometría vigente: anillos `[lng, lat]`, uno por parte.'),
   "estado": zod.string(),
   "rol": zod.string().describe('`origen` (cambia o se da de baja) o `resultado` (queda).'),
-  "superficie_m2": zod.string(),
+  "superficie_m2": zod.string().nullish().describe('Null si en el alta no se declaró (#1139).'),
   "uuid": zod.uuid()
 }).describe('Predio de la orden con su papel.')).describe('Alta: el predio nuevo. Fusión: el que conserva la clave y los que se dan de baja.\nSubdivisión: la madre y, ya autorizada, los lotes nuevos.'),
   "punto": zod.array(zod.number()).nullish().describe('`[longitud, latitud]` WGS84 donde el ciudadano marcó su terreno (opcional, pero es el camino normal). Con el punto, la colonia sale sola (`GET /colonias/en-punto`); si se manda una que no le queda a 50 m o menos, 422 en `punto`.'),
@@ -101,7 +101,7 @@ export const DetalleOrden = zod.object({
 }).describe('Validación de un lote.')),
   "manzana": zod.string().nullish().describe('Manzana del primer lote.'),
   "problema": zod.string().nullish().describe('Primer problema en lenguaje llano; `null` si el trazo se puede guardar.'),
-  "referencia_m2": zod.string().describe('Escritura (alta), suma de los predios (fusión) o predio madre (subdivisión).'),
+  "referencia_m2": zod.string().nullish().describe('Escritura (alta), suma de los predios (fusión) o predio madre (subdivisión). Null si en el alta no se declaró (#1139).'),
   "sector_rural": zod.string().nullish().describe('Número previsto para un alta rural sin manzana. Se asigna al autorizar.'),
   "traslape": zod.string().nullish().describe('Primer predio con el que algún lote se encima.'),
   "valida": zod.boolean().describe('Sin problema: se puede guardar y enviar.')
