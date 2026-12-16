@@ -249,12 +249,19 @@ public static class Escenario
         return t;
     }
 
-    /// <summary>Las 10:00 (hora de Coatzacoalcos) del primer día de lunes a viernes a partir de hoy más <paramref name="dias"/>.</summary>
+    /// <summary>Los días de descanso obligatorio que carga <c>0010_tramites.sql</c> en <c>catalogo.dia_inhabil</c>.</summary>
+    private static readonly HashSet<DateOnly> Inhabiles = [.. new[]
+    {
+        "2026-01-01", "2026-02-02", "2026-03-16", "2026-04-02", "2026-04-03", "2026-05-01", "2026-09-16", "2026-11-02", "2026-11-16", "2026-12-25",
+        "2027-01-01", "2027-02-01", "2027-03-15", "2027-03-25", "2027-03-26", "2027-05-01", "2027-09-16", "2027-11-02", "2027-11-15", "2027-12-25",
+    }.Select(d => DateOnly.Parse(d, System.Globalization.CultureInfo.InvariantCulture))];
+
+    /// <summary>Las 10:00 (hora de Coatzacoalcos) del primer día hábil (sin fines de semana ni descansos obligatorios) a partir de hoy más <paramref name="dias"/>.</summary>
     public static DateTimeOffset HoraHabil(int dias)
     {
         var hoy = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(-6));
         var f = new DateTimeOffset(hoy.Year, hoy.Month, hoy.Day, 10, 0, 0, hoy.Offset).AddDays(dias);
-        while (f.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday || (f.Month, f.Day) is (12, 25) or (1, 1))
+        while (f.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday || (f.Month, f.Day) is (12, 25) or (1, 1) || Inhabiles.Contains(DateOnly.FromDateTime(f.DateTime)))
         {
             f = f.AddDays(1);
         }

@@ -732,7 +732,7 @@ public static class ServicioTramites
             return $"El trámite está en «{t.Estado.Texto()}»; no se envía a firma";
         }
         // #628: con una visita que no procedió, la cédula no va a firma.
-        if (tx is Infra.Postgres.PgTx visita && await visita.UltimaVisita(t.Id, ct) == Core.Ordenes.EstadoVisita.Improcedente)
+        if (tx is Infra.Postgres.PgTx visita && await visita.UltimoResultadoImprocedente(t.Id, ct))
         {
             return Core.Ordenes.ReglasOrdenes.MotivoVisita(Core.Ordenes.EstadoVisita.Improcedente);
         }

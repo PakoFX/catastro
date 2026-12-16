@@ -467,8 +467,12 @@ public interface IRepoOrdenes
     /// </summary>
     Task<DiferenciaUnion> DiferenciaConUnion(IReadOnlyList<PredioId> predios, string geojson, CancellationToken ct = default);
 
-    /// <summary>RF-MOV-08 (EVE-4): cómo quedó la visita más reciente del trámite.</summary>
+    /// <summary>RF-MOV-08 (EVE-4): cómo quedó la visita más reciente del trámite (por su fecha, #1055).</summary>
     Task<EstadoVisita> UltimaVisita(TramiteId tramite, CancellationToken ct = default);
+
+    /// <summary>#628 / #1055: el último resultado registrado (por la fecha de la visita) fue «no procede». Una visita
+    /// pendiente programada después no lo borra: hace falta que otra visita proceda.</summary>
+    Task<bool> UltimoResultadoImprocedente(TramiteId tramite, CancellationToken ct = default);
 
     /// <summary>RF-MOV-03/04/05: por qué no procede el movimiento sobre estos predios (<c>null</c> = procede).</summary>
     Task<string?> MotivoNoMovimiento(TipoTramite tipo, IReadOnlyList<PredioId> predios, CancellationToken ct = default);
