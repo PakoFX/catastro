@@ -25,6 +25,7 @@ import type {
 } from '@tanstack/react-query';
 
 import {
+  AcuseEstado,
   AvisoCaso,
   AvisoLeido,
   CapturaCedula,
@@ -44,6 +45,7 @@ import {
   SolicitudSoltarCaso
 } from '../../modelos';
 import type {
+  AcuseEstadoOutput,
   AvisoCasoOutput,
   AvisoLeidoOutput,
   BandejaParams,
@@ -1828,7 +1830,252 @@ export function usePdfDocumentoEmitido<TData = Awaited<ReturnType<typeof pdfDocu
 
 
 
-export type pdfAcuseResponse200 = {
+export type estadoAcuseResponse200 = {
+  data: AcuseEstadoOutput
+  status: 200
+}
+
+export type estadoAcuseResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type estadoAcuseResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type estadoAcuseResponseSuccess = (estadoAcuseResponse200) & {
+  headers: Headers;
+};
+export type estadoAcuseResponseError = (estadoAcuseResponse401 | estadoAcuseResponse404) & {
+  headers: Headers;
+};
+
+export const getEstadoAcuseUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/acuse`
+}
+
+/**
+ * @summary #1140: en qué va el acuse de recibo: listo, preparando, fallido o sin_acuse (trámites anteriores al acuse).
+ */
+export const estadoAcuse = async (folio: string, options?: RequestInit): Promise<estadoAcuseResponseSuccess> => {
+
+  const res = await fetch(getEstadoAcuseUrl(folio),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: estadoAcuseResponseError['data'], status?: number} = new globalThis.Error();
+    const data : estadoAcuseResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? AcuseEstado.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as estadoAcuseResponseSuccess
+}
+
+
+
+
+
+export const getEstadoAcuseQueryKey = (folio: string,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/acuse`
+    ] as const;
+    }
+
+
+export const getEstadoAcuseQueryOptions = <TData = Awaited<ReturnType<typeof estadoAcuse>>, TError = globalThis.Error & { info?: Problema; status?: number }>(folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadoAcuse>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getEstadoAcuseQueryKey(folio);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof estadoAcuse>>> = ({ signal }) => estadoAcuse(folio, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: folio !== null && folio !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof estadoAcuse>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type EstadoAcuseQueryResult = NonNullable<Awaited<ReturnType<typeof estadoAcuse>>>
+export type EstadoAcuseQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary #1140: en qué va el acuse de recibo: listo, preparando, fallido o sin_acuse (trámites anteriores al acuse). */
+export function useEstadoAcuse<TData = Awaited<ReturnType<typeof estadoAcuse>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadoAcuse>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof estadoAcuse>>,
+          TError,
+          Awaited<ReturnType<typeof estadoAcuse>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #1140: en qué va el acuse de recibo: listo, preparando, fallido o sin_acuse (trámites anteriores al acuse). */
+export function useEstadoAcuse<TData = Awaited<ReturnType<typeof estadoAcuse>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadoAcuse>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof estadoAcuse>>,
+          TError,
+          Awaited<ReturnType<typeof estadoAcuse>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #1140: en qué va el acuse de recibo: listo, preparando, fallido o sin_acuse (trámites anteriores al acuse). */
+export function useEstadoAcuse<TData = Awaited<ReturnType<typeof estadoAcuse>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadoAcuse>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #1140: en qué va el acuse de recibo: listo, preparando, fallido o sin_acuse (trámites anteriores al acuse). */
+export function useEstadoAcuse<TData = Awaited<ReturnType<typeof estadoAcuse>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof estadoAcuse>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getEstadoAcuseQueryOptions(folio,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type reintentarAcuseResponse200 = {
+  data: AcuseEstadoOutput
+  status: 200
+}
+
+export type reintentarAcuseResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type reintentarAcuseResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type reintentarAcuseResponseSuccess = (reintentarAcuseResponse200) & {
+  headers: Headers;
+};
+export type reintentarAcuseResponseError = (reintentarAcuseResponse401 | reintentarAcuseResponse404) & {
+  headers: Headers;
+};
+
+export const getReintentarAcuseUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/acuse/reintentar`
+}
+
+/**
+ * @summary #1140: si el acuse falló, pide otro intento; en otro estado no hace nada. Devuelve el estado.
+ */
+export const reintentarAcuse = async (folio: string, options?: RequestInit): Promise<reintentarAcuseResponseSuccess> => {
+
+  const res = await fetch(getReintentarAcuseUrl(folio),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: reintentarAcuseResponseError['data'], status?: number} = new globalThis.Error();
+    const data : reintentarAcuseResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? AcuseEstado.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as reintentarAcuseResponseSuccess
+}
+
+
+
+
+
+export const getReintentarAcuseMutationKey = () => ['reintentarAcuse'] as const;
+
+export const getReintentarAcuseMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reintentarAcuse>>, TError,ReintentarAcuseMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof reintentarAcuse>>, TError,ReintentarAcuseMutationVariables, TContext> => {
+
+const mutationKey = getReintentarAcuseMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reintentarAcuse>>, ReintentarAcuseMutationVariables> = (props) => {
+          const {folio} = props ?? {};
+
+          return  reintentarAcuse(folio,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReintentarAcuseMutationResult = NonNullable<Awaited<ReturnType<typeof reintentarAcuse>>>
+
+    export type ReintentarAcuseMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type ReintentarAcuseMutationVariables = {folio: string}
+
+    /** @summary #1140: si el acuse falló, pide otro intento; en otro estado no hace nada. Devuelve el estado. */
+export const useReintentarAcuse = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reintentarAcuse>>, TError,ReintentarAcuseMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reintentarAcuse>>,
+        TError,
+        ReintentarAcuseMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReintentarAcuseMutationOptions(options), queryClient);
+    }
+    export type pdfAcuseResponse200 = {
   data: Blob
   status: 200
 }

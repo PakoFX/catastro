@@ -47,6 +47,10 @@ public sealed record ResumenTramiteDto(
     }
 }
 
+/// <summary>#1140: en qué va el acuse de recibo del trámite.</summary>
+/// <param name="Estado"><c>listo</c>, <c>preparando</c>, <c>fallido</c> (se puede reintentar) o <c>sin_acuse</c> (trámite anterior al acuse).</param>
+public sealed record AcuseEstadoDto(string Estado);
+
 /// <param name="Quien">Quién lo hizo: el nombre para el personal; para el ciudadano, el rol, «Solicitante» o «Sistema».</param>
 public sealed record EventoTramiteDto(string? De, string A, string? Motivo, DateTimeOffset CreadoEn, string? Quien);
 

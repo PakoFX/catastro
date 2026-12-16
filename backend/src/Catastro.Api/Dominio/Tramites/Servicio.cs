@@ -788,6 +788,38 @@ public static class ServicioTramites
     /// RF-TRA-03: el PDF del acuse de recibo: (folio, bytes). RLS decide quién ve el trámite: un trámite ajeno
     /// es 404, igual que si no existiera; mientras el worker no lo emite, también 404.
     /// </summary>
+    /// <summary>#1140: en qué va el acuse del trámite (listo, preparando, fallido o sin acuse).</summary>
+    public static async Task<EstadoAcuse> ConsultarAcuse<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites, IRepoAcuses
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var t = await tx.TramiteVisible(folio, ct) ?? throw new NoEncontrado("trámite");
+        var estado = Acuses.Estado(await tx.AcuseDelTramite(t, ct), await tx.TrabajoAcuse(t, ct));
+        await tx.Confirmar(ct);
+        return estado;
+    }
+
+    /// <summary>
+    /// #1140: si el acuse falló, se encola otro intento (emitir es idempotente: nunca sale dos veces). En cualquier otro
+    /// estado no hace nada, así que repetirlo no llena la cola.
+    /// </summary>
+    public static async Task<EstadoAcuse> ReintentarAcuse<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites, IRepoAcuses, IColaTrabajo
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var t = await tx.TramiteVisible(folio, ct) ?? throw new NoEncontrado("trámite");
+        var estado = Acuses.Estado(await tx.AcuseDelTramite(t, ct), await tx.TrabajoAcuse(t, ct));
+        if (estado == EstadoAcuse.Fallido)
+        {
+            await tx.Encolar(new EmitirAcuse(t), null, ct);
+            estado = EstadoAcuse.Preparando;
+        }
+        await tx.Confirmar(ct);
+        return estado;
+    }
+
     public static async Task<(string Folio, byte[] Pdf)> PdfAcuse<TTx>(IAlmacen<TTx> almacen, IArchivos archivos, Contexto ctx, string folio, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoTramites, IRepoAcuses
     {

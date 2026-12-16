@@ -190,4 +190,79 @@ public sealed class AcusePruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             Assert.Equal((HttpStatusCode.OK, "vigente", "acuse"), (ev, v.GetProperty("resultado").GetString(), v.GetProperty("tipo").GetString()));
         }
     }
+
+    /// <summary>
+    /// #1140: la pantalla preguntaba por el PDF y, si el trabajo fallaba, se quedaba en «Preparando…». Ahora la API dice
+    /// en qué va el acuse y, si falló, el solicitante pide otro intento (una vez: repetirlo no llena la cola).
+    /// </summary>
+    [Fact]
+    public async Task Issue_1140_ElAcuseDiceEnQueVaYSiFallaSeReintenta()
+    {
+        var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (cb, _) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (_, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
+        var (e, t) = await Leer(await ca.PostAsync(U("/api/v1/tramites"), JsonContent.Create(new { tipo = "cedula", predio })));
+        Assert.Equal(HttpStatusCode.Created, e);
+        var folio = t.GetProperty("folio").GetString()!;
+        var tramite = await Escenario.Escalar<long>("SELECT tramite_id FROM tramites.tramite WHERE folio = @folio", new { folio });
+        var estado = $"/api/v1/tramites/{folio}/acuse";
+        var reintentar = $"/api/v1/tramites/{folio}/acuse/reintentar";
+        async Task<string?> Estado(HttpResponseMessage r)
+        {
+            var (s, d) = await Leer(r);
+            Assert.Equal(HttpStatusCode.OK, s);
+            return d.GetProperty("estado").GetString();
+        }
+        const string trabajos = "SELECT count(*) FROM auditoria.cola_trabajo WHERE tipo = 'emitir_acuse' AND (payload->>'tramite_id')::bigint = @tramite";
+
+        // Antes de enviarlo no hay acuse que preparar, y reintentar no encola nada.
+        Assert.Equal("sin_acuse", await Estado(await ca.GetAsync(U(estado))));
+        Assert.Equal("sin_acuse", await Estado(await ca.PostAsync(U(reintentar), null)));
+        Assert.Equal(0, await Escenario.Escalar<long>(trabajos, new { tramite }));
+
+        foreach (var r in t.GetProperty("requisitos").EnumerateArray().Where(r => r.GetProperty("obligatorio").GetBoolean()))
+        {
+            await Subir(ca, folio, r.GetProperty("clave").GetString()!);
+        }
+        await Escenario.EnviarARevision(ca, folio);
+        Assert.Equal("preparando", await Estado(await ca.GetAsync(U(estado))));
+        Assert.Equal(HttpStatusCode.NotFound, (await cb.GetAsync(U(estado))).StatusCode); // otra cuenta no lo ve
+        Assert.Equal(HttpStatusCode.NotFound, (await cb.PostAsync(U(reintentar), null)).StatusCode);
+
+        // Preparándose, reintentar no hace nada.
+        Assert.Equal("preparando", await Estado(await ca.PostAsync(U(reintentar), null)));
+        Assert.Equal(1, await Escenario.Escalar<long>(trabajos, new { tramite }));
+
+        // El worker falla (Typst, archivos o la llave): ya no es «preparando».
+        await Escenario.Sql(
+            "UPDATE auditoria.cola_trabajo SET intentos = 1, ultimo_error = 'typst falló', ejecutar_en = now() + interval '2 minutes' WHERE tipo = 'emitir_acuse' AND (payload->>'tramite_id')::bigint = @tramite",
+            new { tramite });
+        Assert.Equal("fallido", await Estado(await ca.GetAsync(U(estado))));
+
+        // Reintentar encola otro intento una sola vez.
+        Assert.Equal("preparando", await Estado(await ca.PostAsync(U(reintentar), null)));
+        Assert.Equal("preparando", await Estado(await ca.PostAsync(U(reintentar), null)));
+        Assert.Equal(2, await Escenario.Escalar<long>(trabajos, new { tramite }));
+
+        // El nuevo intento lo emite: listo, y el PDF se descarga.
+        await (await EmisorDelSistema()).Emitir(new TramiteId(tramite));
+        Assert.Equal("listo", await Estado(await ca.GetAsync(U(estado))));
+        Assert.Equal(HttpStatusCode.OK, (await ca.GetAsync(U($"/api/v1/tramites/{folio}/acuse/pdf"))).StatusCode);
+    }
+
+    /// <summary>El worker con la llave del sistema: la de un Director, como en la primera prueba.</summary>
+    private async Task<EmisorAcuses> EmisorDelSistema()
+    {
+        var dueno = Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!);
+        var (_, dir) = await Escenario.ClienteCon(api, Rol.Director);
+        var correo = await Escenario.Escalar<string>("SELECT correo::text FROM seguridad.usuario WHERE usuario_id = @u", new { u = dir.Valor });
+        var kid = $"prueba-{Guid.CreateVersion7():N}";
+        var ruta = Path.Combine(Path.GetTempPath(), $"{kid}.key");
+        await LlaveLocal.Registrar(dueno, ruta, kid, correo!, TextWriter.Null);
+        var firmador = LlaveLocal.DesdeArchivo(ruta, kid);
+        File.Delete(ruta);
+        return new EmisorAcuses(
+            api.Services.GetRequiredService<PgSistema>(), firmador, api.Services.GetRequiredService<IArchivos>(),
+            new Typst(NullLogger<Typst>.Instance), api.Services.GetRequiredService<Configuracion>(), NullLogger<EmisorAcuses>.Instance);
+    }
 }

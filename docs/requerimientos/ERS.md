@@ -183,7 +183,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 | --- | --- | --- |
 | RF-TRA-01 | Solicitar cédula catastral por predio | M |
 | RF-TRA-02 | Solicitar constancia de no adeudo por predio | M |
-| RF-TRA-03 | Folio y acuse de recibido con sello digital. El acuse se emite al enviar el expediente a revisión, con lo que se anexó (cambio del 15 dic 2026) | M |
+| RF-TRA-03 | Folio y acuse de recibido con sello digital. El acuse se emite al enviar el expediente a revisión, con lo que se anexó (cambio del 15 dic 2026). La pantalla pregunta en qué va (listo, preparando, fallido o sin acuse): si falla lo dice y ofrece «Reintentar», que encola otro intento; si tarda más de 2 minutos, lo avisa. Ya pagado, el recibo oficial aparece sin recargar (#1140) | M |
 | RF-TRA-04 | Fecha límite a 15 días hábiles (calendario de inhábiles configurable). Un día inhábil nuevo dentro del plazo recorre la fecha límite de los trámites abiertos; quitarlo no la acorta | M |
 | RF-TRA-05 | Cédula generada en el orden exacto del formato DGCV-015 | M |
 | RF-TRA-06 | Valuación: terreno = superficie × valor unitario × coeficientes; construcción = Σ área × valor por tipo × deméritos; sin valor autorizado = provisional. La superficie es la del plano autorizado (`superficie_calc_m2`); sin plano, o en un departamento (nivel distinto de `00`, que comparte el polígono del terreno), la de la escritura. La cédula y la constancia de no adeudo imprimen esa misma superficie | M |
