@@ -42,5 +42,5 @@ test('#858 · el expediente pone el documento nuevo junto al motivo del rechazad
     r.fulfill({ json: { asignado: null, mio: true, motivo_cambio: null, porcentaje: null, transmite: null, clave_solicitada: null, causa_baja: null, falta_aceptar: false, visitas: [], tipos_documento: [] } }))
   await page.route(`${TRAMITE}/documentos/revisiones`, (r) => r.fulfill({ json: [] }))
   await page.goto(`/personal/bandeja/${FOLIO}`)
-  await expect(page.getByText(/Corrige el que se subió el .* y se rechazó por: «La copia no se lee»/)).toBeVisible()
+  await expect(page.getByText(/El anterior se rechazó por: «La copia no se lee»\. Este es el corregido, subido el/)).toBeVisible()
 })

@@ -8,17 +8,20 @@ import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { DetalleTramiteOutput, RequisitoTramiteOutput } from '@/lib/api/modelos'
 import { formatoClave, formatoDia, formatoFecha } from '@/lib/formato'
-import { TIPOS_TRAMITE, estadoTramite } from '@/lib/tramites'
+import { TIPOS_TRAMITE, ayudaSolicitante, estadoTramite } from '@/lib/tramites'
 import { cn } from '@/lib/utils'
 
 import { AcuseRecibo } from './AcuseRecibo'
 import { AltaDeclarada } from './AltaDeclarada'
 import { DocumentoEmitido } from './DocumentoEmitido'
 import { Historial } from './Historial'
+import { PasosTramite } from './PasosTramite'
 import { PredialConsultado } from './PredialConsultado'
 import { Requisitos } from './Requisitos'
 
 /** RF-TRA-03 (#677): los trámites que pide alguien llevan acuse (la misma lista que `LlevaAcuse` en la API). */
+const CERRADOS = ['emitido', 'rechazado', 'vencido', 'cancelado']
+
 const TIPOS_CON_ACUSE = new Set(['cedula', 'no_adeudo', 'alta', 'cambio_propietario', 'fusion', 'subdivision', 'baja'])
 
 /**
@@ -69,10 +72,14 @@ export function FichaTramite({
   children?: ReactNode
 }) {
   const delEstado = estadoTramite(t.estado)
-  const estado = ayuda ? { ...delEstado, ayuda } : delEstado
+  const personal = audiencia === 'personal'
+  // #921: quien lo pidió lee qué sigue según su tipo de trámite; el personal, lo de su bandeja.
+  const estado = { ...delEstado, ayuda: ayuda ?? (personal ? delEstado.ayuda : ayudaSolicitante(t.tipo, t.estado)) }
+  const cerrado = CERRADOS.includes(t.estado)
+  // #921: el motivo del rechazo arriba, donde se lee primero; antes solo venía al final del Historial.
+  const motivoRechazo = t.estado === 'rechazado' ? t.eventos.findLast((e) => e.a === 'rechazado')?.motivo : null
   const direccion = t.direccion?.trim()
   const clave = t.clave?.trim()
-  const personal = audiencia === 'personal'
   const movimientoListo = !personal && t.estado === 'emitido' ? MOVIMIENTO_EMITIDO[t.tipo] : undefined
   // RF-TRA-03: el acuse se firma al enviar el expediente a revisión, con los documentos que lleva; antes no existe.
   const acuse = TIPOS_CON_ACUSE.has(t.tipo) && t.estado !== 'recibido' && <AcuseRecibo folio={t.folio} />
@@ -123,8 +130,9 @@ export function FichaTramite({
       </header>
 
       <div className="rounded-md bg-card p-4 inset-ring inset-ring-border">
-        {movimientoListo && (
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+        {/* Terminado un movimiento, el aviso con el enlace al predio va en lugar del texto y de la fecha límite. */}
+        {movimientoListo ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <p role="status" className="text-b1 font-semibold">{movimientoListo}</p>
             <Button asChild>
               {/* La subdivisión, la fusión y la baja cambian el predio: se ven todos; el alta y el cambio, ese predio. */}
@@ -133,15 +141,28 @@ export function FichaTramite({
               </Link>
             </Button>
           </div>
+        ) : (
+          <p role={envioExpediente ? undefined : 'status'} className={cn('text-b1', !envioExpediente && 'min-h-[3lh] sm:min-h-0')}>
+            {!envioExpediente && `${estado.ayuda} `}
+            {motivoRechazo && <span className="mt-1 block"><strong>Motivo:</strong> {motivoRechazo}</span>}
+            {/* #921: terminado, la fecha límite ya no dice nada y confunde a quien lo pidió. */}
+            {(personal || !cerrado) && (
+              <>
+                Fecha límite de atención: <strong>{formatoDia(t.fecha_limite)}</strong>.
+                <span className="mt-1 block text-sd text-muted-foreground">
+                  El plazo cuenta solo días hábiles: no cuenta sábados, domingos ni días inhábiles.
+                </span>
+              </>
+            )}
+          </p>
         )}
-        <p role={envioExpediente || movimientoListo ? undefined : 'status'} className={cn('text-b1', !envioExpediente && !movimientoListo && 'min-h-[3lh] sm:min-h-0')}>
-          {!envioExpediente && !movimientoListo && `${estado.ayuda} `}
-          Fecha límite de atención: <strong>{formatoDia(t.fecha_limite)}</strong>.
-          <span className="mt-1 block text-sd text-muted-foreground">
-            El plazo cuenta solo días hábiles: no cuenta sábados, domingos ni días inhábiles.
-          </span>
-        </p>
       </div>
+
+      {/* #921: quien lo pidió ve en qué paso va y cuántos faltan, no solo en la página de pago. Mientras sube su
+          expediente no va: en teléfono empujaría «Enviar a revisión» fuera de la pantalla (#991). */}
+      {!personal && !envioExpediente && t.tipo !== 'predial' && !['rechazado', 'vencido', 'cancelado'].includes(t.estado) && (
+        <PasosTramite tipo={t.tipo} estado={t.estado} pagado={t.eventos.some((e) => e.a === 'pagado')} />
+      )}
 
       {barra}
 

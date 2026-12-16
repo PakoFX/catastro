@@ -460,3 +460,23 @@ test('#993 · RF-CAS-02 · en observaciones lo corregido no se envía solo: se c
   await expect(page.getByText(`Trámite ${FOLIO} enviado a revisión`)).toBeVisible()
   await expect(enviar).toHaveCount(0)
 })
+
+test('#921 · el expediente dice en qué paso va el trámite y qué sigue, en palabras sencillas', async ({ page }) => {
+  const eventos = [...alta.eventos, { de: 'por_pagar', a: 'pagado', motivo: null, creado_en: '2026-12-10T15:00:00Z', quien: 'Sistema' }]
+  await simularApi(page, () => ({ ...alta, estado: 'pagado', eventos }))
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  const pasos = page.getByRole('list', { name: 'Avance del trámite' })
+  await expect(pasos.locator('[aria-current="step"]')).toContainText('Visita y trazo')
+  const aviso = page.getByRole('status').filter({ hasText: 'Fecha límite de atención' })
+  await expect(aviso).toContainText('visitará tu terreno para medirlo')
+})
+
+test('#921 · rechazado, el motivo va arriba y ya no se muestra la fecha límite ni los pasos', async ({ page }) => {
+  const eventos = [...alta.eventos, { de: 'en_revision', a: 'rechazado', motivo: 'La escritura es de otro predio', creado_en: '2026-12-10T15:00:00Z', quien: 'Gestor de casos' }]
+  await simularApi(page, () => ({ ...alta, estado: 'rechazado', eventos, cancelacion: { puede: false, hasta: null, motivo: null } }))
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  const aviso = page.getByRole('status').filter({ hasText: 'El trámite no procede' })
+  await expect(aviso).toContainText('Motivo: La escritura es de otro predio')
+  await expect(aviso).not.toContainText('Fecha límite')
+  await expect(page.getByRole('list', { name: 'Avance del trámite' })).toHaveCount(0)
+})
