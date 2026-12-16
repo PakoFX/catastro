@@ -978,7 +978,7 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | RF-PAG-11 | GES pide cancelar un recibo y DIR decide; cancelarlo cancela el documento ligado y el QR lo muestra | G13 | 14 |
 | RF-EDI-06 | Importar KML o CSV de vértices con vista previa de errores y traslapes; nada se guarda hasta confirmar | G3 | 15 |
 | RF-TRA-11 | Captura de cédula: destino, avalúo, suelo, mérito, demérito y construcciones. El Gestor la envía a firma y el Director se la devuelve con motivo (§8.1) | G7, D2 | 15 |
-| RF-VAL-01 | Zonas, manzanas, servicios y valores: GES propone y DIR aprueba; solo entonces se aplican, con vigencia e impacto mostrado | G9, D3 | 15 |
+| RF-VAL-01 | Zonas, manzanas, servicios y valores: GES propone y DIR aprueba; solo entonces se aplican, con vigencia e impacto mostrado. El valor de suelo y el servicio se proponen eligiendo la colonia en un mapa, y la zona eligiendo la región (también se pueden buscar en una lista); el valor de construcción se propone por tipología, sin mapa | G9, D3 | 15 |
 | RF-RET-01 | Retirar recibos de luz y agua (RF-40 a RF-42, §13.3) y cambio de zona por predio (RF-MOV-07); los datos históricos se conservan | — | 16 |
 
 Se quedan el folio del recibo predial (RF-VIN-02) y el verificador por QR (RF-ADM-03). No entran el chat (S6) ni la asesoría (C7): la comunicación es por observaciones y correo.
