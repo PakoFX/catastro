@@ -12,7 +12,10 @@ export const ProponerManzanaOtBody = zod.object({
   "numero": zod.int(),
   "lote": zod.array(zod.array(zod.number())),
   "poligono": zod.array(zod.array(zod.number())),
-  "motivo": zod.string()
+  "motivo": zod.string(),
+  "region": zod.string().nullish().describe('`existente` (por omisión), `ampliar` o `nueva`. Para una región nueva, `objetivo` indica la región más cercana de la que se toma la zona. Se ignora `numero` y se asigna la manzana 001.'),
+  "tipo_zona": zod.string().nullish().describe('`urbana`, `suburbana` o `rural`. Obligatorio para una región nueva.'),
+  "nombre_region": zod.string().nullish().describe('Nombre opcional de la región nueva, de hasta 120 caracteres.')
 })
 
 export type ProponerManzanaOtBody = zod.input<typeof ProponerManzanaOtBody>;

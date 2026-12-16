@@ -37,7 +37,12 @@ public sealed record SolicitudMovimiento(string Tipo, Guid[] Predios, string? Ca
 public sealed record Trazo(double[][][] Poligonos, string? Version = null);
 
 /// <summary>Manzana propuesta para un lote que aún no tiene cobertura, con ambos trazos en WGS84.</summary>
-public sealed record SolicitudManzanaOt(long Objetivo, int Numero, double[][] Lote, double[][] Poligono, string Motivo);
+/// <param name="Region">Región <c>existente</c> (por omisión), <c>ampliar</c> o <c>nueva</c>. Para una nueva se toma la zona de Objetivo y se usa la manzana 001.</param>
+/// <param name="TipoZona">Obligatorio para una región nueva. Elige <c>urbana</c>, <c>suburbana</c> o <c>rural</c>.</param>
+/// <param name="NombreRegion">Nombre opcional de la región nueva, de hasta 120 caracteres.</param>
+public sealed record SolicitudManzanaOt(
+    long Objetivo, int Numero, double[][] Lote, double[][] Poligono, string Motivo,
+    string? Region = null, string? TipoZona = null, string? NombreRegion = null);
 
 /// <param name="Clave">Clave catastral de 22 dígitos (los espacios se ignoran).</param>
 /// <param name="Motivo"><c>compra</c> (o donación), <c>herencia</c> o <c>sentencia</c>; por omisión <c>compra</c>.</param>

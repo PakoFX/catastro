@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Catastro.Api.Dominio.Catalogos;
 using Catastro.Api.Dominio.Tramites;
 using Catastro.Api.Infra.Postgres;
@@ -486,8 +487,7 @@ public static class ServicioOrdenes
             {
                 throw new Conflicto("Esta orden ya tiene una propuesta de manzana pendiente");
             }
-            var nombre = await tx.NombreObjetivoValor("manzana", solicitud.Objetivo, ct) ?? throw new Validacion("objetivo", "Elige una región");
-            var (datos, descripcion) = await ServicioValores.DatosManzana(tx, solicitud.Objetivo, nombre, solicitud.Numero, poligono, ct);
+            var (datos, descripcion) = await DatosManzanaOt(tx, solicitud, poligono, ct);
             if (!await tx.ManzanaCubreLote(poligono, lote, ct))
             {
                 throw new Validacion("poligono", "La manzana debe quedar dentro del municipio y cubrir el lote completo");
@@ -496,6 +496,42 @@ public static class ServicioOrdenes
             await tx.CrearPropuestaValor("manzana", datos.ToJsonString(), $"{descripcion} · orden {id}", motivo, reloj.Hoy(), actor.UsuarioId, ct);
             await tx.GuardarLotes(id, RenglonTrazo(d), [lote], ct);
         }, ct);
+    }
+
+    private static async Task<(JsonObject Datos, string Descripcion)> DatosManzanaOt(PgTx tx, SolicitudManzanaOt solicitud, string poligono, CancellationToken ct)
+    {
+        var region = solicitud.Region ?? "existente";
+        if (region is "existente" or "ampliar")
+        {
+            var nombre = await tx.NombreObjetivoValor("manzana", solicitud.Objetivo, ct) ?? throw new Validacion("objetivo", "Elige una región");
+            return await ServicioValores.DatosManzana(tx, solicitud.Objetivo, nombre, solicitud.Numero, poligono, region, ct);
+        }
+        if (region != "nueva")
+        {
+            throw new Validacion("region", "Elige existente, ampliar o nueva");
+        }
+        if (solicitud.TipoZona is not ("urbana" or "suburbana" or "rural"))
+        {
+            throw new Validacion("tipo_zona", "Elige urbana, suburbana o rural");
+        }
+        var nombreRegion = string.IsNullOrWhiteSpace(solicitud.NombreRegion) ? null : solicitud.NombreRegion.Trim();
+        if (nombreRegion?.Length > 120)
+        {
+            throw new Validacion("nombre_region", "Escribe un nombre de hasta 120 caracteres");
+        }
+        if (await tx.MotivoNoRegion(null, poligono, ct) is { } motivo)
+        {
+            throw new Validacion("poligono", motivo);
+        }
+        var zona = await tx.ZonaDeRegion(solicitud.Objetivo, ct) ?? throw new Validacion("objetivo", "Elige una región");
+        var datos = new JsonObject
+        {
+            ["numero"] = "001",
+            ["geojson"] = poligono,
+            ["region_nueva"] = new JsonObject { ["zona"] = zona, ["tipo_zona"] = solicitud.TipoZona, ["nombre"] = nombreRegion },
+        };
+        var descripcion = $"Manzana 001 en una región nueva de la zona {zona} ({solicitud.TipoZona})";
+        return (datos, nombreRegion is null ? descripcion : $"{descripcion} «{nombreRegion}»");
     }
 
     public static Task<DetalleOt> Enviar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, CancellationToken ct = default)

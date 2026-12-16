@@ -338,6 +338,7 @@ test('PAK-19 · un alta sin manzana permite proponer su perímetro y retomar el 
     expect(r.request().postDataJSON()).toEqual({
       objetivo: 6,
       numero: 87,
+      region: 'existente',
       motivo: 'Manzana indicada en el croquis',
       lote: anillo,
       poligono: [[-94.4588, 18.1451], ...anillo.slice(1)],
@@ -389,6 +390,93 @@ test('PAK-19 · un alta sin manzana permite proponer su perímetro y retomar el 
   aprobada = true
   await page.getByRole('button', { name: 'Revalidar lote' }).click()
   await expect(enviarLote).toBeEnabled()
+})
+
+test('#490 · proponer manzana en una región nueva oculta el número y envía region nueva y tipo_zona urbana', async ({ page }) => {
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  const gestor = { ...editor, permisos: [...editor.permisos, 'valor:proponer:todos'] }
+  const sinManzana = {
+    ...valida,
+    valida: false,
+    manzana: null,
+    problema: 'El trazo no cae dentro de una manzana',
+    lotes: [{ ...lote, manzana: null }],
+  }
+  let enviado: Record<string, unknown> | null = null
+  let actual = orden('abierta')
+  await simularApi(page, gestor, actual)
+  await page.route('**/api/v1/ordenes-trabajo/42', (r) => r.fulfill({ json: actual }))
+  await page.route('**/api/v1/ordenes-trabajo/42/validar', (r) => r.fulfill({ json: sinManzana }))
+  await page.route(/\/api\/v1\/ordenes-trabajo\/42\/regiones-manzana\?/, (r) => r.fulfill({ json: regiones }))
+  await page.route('**/api/v1/ordenes-trabajo/42/propuestas-manzana', (r) => {
+    enviado = r.request().postDataJSON()
+    actual = orden('en_trazo', {
+      validacion: sinManzana,
+      propuesta_manzana: { id: 2, descripcion: 'Manzana 001 en región nueva · orden 42', propuesta_en: '2026-12-10T12:00:00Z' },
+    })
+    return r.fulfill({ json: actual })
+  })
+  await page.goto('/personal/ordenes/42')
+  await page.getByRole('button', { name: 'Proponer manzana nueva' }).click()
+  await page.getByRole('button', { name: 'Enviar propuesta' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Proponer manzana nueva' })
+  await dialogo.getByRole('radio', { name: 'Proponer una región nueva' }).check()
+  await expect(dialogo.getByText('Zona de la región nueva: la de la región más cercana')).toBeVisible()
+  await expect(dialogo.getByText('La manzana será la 001 de la región nueva')).toBeVisible()
+  await expect(dialogo.getByText('Número de manzana')).toHaveCount(0)
+  await dialogo.getByRole('radio', { name: 'Urbana', exact: true }).check()
+  await dialogo.getByLabel('Motivo').fill('Zona de expansión fuera de regiones actuales')
+  const axe = await new AxeBuilder({ page }).include('[role="dialog"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([])
+  await dialogo.getByRole('button', { name: 'Enviar propuesta' }).click()
+  await expect.poll(() => enviado).toMatchObject({
+    objetivo: 133,
+    region: 'nueva',
+    tipo_zona: 'urbana',
+    motivo: 'Zona de expansión fuera de regiones actuales',
+  })
+  expect(enviado).toMatchObject({ numero: 1 })
+})
+
+test('#490 · ampliar la región para cubrir la manzana envía region ampliar', async ({ page }) => {
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  const gestor = { ...editor, permisos: [...editor.permisos, 'valor:proponer:todos'] }
+  const sinManzana = {
+    ...valida,
+    valida: false,
+    manzana: null,
+    problema: 'El trazo no cae dentro de una manzana',
+    lotes: [{ ...lote, manzana: null }],
+  }
+  let enviado: Record<string, unknown> | null = null
+  let actual = orden('abierta')
+  await simularApi(page, gestor, actual)
+  await page.route('**/api/v1/ordenes-trabajo/42', (r) => r.fulfill({ json: actual }))
+  await page.route('**/api/v1/ordenes-trabajo/42/validar', (r) => r.fulfill({ json: sinManzana }))
+  await page.route(/\/api\/v1\/ordenes-trabajo\/42\/regiones-manzana\?/, (r) => r.fulfill({ json: regiones }))
+  await page.route('**/api/v1/ordenes-trabajo/42/propuestas-manzana', (r) => {
+    enviado = r.request().postDataJSON()
+    actual = orden('en_trazo', {
+      validacion: sinManzana,
+      propuesta_manzana: { id: 3, descripcion: 'Manzana 019 y ampliación de Región 02-28 · orden 42', propuesta_en: '2026-12-10T12:00:00Z' },
+    })
+    return r.fulfill({ json: actual })
+  })
+  await page.goto('/personal/ordenes/42')
+  await page.getByRole('button', { name: 'Proponer manzana nueva' }).click()
+  await page.getByRole('button', { name: 'Enviar propuesta' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Proponer manzana nueva' })
+  await dialogo.getByRole('radio', { name: 'Ampliar esta región para cubrir la manzana' }).check()
+  await expect(dialogo.getByText('El límite de la región crece para incluir la manzana; el Director lo autoriza junto con la manzana.')).toBeVisible()
+  await expect(dialogo.getByRole('radio', { name: '019 · siguiente libre' })).toBeChecked()
+  await dialogo.getByLabel('Motivo').fill('La manzana rebasa el borde poniente de la región')
+  await dialogo.getByRole('button', { name: 'Enviar propuesta' }).click()
+  await expect.poll(() => enviado).toMatchObject({
+    objetivo: 133,
+    numero: 19,
+    region: 'ampliar',
+    motivo: 'La manzana rebasa el borde poniente de la región',
+  })
 })
 
 test('PAK-19 · el sector rural previsto permite enviar el lote a autorización', async ({ page }) => {
