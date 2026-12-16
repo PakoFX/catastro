@@ -31,7 +31,7 @@ import {
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
 import { useMarcarLeido } from '@/lib/avisos'
 import { consultaSesion } from '@/lib/sesion'
-import { expedienteAprobado, observacionesPorEnviar } from '@/lib/tramites'
+import { AL_DIA, expedienteAprobado, observacionesPorEnviar } from '@/lib/tramites'
 import { exigirPermiso } from '@/lib/sesion-guardia'
 
 export const Route = createFileRoute('/personal/bandeja/$folio')({
@@ -59,7 +59,7 @@ const AYUDA_PERSONAL: Record<string, string> = {
 function TramiteBandeja() {
   const { folio } = Route.useParams()
   const queryClient = useQueryClient()
-  const detalle = useQuery(getDetalleQueryOptions(folio))
+  const detalle = useQuery(getDetalleQueryOptions(folio, { query: AL_DIA }))
   const sesion = useQuery(consultaSesion()).data?.data
   const permisos = sesion?.permisos ?? []
   const puedeVerTodo = permisos.includes('tramite:ver:todos')
