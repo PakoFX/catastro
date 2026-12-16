@@ -123,7 +123,8 @@ public sealed class ServicioPredial(Pg pg, IReloj reloj)
         }
         if (cuantos < 1 || cuantos > bimestres.Count)
         {
-            throw new Validacion("cuantos", $"Elige de 1 a {bimestres.Count} bimestres");
+            // Con un solo bimestre pendiente, «Elige de 1 a 1 bimestres» no se entiende.
+            throw new Validacion("cuantos", bimestres.Count == 1 ? "Solo debes 1 bimestre: paga ese" : $"Elige de 1 a {bimestres.Count} bimestres");
         }
         var elegidos = bimestres.Take(cuantos).ToList();
         var folioAbierto = await tx.TramiteAbierto(p.PredioId, TipoTramite.Predial, ct);

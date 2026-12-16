@@ -135,6 +135,13 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (abierto, tramite) = await Post(ca, $"/api/v1/predios/{predio}/predial/pago", new { cuantos });
         Assert.Equal(HttpStatusCode.OK, abierto);
         var folio = tramite.GetProperty("folio").GetString()!;
+        // Se abre ya por pagar: un solo correo (la orden de pago), no también «Recibimos tu trámite».
+        Assert.Equal("por_pagar", await bd.ExecuteScalarAsync<string>(
+            """
+            SELECT string_agg(lower(q.payload->>'estado'), ',' ORDER BY q.trabajo_id)
+              FROM auditoria.cola_trabajo q JOIN tramites.tramite t ON t.tramite_id = (q.payload->>'tramite_id')::bigint
+             WHERE q.tipo = 'avisar_tramite' AND t.folio = @folio
+            """, new { folio }));
         var (creado, cargo) = await Pagar(ca, $"/api/v1/tramites/{folio}/pagos", Nueva(), new { metodo = "bank_account" });
         Assert.Equal(HttpStatusCode.Created, creado);
         var id = cargo.GetProperty("openpay_id").GetString()!;
@@ -2364,6 +2371,23 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         public Task<CargoListado?> BuscarCargoPorOrden(string orderId, CancellationToken ct = default) => throw error;
         public Task<IReadOnlyList<CargoListado>> ListarCargos(DateOnly desde, DateOnly hasta, CancellationToken ct = default) => throw error;
         public Task<CargoPasarela> Devolver(string openpayId, CancellationToken ct = default) => throw error;
+    }
+
+    /// <summary>Con un solo bimestre pendiente el error no dice «Elige de 1 a 1 bimestres».</summary>
+    [Fact]
+    public async Task Predial_ConUnSoloBimestreElErrorSeEntiende()
+    {
+        var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        using var ciudadano = ca;
+        var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
+        await Escenario.AsignarClave(predioId);
+        await using var c = Dueno();
+        await c.ExecuteAsync(
+            "INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base) VALUES (@predioId, extract(year FROM current_date)::smallint, 1, 100)",
+            new { predioId });
+        var (estado, problema) = await Post(ciudadano, $"/api/v1/predios/{predio}/predial/pago", new { cuantos = 2 });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, estado);
+        Assert.Equal("Solo debes 1 bimestre: paga ese", problema.GetProperty("campos").GetProperty("cuantos").GetString());
     }
 
     [Fact]

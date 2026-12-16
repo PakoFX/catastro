@@ -196,7 +196,11 @@ public sealed partial class PgTx : IRepoTramites
             new { id, u = nuevo.SolicitanteId.Valor },
             ct));
         var tramite = new TramiteId(id);
-        await Encolar(new AvisarTramite(tramite, EstadoTramite.Recibido), null, ct);
+        // El predial se abre ya por pagar: le basta el correo de la orden de pago, no dos seguidos.
+        if (nuevo.Tipo != TipoTramite.Predial)
+        {
+            await Encolar(new AvisarTramite(tramite, EstadoTramite.Recibido), null, ct);
+        }
         // RF-TRA-03: el acuse no sale aquí sino al dejar «recibido» (GuardarEstadoTramite), con los documentos ya anexados.
         return (tramite, folio);
     }
