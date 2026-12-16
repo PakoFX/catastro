@@ -4,7 +4,7 @@ import { faltaEntregarIdentidad, rutaAbiertaSinIdentidad } from './identidad-abi
 
 describe('#958 · rutas abiertas sin entregar la INE', () => {
   test('#973 · solo quedan abiertos Mi identidad, la verificación por QR, los errores y el acceso', () => {
-    for (const ruta of ['/identidad', '/v/0193a1b2-0000-7000-8000-000000000000', '/error/403', '/ingreso', '/segundo-factor', '/verificar-correo', '/reactivar-cuenta']) {
+    for (const ruta of ['/identidad', '/v/0193a1b2-0000-7000-8000-000000000000', '/error/403', '/ingreso', '/segundo-factor', '/verificar-correo', '/confirmar-correo', '/reactivar-cuenta']) {
       expect(rutaAbiertaSinIdentidad(ruta)).toBe(true)
     }
   })

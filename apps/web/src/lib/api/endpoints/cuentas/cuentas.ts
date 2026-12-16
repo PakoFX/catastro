@@ -54,6 +54,8 @@ import type {
   Problema,
   SesionActualOutput,
   SolicitudBajaDtoOutput,
+  SolicitudCambioCelular,
+  SolicitudCambioCorreo,
   SolicitudDeBaja,
   SolicitudReactivacionCuenta,
   SolicitudRecuperacion,
@@ -217,6 +219,379 @@ export const useRegistrar = <TError = globalThis.Error & { info?: Problema; stat
         TContext
       > => {
       return useMutation(getRegistrarMutationOptions(options), queryClient);
+    }
+    export type cambiarCelularResponse204 = {
+  data: void
+  status: 204
+}
+
+export type cambiarCelularResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type cambiarCelularResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type cambiarCelularResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type cambiarCelularResponseSuccess = (cambiarCelularResponse204) & {
+  headers: Headers;
+};
+export type cambiarCelularResponseError = (cambiarCelularResponse401 | cambiarCelularResponse403 | cambiarCelularResponse422) & {
+  headers: Headers;
+};
+
+export const getCambiarCelularUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/cuentas/actual/celular`
+}
+
+/**
+ * @summary Actualiza el celular propio. El número nuevo queda sin verificar.
+ */
+export const cambiarCelular = async (solicitudCambioCelular: SolicitudCambioCelular, options?: RequestInit): Promise<cambiarCelularResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getCambiarCelularUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudCambioCelular)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: cambiarCelularResponseError['data'], status?: number} = new globalThis.Error();
+    const data : cambiarCelularResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: cambiarCelularResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as cambiarCelularResponseSuccess
+}
+
+
+
+
+
+export const getCambiarCelularMutationKey = () => ['cambiarCelular'] as const;
+
+export const getCambiarCelularMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cambiarCelular>>, TError,CambiarCelularMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof cambiarCelular>>, TError,CambiarCelularMutationVariables, TContext> => {
+
+const mutationKey = getCambiarCelularMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cambiarCelular>>, CambiarCelularMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  cambiarCelular(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CambiarCelularMutationResult = NonNullable<Awaited<ReturnType<typeof cambiarCelular>>>
+    export type CambiarCelularMutationBody = SolicitudCambioCelular
+    export type CambiarCelularMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type CambiarCelularMutationVariables = {data: SolicitudCambioCelular}
+
+    /** @summary Actualiza el celular propio. El número nuevo queda sin verificar. */
+export const useCambiarCelular = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cambiarCelular>>, TError,CambiarCelularMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof cambiarCelular>>,
+        TError,
+        CambiarCelularMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCambiarCelularMutationOptions(options), queryClient);
+    }
+    export type solicitarCambioCorreoResponse202 = {
+  data: void
+  status: 202
+}
+
+export type solicitarCambioCorreoResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type solicitarCambioCorreoResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type solicitarCambioCorreoResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type solicitarCambioCorreoResponseSuccess = (solicitarCambioCorreoResponse202) & {
+  headers: Headers;
+};
+export type solicitarCambioCorreoResponseError = (solicitarCambioCorreoResponse401 | solicitarCambioCorreoResponse403 | solicitarCambioCorreoResponse422) & {
+  headers: Headers;
+};
+
+export const getSolicitarCambioCorreoUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/cuentas/actual/correo`
+}
+
+/**
+ * @summary Envía al correo nuevo un enlace de un solo uso que vence en 24 horas.
+ */
+export const solicitarCambioCorreo = async (solicitudCambioCorreo: SolicitudCambioCorreo, options?: RequestInit): Promise<solicitarCambioCorreoResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getSolicitarCambioCorreoUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudCambioCorreo)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: solicitarCambioCorreoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : solicitarCambioCorreoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: solicitarCambioCorreoResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as solicitarCambioCorreoResponseSuccess
+}
+
+
+
+
+
+export const getSolicitarCambioCorreoMutationKey = () => ['solicitarCambioCorreo'] as const;
+
+export const getSolicitarCambioCorreoMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof solicitarCambioCorreo>>, TError,SolicitarCambioCorreoMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof solicitarCambioCorreo>>, TError,SolicitarCambioCorreoMutationVariables, TContext> => {
+
+const mutationKey = getSolicitarCambioCorreoMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof solicitarCambioCorreo>>, SolicitarCambioCorreoMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  solicitarCambioCorreo(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SolicitarCambioCorreoMutationResult = NonNullable<Awaited<ReturnType<typeof solicitarCambioCorreo>>>
+    export type SolicitarCambioCorreoMutationBody = SolicitudCambioCorreo
+    export type SolicitarCambioCorreoMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type SolicitarCambioCorreoMutationVariables = {data: SolicitudCambioCorreo}
+
+    /** @summary Envía al correo nuevo un enlace de un solo uso que vence en 24 horas. */
+export const useSolicitarCambioCorreo = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof solicitarCambioCorreo>>, TError,SolicitarCambioCorreoMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof solicitarCambioCorreo>>,
+        TError,
+        SolicitarCambioCorreoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSolicitarCambioCorreoMutationOptions(options), queryClient);
+    }
+    export type confirmarCorreoResponse204 = {
+  data: void
+  status: 204
+}
+
+export type confirmarCorreoResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type confirmarCorreoResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type confirmarCorreoResponseSuccess = (confirmarCorreoResponse204) & {
+  headers: Headers;
+};
+export type confirmarCorreoResponseError = (confirmarCorreoResponse409 | confirmarCorreoResponse422) & {
+  headers: Headers;
+};
+
+export const getConfirmarCorreoUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/cuentas/confirmar-correo`
+}
+
+/**
+ * @summary Confirma el cambio de correo, anula los enlaces pendientes y cierra todas las sesiones.
+ */
+export const confirmarCorreo = async (solicitudVerificacion: SolicitudVerificacion, options?: RequestInit): Promise<confirmarCorreoResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getConfirmarCorreoUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudVerificacion)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: confirmarCorreoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : confirmarCorreoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: confirmarCorreoResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as confirmarCorreoResponseSuccess
+}
+
+
+
+
+
+export const getConfirmarCorreoMutationKey = () => ['confirmarCorreo'] as const;
+
+export const getConfirmarCorreoMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmarCorreo>>, TError,ConfirmarCorreoMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof confirmarCorreo>>, TError,ConfirmarCorreoMutationVariables, TContext> => {
+
+const mutationKey = getConfirmarCorreoMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof confirmarCorreo>>, ConfirmarCorreoMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  confirmarCorreo(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ConfirmarCorreoMutationResult = NonNullable<Awaited<ReturnType<typeof confirmarCorreo>>>
+    export type ConfirmarCorreoMutationBody = SolicitudVerificacion
+    export type ConfirmarCorreoMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type ConfirmarCorreoMutationVariables = {data: SolicitudVerificacion}
+
+    /** @summary Confirma el cambio de correo, anula los enlaces pendientes y cierra todas las sesiones. */
+export const useConfirmarCorreo = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmarCorreo>>, TError,ConfirmarCorreoMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof confirmarCorreo>>,
+        TError,
+        ConfirmarCorreoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getConfirmarCorreoMutationOptions(options), queryClient);
     }
     export type solicitarBajaResponse201 = {
   data: SolicitudBajaDtoOutput
@@ -2241,7 +2616,7 @@ export const getMiIdentidadUrl = () => {
 }
 
 /**
- * @summary Si la cuenta ya probó quién es y qué documentos le faltan.
+ * @summary Datos de la cuenta actual y, para ciudadanos y personas morales, estado y documentos de identidad.
  */
 export const miIdentidad = async ( options?: RequestInit): Promise<miIdentidadResponseSuccess> => {
 
@@ -2302,7 +2677,7 @@ export type MiIdentidadQueryResult = NonNullable<Awaited<ReturnType<typeof miIde
 export type MiIdentidadQueryError = globalThis.Error & { info?: Problema; status?: number }
 
 
-/** @summary Si la cuenta ya probó quién es y qué documentos le faltan. */
+/** @summary Datos de la cuenta actual y, para ciudadanos y personas morales, estado y documentos de identidad. */
 export function useMiIdentidad<TData = Awaited<ReturnType<typeof miIdentidad>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof miIdentidad>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -2313,7 +2688,7 @@ export function useMiIdentidad<TData = Awaited<ReturnType<typeof miIdentidad>>, 
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Si la cuenta ya probó quién es y qué documentos le faltan. */
+/** @summary Datos de la cuenta actual y, para ciudadanos y personas morales, estado y documentos de identidad. */
 export function useMiIdentidad<TData = Awaited<ReturnType<typeof miIdentidad>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof miIdentidad>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -2324,12 +2699,12 @@ export function useMiIdentidad<TData = Awaited<ReturnType<typeof miIdentidad>>, 
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Si la cuenta ya probó quién es y qué documentos le faltan. */
+/** @summary Datos de la cuenta actual y, para ciudadanos y personas morales, estado y documentos de identidad. */
 export function useMiIdentidad<TData = Awaited<ReturnType<typeof miIdentidad>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof miIdentidad>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Si la cuenta ya probó quién es y qué documentos le faltan. */
+/** @summary Datos de la cuenta actual y, para ciudadanos y personas morales, estado y documentos de identidad. */
 export function useMiIdentidad<TData = Awaited<ReturnType<typeof miIdentidad>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof miIdentidad>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient

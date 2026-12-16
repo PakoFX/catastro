@@ -1,6 +1,7 @@
 import { CircleCheck, CircleAlert, Mail, Phone, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
+import { CambiarCelular, CambiarCorreo } from '@/components/acceso/CambiarContacto'
 import { Chip } from '@/components/datos/Chip'
 import type { DatosCuenta as Datos } from '@/lib/api/modelos/datosCuenta.zod'
 
@@ -28,7 +29,7 @@ function Verificado({ si }: { si: boolean }) {
   )
 }
 
-function Contacto({ icono: Icono, etiqueta, valor, verificado }: { icono: LucideIcon; etiqueta: string; valor: string; verificado?: boolean }) {
+function Contacto({ icono: Icono, etiqueta, valor, verificado, children }: { icono: LucideIcon; etiqueta: string; valor: string; verificado?: boolean; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-4 border-border py-2 sm:border-l sm:px-5 sm:first:border-l-0 sm:first:pl-0">
       <div className="flex items-center justify-between gap-3">
@@ -39,6 +40,7 @@ function Contacto({ icono: Icono, etiqueta, valor, verificado }: { icono: Lucide
         <dt className="text-muted-foreground">{etiqueta}</dt>
         <dd className="break-all font-semibold">{valor}</dd>
       </dl>
+      {children}
     </div>
   )
 }
@@ -57,11 +59,18 @@ export function DatosCuenta({ datos, moral }: { datos: Datos; moral: boolean }) 
       </section>
       <section aria-labelledby="contacto-cuenta" className="flex flex-col gap-4 rounded-2xl border bg-card p-5 shadow-sm">
         <h2 id="contacto-cuenta" className="text-sh1">Número de celular y correo electrónico</h2>
-        <p>Mantén actualizado tu número de celular y correo electrónico para facilitar la comunicación y el seguimiento de tus trámites.</p>
+        <p>Con este correo entras y recibes tus avisos. Si lo cambias, te pediremos confirmar el nuevo.</p>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-0">
-          <Contacto icono={Phone} etiqueta="Número de celular" valor={celular(datos.celular)} />
-          <Contacto icono={Mail} etiqueta="Correo electrónico" valor={datos.correo} verificado={datos.correo_verificado} />
+          <Contacto icono={Phone} etiqueta="Número de celular" valor={celular(datos.celular)}>
+            <CambiarCelular />
+          </Contacto>
+          <Contacto icono={Mail} etiqueta="Correo electrónico" valor={datos.correo} verificado={datos.correo_verificado}>
+            <CambiarCorreo />
+          </Contacto>
         </div>
+        <p role="status" className="min-h-6 wrap-anywhere text-muted-foreground">
+          {datos.correo_pendiente && <>Pendiente de confirmar: {datos.correo_pendiente}</>}
+        </p>
       </section>
     </>
   )

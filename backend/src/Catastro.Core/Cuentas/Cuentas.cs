@@ -251,6 +251,9 @@ public enum PropositoToken
 
     /// <summary>#966: la INE que se sube en el registro, justo después de crear la cuenta.</summary>
     SubirIdentidad,
+
+    /// <summary>RF-CTA-17: enlace para confirmar la dirección nueva.</summary>
+    CambiarCorreo,
 }
 
 public static class PropositoTokenExtensiones
@@ -259,7 +262,7 @@ public static class PropositoTokenExtensiones
 
     public static TimeSpan Vigencia(this PropositoToken p) => p switch
     {
-        PropositoToken.VerificarCorreo => TimeSpan.FromHours(ReglasCuentas.HorasVerificarCorreo),
+        PropositoToken.VerificarCorreo or PropositoToken.CambiarCorreo => TimeSpan.FromHours(ReglasCuentas.HorasVerificarCorreo),
         PropositoToken.ReactivarCuenta => TimeSpan.FromHours(ReglasReactivacion.HorasEnlace),
         PropositoToken.SubirIdentidad => TimeSpan.FromMinutes(ReglasCuentas.MinutosSubirIdentidad),
         _ => TimeSpan.FromMinutes(ReglasCuentas.MinutosRecuperar),
@@ -354,6 +357,12 @@ public interface IRepoCuentas
 
     /// <summary>¿Se le mandó un enlace de ese tipo después de <paramref name="desde"/>?</summary>
     Task<bool> TokenReciente(UsuarioId usuario, PropositoToken proposito, DateTimeOffset desde, CancellationToken ct = default);
+
+    Task GuardarCorreoPendiente(Correo correo, CancellationToken ct = default);
+
+    Task<(UsuarioId Id, Correo Anterior, Correo Nuevo)?> ConfirmarCambioCorreo(byte[] tokenHash, DateTimeOffset ahora, CancellationToken ct = default);
+
+    Task CambiarMiCelular(Celular celular, CancellationToken ct = default);
 
     Task<bool> ExisteCorreo(Correo correo, CancellationToken ct = default);
 

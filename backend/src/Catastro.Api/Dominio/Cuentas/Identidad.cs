@@ -29,6 +29,7 @@ public sealed record DatosCuenta(
     string? Representante,
     string Correo,
     bool CorreoVerificado,
+    string? CorreoPendiente,
     string Celular,
     bool CelularVerificado);
 
@@ -81,7 +82,7 @@ public sealed class IdentidadModulo : IModulo
         ArgumentNullException.ThrowIfNull(api);
         var g = api.MapGroup("").WithTags("cuentas");
         g.MapGet("/cuentas/identidad", Mia).WithName("mi_identidad")
-            .WithSummary("Si la cuenta ya probó quién es y qué documentos le faltan.")
+            .WithSummary("Datos de la cuenta actual y, para ciudadanos y personas morales, estado y documentos de identidad.")
             .ProducesProblem(401).ProducesProblem(403);
         g.MapPost("/cuentas/identidad/documentos", Subir).WithName("subir_documento_identidad")
             .WithSummary("Sube un documento de identidad (multipart: tipo y archivo). Con todos, pasa a revisión.")
@@ -110,7 +111,7 @@ public sealed class IdentidadModulo : IModulo
 
     private static async Task<Ok<MiIdentidad>> Mia(Sesion s, ServicioIdentidad servicio, CancellationToken ct)
     {
-        Solicitante(s);
+        s.ExigirAccesoCuenta();
         return TypedResults.Ok(await servicio.Mia(s.Ctx, ct));
     }
 
@@ -222,17 +223,19 @@ public sealed class ServicioIdentidad(Pg pg, IArchivos archivos, Configuracion c
     private static IReadOnlyList<DocumentoIdentidad> Lista(string tipoPersona, IReadOnlyDictionary<string, DateTimeOffset> subidos) =>
         [.. Requeridos(tipoPersona).Select(c => new DocumentoIdentidad(c, Documentos[c], subidos.TryGetValue(c, out var f) ? f : null))];
 
-    private static async Task<MiIdentidad> VistaMia(PgTx tx, UsuarioId u, CancellationToken ct)
+    private static async Task<MiIdentidad> VistaMia(PgTx tx, UsuarioId u, bool personal, CancellationToken ct)
     {
-        var f = await tx.Identidad(u, ct) ?? throw new NoEncontrado("cuenta");
-        return new MiIdentidad(f.Probada, f.TipoPersona, f.Estado, f.Motivo, Lista(f.TipoPersona, await tx.DocumentosIdentidad(u, ct)), await tx.DatosCuenta(u, ct));
+        var f = await tx.Identidad(u, personal, ct) ?? throw new NoEncontrado("cuenta");
+        var documentos = personal ? [] : Lista(f.TipoPersona, await tx.DocumentosIdentidad(u, ct));
+        return new MiIdentidad(f.Probada, f.TipoPersona, f.Estado, f.Motivo, documentos, await tx.DatosCuenta(ct));
     }
 
     public async Task<MiIdentidad> Mia(Contexto ctx, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         await using var tx = await pg.Iniciar(ctx, ct);
-        var v = await VistaMia(tx, ctx.ExigirActor().UsuarioId, ct);
+        var actor = ctx.ExigirActor();
+        var v = await VistaMia(tx, actor.UsuarioId, actor.Rol.EsPersonal(), ct);
         await tx.Confirmar(ct);
         return v;
     }
@@ -292,7 +295,7 @@ public sealed class ServicioIdentidad(Pg pg, IArchivos archivos, Configuracion c
             {
                 await tx2.EnviarIdentidad(u, ct);
             }
-            var v = await VistaMia(tx2, u, ct);
+            var v = await VistaMia(tx2, u, false, ct);
             confirmando = true;
             await tx2.Confirmar(ct);
             return v;

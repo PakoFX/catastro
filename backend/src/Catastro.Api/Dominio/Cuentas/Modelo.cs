@@ -157,6 +157,40 @@ public sealed record ResultadoRegistro(bool CurpEnOtraCuenta, string TokenIdenti
 /// <param name="Token">El que llegó en el enlace del correo.</param>
 public sealed record SolicitudVerificacion(string Token);
 
+public sealed record SolicitudCambioCorreo(string CorreoNuevo, string Contrasena)
+{
+    public Correo Validar()
+    {
+        try
+        {
+            return Correo.Nuevo(CorreoNuevo ?? "");
+        }
+        catch (ErrorValor e)
+        {
+            throw Validacion.En("correo_nuevo", e);
+        }
+    }
+}
+
+public sealed record SolicitudCambioCelular(string Celular)
+{
+    public Celular Validar()
+    {
+        if (Celular is not { Length: 10 } || !Celular.All(char.IsAsciiDigit))
+        {
+            throw new Validacion("celular", "Escribe los 10 dígitos del celular");
+        }
+        try
+        {
+            return Core.Valores.Celular.Nuevo(Celular);
+        }
+        catch (ErrorValor e)
+        {
+            throw Validacion.En("celular", e);
+        }
+    }
+}
+
 /// <summary>#772: qué pasó al pedir un código de recuperación.</summary>
 /// <param name="Enviado"><c>false</c> si el último código salió hace menos de 60 s: no se mandó otro.</param>
 /// <param name="EsperaSegundos">Cuánto falta para poder pedir otro código.</param>

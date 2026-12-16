@@ -48,6 +48,56 @@ public sealed partial class PgTx : IRepoCuentas
             new { u = usuario.Valor, p = proposito.Texto(), desde = desde + proposito.Vigencia() },
             ct));
 
+    public Task GuardarCorreoPendiente(Correo correo, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            "UPDATE seguridad.usuario SET correo_pendiente = @correo::text::citext WHERE usuario_id = seguridad.usuario_actual()",
+            new { correo = correo.Valor }, ct));
+
+    public Task CambiarMiCelular(Celular celular, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE seguridad.usuario SET celular = @celular, celular_verificado_en = NULL
+             WHERE usuario_id = seguridad.usuario_actual() AND celular IS DISTINCT FROM @celular
+            """, new { celular = celular.Valor }, ct));
+
+    private sealed record FilaCambioCorreo(string Anterior, string Nuevo);
+
+    public async Task<(UsuarioId Id, Correo Anterior, Correo Nuevo)?> ConfirmarCambioCorreo(byte[] tokenHash, DateTimeOffset ahora, CancellationToken ct = default)
+    {
+        // Mismo orden que al pedir otro enlace: primero la cuenta y luego el token.
+        // ConsumirToken vuelve a comprobar que nadie lo anuló mientras se esperaba el bloqueo.
+        var cambio = await Conexion.QuerySingleOrDefaultAsync<FilaCambioCorreo>(Cmd(
+            """
+            SELECT u.correo::text AS anterior, u.correo_pendiente::text AS nuevo
+              FROM seguridad.usuario u JOIN seguridad.token_un_uso t USING (usuario_id)
+             WHERE t.token_hash = @tokenHash AND t.proposito = 'cambiar_correo'
+               AND t.usado_en IS NULL AND t.anulado_en IS NULL AND t.expira > @ahora
+               AND u.correo_pendiente IS NOT NULL AND u.estado = 'verificada'
+             FOR UPDATE OF u
+            """, new { tokenHash, ahora }, ct));
+        if (cambio is null || await ConsumirToken(PropositoToken.CambiarCorreo, tokenHash, ahora, ct) is not { } id)
+        {
+            return null;
+        }
+        try
+        {
+            // El UNIQUE de citext decide incluso si otra cuenta lo registra al mismo tiempo.
+            await Conexion.ExecuteAsync(Cmd(
+                """
+                UPDATE seguridad.usuario
+                   SET correo = correo_pendiente, correo_pendiente = NULL, correo_verificado_en = @ahora
+                 WHERE usuario_id = @u;
+                UPDATE seguridad.token_un_uso SET anulado_en = @ahora
+                 WHERE usuario_id = @u AND usado_en IS NULL AND anulado_en IS NULL;
+                """, new { u = id.Valor, ahora }, ct));
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation && e.ConstraintName == "usuario_correo_key")
+        {
+            throw new Conflicto("Ese correo ya no está disponible. Solicita el cambio con otro correo.");
+        }
+        return (id, Correo.Nuevo(cambio.Anterior), Correo.Nuevo(cambio.Nuevo));
+    }
+
     public Task<bool> ExisteCorreo(Correo correo, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<bool>(Cmd(
             "SELECT EXISTS (SELECT 1 FROM seguridad.usuario WHERE correo = @correo::text::citext)", new { correo = correo.Valor }, ct));

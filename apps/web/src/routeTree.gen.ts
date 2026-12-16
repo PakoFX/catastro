@@ -16,6 +16,7 @@ import { Route as MapaMisPrediosRouteImport } from './routes/_mapa/mis-predios'
 import { Route as PublicoIndexRouteImport } from './routes/_publico/index'
 import { Route as PublicoAccesibilidadRouteImport } from './routes/_publico/accesibilidad'
 import { Route as PublicoAyudaRouteImport } from './routes/_publico/ayuda'
+import { Route as PublicoConfirmarCorreoRouteImport } from './routes/_publico/confirmar-correo'
 import { Route as PublicoIdentidadRouteImport } from './routes/_publico/identidad'
 import { Route as PublicoIngresoRouteImport } from './routes/_publico/ingreso'
 import { Route as PublicoPrivacidadRouteImport } from './routes/_publico/privacidad'
@@ -96,6 +97,11 @@ const PublicoAccesibilidadRoute = PublicoAccesibilidadRouteImport.update({
 const PublicoAyudaRoute = PublicoAyudaRouteImport.update({
   id: '/ayuda',
   path: '/ayuda',
+  getParentRoute: () => PublicoRouteRoute,
+} as any)
+const PublicoConfirmarCorreoRoute = PublicoConfirmarCorreoRouteImport.update({
+  id: '/confirmar-correo',
+  path: '/confirmar-correo',
   getParentRoute: () => PublicoRouteRoute,
 } as any)
 const PublicoIdentidadRoute = PublicoIdentidadRouteImport.update({
@@ -351,6 +357,7 @@ export interface FileRoutesByFullPath {
   '/mis-predios': typeof MapaMisPrediosRoute
   '/accesibilidad': typeof PublicoAccesibilidadRoute
   '/ayuda': typeof PublicoAyudaRoute
+  '/confirmar-correo': typeof PublicoConfirmarCorreoRoute
   '/identidad': typeof PublicoIdentidadRoute
   '/ingreso': typeof PublicoIngresoRoute
   '/privacidad': typeof PublicoPrivacidadRoute
@@ -405,6 +412,7 @@ export interface FileRoutesByTo {
   '/mis-predios': typeof MapaMisPrediosRoute
   '/accesibilidad': typeof PublicoAccesibilidadRoute
   '/ayuda': typeof PublicoAyudaRoute
+  '/confirmar-correo': typeof PublicoConfirmarCorreoRoute
   '/identidad': typeof PublicoIdentidadRoute
   '/ingreso': typeof PublicoIngresoRoute
   '/privacidad': typeof PublicoPrivacidadRoute
@@ -462,6 +470,7 @@ export interface FileRoutesById {
   '/_mapa/mis-predios': typeof MapaMisPrediosRoute
   '/_publico/accesibilidad': typeof PublicoAccesibilidadRoute
   '/_publico/ayuda': typeof PublicoAyudaRoute
+  '/_publico/confirmar-correo': typeof PublicoConfirmarCorreoRoute
   '/_publico/identidad': typeof PublicoIdentidadRoute
   '/_publico/ingreso': typeof PublicoIngresoRoute
   '/_publico/privacidad': typeof PublicoPrivacidadRoute
@@ -520,6 +529,7 @@ export interface FileRouteTypes {
     | '/mis-predios'
     | '/accesibilidad'
     | '/ayuda'
+    | '/confirmar-correo'
     | '/identidad'
     | '/ingreso'
     | '/privacidad'
@@ -574,6 +584,7 @@ export interface FileRouteTypes {
     | '/mis-predios'
     | '/accesibilidad'
     | '/ayuda'
+    | '/confirmar-correo'
     | '/identidad'
     | '/ingreso'
     | '/privacidad'
@@ -630,6 +641,7 @@ export interface FileRouteTypes {
     | '/_mapa/mis-predios'
     | '/_publico/accesibilidad'
     | '/_publico/ayuda'
+    | '/_publico/confirmar-correo'
     | '/_publico/identidad'
     | '/_publico/ingreso'
     | '/_publico/privacidad'
@@ -736,6 +748,13 @@ declare module '@tanstack/react-router' {
       path: '/ayuda'
       fullPath: '/ayuda'
       preLoaderRoute: typeof PublicoAyudaRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
+    '/_publico/confirmar-correo': {
+      id: '/_publico/confirmar-correo'
+      path: '/confirmar-correo'
+      fullPath: '/confirmar-correo'
+      preLoaderRoute: typeof PublicoConfirmarCorreoRouteImport
       parentRoute: typeof PublicoRouteRoute
     }
     '/_publico/identidad': {
@@ -1092,6 +1111,7 @@ const MapaRouteRouteWithChildren = MapaRouteRoute._addFileChildren(
 interface PublicoRouteRouteChildren {
   PublicoAccesibilidadRoute: typeof PublicoAccesibilidadRoute
   PublicoAyudaRoute: typeof PublicoAyudaRoute
+  PublicoConfirmarCorreoRoute: typeof PublicoConfirmarCorreoRoute
   PublicoIdentidadRoute: typeof PublicoIdentidadRoute
   PublicoIngresoRoute: typeof PublicoIngresoRoute
   PublicoPrivacidadRoute: typeof PublicoPrivacidadRoute
@@ -1124,6 +1144,7 @@ interface PublicoRouteRouteChildren {
 const PublicoRouteRouteChildren: PublicoRouteRouteChildren = {
   PublicoAccesibilidadRoute: PublicoAccesibilidadRoute,
   PublicoAyudaRoute: PublicoAyudaRoute,
+  PublicoConfirmarCorreoRoute: PublicoConfirmarCorreoRoute,
   PublicoIdentidadRoute: PublicoIdentidadRoute,
   PublicoIngresoRoute: PublicoIngresoRoute,
   PublicoPrivacidadRoute: PublicoPrivacidadRoute,

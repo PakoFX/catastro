@@ -14,10 +14,11 @@ import { interpretarError } from '@/lib/api/cliente'
 import { getMiIdentidadQueryKey, getMiIdentidadQueryOptions, useSubirDocumentoIdentidad } from '@/lib/api/endpoints/cuentas/cuentas'
 import { formatoFecha } from '@/lib/formato'
 import { ESTADOS_IDENTIDAD } from '@/lib/identidad'
-import { exigirSesion } from '@/lib/sesion-guardia'
+import { esPersonal } from '@/lib/sesion'
+import { exigirCuenta } from '@/lib/sesion-guardia'
 
 export const Route = createFileRoute('/_publico/identidad')({
-  beforeLoad: ({ context, location }) => exigirSesion(context.queryClient, location.href, ['predio:ver:propios', 'predio:ver:instrumento']),
+  beforeLoad: ({ context, location }) => exigirCuenta(context.queryClient, location.href),
   head: () => ({ meta: [{ title: 'Mi identidad · Catastro Coatzacoalcos' }] }),
   component: MiIdentidad,
 })
@@ -35,6 +36,7 @@ function queSigue(i: { tipo_persona: string; estado: string; probada: boolean } 
 
 /** RF-CTA-13, RF-MOR-01/02: documentos de identidad de la cuenta y en qué van. */
 function MiIdentidad() {
+  const { sesion } = Route.useRouteContext()
   const queryClient = useQueryClient()
   const consulta = useQuery(getMiIdentidadQueryOptions())
   const subir = useSubirDocumentoIdentidad()
@@ -52,6 +54,18 @@ function MiIdentidad() {
       toast.error(error.campos.archivo ?? Object.values(error.campos)[0] ?? error.detalle ?? error.message)
       return false
     }
+  }
+
+  if (esPersonal(sesion.rol)) {
+    return (
+      <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6">
+        <EnlaceRegreso to="/personal">Inicio del personal</EnlaceRegreso>
+        <h1 className="font-serif text-h1">Mi identidad</h1>
+        {consulta.isError ? <ErrorConsulta consulta={consulta} /> : i
+          ? <DatosCuenta datos={i.datos} moral={false} />
+          : <Skeleton className="h-64 w-full" />}
+      </div>
+    )
   }
 
   const estado = ESTADOS_IDENTIDAD[i?.estado ?? ''] ?? ESTADOS_IDENTIDAD.sin_enviar!

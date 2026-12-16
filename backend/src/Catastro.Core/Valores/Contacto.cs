@@ -29,6 +29,8 @@ public sealed record Correo : IValorTexto<Correo>
         return valido ? new Correo(c) : throw new ErrorValor("El correo no es válido");
     }
 
+    public string Enmascarado() => $"{Valor.EnumerateRunes().First()}***{Valor[Valor.IndexOf('@', StringComparison.Ordinal)..]}";
+
     public override string ToString() => Valor;
 }
 
