@@ -20115,6 +20115,13 @@
               "null"
             ],
             "description": "#927: `urgente`, `alta` o `normal`; solo para el personal y en casos abiertos."
+          },
+          "predio_situacion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "#1116: `desvinculado`, `baja` o `transferido` si quien lo pidió ya no ve el predio (la clave y la dirección son entonces las guardadas en el trámite); `null` si lo ve o no hay predio."
           }
         }
       },

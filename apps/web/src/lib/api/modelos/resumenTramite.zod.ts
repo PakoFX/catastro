@@ -29,7 +29,8 @@ export const ResumenTramite = zod.object({
   "titular": zod.string(),
   "dias_transcurridos": zod.int().nullish().describe('#927: días hábiles desde que se solicitó; `null` si terminó.'),
   "documento_esperando": zod.int().nullish().describe('#927: días hábiles que lleva esperando revisión el documento más viejo; `null` si no hay o no es del personal.'),
-  "prioridad": zod.string().nullish().describe('#927: `urgente`, `alta` o `normal`; solo para el personal y en casos abiertos.')
+  "prioridad": zod.string().nullish().describe('#927: `urgente`, `alta` o `normal`; solo para el personal y en casos abiertos.'),
+  "predio_situacion": zod.string().nullish().describe('#1116: `desvinculado`, `baja` o `transferido` si quien lo pidió ya no ve el predio (la clave y la dirección son entonces las guardadas en el trámite); `null` si lo ve o no hay predio.')
 })
 
 export type ResumenTramite = zod.input<typeof ResumenTramite>;

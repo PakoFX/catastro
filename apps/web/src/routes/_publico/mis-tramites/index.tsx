@@ -10,10 +10,11 @@ import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
 import { MarcoTabla } from '@/components/datos/MarcoTabla'
 import { Paginacion } from '@/components/datos/Paginacion'
 import { BannerMunicipal } from '@/components/marco/BannerMunicipal'
+import { PredioDelTramite } from '@/components/tramites/PredioDelTramite'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { interpretarError } from '@/lib/api/cliente'
 import { getMisTramitesQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
-import { formatoClave, formatoDia, formatoFecha } from '@/lib/formato'
+import { formatoDia, formatoFecha } from '@/lib/formato'
 import { exigirSesion } from '@/lib/sesion-guardia'
 import { PERMISOS_MIS_TRAMITES } from '@/lib/roles'
 import { TIPOS_TRAMITE, estadoTramite } from '@/lib/tramites'
@@ -110,8 +111,7 @@ function MisTramites() {
                     </TableCell>
                     <TableCell etiquetaMovil="Trámite">{TIPOS_TRAMITE[t.tipo] ?? t.tipo}</TableCell>
                     <TableCell etiquetaMovil="Predio">
-                      <span className="block">{t.direccion ?? '—'}</span>
-                      <span className="font-mono text-sd text-muted-foreground">{formatoClave(t.clave)}</span>
+                      <PredioDelTramite tramite={t} />
                     </TableCell>
                     <TableCell etiquetaMovil="Estado">
                       <Chip tono={e.tono} tamano="chico">{e.etiqueta}</Chip>
