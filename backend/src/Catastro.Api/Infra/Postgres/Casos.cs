@@ -381,7 +381,7 @@ public sealed partial class PgTx : IRepoDevolucion
             return null;
         }
         var visitas = (await Conexion.QueryAsync<FilaVisita>(Cmd(
-            "SELECT visita_id, programada, nota, procede, resultado, realizada_en FROM tramites.visita WHERE tramite_id = @id ORDER BY visita_id DESC",
+            "SELECT visita_id, programada, nota, procede, resultado, realizada_en FROM tramites.visita WHERE tramite_id = @id ORDER BY programada DESC NULLS LAST, visita_id DESC",
             new { id = f.TramiteId },
             ct))).Select(v => new VisitaTramite(v.VisitaId, Utc(v.Programada), v.Nota, v.Procede, v.Resultado, v.RealizadaEn is { } r ? Utc(r) : null)).ToList();
         IReadOnlyList<TipoDocumentoCaso> tipos = f.DatosDePersonal
@@ -548,13 +548,25 @@ public sealed partial class PgTx : IRepoDevolucion
                        AND x.subido_en >= s.pedido_en)
         """;
 
+    /// <summary>#1055: la primera entrada al estado habilita la visita, aunque el Director devuelva el trámite después.</summary>
+    public async Task<DateTimeOffset> FechaMinimaVisita(TramiteId tramite, EstadoTramite requerido, CancellationToken ct = default) =>
+        Utc(await Conexion.QuerySingleAsync<DateTime>(Cmd(
+            """
+            -- Al minuto: la pantalla elige horas sin segundos.
+            SELECT date_trunc('minute', coalesce((SELECT min(e.creado_en) FROM tramites.tramite_evento e
+                              WHERE e.tramite_id = t.tramite_id AND e.a_estado = @estado::catalogo.estado_tramite),
+                            t.fecha_solicitud))
+              FROM tramites.tramite t WHERE t.tramite_id = @id
+            """,
+            new { id = tramite.Valor, estado = requerido.Texto() }, ct)));
+
     /// <summary>La visita sin resultado y para cuándo es; <c>null</c> si no hay.</summary>
     public async Task<(long Id, DateTimeOffset Programada)?> VisitaPendiente(TramiteId tramite, CancellationToken ct = default) =>
         await Conexion.QuerySingleOrDefaultAsync<(long Id, DateTime Programada)?>(Cmd(
             "SELECT visita_id, programada FROM tramites.visita WHERE tramite_id = @id AND procede IS NULL ORDER BY visita_id DESC LIMIT 1",
             new { id = tramite.Valor }, ct)) is { } v ? (v.Id, Utc(v.Programada)) : null;
 
-    /// <summary>#628: cambia la fecha de una visita que todavía no llega.</summary>
+    /// <summary>#1055: se puede corregir la fecha mientras la visita no tenga resultado.</summary>
     public Task ReprogramarVisita(long visita, DateTimeOffset fecha, string? nota, UsuarioId por, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
             "UPDATE tramites.visita SET programada = @fecha, nota = @nota, programada_por = @por WHERE visita_id = @visita AND procede IS NULL",

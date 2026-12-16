@@ -572,10 +572,21 @@ public sealed partial class PgTx : IRepoOrdenes
         return origen is null ? (r.Encimados, null, null) : (r.Encimados, r.Dentro, r.Hueco);
     }
 
+    public Task<bool> UltimoResultadoImprocedente(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            """
+            SELECT coalesce((SELECT NOT procede FROM tramites.visita
+                              WHERE tramite_id = @id AND procede IS NOT NULL
+                              ORDER BY programada DESC NULLS LAST, visita_id DESC LIMIT 1), false)
+            """,
+            new { id = tramite.Valor },
+            ct));
+
     public async Task<EstadoVisita> UltimaVisita(TramiteId tramite, CancellationToken ct = default)
     {
         var procede = await Conexion.QueryAsync<bool?>(Cmd(
-            "SELECT procede FROM tramites.visita WHERE tramite_id = @id ORDER BY visita_id DESC LIMIT 1",
+            // #1055: una visita puede capturarse con fecha pasada; la más reciente es la de fecha mayor.
+            "SELECT procede FROM tramites.visita WHERE tramite_id = @id ORDER BY programada DESC NULLS LAST, visita_id DESC LIMIT 1",
             new { id = tramite.Valor },
             ct));
         return procede.ToList() switch

@@ -329,7 +329,7 @@ public static class ServicioOrdenes
         // #628: la fusión y la subdivisión no exigen visita, pero si se hizo y no procedió, el plano no va al Director.
         if (t.Tipo != TipoTramite.Alta)
         {
-            return await tx.UltimaVisita(t.Id, ct) == EstadoVisita.Improcedente ? ReglasOrdenes.MotivoVisita(EstadoVisita.Improcedente) : null;
+            return await tx.UltimoResultadoImprocedente(t.Id, ct) ? ReglasOrdenes.MotivoVisita(EstadoVisita.Improcedente) : null;
         }
         // RF-MOV-08 (EVE-4): el Gestor visita y luego traza; sin visita procedente el plano no va al Director.
         // El alta de oficio de un bien municipal, ejido o institución (RF-MOV-10) no lleva visita.

@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import type { VisitaTramiteOutput } from '../src/lib/api/modelos'
+
 // #682, #684, #706: dos personas sobre el mismo trámite. API simulada.
 const FOLIO = 'CAT-2026-000682'
 const TRAMITE = `**/api/v1/tramites/${FOLIO}`
@@ -189,17 +191,52 @@ test('Dirección tiene campanita aunque su rol no revise documentos', async ({ p
 
 test('#628 · antes de su fecha, la visita se mueve pero no se registra su resultado', async ({ page }) => {
   await preparar(page, gestor)
-  const visita = { id: 3, programada: new Date(Date.now() + 5 * 86_400_000).toISOString(), nota: null, procede: null, resultado: null, realizada_en: null }
+  await page.clock.install({ time: new Date('2026-12-16T15:00:00Z') })
+  const visita = { id: 3, programada: '2026-12-16T16:00:00Z', nota: null, procede: null, resultado: null, realizada_en: null }
   await page.route(`${TRAMITE}/caso`, (r) =>
     r.fulfill({ json: { asignado: 'Yo', mio: true, falta_aceptar: false, visitas: [visita], tipos_documento: [], movimientos: [], devolucion: null } }),
   )
   await page.goto(`/personal/bandeja/${FOLIO}`)
   await expect(page.getByRole('button', { name: 'Cambiar fecha de visita' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Registrar visita' })).toHaveCount(0)
-  visita.programada = new Date(Date.now() - 3_600_000).toISOString()
-  await page.reload()
+  await page.clock.fastForward('01:00:00')
   await expect(page.getByRole('button', { name: 'Registrar visita' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Cambiar fecha de visita' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Cambiar fecha de visita' })).toBeVisible()
+})
+
+test('#1055 · una visita pasada se puede corregir y registrar al guardar la fecha', async ({ page }) => {
+  await preparar(page, gestor)
+  await page.clock.setFixedTime(new Date('2026-12-16T16:00:00Z'))
+  const visitas: VisitaTramiteOutput[] = []
+  const caso = { asignado: 'Yo', mio: true, falta_aceptar: false, visitas, tipos_documento: [], movimientos: [], devolucion: null }
+  const visita = { id: 3, programada: '2026-12-15T16:00:00.000Z', nota: null, procede: null, resultado: null, realizada_en: null }
+  const resultado = { procede: true, resultado: 'Coincide con la escritura' }
+  await page.route(`${TRAMITE}/caso`, (r) => r.fulfill({ json: caso }))
+  await page.route(`${TRAMITE}/visitas`, (r) => {
+    expect(r.request().postDataJSON()).toEqual({ fecha: visita.programada, nota: null })
+    visitas.push(visita)
+    return r.fulfill({ json: caso })
+  })
+  await page.route(`${TRAMITE}/visitas/3/resultado`, (r) => {
+    expect(r.request().postDataJSON()).toEqual(resultado)
+    visitas[0] = { ...visita, ...resultado, realizada_en: '2026-12-16T16:00:00Z' }
+    return r.fulfill({ json: caso })
+  })
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await page.getByRole('button', { name: 'Programar visita' }).click()
+  const dialogo = page.getByRole('dialog')
+  await dialogo.getByLabel('Fecha y hora').fill('2026-12-15T10:00')
+  await expect(dialogo.getByText(/Si la visita ya se hizo/)).toBeVisible()
+  await dialogo.getByRole('button', { name: 'Programar' }).click()
+  await expect(page.getByRole('button', { name: 'Cambiar fecha de visita' })).toBeVisible()
+  await page.getByRole('button', { name: 'Registrar visita' }).click()
+  await dialogo.getByRole('combobox').click()
+  await page.getByRole('option', { name: 'Sí, procede' }).click()
+  await dialogo.getByLabel('Qué se encontró').fill(resultado.resultado)
+  await dialogo.getByRole('button', { name: 'Registrar' }).click()
+  await expect(page.getByText('Visita registrada')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Registrar visita' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Programar visita' })).toBeVisible()
 })
 
 test('#859 · un rechazo por error se deshace y el documento vuelve a revisión', async ({ page }) => {

@@ -763,10 +763,6 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
 
     public Task<CasoTramite> ProgramarVisita(Contexto ctx, string folio, DateTimeOffset fecha, string? nota, CancellationToken ct)
     {
-        if (fecha < reloj.Ahora() || fecha > reloj.Ahora().AddDays(90))
-        {
-            throw new Validacion("fecha", "Elige una fecha de hoy a 90 días");
-        }
         var n = string.IsNullOrWhiteSpace(nota) ? null : nota.Trim();
         if (n?.Length > 500)
         {
@@ -779,10 +775,17 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
                 throw new Conflicto("La constancia no lleva visita");
             }
             // Nadie trabaja sin pago: la visita del alta, la fusión y la subdivisión va después de pagar.
-            var lista = Cobro.SeProponen(t.Tipo) ? t.Estado is EstadoTramite.Pagado or EstadoTramite.PorAutorizar : t.Estado is EstadoTramite.EnRevision or EstadoTramite.PorAutorizar;
-            if (!lista)
+            var requerido = Cobro.SeProponen(t.Tipo) ? EstadoTramite.Pagado : EstadoTramite.EnRevision;
+            // #1055: una cédula ya pagada también puede llevar otra visita si la anterior no procedió.
+            if (t.Estado != requerido && t.Estado is not (EstadoTramite.Pagado or EstadoTramite.PorAutorizar))
             {
-                throw new Conflicto(Cobro.SeProponen(t.Tipo) ? "La visita se programa cuando ya se pagó" : $"El trámite está en «{t.Estado.Texto()}»; todavía no lleva visita");
+                throw new Conflicto(requerido == EstadoTramite.Pagado ? "La visita se programa cuando ya se pagó" : $"El trámite está en «{t.Estado.Texto()}»; todavía no lleva visita");
+            }
+            var desde = await tx.FechaMinimaVisita(t.Id, requerido, ct);
+            var ahora = reloj.Ahora();
+            if (fecha < desde || fecha > ahora.AddDays(90))
+            {
+                throw new Validacion("fecha", $"Elige una fecha desde el {Cuando(desde)} y hasta 90 días a partir de hoy");
             }
             // #628: en días y horas de atención.
             var local = fecha.ToOffset(EmisorDocumentos.HoraLocal);
@@ -795,15 +798,11 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
             {
                 await tx.ProgramarVisita(t.Id, fecha, n, actor.UsuarioId, ct);
             }
-            else if (pendiente.Programada > reloj.Ahora())
+            else
             {
                 await tx.ReprogramarVisita(pendiente.Id, fecha, n, actor.UsuarioId, ct);
             }
-            else
-            {
-                throw new Conflicto("Ya hay una visita programada; registra su resultado primero");
-            }
-            if (await tx.CorreoSolicitante(t.Id, ct) is { } correo)
+            if (fecha > ahora && await tx.CorreoSolicitante(t.Id, ct) is { } correo)
             {
                 await tx.Encolar(Correos.Visita(correo, folio, Cuando(fecha), $"{config.UrlPublica}/mis-tramites/{folio}"), null, ct);
             }

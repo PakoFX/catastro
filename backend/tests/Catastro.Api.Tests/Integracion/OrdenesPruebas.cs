@@ -657,6 +657,14 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await Escenario.Sql("UPDATE tramites.visita SET programada = now() - interval '1 hour' WHERE visita_id = @pendiente", new { pendiente });
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", $"/api/v1/tramites/{folio}/visitas/{pendiente}/resultado", new { procede = false, resultado = "No había nadie" })).Estado);
         Assert.StartsWith("La visita al predio resultó improcedente", await EnviarSinVisita(), StringComparison.Ordinal);
+        // #1055: una visita capturada después pero con fecha anterior, aunque procediera, no tapa la improcedente más reciente.
+        await Escenario.Sql(
+            """
+            INSERT INTO tramites.visita (tramite_id, programada, programada_por, procede, resultado, realizada_por, realizada_en)
+            SELECT tramite_id, programada - interval '1 day', programada_por, true, 'Visita anterior', programada_por, programada - interval '1 day'
+              FROM tramites.visita WHERE visita_id = @pendiente
+            """, new { pendiente });
+        Assert.StartsWith("La visita al predio resultó improcedente", await EnviarSinVisita(), StringComparison.Ordinal);
         await Visita(ges, folio, procede: true); // otra visita, ahora procedente
         // MIG-12 (#311): sin captura, o con el destino «Indefinido», el plano tampoco va. Lo declarado solo es el punto de partida.
         Assert.StartsWith("Falta capturar el uso", await EnviarSinVisita(), StringComparison.Ordinal);
@@ -2818,9 +2826,66 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         }
     }
 
+    [Theory]
+    [InlineData("alta", "pagado")]
+    [InlineData("fusion", "pagado")]
+    [InlineData("subdivision", "pagado")]
+    [InlineData("cedula", "en_revision")]
+    public async Task Rf_Cas_03_VisitaPasadaDesdeQueElTramiteQuedoListo(string tipo, string estado)
+    {
+        var (_, ciudadano, titular) = await Con(api, Rol.Ciudadano);
+        var (ges, gestor, persona) = await Con(api, Rol.Gestor);
+        var desde = Escenario.HoraHabil(-10);
+        var folio = await Escalar<string>(
+            """
+            WITH t AS (
+                INSERT INTO tramites.tramite (tipo, estado, solicitante_id, titular_id, fecha_solicitud, fecha_limite)
+                VALUES (@tipo::catalogo.tipo_tramite, @estado::catalogo.estado_tramite, @u, @p, @desde - interval '1 day', catalogo.hoy() + 15)
+                RETURNING tramite_id, folio, estado
+            ), evento AS (
+                INSERT INTO tramites.tramite_evento (tramite_id, a_estado, creado_en)
+                SELECT tramite_id, estado, @desde FROM t
+            )
+            SELECT folio FROM t
+            """,
+            new { tipo, estado, u = ciudadano.Valor, p = titular.Valor, desde = desde.ToUniversalTime() });
+        var ruta = $"/api/v1/tramites/{folio}/visitas";
+        Task<(HttpStatusCode Estado, JsonElement Cuerpo)> Programar(DateTimeOffset fecha) => Pedir(ges, "POST", ruta, new { fecha });
+        Task<long> Avisos() => Escalar<long>("SELECT count(*) FROM auditoria.cola_trabajo WHERE payload ->> 'asunto' = @asunto", new { asunto = $"Programamos una visita · {folio}" });
+
+        // Un minuto antes todavía no se podía visitar, aunque la solicitud ya existía.
+        var (error, problema) = await Programar(desde.AddMinutes(-1));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, error);
+        Assert.Contains(desde.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture), Texto(problema.GetProperty("campos"), "fecha"), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Programar(Escenario.HoraHabil(91))).Estado);
+
+        var (e, caso) = await Programar(desde);
+        Assert.True(e == HttpStatusCode.OK, caso.ToString());
+        var id = Assert.Single(caso.GetProperty("visitas").EnumerateArray()).GetProperty("id").GetInt64();
+        var corregida = desde.AddHours(1);
+        var (movida, actualizado) = await Programar(corregida);
+        Assert.Equal(HttpStatusCode.OK, movida);
+        var visita = Assert.Single(actualizado.GetProperty("visitas").EnumerateArray());
+        Assert.Equal(id, visita.GetProperty("id").GetInt64());
+        Assert.Equal(corregida, visita.GetProperty("programada").GetDateTimeOffset());
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", $"{ruta}/{id}/resultado", new { procede = true, resultado = "Coincide con la escritura" })).Estado);
+
+        // A la hora exacta también se registra sin esperar y sin correo de programación.
+        var ahora = desde.AddHours(2);
+        var casos = new ServicioCasos(api.Pg, new RelojFijo(ahora), api.Services.GetRequiredService<Configuracion>());
+        var ctx = new Contexto(new Actor(gestor, persona, Rol.Gestor), Guid.CreateVersion7());
+        var nueva = await casos.ProgramarVisita(ctx, folio, ahora, null, CancellationToken.None);
+        var pendiente = Assert.Single(nueva.Visitas, v => v.Procede is null);
+        var registrado = await casos.RegistrarVisita(ctx, folio, pendiente.Id, true, "Linderos correctos", CancellationToken.None);
+        Assert.True(registrado.Visitas.Single(v => v.Id == pendiente.Id).Procede);
+        Assert.Equal(0L, await Avisos());
+        Assert.Equal(HttpStatusCode.OK, (await Programar(Escenario.HoraHabil(2))).Estado);
+        Assert.Equal(1L, await Avisos());
+    }
+
     /// <summary>RF-CAS-01..03: un caso lo lleva un Gestor; pide documentos, programa la visita y registra su resultado.</summary>
     [Fact]
-    public async Task Rf_Cas_01_ElCasoLoLlevaUnGestor()
+    public async Task Rf_Cas_01_ElCasoLoLlevaUnGestorYRegistraLaVisita()
     {
         var (cc, u, persona) = await Con(api, Rol.Ciudadano);
         var (ges, _, _) = await Con(api, Rol.Gestor);
@@ -2864,7 +2929,6 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await Escenario.EnviarARevision(cc, folio);
 
         // RF-CAS-03
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "POST", R("/visitas"), new { fecha = DateTimeOffset.UtcNow.AddDays(-1) })).Estado);
         var (e, v) = await Pedir(ges, "POST", R("/visitas"), new { fecha = Escenario.HoraHabil(3), nota = "Por la mañana" });
         Assert.True(e == HttpStatusCode.OK, v.ToString());
         // #628: ni fuera del horario ni en fin de semana; antes de su fecha se mueve, pero no se registra el resultado.
@@ -2880,7 +2944,6 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var id = (await Pedir(cc, "GET", R("/caso"))).Cuerpo.GetProperty("visitas")[0].GetProperty("id").GetInt64();
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", R($"/visitas/{id}/resultado"), new { procede = false, resultado = "No se ha ido" })).Estado);
         await Escenario.Sql("UPDATE tramites.visita SET programada = now() - interval '1 hour' WHERE visita_id = @id", new { id });
-        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", R("/visitas"), new { fecha = habil })).Estado); // primero el resultado
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", R($"/visitas/{id}/resultado"), new { procede = true, resultado = "Coincide con la escritura" })).Estado);
         Assert.Equal(HttpStatusCode.NotFound, (await Pedir(ges, "POST", R($"/visitas/{id}/resultado"), new { procede = true, resultado = "Otra vez" })).Estado);
 
