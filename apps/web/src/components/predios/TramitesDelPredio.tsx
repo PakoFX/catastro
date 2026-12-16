@@ -125,7 +125,7 @@ export function TramitesDelPredio({
   )
 }
 
-/** Un trámite como fila: icono, título y descripción; a la derecha (abajo en teléfono), su acción y debajo «Ver requisitos». */
+/** Un trámite como fila: icono, título y descripción; a la derecha (abajo en teléfono), su acción y debajo, alineado a la derecha, «Ver requisitos». */
 function FilaTramite({ tipo, aviso, children }: { tipo: keyof typeof ICONOS; aviso?: ReactNode; children: ReactNode }) {
   const { titulo, descripcion } = FICHAS_SERVICIOS[tipo]
   const Icono = ICONOS[tipo]
@@ -142,7 +142,7 @@ function FilaTramite({ tipo, aviso, children }: { tipo: keyof typeof ICONOS; avi
       <div className="grid min-w-0 gap-1 pl-9 md:pl-0">
         {children}
         <Link to="/servicios/$tipo" params={{ tipo }}
-          className="inline-flex min-h-10 items-center justify-self-center gap-1 rounded-md text-sd font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">
+          className="inline-flex min-h-10 items-center justify-self-end gap-1 rounded-md text-sd font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">
           Ver requisitos<span className="sr-only"> de {titulo}</span><ArrowRight className="size-4" aria-hidden />
         </Link>
       </div>
