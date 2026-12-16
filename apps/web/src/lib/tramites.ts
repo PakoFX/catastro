@@ -98,3 +98,6 @@ export function observacionesPorEnviar(requisitos: { nombre: string; obligatorio
   const corregir = requisitos.filter((r) => r.documento?.estado === 'rechazado' || (r.obligatorio && (!r.documento || NO_ENTREGADO.includes(r.documento.estado))))
   return corregir.length > 0 ? corregir.map((r) => r.nombre) : null
 }
+
+/** #1138: en la Bandeja, lo que cambia sin que el Gestor haga nada (el ciudadano cancela, paga o corrige) se ve sin recargar. */
+export const AL_DIA = { refetchInterval: 30_000, refetchOnWindowFocus: 'always' } as const

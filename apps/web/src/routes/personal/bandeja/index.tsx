@@ -20,7 +20,7 @@ import { curp, rfc } from '@/lib/esquemas/comunes'
 import { consultaSesion } from '@/lib/sesion'
 import { formatoDia, formatoFecha } from '@/lib/formato'
 import { exigirPermiso } from '@/lib/sesion-guardia'
-import { DIAS_AVISO_PLAZO, ESTADOS_TRAMITE, TIPOS_TRAMITE, estadoTramite, textoEspera, textoLleva, textoPlazo } from '@/lib/tramites'
+import { AL_DIA, DIAS_AVISO_PLAZO, ESTADOS_TRAMITE, TIPOS_TRAMITE, estadoTramite, textoEspera, textoLleva, textoPlazo } from '@/lib/tramites'
 
 const POR_PAGINA = 20
 // MIG-4 (#239): CURP o RFC exactos del titular o de quien lo pidió.
@@ -62,7 +62,7 @@ function Bandeja() {
   const { pagina = 1, estado, tipo, caso, gestor, persona: deQuien, orden } = Route.useSearch()
   const navegar = Route.useNavigate()
   const lista = useQuery(
-    getBandejaQueryOptions({ pagina, por_pagina: POR_PAGINA, estado, tipo, caso, gestor, persona: deQuien, orden }, { query: { placeholderData: (p) => p } }),
+    getBandejaQueryOptions({ pagina, por_pagina: POR_PAGINA, estado, tipo, caso, gestor, persona: deQuien, orden }, { query: { placeholderData: (p) => p, ...AL_DIA } }),
   )
   // RF-CAS-06: Dirección y Administración ven la carga de cada Gestor.
   const sesion = useQuery(consultaSesion()).data?.data
