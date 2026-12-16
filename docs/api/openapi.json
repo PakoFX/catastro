@@ -17997,6 +17997,13 @@
               "null"
             ]
           },
+          "nombre_region": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre de la región catastral (la AGEB de INEGI, p. ej. «AGEB 019-0»), si lo tiene."
+          },
           "numero_postal": {
             "type": [
               "string",

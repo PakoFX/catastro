@@ -34,6 +34,13 @@ export function FichaPredio({ ficha, children }: { ficha?: FichaPredioOutput; ch
           <span className="font-mono">{formatoClave(ficha.clave)}</span>
         </Dato>
         <Dato termino="Titular" ancho>{ficha.titular ?? '—'}</Dato>
+        {/* #1146: la región catastral (AGEB de INEGI) que va en la clave, para no tener que leerla en los dígitos. */}
+        {ficha.zona && ficha.region && (
+          <Dato termino="Región" ancho>
+            {ficha.zona}-{ficha.region}
+            {ficha.nombre_region && ` · ${ficha.nombre_region}`}
+          </Dato>
+        )}
         <Dato termino="Tipo y uso">
           <span className="capitalize">{ficha.tipo_predio} · {ficha.uso}</span>
         </Dato>

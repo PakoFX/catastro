@@ -59,6 +59,7 @@ public sealed record MiPredio(
 /// <param name="Titular">Titular de mayor porción + «y copropietario(s)» (RF-VIN-04).</param>
 /// <param name="CedulaFolio">Folio de la cédula catastral vigente, si la hay.</param>
 /// <param name="CedulaVence">Fin de la vigencia de esa cédula.</param>
+/// <param name="NombreRegion">Nombre de la región catastral (la AGEB de INEGI, p. ej. «AGEB 019-0»), si lo tiene.</param>
 public sealed record FichaPredioDto(
     Guid Uuid,
     string? Clave,
@@ -82,7 +83,8 @@ public sealed record FichaPredioDto(
     Dinero SaldoPredial,
     bool AlCorriente,
     string? CedulaFolio,
-    DateOnly? CedulaVence)
+    DateOnly? CedulaVence,
+    string? NombreRegion = null)
 {
     public static FichaPredioDto De(FichaPredio f)
     {
@@ -91,7 +93,7 @@ public sealed record FichaPredioDto(
             EnumBd.Texto(f.TipoRegistro), f.TipoRegistro.EsExento(), Texto.Decimal(f.SuperficieM2),
             f.SuperficieCalcM2 is { } s ? Texto.Decimal(s) : null, f.Zona, f.Region, f.Manzana, f.Colonia,
             f.CodigoPostal, f.CalleFrente, f.NumeroPostal, f.ValorSueloM2, f.ValorAutorizado, f.Titular,
-            f.SaldoPredial, f.AlCorriente, f.CedulaFolio, f.CedulaVence);
+            f.SaldoPredial, f.AlCorriente, f.CedulaFolio, f.CedulaVence, f.NombreRegion);
     }
 }
 
