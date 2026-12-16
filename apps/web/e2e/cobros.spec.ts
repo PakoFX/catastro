@@ -17,8 +17,8 @@ const detalle = {
   requisitos: [],
 }
 const tarifas = [
-  { tarifa_id: 11, concepto: 'Plano catastral', monto: '500.00' },
-  { tarifa_id: 12, concepto: 'Plano: cada 100 m² adicionales', monto: '50.00' },
+  { tarifa_id: 11, concepto: 'Plano catastral', monto: '500.00', por_unidad: false },
+  { tarifa_id: 12, concepto: 'Plano: cada 100 m² adicionales', monto: '50.00', por_unidad: true },
 ]
 const propuesta = { estado: 'por_autorizar', monto: '650.00', conceptos: [{ descripcion: 'Plano catastral', monto: '500.00' }], observaciones: null }
 
@@ -67,7 +67,8 @@ test('RF-COB-01 · el Gestor usa la sugerencia y corrige un exceso antes de prop
   await expect(page.getByText('Total sugerido $650.00')).toBeVisible()
   await expect(page.getByText(/Una fracción cuenta como un bloque completo/)).toBeVisible()
   await page.getByRole('button', { name: 'Usar sugerencia' }).click()
-  await expect(page.getByLabel(/Plano catastral/)).toHaveValue('1')
+  // #1119: el plano lleva el importe sugerido; los bloques, su cantidad.
+  await expect(page.getByLabel(/Plano catastral/)).toHaveValue('500.00')
   await expect(page.getByLabel(/cada 100 m²/)).toHaveValue('3')
   expect(envios).toEqual([])
 
@@ -81,8 +82,8 @@ test('RF-COB-01 · el Gestor usa la sugerencia y corrige un exceso antes de prop
     await expect(page.getByText('En espera del Director · $650.00')).toBeVisible()
   })
   expect(envios).toEqual([
-    { renglones: [{ tarifa_id: 11, cantidad: 1 }, { tarifa_id: 12, cantidad: 4 }] },
-    { renglones: [{ tarifa_id: 11, cantidad: 1 }, { tarifa_id: 12, cantidad: 3 }] },
+    { renglones: [{ tarifa_id: 11, importe: '500.00' }, { tarifa_id: 12, cantidad: 4 }] },
+    { renglones: [{ tarifa_id: 11, importe: '500.00' }, { tarifa_id: 12, cantidad: 3 }] },
   ])
   await expect(page.getByRole('button', { name: 'Autorizar' })).toHaveCount(0)
 })
@@ -133,34 +134,34 @@ test('#490 · el Director ve qué no cuadra y el trazo, pero puede autorizar igu
   expect(envios).toEqual([{ decision: 'autoriza' }])
 })
 
-test('KAT-23: las cantidades empiezan vacias, muestran subtotales y piden confirmar un monto alto', async ({ page }) => {
+test('KAT-23: los importes empiezan vacíos, muestran subtotales y piden confirmar un monto alto', async ({ page }) => {
   const envios = await simular(page, 'GES', ['cobro:proponer:todos'], {
     listo: true, tarifas, avisos: [], propuesta: { ...propuesta, estado: 'cancelada', observaciones: 'Ajustar la cantidad de planos' },
   })
   await page.goto(`/personal/bandeja/${FOLIO}`)
   await expect(page.getByText(/Motivo de la devoluci.n: Ajustar la cantidad de planos/)).toBeVisible()
-  const cantidad = page.getByRole('spinbutton', { name: 'Cantidad Plano catastral' })
+  const cantidad = page.getByRole('textbox', { name: 'Importe (MXN) Plano catastral' })
   await expect(cantidad).toHaveValue('')
-  await cantidad.press('1')
-  await expect(cantidad).toHaveValue('1')
-  const renglon = cantidad.locator('../..')
+  await cantidad.pressSequentially('500')
+  await expect(cantidad).toHaveValue('500')
+  const renglon = cantidad.locator('..')
   await expect(renglon.getByText('$500.00', { exact: true })).toBeVisible()
   const total = page.getByText('Total estimado', { exact: true }).locator('..')
   await expect(total).toContainText('$500.00')
   await cantidad.fill('')
   await expect(total).toContainText('$0.00')
-  await cantidad.fill('20')
+  await cantidad.fill('10,000')
   await expect(total).toContainText('$10,000.00')
   await page.getByRole('button', { name: 'Proponer cobros' }).click()
   const dialogo = page.getByRole('dialog', { name: 'Confirmar total de cobros' })
   await expect(dialogo).toContainText('$10,000.00')
   expect(envios).toEqual([])
   await dialogo.getByRole('button', { name: 'Volver a revisar' }).click()
-  await expect(cantidad).toHaveValue('20')
+  await expect(cantidad).toHaveValue('10,000')
   await page.getByRole('button', { name: 'Proponer cobros' }).click()
   await dialogo.getByRole('button', { name: 'Confirmar y proponer' }).click()
   await expect(page.getByText('En espera del Director', { exact: false })).toBeVisible()
-  expect(envios).toEqual([{ renglones: [{ tarifa_id: 11, cantidad: 20 }] }])
+  expect(envios).toEqual([{ renglones: [{ tarifa_id: 11, importe: '10000.00' }] }])
 })
 
 test('RF-COB-01 · un alta ciudadana a la que el Gestor pidió el documento de exento sí lleva cobros', async ({ page }) => {
@@ -177,18 +178,39 @@ test('RF-COB-01 · un alta ciudadana a la que el Gestor pidió el documento de e
 test('#1042 · una cantidad con decimales o negativa dice por qué y no deja proponer', async ({ page }) => {
   await simular(page, 'GES', ['cobro:proponer:todos'], { listo: true, tarifas, avisos: [], propuesta: null })
   await page.goto(`/personal/bandeja/${FOLIO}`)
-  const cantidad = page.getByRole('spinbutton', { name: 'Cantidad Plano catastral' })
+  const cantidad = page.getByRole('spinbutton', { name: 'Cantidad de bloques Plano: cada 100 m² adicionales' })
   const proponer = page.getByRole('button', { name: 'Proponer cobros' })
-  await expect(page.getByText('Escribe la cantidad de al menos un concepto.')).toBeVisible()
+  await expect(page.getByText('Escribe el importe (o la cantidad) de al menos un concepto.')).toBeVisible()
   await expect(proponer).toBeDisabled()
   await cantidad.fill('1.5')
   await expect(page.getByText('Escribe un número entero, sin decimales.')).toBeVisible()
   await expect(cantidad).toHaveAttribute('aria-invalid', 'true')
-  await expect(page.getByText('Corrige las cantidades marcadas.')).toBeVisible()
+  await expect(page.getByText('Corrige lo marcado en rojo.')).toBeVisible()
   await expect(proponer).toBeDisabled()
   await cantidad.fill('-2')
   await expect(page.getByText('La cantidad no puede ser negativa.')).toBeVisible()
   await cantidad.fill('2')
-  await expect(page.getByText(/sin decimales|negativa|Corrige las cantidades/)).toHaveCount(0)
+  await expect(page.getByText(/sin decimales|negativa|Corrige lo marcado/)).toHaveCount(0)
   await expect(proponer).toBeEnabled()
+})
+
+// #1119: el Gestor escribe cuánto se cobra; «Sugerir precio» lo llena con la tarifa y lo puede cambiar.
+test('#1119 · el Gestor escribe el importe o usa «Sugerir precio»', async ({ page }) => {
+  const envios = await simular(page, 'GES', ['cobro:proponer:todos'], { listo: true, tarifas, avisos: [], propuesta: null })
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  const importe = page.getByRole('textbox', { name: 'Importe (MXN) Plano catastral' })
+  await expect(page.getByText('Tarifa de referencia: $500.00')).toBeVisible()
+  await expect(page.getByText('$50.00 por bloque')).toBeVisible()
+  await importe.fill('10.555')
+  await expect(page.getByText('Escribe el importe en pesos, con hasta dos decimales.')).toBeVisible()
+  await expect(importe).toHaveAttribute('aria-invalid', 'true')
+  await expect(page.getByRole('button', { name: 'Proponer cobros' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Sugerir precio' }).click()
+  await expect(importe).toHaveValue('500.00')
+  await importe.fill('735.5')
+  const total = page.getByText('Total estimado', { exact: true }).locator('..')
+  await expect(total).toContainText('$735.50')
+  await page.getByRole('button', { name: 'Proponer cobros' }).click()
+  await expect(page.getByText('En espera del Director', { exact: false })).toBeVisible()
+  expect(envios).toEqual([{ renglones: [{ tarifa_id: 11, importe: '735.50' }] }])
 })
