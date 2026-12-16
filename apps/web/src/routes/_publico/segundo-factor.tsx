@@ -134,8 +134,9 @@ function SegundoFactor() {
     await queryClient.invalidateQueries({ queryKey: consultaSesion().queryKey })
     const { data: sesionActual } = await queryClient.fetchQuery(consultaSesion())
     const destino = destinoConSesion(sesionActual, volver)
-    if (destino.tipo === 'segundo-factor') return navegar({ to: '/segundo-factor', search: { volver: destino.volver } })
-    return navegar({ href: destino.href })
+    // #1132: el ingreso ocupa el lugar de la página que lo pidió; así «Regresar» vuelve a la de antes y no a este formulario.
+    if (destino.tipo === 'segundo-factor') return navegar({ to: '/segundo-factor', search: { volver: destino.volver }, replace: true })
+    return navegar({ href: destino.href, replace: true })
   }
 
   async function configurar() {
