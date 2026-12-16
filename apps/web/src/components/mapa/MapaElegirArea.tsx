@@ -1,11 +1,11 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 
 import maplibregl, { type StyleSpecification, type VectorSourceSpecification } from 'maplibre-gl'
-import { useEffect, useRef } from 'react'
+import { type ReactNode, useEffect, useRef } from 'react'
 
-import { plegarCreditos } from '@/components/mapa/creditos'
 import { ESTILO, LIMITES, pintarCartografia, verFondo } from '@/components/mapa/estilo'
 import { colorDeToken, useTemaOscuro } from '@/lib/tema'
+import { cn } from '@/lib/utils'
 
 export type CapaArea = 'colonias' | 'regiones'
 
@@ -34,11 +34,16 @@ export function MapaElegirArea({
   elegido,
   onElegir,
   etiqueta,
+  className,
+  children,
 }: {
   capa: CapaArea
   elegido?: number
   onElegir: (id: number) => void
   etiqueta: string
+  className?: string
+  /** Lo que va encima del mapa, arriba a la izquierda (como en el editor). */
+  children?: ReactNode
 }) {
   const oscuro = useTemaOscuro()
   const nodo = useRef<HTMLDivElement>(null)
@@ -94,11 +99,10 @@ export function MapaElegirArea({
       minZoom: 10,
       bounds: LIMITES.maxBounds,
       fitBoundsOptions: { padding: 16 },
-      attributionControl: { compact: true },
+      attributionControl: false,
     })
     mapa.current = m
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
-    plegarCreditos(m)
     m.on('load', () => {
       verFondo(m, 'plano')
       pintarCartografia(m, 'plano')
@@ -151,11 +155,27 @@ export function MapaElegirArea({
   }, [elegido, capa])
 
   return (
-    <div className="relative h-[28rem] overflow-hidden rounded-md border border-border lg:h-[calc(100dvh-14rem)] lg:min-h-[32rem]">
-      {/* MapLibre pone `position: relative` a su contenedor; por eso va dentro de la capa absoluta. */}
-      <div className="absolute inset-0">
-        <div ref={nodo} className="size-full" role="img" aria-label={etiqueta} />
+    <section className={cn('flex h-[28rem] flex-col overflow-hidden rounded-md border border-border bg-card', className)}>
+      <div className="relative min-h-0 flex-1">
+        {/* MapLibre pone `position: relative` a su contenedor; por eso va dentro de la capa absoluta. */}
+        <div className="absolute inset-0">
+          <div ref={nodo} className="size-full" role="img" aria-label={etiqueta} />
+        </div>
+        {children && <div className="pointer-events-none absolute top-3 left-3 z-10 max-w-[calc(100%-5rem)]">{children}</div>}
       </div>
-    </div>
+      {/* Como en el editor: la simbología y la fuente en una barra, sin los créditos de MapLibre encima del mapa. */}
+      <div className="flex flex-wrap items-center justify-center gap-x-4 border-t border-border bg-background">
+        {/* En este mapa solo se ve lo que se elige, con su propio trazo: la simbología general no aplica. */}
+        <ul aria-label="Simbología del mapa" className="flex flex-wrap items-center gap-x-3 px-2 py-1.5 text-xs [&>li]:flex [&>li]:items-center [&>li]:gap-1">
+          <li>
+            <span aria-hidden className="inline-block h-3 w-4 border border-primary bg-primary/10" /> {capa === 'colonias' ? 'Colonia' : 'Región'}
+          </li>
+          <li>
+            <span aria-hidden className="inline-block h-3 w-4 border-2 border-primary bg-primary/40" /> Elegida
+          </li>
+        </ul>
+        <p className="px-2 py-1 text-xs text-muted-foreground">Fuente: INEGI, Marco Geoestadístico 2025 · © OpenStreetMap · Colonias: INE e INEGI</p>
+      </div>
+    </section>
   )
 }

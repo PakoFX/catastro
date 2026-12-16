@@ -1,10 +1,16 @@
-import { Outlet, createFileRoute, useMatch } from '@tanstack/react-router'
+import { Outlet, createFileRoute, useMatches } from '@tanstack/react-router'
 
 import { PaginaError } from '@/components/errores/PaginaError'
 import { ControlesAsistencia } from '@/components/marco/ControlesAsistencia'
 import { BarraPersonal } from '@/components/personal/BarraPersonal'
 import { MenuPersonal } from '@/components/personal/MenuPersonal'
 import { exigirPersonal } from '@/lib/sesion-guardia'
+
+/**
+ * Pantallas aparte: sin la barra ni el menú, el mapa ocupa toda la ventana. El editor de una orden y las propuestas que
+ * se hacen sobre el mapa (RF-VAL-01).
+ */
+const PANTALLA_COMPLETA = new Set<string>(['/personal/ordenes/$id', '/personal/valores_/$tipo'])
 
 export const Route = createFileRoute('/personal')({
   beforeLoad: ({ context, location }) => exigirPersonal(context.queryClient, location.href),
@@ -15,10 +21,9 @@ export const Route = createFileRoute('/personal')({
 
 function Personal() {
   const { sesion } = Route.useRouteContext()
-  // El editor de una orden es una pantalla aparte: sin la barra ni el menú, el mapa ocupa toda la ventana.
-  const editor = useMatch({ from: '/personal/ordenes/$id', shouldThrow: false })
   // Un id inválido (404) se queda dentro del marco, con la barra y el menú (#648).
-  if (editor?.status === 'success')
+  const completa = useMatches({ select: (ms) => ms.some((m) => PANTALLA_COMPLETA.has(m.routeId) && m.status === 'success') })
+  if (completa)
     return (
       // Fija a la ventana: en escritorio la página no se desplaza; en teléfono, solo el contenido (mapa y luego el panel).
       <div className="fixed inset-0 flex flex-col bg-app-surface font-sans text-foreground dark:bg-muted/40">
