@@ -319,6 +319,8 @@ test('#490 · el rechazo del servidor se ve en el diálogo de la propuesta', asy
 })
 
 test('PAK-19 · un alta sin manzana permite proponer su perímetro y retomar el lote', async ({ page }) => {
+  // Recorre trazo, propuesta y retomar el lote: en CI rozaba los 30 s de escritorio.
+  test.slow()
   await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
   const gestor = { ...editor, permisos: [...editor.permisos, 'valor:proponer:todos'] }
   const sinManzana = {
