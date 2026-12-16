@@ -48,7 +48,7 @@ function Pago() {
       {/* El regreso y el título van al mismo margen que el pago (del primer paso al último). */}
       <div className={cn('flex flex-col items-start gap-6', MARGEN)}>
       {t?.tipo === 'predial'
-        ? <EnlaceRegreso to="/recibos">Mis recibos</EnlaceRegreso>
+        ? <EnlaceRegreso to="/recibos">Pagos del predial</EnlaceRegreso>
         : <EnlaceRegreso to="/mis-tramites/$folio" params={{ folio }}>Expediente</EnlaceRegreso>}
       <div>
         <h1 className="font-serif text-h1">Pago de tu trámite</h1>

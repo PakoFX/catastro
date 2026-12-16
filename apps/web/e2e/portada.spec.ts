@@ -125,7 +125,7 @@ test('las fichas de Inicio son tarjetas legibles en tema claro y oscuro, en una 
   const fichas = page.getByRole('region', { name: 'Trámites en línea' })
   await expect(fichas.getByRole('heading', { level: 2, name: 'Trámites en línea' })).toBeVisible()
   const arriba = await Promise.all(
-    ['Cédula catastral', 'Constancia de no adeudo', 'Pago del predial'].map(async (nombre) =>
+    ['Cédula catastral', 'Constancia de no adeudo', 'Pagos del predial'].map(async (nombre) =>
       (await fichas.getByRole('article').filter({ hasText: nombre }).boundingBox())!.y),
   )
   expect(new Set(arriba).size).toBe(1)
@@ -164,7 +164,8 @@ test('#920 · portada y pie enlazan los ocho trámites', async ({ page, isMobile
     await expect(fichas.getByRole('article').locator(selector)).toBeVisible()
     await expect(pie.locator(selector)).toBeVisible()
   }
-  await expect(fichas.getByRole('link', { name: 'Consultar recibos del predial' })).toBeVisible()
+  await expect(fichas.getByRole('link', { name: 'Consultar recibos del predial' })).toHaveCount(0)
+  await expect(fichas.getByRole('article').filter({ hasText: 'Pagos del predial' })).toHaveCount(1)
   await expect(fichas.getByRole('radio')).toHaveCount(0)
   // #1073: cada tarjeta lleva su botón para iniciar; sin sesión, la pantalla a la que lleva pide entrar.
   await expect(fichas.getByRole('link', { name: /^Iniciar trámite/ })).toHaveCount(8)
@@ -257,7 +258,7 @@ test('KAT-15 · el pie lleva a las fichas sin recargar y el tema dice si está a
 for (const [tipo, nombre, destino] of [
   ['alta', 'Registrar mi predio', '/mis-predios?accion=alta'],
   ['cambio_propietario', 'Cambiar el propietario', '/mis-predios?accion=compra'],
-  ['predial', 'Pagar mi predial', '/recibos'],
+  ['predial', 'Ir a Pagos del predial', '/recibos'],
 ] as const) {
   test(`#920 · la ficha de ${tipo} abre su flujo`, async ({ page }) => {
     await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))

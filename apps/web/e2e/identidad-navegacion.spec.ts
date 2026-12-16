@@ -55,7 +55,7 @@ async function simular(page: Page, sesion: object = ciudadano, identidad: object
   return pedidas
 }
 
-for (const [ruta, nombre] of [['/mis-predios', 'Mis predios'], ['/mis-tramites', 'Mis trámites'], ['/recibos', 'Mis recibos']]) {
+for (const [ruta, nombre] of [['/mis-predios', 'Mis predios'], ['/mis-tramites', 'Mis trámites'], ['/recibos', 'Pagos del predial']]) {
   test(`RF-CTA-16 · sin validar, «${nombre}» pide validar la identidad y lleva a «Mi identidad»`, async ({ page }) => {
     // #958: sin entregar la INE ni siquiera se llega aquí; en revisión, la pantalla pide esperar la validación.
     await simular(page)

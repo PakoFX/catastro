@@ -61,7 +61,7 @@ test('Una cuenta sin predios puede identificar cómo agregar uno', async ({ page
   await simularApi(page)
   await page.route('**/api/v1/predios/mios', (r) => r.fulfill({ json: [] }))
   await page.goto('/mis-predios')
-  await expect(page.getByRole('link', { name: 'Mis recibos', exact: true })).toHaveAttribute('href', '/recibos')
+  await expect(page.getByRole('link', { name: 'Pagos del predial', exact: true })).toHaveAttribute('href', '/recibos')
   await expect(panel(page).getByText(/Abre «Agregar predios» sobre el mapa/)).toBeVisible()
   await page.getByText('Agregar predios', { exact: true }).click()
   await expect(page.getByText(/Si ya está a tu nombre en el padrón/)).toBeVisible()

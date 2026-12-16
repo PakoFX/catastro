@@ -91,7 +91,7 @@ export function TramitesDelPredio({
           <ul className={filas}>
             <FilaTramite tipo="recibos">
               <Button asChild variant={elegido === 'recibos' ? 'default' : 'outline'} className={boton}>
-                <Link to="/recibos" search={{ predio }}>Recibos del predial</Link>
+                <Link to="/recibos" search={{ predio }}>Pagos del predial</Link>
               </Button>
             </FilaTramite>
           </ul>

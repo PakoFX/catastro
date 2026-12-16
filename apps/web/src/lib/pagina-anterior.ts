@@ -40,7 +40,7 @@ const PAGINAS: [RegExp, string][] = [
   [/^\/mis-tramites\/[^/]+/, 'Volver al trámite'],
   [/^\/mis-consultas/, 'Volver a Mis consultas'],
   [/^\/servicios\//, 'Volver a la información del trámite'],
-  [/^\/recibos\/?$/, 'Volver a Recibos del predial'],
+  [/^\/recibos\/?$/, 'Volver a Pagos del predial'],
   [/^\/ayuda\/?$/, 'Volver a Preguntas frecuentes'],
 ]
 
