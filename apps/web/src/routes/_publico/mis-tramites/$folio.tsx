@@ -22,7 +22,7 @@ import { getTarifasVigentesQueryOptions } from '@/lib/api/endpoints/administraci
 import { getRecibosTramiteQueryOptions } from '@/lib/api/endpoints/pagos/pagos'
 import { getCasoTramiteQueryOptions, getDetalleQueryKey, getDetalleQueryOptions, getMisTramitesQueryKey } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
-import { marcarAvisoLeido } from '@/lib/avisos-leidos'
+import { marcaVisita, marcarAvisoLeido } from '@/lib/avisos-leidos'
 import { PERMISOS_MIS_TRAMITES, tieneAlgunPermiso } from '@/lib/roles'
 import { exigirSesion } from '@/lib/sesion-guardia'
 import { expedienteCompleto } from '@/lib/tramites'
@@ -86,6 +86,12 @@ function MiTramite() {
   useEffect(() => {
     if (estadoActual) marcarAvisoLeido(folio, estadoActual)
   }, [folio, estadoActual])
+  // #921: también la visita que la campana avisó.
+  const visita = caso?.visitas.find((v) => v.procede == null && v.programada)
+  const marcaDeVisita = visita ? marcaVisita(visita) : null
+  useEffect(() => {
+    if (marcaDeVisita) marcarAvisoLeido(folio, marcaDeVisita)
+  }, [folio, marcaDeVisita])
 
   const corrige = t?.estado === 'observaciones'
   // #993: al corregir, lo vencido se reemplaza aunque sea opcional (la API lo exige igual).

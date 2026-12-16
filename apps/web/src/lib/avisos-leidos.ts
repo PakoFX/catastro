@@ -12,6 +12,9 @@ const oyentes = new Set<() => void>()
 
 export const llaveAviso = (folio: string, estado: string) => `${folio}:${estado}`
 
+/** La visita va en lugar del estado: si la cambian de fecha, es un aviso nuevo. */
+export const marcaVisita = (v: { id: number; programada?: string | null }) => `visita-${v.id}-${v.programada}`
+
 function leer(): string[] {
   try {
     const r = esquema.safeParse(JSON.parse(localStorage.getItem(CLAVE) ?? '[]'))
