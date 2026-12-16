@@ -519,5 +519,11 @@ public interface IRepoOrdenes
     Task AplicarZona(TramiteId tramite, PredioId predio, TipoZona zona, string causa, CancellationToken ct = default);
 
     /// <summary>RF-MOV-05: baja sin borrar nada; cierra la propiedad vigente y deja la ficha.</summary>
+    /// <summary>
+    /// #1158: el predio de la fusión o los lotes de la subdivisión reciben su predial del año, desde el bimestre en curso.
+    /// Lo que el predio ya tenía no cambia.
+    /// </summary>
+    Task GenerarPredial(TramiteId tramite, CancellationToken ct = default);
+
     Task DarDeBajaPredio(TramiteId tramite, PredioId predio, string causa, CancellationToken ct = default);
 }
