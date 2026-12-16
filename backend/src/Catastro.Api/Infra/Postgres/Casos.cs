@@ -168,15 +168,34 @@ public sealed partial class PgTx : IRepoDevolucion
             .Select(f => new AvisoCaso(f.Folio, EnumBd.Parse<TipoTramite>(f.Tipo), f.Recibido, f.Por, f.Lleva, f.Motivo, Utc(f.CreadoEn), f.DocumentosCorregidos, f.Nuevo, f.SoltarRechazado, f.Urgente, f.Leido, f.Evento))];
 
     /// <summary>#1051: quien abre el trámite da por leídos sus avisos hasta ahora. <c>false</c> si el folio no existe o no lo ve.</summary>
-    public async Task<bool> MarcarAvisoLeido(string folio, CancellationToken ct = default) =>
-        await Conexion.ExecuteAsync(Cmd(
+    /// <summary>
+    /// #1051, #1117: da por leídos (o, con <paramref name="leido"/> en falso, por no leídos) los avisos de los trámites que
+    /// la persona ve. Leído guarda la hora y el estado del trámite; no leído pone la hora en -infinity, así ningún aviso
+    /// cuenta como leído. Devuelve cuántos trámites marcó (RLS: los que no ve no cuentan).
+    /// </summary>
+    public Task<int> MarcarAvisos(IReadOnlyList<string> folios, bool leido, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
             """
-            INSERT INTO tramites.aviso_leido (usuario_id, tramite_id)
-            SELECT seguridad.usuario_actual(), tramite_id FROM tramites.tramite WHERE folio = @folio
-            ON CONFLICT (usuario_id, tramite_id) DO UPDATE SET leido_en = now()
+            INSERT INTO tramites.aviso_leido (usuario_id, tramite_id, leido_en, estado)
+            SELECT seguridad.usuario_actual(), tramite_id,
+                   CASE WHEN @leido THEN now() ELSE '-infinity'::timestamptz END, CASE WHEN @leido THEN estado END
+              FROM tramites.tramite WHERE folio = ANY(@folios)
+            ON CONFLICT (usuario_id, tramite_id) DO UPDATE SET leido_en = EXCLUDED.leido_en, estado = EXCLUDED.estado
             """,
-            new { folio },
-            ct)) == 1;
+            new { folios = folios.ToArray(), leido },
+            ct));
+
+    /// <summary>#1117: en qué estado leyó cada trámite quien consulta (la campana del ciudadano), del más reciente al más viejo.</summary>
+    public async Task<IReadOnlyList<AvisoLeido>> AvisosLeidos(CancellationToken ct = default) =>
+        [.. await Conexion.QueryAsync<AvisoLeido>(Cmd(
+            """
+            SELECT t.folio, l.estado::text AS estado
+              FROM tramites.aviso_leido l JOIN tramites.tramite t USING (tramite_id)
+             WHERE l.usuario_id = seguridad.usuario_actual() AND l.estado IS NOT NULL
+             ORDER BY l.leido_en DESC LIMIT 200
+            """,
+            null,
+            ct))];
 
     private sealed record FilaCasoPorAutorizar(string Folio, string Tipo, string? Gestor, DateTime LlegoEn, bool Leido);
 
