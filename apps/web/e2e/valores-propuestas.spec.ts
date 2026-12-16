@@ -66,6 +66,139 @@ test('RF-VAL-01 · en el mapa se propone el valor de suelo de la colonia elegida
   await expect(page).toHaveURL(/\/personal\/valores$/)
   await expect(page.getByText('Propuesta enviada: cambia 42 predios')).toBeVisible()
   expect(enviado).toMatchObject({ tipo: 'suelo', objetivo: 121, valor_m2: '850', desde: '2027-01-01', motivo: 'Actualización anual' })
+  expect(enviado).not.toHaveProperty('tramo')
+})
+
+function varint(n: number): number[] {
+  const out: number[] = []
+  let v = n >>> 0
+  while (v >= 0x80) {
+    out.push((v & 0x7f) | 0x80)
+    v >>>= 7
+  }
+  out.push(v)
+  return out
+}
+
+const zigzag = (n: number) => ((n << 1) ^ (n >> 31)) >>> 0
+const campoBytes = (campo: number, bytes: number[]) => [...varint((campo << 3) | 2), ...varint(bytes.length), ...bytes]
+const campoVarint = (campo: number, valor: number) => [...varint(campo << 3), ...varint(valor)]
+const utf8 = (texto: string) => Array.from(new TextEncoder().encode(texto))
+
+function valorDouble(n: number): number[] {
+  const buf = new ArrayBuffer(8)
+  new DataView(buf).setFloat64(0, n, true)
+  return [0x19, ...new Uint8Array(buf)]
+}
+
+/** Tesela MVT v2 mínima de la capa `valores_calle` con una malla horizontal para que cualquier clic a zoom >= 14 toque el tramo. */
+function teselaValoresCalle(tramo: {
+  tramoId: number
+  calleId: number
+  coloniaId: number
+  nombre: string
+  colonia: string
+  valorM2: number
+}): Buffer {
+  const geom: number[] = []
+  let cx = 0
+  let cy = 0
+  for (let y = 64; y < 4096; y += 64) {
+    geom.push(9, zigzag(0 - cx), zigzag(y - cy))
+    cx = 0
+    cy = y
+    geom.push(10, zigzag(4096 - cx), zigzag(0))
+    cx = 4096
+  }
+  const geometria = geom.flatMap(varint)
+  const claves = ['nombre', 'colonia', 'valor_m2', 'calle_id', 'colonia_id']
+  const valores = [
+    campoBytes(1, utf8(tramo.nombre)),
+    campoBytes(1, utf8(tramo.colonia)),
+    valorDouble(tramo.valorM2),
+    campoVarint(4, tramo.calleId),
+    campoVarint(4, tramo.coloniaId),
+  ]
+  const tags = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4].flatMap(varint)
+  const feature = [
+    ...campoVarint(1, tramo.tramoId),
+    ...campoBytes(2, tags),
+    ...campoVarint(3, 2),
+    ...campoBytes(4, geometria),
+  ]
+  const layer = [
+    ...campoVarint(15, 2),
+    ...campoBytes(1, utf8('valores_calle')),
+    ...campoBytes(2, feature),
+    ...claves.flatMap((k) => campoBytes(3, utf8(k))),
+    ...valores.flatMap((v) => campoBytes(4, v)),
+    ...campoVarint(5, 4096),
+  ]
+  return Buffer.from(campoBytes(3, layer))
+}
+
+test('RF-VAL-01 · en modo «Una calle» elige una calle en el mapa y envía el tramo', async ({ page }, info) => {
+  if (info.project.name === 'telefono') test.slow()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await simular(page)
+  const tesela = teselaValoresCalle({ tramoId: 456, calleId: 77, coloniaId: 121, nombre: 'Juárez', colonia: 'Centro', valorM2: 950 })
+  await page.route('**/martin/valores_calle/**', (r) =>
+    r.fulfill({ status: 200, contentType: 'application/x-protobuf', body: tesela }),
+  )
+  let enviado: unknown
+  await page.route('**/api/v1/valores/propuestas', (r) => {
+    if (r.request().method() !== 'POST') return r.fallback()
+    enviado = r.request().postDataJSON()
+    return r.fulfill({
+      status: 201,
+      json: {
+        id: 15,
+        tipo: 'suelo',
+        descripcion: 'Suelo en la calle Juárez en la colonia Centro: $1,250.00 por m²',
+        motivo: 'Revaluación de calle Juárez',
+        desde: '2027-01-01',
+        afectados: 14,
+        estado: 'por_autorizar',
+        mia: true,
+        anulable: false,
+      },
+    })
+  })
+
+  await page.goto('/personal/valores/suelo')
+  await page.getByRole('radio', { name: 'Una calle' }).check()
+  await expect(page.getByRole('combobox', { name: 'Colonia' })).toHaveCount(0)
+  const mapa = page.getByRole('img', { name: /Mapa para elegir la calle/ })
+  await expect(mapa).toBeVisible()
+  await expect(page.getByText('Acércate para ver las calles')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Proponer' }).click()
+  await expect(page.getByText('Elige una calle en el mapa')).toBeVisible()
+
+  // Primer clic acerca el mapa a zoom >= 14; al cargarse la tesela, el siguiente clic elige el tramo.
+  await expect(async () => {
+    await mapa.click()
+    await expect(page.getByText('Calle Juárez · colonia Centro')).toBeVisible({ timeout: 1_000 })
+  }).toPass({ timeout: 15_000 })
+  await expect(page.getByText('Acércate para ver las calles')).toBeHidden()
+  await expect(page.getByText('Calle: Juárez · Centro')).toBeVisible()
+  await expect(page.getByText('Valor vigente: $950.00 por m² · 1 tramo')).toBeVisible()
+
+  await page.getByLabel('Valor por m²').fill('1250')
+  await page.getByLabel('Vale desde').fill('2027-01-01')
+  await page.getByLabel('Motivo').fill('Revaluación de calle Juárez')
+  await page.getByRole('button', { name: 'Proponer' }).click()
+
+  await expect(page).toHaveURL(/\/personal\/valores$/)
+  await expect(page.getByText('Propuesta enviada: cambia 14 predios')).toBeVisible()
+  expect(enviado).toMatchObject({
+    tipo: 'suelo',
+    objetivo: null,
+    tramo: 456,
+    valor_m2: '1250',
+    desde: '2027-01-01',
+    motivo: 'Revaluación de calle Juárez',
+  })
 })
 
 test('RF-VAL-01 · en el mapa se propone la zona de la región y el servicio de la colonia', async ({ page }) => {
@@ -170,4 +303,34 @@ test('#696 · el Director anula un valor aprobado que aún no entra en vigor', a
   await expect(fila.getByText('Anulada')).toBeVisible()
   await expect(fila.getByText('Director: Se capturó mal el valor')).toBeVisible()
   await expect(fila.getByRole('button', { name: 'Anular' })).toHaveCount(0)
+})
+
+test('RF-VAL-01 · el Director distingue en Zonas y valores una propuesta por calle de una por colonia', async ({ page }) => {
+  await page.route('**/api/v1/**', (r) => r.fulfill({ status: 404, contentType: 'application/problem+json', json: { status: 404, title: 'No existe' } }))
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: director }))
+  await page.route('**/api/v1/valores/propuestas**', (r) =>
+    r.fulfill({
+      json: [
+        {
+          id: 16,
+          tipo: 'suelo',
+          descripcion: 'Suelo en la calle Juárez en la colonia Centro: $1,250.00 por m²',
+          motivo: 'Obra de pavimentación',
+          desde: '2027-01-01',
+          afectados: 14,
+          estado: 'por_autorizar',
+          motivo_decision: null,
+          actual: '$950.00 por m²',
+          mia: false,
+          propuesta_en: '2026-12-10T10:00:00-06:00',
+          propuesta_por: 'Demo Gestor',
+          anulable: false,
+        },
+        futura,
+      ],
+    }),
+  )
+  await page.goto('/personal/valores')
+  await expect(page.getByRole('row').filter({ hasText: 'la calle Juárez en la colonia Centro' })).toBeVisible()
+  await expect(page.getByRole('row').filter({ hasText: 'Suelo en la colonia Centro: $2,500.00 por m²' })).toBeVisible()
 })

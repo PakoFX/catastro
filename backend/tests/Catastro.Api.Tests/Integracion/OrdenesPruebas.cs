@@ -3672,6 +3672,190 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal("42501", x.SqlState);
     }
 
+    /// <summary>
+    /// RF-VAL-01: una propuesta de valor de suelo por calle cambia solo los tramos de esa calle en esa colonia, cierra su
+    /// vigencia anterior, rechaza fechas iguales o anteriores al último inicio de esa calle y cuenta solo sus predios; la
+    /// propuesta por colonia completa sigue aplicando a todos sus tramos y predios.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Val_01_PropuestaDeSueloPorCalleSoloCambiaEsaCalleEnSuColonia()
+    {
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        await using var c = Dueno();
+        var marca = Guid.CreateVersion7().ToString("N")[^8..];
+        var nombreColonia1 = $"Colonia Calle {marca}";
+        var nombreColonia2 = $"Colonia Vecina {marca}";
+        var nombreCalleA = $"Juárez {marca}";
+        var nombreCalleB = $"Hidalgo {marca}";
+
+        Task<long> CrearColonia(string nombre, int x0, int y0) => c.ExecuteScalarAsync<long>(
+            """
+            INSERT INTO cartografia.colonia (nombre, tipo_asentamiento, codigo_postal, geom)
+            VALUES (@nombre, 'colonia', '96400', ST_Multi(ST_Transform(ST_MakeEnvelope(@x0, @y0, @x0 + 20, @y0 + 20, 32615), 4326)))
+            RETURNING colonia_id
+            """,
+            new { nombre, x0, y0 });
+
+        Task<long> CrearCalle(string nombre) => c.ExecuteScalarAsync<long>(
+            "INSERT INTO cartografia.calle (codigo_calle, tipo_vialidad, nombre) VALUES (@codigo, 'calle', @nombre) RETURNING calle_id",
+            new { codigo = Guid.CreateVersion7().ToString("N"), nombre });
+
+        async Task<long> CrearTramo(long calleId, long coloniaId, decimal valorInicial, int x0, int y0)
+        {
+            var tramoId = await c.ExecuteScalarAsync<long>(
+                """
+                INSERT INTO cartografia.tramo_calle (calle_id, colonia_id, geom)
+                VALUES (@calleId, @coloniaId, ST_Transform(ST_SetSRID(ST_MakeLine(ST_MakePoint(@x0, @y0), ST_MakePoint(@x0 + 10, @y0)), 32615), 4326))
+                RETURNING tramo_id
+                """,
+                new { calleId, coloniaId, x0, y0 });
+            await c.ExecuteAsync(
+                "INSERT INTO cartografia.valor_suelo (tramo_id, valor_m2, vigencia, autorizado) VALUES (@tramoId, @valorInicial, daterange('2026-01-01', NULL), true)",
+                new { tramoId, valorInicial });
+            return tramoId;
+        }
+
+        async Task CrearPredioEn(long coloniaId, long tramoId)
+        {
+            var (predio, _) = await Escenario.Predio(null);
+            await Escenario.AsignarClave(predio);
+            await c.ExecuteAsync(
+                "UPDATE cartografia.predio SET colonia_id = @coloniaId, tramo_frente_id = @tramoId WHERE predio_id = @predio",
+                new { coloniaId, tramoId, predio });
+        }
+
+        var colonia1 = await CrearColonia(nombreColonia1, 1100, 1100);
+        var colonia2 = await CrearColonia(nombreColonia2, 1200, 1200);
+        var calleA = await CrearCalle(nombreCalleA);
+        var calleB = await CrearCalle(nombreCalleB);
+
+        var tramoA1 = await CrearTramo(calleA, colonia1, 100m, 1100, 1100);
+        var tramoA2 = await CrearTramo(calleA, colonia1, 120m, 1100, 1110);
+        var tramoB1 = await CrearTramo(calleB, colonia1, 150m, 1110, 1100);
+        var tramoAOtra = await CrearTramo(calleA, colonia2, 180m, 1200, 1200);
+
+        // 3 predios sobre calleA en colonia1 (2 en tramoA1 + 1 en tramoA2), 2 sobre calleB en colonia1 y 1 sobre calleA en colonia2.
+        await CrearPredioEn(colonia1, tramoA1);
+        await CrearPredioEn(colonia1, tramoA1);
+        await CrearPredioEn(colonia1, tramoA2);
+        await CrearPredioEn(colonia1, tramoB1);
+        await CrearPredioEn(colonia1, tramoB1);
+        await CrearPredioEn(colonia2, tramoAOtra);
+
+        const string Ruta = "/api/v1/valores/propuestas";
+        var hoy = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-6));
+        var desdeCalle = hoy.AddDays(2);
+        var desdeColonia = hoy.AddDays(5);
+
+        Task<decimal> Valor(long tramoId, DateOnly f) => c.ExecuteScalarAsync<decimal>(
+            "SELECT valor_m2 FROM cartografia.valor_suelo WHERE tramo_id = @tramoId AND vigencia @> @f",
+            new { tramoId, f });
+
+        Task<int> Vigencias(long tramoId) => c.ExecuteScalarAsync<int>(
+            "SELECT count(*)::int FROM cartografia.valor_suelo WHERE tramo_id = @tramoId",
+            new { tramoId });
+
+        Task<bool> VigenciaCerradaEn(long tramoId, DateOnly inicio, DateOnly fin) => c.ExecuteScalarAsync<bool>(
+            "SELECT EXISTS (SELECT 1 FROM cartografia.valor_suelo WHERE tramo_id = @tramoId AND lower(vigencia) = @inicio AND upper(vigencia) = @fin)",
+            new { tramoId, inicio, fin });
+
+        Task<bool> VigenciaAbiertaDesde(long tramoId, DateOnly inicio, decimal valor) => c.ExecuteScalarAsync<bool>(
+            "SELECT EXISTS (SELECT 1 FROM cartografia.valor_suelo WHERE tramo_id = @tramoId AND lower(vigencia) = @inicio AND upper_inf(vigencia) AND valor_m2 = @valor)",
+            new { tramoId, inicio, valor });
+
+        // Propuesta por calle: afectados cuenta solo los 3 predios de calleA en colonia1 y la descripción indica calle y colonia.
+        var (creadaCalle, pCalle) = await Pedir(ges, "POST", Ruta, new
+        {
+            tipo = "suelo",
+            tramo = tramoA1,
+            valor_m2 = "350.00",
+            desde = desdeCalle,
+            motivo = "Revaluación por pavimentación en la calle",
+        });
+        Assert.True(creadaCalle == HttpStatusCode.Created, pCalle.ToString());
+        Assert.Equal($"Suelo en la calle {nombreCalleA} en la colonia {nombreColonia1}: $350.00 por m²", Texto(pCalle, "descripcion"));
+        Assert.Equal(3, pCalle.GetProperty("afectados").GetInt32());
+        var idCalle = pCalle.GetProperty("id").GetInt64();
+
+        // Al aprobar: cambian tramoA1 y tramoA2 (misma calle y colonia); tramoB1 y tramoAOtra quedan intactos.
+        var (aprobadaCalle, _) = await Pedir(dir, "POST", $"{Ruta}/{idCalle}/decision", new { decision = "aprueba" });
+        Assert.Equal(HttpStatusCode.OK, aprobadaCalle);
+        Assert.Equal((100m, 120m, 150m, 180m), (await Valor(tramoA1, hoy), await Valor(tramoA2, hoy), await Valor(tramoB1, hoy), await Valor(tramoAOtra, hoy)));
+        Assert.Equal((350m, 350m, 150m, 180m), (await Valor(tramoA1, desdeCalle), await Valor(tramoA2, desdeCalle), await Valor(tramoB1, desdeCalle), await Valor(tramoAOtra, desdeCalle)));
+
+        // Se cerró la vigencia anterior solo de los tramos de esa calle en esa colonia.
+        var inicioOriginal = new DateOnly(2026, 1, 1);
+        Assert.Equal((2, 2, 1, 1), (await Vigencias(tramoA1), await Vigencias(tramoA2), await Vigencias(tramoB1), await Vigencias(tramoAOtra)));
+        Assert.True(await VigenciaCerradaEn(tramoA1, inicioOriginal, desdeCalle));
+        Assert.True(await VigenciaCerradaEn(tramoA2, inicioOriginal, desdeCalle));
+        Assert.True(await VigenciaAbiertaDesde(tramoA1, desdeCalle, 350m));
+        Assert.True(await VigenciaAbiertaDesde(tramoA2, desdeCalle, 350m));
+        Assert.True(await VigenciaAbiertaDesde(tramoB1, inicioOriginal, 150m));
+        Assert.True(await VigenciaAbiertaDesde(tramoAOtra, inicioOriginal, 180m));
+
+        // Fecha igual o anterior al último inicio de esa calle se rechaza (en cualquiera de sus tramos en la colonia).
+        var (igual, errIgual) = await Pedir(ges, "POST", Ruta, new
+        {
+            tipo = "suelo",
+            tramo = tramoA1,
+            valor_m2 = "360.00",
+            desde = desdeCalle,
+            motivo = "Misma fecha que el último inicio",
+        });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, igual);
+        Assert.Contains($"{desdeCalle:dd/MM/yyyy}", errIgual.GetProperty("campos").GetProperty("desde").GetString(), StringComparison.Ordinal);
+
+        var (anterior, errAnterior) = await Pedir(ges, "POST", Ruta, new
+        {
+            tipo = "suelo",
+            tramo = tramoA2,
+            valor_m2 = "360.00",
+            desde = hoy.AddDays(1),
+            motivo = "Fecha anterior al último inicio",
+        });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, anterior);
+        Assert.Contains($"{desdeCalle:dd/MM/yyyy}", errAnterior.GetProperty("campos").GetProperty("desde").GetString(), StringComparison.Ordinal);
+
+        // La misma calle en otra colonia no se bloquea por el inicio en colonia1 y cuenta solo su predio.
+        var (otraColonia, pOtra) = await Pedir(ges, "POST", Ruta, new
+        {
+            tipo = "suelo",
+            tramo = tramoAOtra,
+            valor_m2 = "220.00",
+            desde = hoy.AddDays(1),
+            motivo = "Ajuste independiente en colonia vecina",
+        });
+        Assert.True(otraColonia == HttpStatusCode.Created, pOtra.ToString());
+        Assert.Equal(1, pOtra.GetProperty("afectados").GetInt32());
+
+        // Propuesta por colonia completa sigue igual: cuenta los 5 predios de colonia1 y aplica a todos sus tramos.
+        var (creadaColonia, pColonia) = await Pedir(ges, "POST", Ruta, new
+        {
+            tipo = "suelo",
+            objetivo = colonia1,
+            valor_m2 = "500.00",
+            desde = desdeColonia,
+            motivo = "Actualización anual de toda la colonia",
+        });
+        Assert.True(creadaColonia == HttpStatusCode.Created, pColonia.ToString());
+        Assert.Equal($"Suelo en la colonia {nombreColonia1}: $500.00 por m²", Texto(pColonia, "descripcion"));
+        Assert.Equal(5, pColonia.GetProperty("afectados").GetInt32());
+        var idColonia = pColonia.GetProperty("id").GetInt64();
+
+        var (aprobadaColonia, _) = await Pedir(dir, "POST", $"{Ruta}/{idColonia}/decision", new { decision = "aprueba" });
+        Assert.Equal(HttpStatusCode.OK, aprobadaColonia);
+        Assert.Equal((350m, 350m, 150m), (await Valor(tramoA1, desdeCalle), await Valor(tramoA2, desdeCalle), await Valor(tramoB1, desdeCalle)));
+        Assert.Equal((500m, 500m, 500m, 180m), (await Valor(tramoA1, desdeColonia), await Valor(tramoA2, desdeColonia), await Valor(tramoB1, desdeColonia), await Valor(tramoAOtra, desdeColonia)));
+        Assert.True(await VigenciaCerradaEn(tramoA1, desdeCalle, desdeColonia));
+        Assert.True(await VigenciaCerradaEn(tramoA2, desdeCalle, desdeColonia));
+        Assert.True(await VigenciaCerradaEn(tramoB1, inicioOriginal, desdeColonia));
+        Assert.True(await VigenciaAbiertaDesde(tramoA1, desdeColonia, 500m));
+        Assert.True(await VigenciaAbiertaDesde(tramoA2, desdeColonia, 500m));
+        Assert.True(await VigenciaAbiertaDesde(tramoB1, desdeColonia, 500m));
+        Assert.True(await VigenciaAbiertaDesde(tramoAOtra, inicioOriginal, 180m));
+    }
+
     /// <summary>RF-TRA-11: lo capturado se aplica al predio solo cuando el Director firma.</summary>
     [Fact]
     public async Task Rf_Tra_11_CapturaDeLaCedula()

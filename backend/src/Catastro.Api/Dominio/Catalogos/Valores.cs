@@ -25,7 +25,7 @@ public sealed record CatalogoValores(
 
 /// <param name="Tipo"><c>suelo</c>, <c>construccion</c>, <c>zona</c>, <c>servicio</c> o <c>manzana</c>.</param>
 /// <param name="Objetivo">Id de la colonia (suelo y servicio), de la tipología (construcción) o de la región (zona y manzana).
-/// En una manzana es opcional: sin él, la región se deduce del polígono (#696).</param>
+/// En una manzana es opcional: sin él, la región se deduce del polígono (#696). En suelo por calle es opcional: se deduce de <paramref name="Tramo"/>.</param>
 /// <param name="ValorM2">Valor por m² (suelo y construcción).</param>
 /// <param name="TipoZona"><c>urbana</c>, <c>suburbana</c> o <c>rural</c> (zona).</param>
 /// <param name="Servicio">Servicio de la colonia (servicio).</param>
@@ -33,6 +33,7 @@ public sealed record CatalogoValores(
 /// <param name="Numero">Número de la manzana, de 1 a 999.</param>
 /// <param name="Poligono">Vértices <c>[longitud, latitud]</c> de la manzana.</param>
 /// <param name="Desde">Desde cuándo vale; hoy o después.</param>
+/// <param name="Tramo">Solo suelo: id de un tramo de calle para proponer el valor únicamente para esa calle dentro de su colonia.</param>
 public sealed record SolicitudValor(
     string Tipo,
     long? Objetivo,
@@ -43,7 +44,8 @@ public sealed record SolicitudValor(
     int? Numero,
     double[][]? Poligono,
     DateOnly Desde,
-    string Motivo);
+    string Motivo,
+    long? Tramo = null);
 
 /// <param name="Afectados">Predios que cambian si se aprueba.</param>
 /// <param name="Estado"><c>por_autorizar</c>, <c>aprobada</c>, <c>devuelta</c>, <c>rechazada</c> o <c>anulada</c>.</param>
@@ -241,20 +243,43 @@ public sealed class ServicioValores(Pg pg, IReloj reloj)
         {
             throw new Validacion("desde", $"Elige una fecha a más tardar el {tope:dd/MM/yyyy}");
         }
+        if (c.Tramo is not null && c.Tipo != "suelo")
+        {
+            throw new Validacion("tramo", "Solo el valor de suelo se propone por calle");
+        }
         await using var tx = await pg.Iniciar(ctx, ct);
-        // #696: la región de una manzana nueva sale de su polígono si no se eligió.
-        var objetivo = c.Objetivo
-            ?? (c.Tipo == "manzana" && c.Poligono is { } trazo
-                ? await tx.RegionDePoligono(ServicioOrdenes.Poligono(trazo), ct) ?? throw new Validacion("poligono", "La manzana queda fuera de las regiones del municipio")
-                : throw new Validacion("objetivo", "Elige a qué se aplica"));
-        var nombre = await tx.NombreObjetivoValor(c.Tipo, objetivo, ct) ?? throw new Validacion("objetivo", "Elige a qué se aplica");
+        long objetivo;
+        long? calleId = null;
+        if (c.Tipo == "suelo" && c.Tramo is { } tramoId)
+        {
+            var tramo = await tx.TramoParaValor(tramoId, ct)
+                ?? throw new Validacion("tramo", "El tramo de calle no existe");
+            if (tramo.ColoniaId is not { } coloniaId)
+            {
+                throw new Validacion("tramo", "Ese tramo no pertenece a una colonia");
+            }
+            objetivo = coloniaId;
+            calleId = tramo.CalleId;
+        }
+        else
+        {
+            // #696: la región de una manzana nueva sale de su polígono si no se eligió.
+            objetivo = c.Objetivo
+                ?? (c.Tipo == "manzana" && c.Poligono is { } trazo
+                    ? await tx.RegionDePoligono(ServicioOrdenes.Poligono(trazo), ct) ?? throw new Validacion("poligono", "La manzana queda fuera de las regiones del municipio")
+                    : throw new Validacion("objetivo", "Elige a qué se aplica"));
+        }
+        var nombre = await tx.NombreObjetivoValor(c.Tipo, objetivo, calleId, ct)
+            ?? throw new Validacion(calleId is null ? "objetivo" : "tramo", "Elige a qué se aplica");
         JsonObject datos;
         string descripcion;
         switch (c.Tipo)
         {
             case "suelo":
                 var suelo = Valor(c.ValorM2);
-                datos = new JsonObject { ["colonia_id"] = objetivo, ["valor_m2"] = suelo.ComoDecimal };
+                datos = calleId is { } cid
+                    ? new JsonObject { ["colonia_id"] = objetivo, ["calle_id"] = cid, ["alcance"] = "calle", ["valor_m2"] = suelo.ComoDecimal }
+                    : new JsonObject { ["colonia_id"] = objetivo, ["valor_m2"] = suelo.ComoDecimal };
                 descripcion = $"Suelo en {nombre}: {Pesos(suelo)} por m²";
                 break;
             case "construccion":
@@ -286,7 +311,7 @@ public sealed class ServicioValores(Pg pg, IReloj reloj)
         // Zonas, servicios y manzanas valen desde que se aprueban: no hay con qué programarlas.
         var desde = c.Tipo is "suelo" or "construccion" ? c.Desde : reloj.Hoy();
         // #696: lo mismo que revisa decidir_propuesta al aprobar, ahora al proponer; antes daba 409 hasta aprobar.
-        if (c.Tipo is "suelo" or "construccion" && await tx.UltimoInicioValor(c.Tipo, objetivo, ct) is { } ultimo && ultimo >= desde)
+        if (c.Tipo is "suelo" or "construccion" && await tx.UltimoInicioValor(c.Tipo, objetivo, calleId, ct) is { } ultimo && ultimo >= desde)
         {
             throw new Validacion("desde", ultimo > reloj.Hoy()
                 ? $"Ya hay un valor aprobado desde el {ultimo:dd/MM/yyyy}; elige una fecha posterior o pide al Director que lo anule"
