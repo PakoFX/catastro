@@ -134,6 +134,8 @@ for (const caso of [
 test('RF-COB-01 · el Director autoriza y devolver exige motivo', async ({ page }) => {
   const envios = await simular(page, 'DIR', ['cobro:autorizar:todos'], { listo: false, tarifas, avisos: [], propuesta })
   await page.goto(`/personal/bandeja/${FOLIO}`)
+  // #1174: al Director le toca decidir los cobros, no proponerlos.
+  await expect(page.getByRole('status').filter({ hasText: 'Qué falta' })).toHaveText('Qué falta: Te toca: autorizar, devolver o rechazar los cobros propuestos.')
   await page.getByRole('button', { name: 'Devolver' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Devolver' }).click()
   await expect(page.getByRole('dialog').getByText(/al menos 5 caracteres/)).toBeVisible()
@@ -241,4 +243,6 @@ test('#1119 · el Gestor escribe el importe o usa «Sugerir precio»', async ({ 
   await page.getByRole('button', { name: 'Proponer cobros' }).click()
   await expect(page.getByText('En espera del Director', { exact: false })).toBeVisible()
   expect(envios).toEqual([{ renglones: [{ tarifa_id: 11, importe: '735.50' }] }])
+  // #1174: «Qué falta» ya no pide proponerlos: esperan al Director.
+  await expect(page.getByRole('status').filter({ hasText: 'Qué falta' })).toHaveText('Qué falta: Espera a Dirección: autoriza los cobros propuestos.')
 })
