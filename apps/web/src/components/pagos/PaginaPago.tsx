@@ -150,11 +150,12 @@ export function PaginaPago({ tramite, cargoRetorno, onPagado }: { tramite: Detal
   const elegir = (v: string) => setMetodo(v as Metodo)
 
   return (
-    // Las dos columnas son tarjetas con el mismo borde y relleno: los títulos quedan a la misma altura.
+    // En pantalla grande las dos columnas son tarjetas con el mismo borde y relleno: los títulos quedan a la misma altura.
+    // En teléfono no: el relleno angostaba el formulario y el error de la tarjeta ocupaba otro renglón (empujaba lo de abajo).
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
       <section
         ref={mostrandoEnCurso ? pagoEnCursoRef : undefined}
-        className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-5 shadow-sm"
+        className="flex min-w-0 flex-col gap-3 lg:rounded-xl lg:border lg:bg-card lg:p-5 lg:shadow-sm"
         aria-labelledby={pagada ? 'pago-confirmado' : mostrarVerificacion ? 'verificar-intento' : mostrandoEnCurso ? 'pago-en-curso' : 'como-pagar'}
       >
         {pagada ? (
