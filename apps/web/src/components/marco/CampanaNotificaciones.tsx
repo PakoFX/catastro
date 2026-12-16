@@ -5,8 +5,10 @@ import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { EncabezadoDesplegable, PanelDesplegable } from '@/components/ui/desplegable'
 
-export function CampanaNotificaciones({ descripcion, aviso, total, children }: {
+export function CampanaNotificaciones({ descripcion, aviso, total, acciones, children }: {
   descripcion: string
+  /** Botones de icono junto a «Cerrar», p. ej. marcar todas como leídas (#1117). */
+  acciones?: ReactNode
   total?: number
   aviso?: string
   children: ReactNode
@@ -24,7 +26,7 @@ export function CampanaNotificaciones({ descripcion, aviso, total, children }: {
         </Button>
       </Popover.Trigger>
       <PanelDesplegable side="bottom" className={total != null ? 'w-[42rem]' : 'w-[25rem]'}>
-        <EncabezadoDesplegable titulo="Notificaciones" descripcion={descripcion} />
+        <EncabezadoDesplegable titulo="Notificaciones" descripcion={descripcion} acciones={acciones} />
         <div className="grid gap-3 p-4 text-b1">{children}</div>
       </PanelDesplegable>
     </Popover.Root>

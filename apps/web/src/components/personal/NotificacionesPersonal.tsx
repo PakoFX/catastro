@@ -2,17 +2,17 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Popover } from 'radix-ui'
 import { useState } from 'react'
-import { Banknote, FileSignature, FileText, MessagesSquare, UserRound } from 'lucide-react'
+import { Banknote, FileSignature, FileText, MapPinned, MessagesSquare, UserRound } from 'lucide-react'
 
 import { CampanaNotificaciones } from '@/components/marco/CampanaNotificaciones'
-import { ListaAvisos, type Aviso } from '@/components/marco/ListaAvisos'
+import { ListaAvisos, MarcarTodas, foliosSinLeer, type Aviso } from '@/components/marco/ListaAvisos'
 import { Button } from '@/components/ui/button'
 import {
   getAvisosCasosQueryOptions, getCasosPorAutorizarQueryOptions, getCobrosPorAutorizarQueryOptions, getConsultasQueryOptions, getSolicitudesSoltarCasosQueryOptions,
 } from '@/lib/api/endpoints/tramites/tramites'
 import { formatoDia, formatoFecha, formatoPesos } from '@/lib/formato'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
-import { textoAviso } from '@/lib/avisos-texto'
+import { MOVIMIENTOS_CON_TRAZO, esAvisoFinal, textoAviso } from '@/lib/avisos-texto'
 
 // #1037, #1051: los avisos llegan solos, también con la pestaña en segundo plano, y al volver a ella.
 const VIVO = { refetchInterval: 15_000, refetchIntervalInBackground: true, refetchOnWindowFocus: 'always' } as const
@@ -35,7 +35,8 @@ export function NotificacionesPersonal({ permisos }: { permisos: string[] }) {
   // #923: las consultas que le toca contestar al Gestor (las suyas y las libres), arriba de todo.
   const dudas = useQuery(getConsultasQueryOptions({ abiertas: true }, { query: { enabled: puedeRevisar, ...VIVO } }))
   const porContestar = (dudas.data?.data ?? []).filter((c) => c.mia && c.espera_gestor)
-  const lista = avisos.data?.data ?? []
+  // Kat: sin los avisos de trámites que ya terminaron; solo lo que le pide hacer algo.
+  const lista = (avisos.data?.data ?? []).filter((aviso) => !esAvisoFinal(aviso))
   const pedidos = solicitudes.data?.data ?? []
   const propuestas = cobros.data?.data ?? []
   const firmas = porFirmar.data?.data ?? []
@@ -114,13 +115,13 @@ export function NotificacionesPersonal({ permisos }: { permisos: string[] }) {
     ...lista.map((aviso) => {
       const { titulo, detalle } = textoAviso(aviso)
       // El urgente se avisa cada día: cuenta como de hoy.
-      // El final del trámite (emitido, rechazado, cancelado) llega leído y no se regresa a «no leído».
-      const final = ['emitido', 'rechazado', 'cancelado'].includes(aviso.evento ?? '')
-      return { grupo: 'Trámites', fecha: aviso.urgente && !aviso.evento ? hoy : aviso.creado_en, folio: final ? undefined : aviso.folio, leido: aviso.leido,
+      // Pagado un movimiento, el aviso lleva directo al mapa para trazarlo.
+      const trazar = aviso.evento === 'pagado' && MOVIMIENTOS_CON_TRAZO.includes(aviso.tipo)
+      return { grupo: 'Trámites', fecha: aviso.urgente && !aviso.evento ? hoy : aviso.creado_en, folio: aviso.folio, leido: aviso.leido,
         clave: `${aviso.folio}-${aviso.evento ?? ''}-${aviso.documentos_corregidos ?? false}-${aviso.nuevo ?? false}-${aviso.urgente ?? false}`, enlace: (
         <Popover.Close asChild>
-          <Link to="/personal/bandeja/$folio" params={{ folio: aviso.folio }} className={enlace}>
-            <FileText aria-hidden />
+          <Link to="/personal/bandeja/$folio" params={{ folio: aviso.folio }} search={trazar ? { trazar: true } : {}} className={enlace}>
+            {trazar ? <MapPinned aria-hidden /> : <FileText aria-hidden />}
             <span className="font-semibold">
               {titulo} · {aviso.folio}
               {aviso.leido && <span className="sr-only"> (leído)</span>}
@@ -137,7 +138,8 @@ export function NotificacionesPersonal({ permisos }: { permisos: string[] }) {
 
   return (
     <CampanaNotificaciones total={total} descripcion="Abre un aviso para atenderlo en la bandeja o en Consultas."
-      aviso={total > 0 ? resumen : undefined}>
+      aviso={total > 0 ? resumen : undefined}
+      acciones={!consultas.some((c) => c.isError || c.isPending) && <MarcarTodas folios={foliosSinLeer(elementos.filter((e) => mostrar(e.grupo)))} />}>
         {consultas.length === 0 ? <p>No tienes notificaciones.</p> : consultas.some((c) => c.isError) ? (
           <div className="flex flex-col items-start gap-2">
             <p role="alert">No se pudieron consultar tus notificaciones.</p>
