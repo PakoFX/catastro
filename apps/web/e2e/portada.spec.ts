@@ -18,19 +18,24 @@ test('Con sesión, la imagen de Inicio se ajusta al contenido de bienvenida', as
   const barra = (await busqueda.boundingBox())!
   const viewport = page.viewportSize()!
   const margenLateral = viewport.width >= 1024 ? 48 : viewport.width >= 640 ? 32 : 20
-  expect(barra.y).toBeGreaterThanOrEqual(hero.y + hero.height)
+  // La búsqueda va abajito, dentro de la foto.
+  expect(barra.y).toBeGreaterThan(hero.y)
+  expect(hero.y + hero.height - (barra.y + barra.height)).toBeGreaterThanOrEqual(24)
+  expect(hero.y + hero.height - (barra.y + barra.height)).toBeLessThanOrEqual(40)
   expect(barra.x).toBe(margenLateral)
   expect(barra.width).toBe(viewport.width - margenLateral * 2)
   const tramites = (await page.getByRole('heading', { name: 'Trámites en línea' }).boundingBox())!
-  expect(tramites.y - (barra.y + barra.height)).toBeLessThanOrEqual(40)
+  expect(tramites.y - (barra.y + barra.height)).toBeLessThanOrEqual(96)
   await campo.click()
   expect(await campo.evaluate((elemento) => getComputedStyle(elemento).boxShadow)).not.toContain('oklab(')
   await expect(portada.getByRole('link', { name: 'Ir a mis predios' })).toBeVisible()
-  const borde = (await portada.boundingBox())!
   const boton = (await portada.getByRole('link', { name: 'Ir a mis predios' }).boundingBox())!
-  const margen = borde.y + borde.height - (boton.y + boton.height)
-  expect(margen).toBeGreaterThanOrEqual(52)
-  expect(margen).toBeLessThanOrEqual(84)
+  expect(barra.y - (boton.y + boton.height)).toBeGreaterThanOrEqual(24)
+
+  // Al escribir, los resultados flotan sobre lo de abajo: la foto no crece.
+  await campo.fill('cedula')
+  await expect(busqueda.getByRole('list', { name: 'Resultados' })).toBeVisible()
+  expect((await portada.boundingBox())!.height).toBe(hero.height)
 })
 
 test('Ayuda está en un botón fijo fuera del encabezado', async ({ page }) => {

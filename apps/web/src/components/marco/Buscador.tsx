@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from '@/components/ui/input'
 import { buscar } from '@/lib/buscador'
 import { FICHAS_SERVICIOS, tipoServicio } from '@/lib/fichas-servicios'
+import { cn } from '@/lib/utils'
 
 /** Algo que se puede encontrar: su título, de qué se trata y a dónde lleva. */
 interface Resultado {
@@ -86,7 +87,7 @@ export function Busqueda({ portada = false, nombre, alElegir }: { portada?: bool
   const pregunta = nombre ? `¿Qué quieres hacer hoy, ${nombre.split(' ')[0]}?` : '¿Qué quieres hacer hoy?'
   return (
     <div role="search" aria-label="Buscar en el portal" className={portada
-      ? 'w-full rounded-2xl bg-card p-2 text-card-foreground shadow-lg'
+      ? 'relative w-full rounded-2xl bg-card p-2 text-card-foreground shadow-lg'
       : 'flex min-h-0 flex-col gap-2'}>
       <div className="group relative">
         <label htmlFor={campo} className="sr-only">{portada ? pregunta : '¿Qué necesitas?'}</label>
@@ -102,7 +103,8 @@ export function Busqueda({ portada = false, nombre, alElegir }: { portada?: bool
           }}
           onChange={(e) => setConsulta(e.target.value)} />
       </div>
-      <div className="min-h-0 max-h-[40dvh] overflow-y-auto" aria-live="polite">
+      {/* En la portada los resultados flotan sobre lo de abajo: la foto no crece al escribir. */}
+      <div className={cn('min-h-0 max-h-[40dvh] overflow-y-auto', portada && 'absolute inset-x-0 top-full z-20 mt-2 rounded-2xl bg-card p-2 shadow-lg empty:hidden')} aria-live="polite">
         {!escrito ? null : hallados.length === 0 ? (
           <div className="flex flex-col gap-2 p-3">
             <p className="font-semibold">No encontramos eso.</p>
