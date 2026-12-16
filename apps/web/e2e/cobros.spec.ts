@@ -33,11 +33,11 @@ function sugerencia(superficie: string, bloques: number, importe: string, total:
   }
 }
 
-async function simular(page: Page, rol: string, permisos: string[], inicial: object) {
+async function simular(page: Page, rol: string, permisos: string[], inicial: object, tramite: object = detalle) {
   const envios: unknown[] = []
   let cobros = inicial
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: { rol, elevada: true, segundo_factor: true, tiene_efirma: false, permisos: ['tramite:ver:todos', ...permisos] } }))
-  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: detalle }))
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite }))
   await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) =>
     r.fulfill({ json: { asignado: null, mio: false, falta_aceptar: false, visitas: [], tipos_documento: [], movimientos: [] } }),
   )
@@ -58,6 +58,23 @@ async function simular(page: Page, rol: string, permisos: string[], inicial: obj
   })
   return envios
 }
+
+test('#1123 · el Gestor abre el mapa de la subdivisión con el folio del trámite', async ({ page }) => {
+  await simular(page, 'GES', ['predio:trazar:ot'], {}, {
+    ...detalle, tipo: 'subdivision', estado: 'pagado', orden: { id: 42, estado: 'abierta' },
+  })
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  const mapa = page.getByRole('link', { name: 'Trazar en el mapa' })
+  await expect(mapa).toBeInViewport()
+  await expect(mapa).toHaveAttribute('href', `/personal/ordenes/42?folio=${FOLIO}`)
+})
+
+test('#1123 · sin orden se indica cuándo se abre el mapa', async ({ page }) => {
+  await simular(page, 'GES', ['predio:trazar:ot'], {}, { ...detalle, tipo: 'subdivision', orden: null })
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await expect(page.getByText('El mapa se abre al confirmar la visita')).toBeVisible()
+  await expect(page.getByRole('link', { name: /en el mapa/ })).toHaveCount(0)
+})
 
 test('RF-COB-01 · el Gestor usa la sugerencia y corrige un exceso antes de proponer', async ({ page }) => {
   const envios = await simular(page, 'GES', ['cobro:proponer:todos'], {
@@ -120,13 +137,14 @@ test('RF-COB-01 · el Director autoriza y devolver exige motivo', async ({ page 
 
 test('#490 · el Director ve qué no cuadra y el trazo, pero puede autorizar igual', async ({ page }) => {
   const aviso = 'El lote trazado mide 1,208.33 m², 9.8 veces los 123.00 m² de la escritura. Revisa el trazo antes de autorizar.'
-  const envios = await simular(page, 'DIR', ['cobro:autorizar:todos'], {
+  const envios = await simular(page, 'DIR', ['cobro:autorizar:todos', 'movimiento:autorizar:alta'], {
     listo: false, tarifas, ot_id: 7, avisos: [{ clave: 'superficie', mensaje: aviso }], propuesta,
-  })
+  }, { ...detalle, orden: { id: 7, estado: 'por_autorizar' } })
   await page.goto(`/personal/bandeja/${FOLIO}`)
   const avisos = page.getByRole('region', { name: 'Revisa antes de decidir' })
   await expect(avisos.getByRole('listitem')).toHaveText(aviso)
-  await expect(page.getByRole('link', { name: 'Ver el trazo en el mapa' })).toHaveAttribute('href', '/personal/ordenes/7')
+  await expect(page.getByRole('link', { name: 'Revisar el trazo en el mapa' })).toHaveAttribute('href', `/personal/ordenes/7?folio=${FOLIO}`)
+  await expect(page.getByRole('link', { name: 'Ver el trazo en el mapa' })).toHaveAttribute('href', `/personal/ordenes/7?folio=${FOLIO}`)
   // Solo sugiere: Autorizar no se bloquea.
   await page.getByRole('button', { name: 'Autorizar' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Autorizar' }).click()

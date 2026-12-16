@@ -88,6 +88,21 @@ const tramite = {
   ],
 }
 
+test('#1123 · el editor regresa al trámite indicado por el folio', async ({ page }) => {
+  const folio = 'CAT-2026-000123'
+  await simularApi(page, director, orden('por_autorizar', { tramite_folio: folio }))
+  await page.goto(`/personal/ordenes/42?folio=${folio}`)
+  const regreso = page.getByRole('link', { name: 'Regresar al trámite' })
+  await expect(regreso).toBeVisible()
+  await expect(regreso).toHaveAttribute('href', `/personal/bandeja/${folio}`)
+})
+
+test('#1123 · con un folio inválido se conserva el regreso a órdenes', async ({ page }) => {
+  await simularApi(page, editor, orden('abierta'))
+  await page.goto('/personal/ordenes/42?folio=CAT-2026-123')
+  await expect(page.getByRole('link', { name: 'Órdenes de trabajo' })).toHaveAttribute('href', '/personal/ordenes')
+})
+
 test('RF-MOV-01 · el Gestor ve el terreno declarado y la referencia en el mapa', async ({ page }) => {
   await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
   await simularApi(page, editor, orden('abierta', {
@@ -395,6 +410,8 @@ test('PAK-19 · un alta sin manzana permite proponer su perímetro y retomar el 
 })
 
 test('#490 · proponer manzana en una región nueva oculta el número y envía region nueva y tipo_zona urbana', async ({ page }) => {
+  // Trazo, diálogo y envío: con varias pruebas a la vez rozaba los 30 s.
+  test.slow()
   await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
   const gestor = { ...editor, permisos: [...editor.permisos, 'valor:proponer:todos'] }
   const sinManzana = {
@@ -431,7 +448,7 @@ test('#490 · proponer manzana en una región nueva oculta el número y envía r
   const axe = await new AxeBuilder({ page }).include('[role="dialog"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
   expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([])
   await dialogo.getByRole('button', { name: 'Enviar propuesta' }).click()
-  await expect.poll(() => enviado).toMatchObject({
+  await expect.poll(() => enviado, { timeout: 15_000 }).toMatchObject({
     objetivo: 133,
     region: 'nueva',
     tipo_zona: 'urbana',
@@ -441,6 +458,8 @@ test('#490 · proponer manzana en una región nueva oculta el número y envía r
 })
 
 test('#490 · ampliar la región para cubrir la manzana envía region ampliar', async ({ page }) => {
+  // Trazo, diálogo y envío: con varias pruebas a la vez rozaba los 30 s.
+  test.slow()
   await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
   const gestor = { ...editor, permisos: [...editor.permisos, 'valor:proponer:todos'] }
   const sinManzana = {
@@ -473,7 +492,7 @@ test('#490 · ampliar la región para cubrir la manzana envía region ampliar', 
   await expect(dialogo.getByRole('radio', { name: '019 · siguiente libre' })).toBeChecked()
   await dialogo.getByLabel('Motivo').fill('La manzana rebasa el borde poniente de la región')
   await dialogo.getByRole('button', { name: 'Enviar propuesta' }).click()
-  await expect.poll(() => enviado).toMatchObject({
+  await expect.poll(() => enviado, { timeout: 15_000 }).toMatchObject({
     objetivo: 133,
     numero: 19,
     region: 'ampliar',

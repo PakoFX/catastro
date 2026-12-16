@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute, useBlocker } from '@tanstack/react-router'
 import { Fragment, useEffect, useRef, useState } from 'react'
+import { z } from 'zod'
 
 import { Chip } from '@/components/datos/Chip'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
@@ -34,6 +35,7 @@ import { etiquetaTerreno } from '@/lib/terreno'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
 
 export const Route = createFileRoute('/personal/ordenes/$id')({
+  validateSearch: z.object({ folio: z.string().regex(/^CAT-\d{4}-\d{6}$/).optional().catch(undefined) }),
   params: { parse: (p) => ({ id: idDeRuta(p.id) }), stringify: (p) => ({ id: String(p.id) }) },
   // #648: el 404 de un id inválido va en el lugar de la pantalla, dentro del marco del personal.
   notFoundComponent: () => <PaginaError codigo="404" />,
@@ -44,6 +46,7 @@ export const Route = createFileRoute('/personal/ordenes/$id')({
 
 function Orden() {
   const { id } = Route.useParams()
+  const { folio } = Route.useSearch()
   // El panel de la orden se puede ocultar para dejar todo el ancho al mapa.
   const [conPanel, setConPanel] = useState(true)
   const queryClient = useQueryClient()
@@ -127,10 +130,15 @@ function Orden() {
     await queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(getListarOrdenesQueryKey()[0]) })
   }
 
+  const regreso = folio ? (
+    <EnlaceRegreso to="/personal/bandeja/$folio" params={{ folio }} usarHistorial={false}>Regresar al trámite</EnlaceRegreso>
+  ) : (
+    <EnlaceRegreso to="/personal/ordenes">Órdenes de trabajo</EnlaceRegreso>
+  )
   if (detalle.isError && !o)
     return (
       <div className="flex flex-col gap-4">
-        <EnlaceRegreso to="/personal/ordenes">Órdenes de trabajo</EnlaceRegreso>
+        {regreso}
         <ErrorConsulta consulta={detalle} />
       </div>
     )
@@ -170,7 +178,7 @@ function Orden() {
         </DialogContent>
       </Dialog>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <EnlaceRegreso to="/personal/ordenes">Órdenes de trabajo</EnlaceRegreso>
+        {regreso}
         <span className="font-mono text-sd font-semibold">{folioOt(o.id, o.abierta_en)}</span>
         {!cambio && (
           <Button variant="ghost" size="sm" className="ml-auto max-lg:hidden" aria-expanded={conPanel} onClick={() => setConPanel((v) => !v)}>

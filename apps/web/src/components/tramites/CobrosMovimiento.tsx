@@ -160,6 +160,7 @@ export function CobrosMovimiento({ folio, propone, autoriza, onCambio }: { folio
         <Link
           to="/personal/ordenes/$id"
           params={{ id: c.ot_id }}
+          search={{ folio }}
           className="w-fit font-semibold text-primary underline underline-offset-4 focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
         >
           Ver el trazo en el mapa

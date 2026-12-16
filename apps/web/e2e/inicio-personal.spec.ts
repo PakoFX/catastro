@@ -137,9 +137,11 @@ for (const rol of ['GES', 'DIR'] as const) {
       await expect(bloque(/Devueltos por Direcci.n/)).toContainText('Adjuntar el croquis actualizado')
       await expect(bloque(/Vencen pronto/).getByRole('link', { name: 'CAT-2026-000041' })).toBeVisible()
       await bloque(/rdenes por trazar/).getByRole('link', { name: 'Abrir orden de CAT-2026-000041' }).click()
-      await expect(page).toHaveURL(/\/personal\/ordenes\/42$/)
+      await expect(page).toHaveURL('/personal/ordenes/42?folio=CAT-2026-000041')
+      await page.getByRole('link', { name: 'Regresar al trámite' }).click()
+      await expect(page).toHaveURL('/personal/bandeja/CAT-2026-000041')
     } else {
-      await expect(bloque(/Órdenes por autorizar/).getByRole('link', { name: 'Abrir orden de CAT-2026-000044' })).toHaveAttribute('href', '/personal/ordenes/44')
+      await expect(bloque(/Órdenes por autorizar/).getByRole('link', { name: 'Abrir orden de CAT-2026-000044' })).toHaveAttribute('href', '/personal/ordenes/44?folio=CAT-2026-000044')
       await expect(bloque(/Órdenes por autorizar/).getByText('Espera el plazo de oposición')).toHaveCount(1) // #702: solo el cambio de propietario
       await expect(bloque(/Documentos por firmar/).getByRole('link', { name: 'CAT-2026-000045' })).toBeVisible()
       await expect(bloque(/Casos vencidos/).getByRole('link', { name: 'CAT-2026-000043' })).toBeVisible()

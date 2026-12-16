@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { MapPinned } from 'lucide-react'
 
 import { AvanceCaso } from '@/components/tramites/AvanceCaso'
 import { CasoTramite, DatosCaso } from '@/components/tramites/CasoTramite'
@@ -20,6 +21,7 @@ import { RevisarDocumento } from '@/components/tramites/RevisarDocumento'
 import { HistorialConCaso } from '@/components/tramites/HistorialCaso'
 import { DecidirSoltarCaso } from '@/components/tramites/DecidirSoltarCaso'
 import { ReasignarCaso } from '@/components/tramites/ReasignarCaso'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   getBandejaQueryKey,
@@ -30,6 +32,7 @@ import {
 } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
 import { useMarcarLeido } from '@/lib/avisos'
+import { PERMISOS_ORDENES } from '@/lib/roles'
 import { consultaSesion } from '@/lib/sesion'
 import { AL_DIA, expedienteAprobado, observacionesPorEnviar } from '@/lib/tramites'
 import { exigirPermiso } from '@/lib/sesion-guardia'
@@ -56,6 +59,12 @@ const AYUDA_PERSONAL: Record<string, string> = {
   cancelado: 'El trámite fue cancelado.',
 }
 
+function textoMapa(estado: string) {
+  if (estado === 'abierta' || estado === 'en_trazo') return 'Trazar en el mapa'
+  if (estado === 'por_autorizar') return 'Revisar el trazo en el mapa'
+  return 'Ver el trazo en el mapa'
+}
+
 function TramiteBandeja() {
   const { folio } = Route.useParams()
   const queryClient = useQueryClient()
@@ -72,6 +81,7 @@ function TramiteBandeja() {
   const propone = permisos.includes('cobro:proponer:todos')
   const autoriza = permisos.includes('cobro:autorizar:todos')
   const reasigna = permisos.includes('caso:reasignar:todos')
+  const puedeVerOrden = PERMISOS_ORDENES.some((permiso) => permisos.includes(permiso))
   const t = detalle.data?.data
   // RF-MOV-10: el alta que abre el Gestor (bien municipal, ejido o institución). No basta con que pida el documento de
   // exento: el Gestor también puede pedirlo aparte en un alta ciudadana, y esa sí lleva cobros.
@@ -116,6 +126,17 @@ function TramiteBandeja() {
             // #685: las acciones del caso van arriba, justo debajo del estado. Ya no se quedan fijas al bajar: el panel
             // flotaba encima del expediente y del historial y tapaba lo que se estaba leyendo.
             <>
+              {puedeVerOrden && ['alta', 'fusion', 'subdivision', 'baja'].includes(t.tipo) && (
+                t.orden ? (
+                  <Button variant="outline" asChild className="self-start whitespace-normal">
+                    <Link to="/personal/ordenes/$id" params={{ id: t.orden.id }} search={{ folio }}>
+                      <MapPinned aria-hidden /> {textoMapa(t.orden.estado)}
+                    </Link>
+                  </Button>
+                ) : (
+                  <p className="flex min-h-12 items-center text-sd text-muted-foreground">El mapa se abre al confirmar la visita</p>
+                )
+              )}
               {t.tipo !== 'predial' && <AvanceCaso tramite={t} />}
               <CasoTramite tramite={t} gestor={puedeRevisar} director={puedeFirmar} onCambio={() => detalle.refetch()} />
               {porCorregir && <EnviarObservaciones folio={folio} corregir={porCorregir} onEnviado={actualizar} onConflicto={recargar} />}
