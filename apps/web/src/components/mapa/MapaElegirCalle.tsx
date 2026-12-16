@@ -76,12 +76,15 @@ function resumirCalle(m: maplibregl.Map, tramoId: number, props: z.infer<typeof 
  */
 export function MapaElegirCalle({
   elegida,
+  caja,
   onElegir,
   etiqueta,
   className,
   children,
 }: {
   elegida?: CalleElegida
+  /** [oeste, sur, este, norte]: al elegir la calle en la lista, el mapa se acerca a ella. */
+  caja?: readonly number[]
   onElegir: (calle: CalleElegida) => void
   etiqueta: string
   className?: string
@@ -216,6 +219,13 @@ export function MapaElegirCalle({
     if (m.isStyleLoaded()) aplicar()
     else m.once('idle', aplicar)
   }, [elegida])
+
+  useEffect(() => {
+    const m = mapa.current
+    if (!m || caja?.length !== 4) return
+    const [oeste, sur, este, norte] = caja as [number, number, number, number]
+    m.fitBounds([[oeste, sur], [este, norte]], { padding: 60, maxZoom: 17.5 })
+  }, [caja])
 
   return (
     <section className={cn('flex h-[28rem] flex-col overflow-hidden rounded-md border border-border bg-card', className)}>

@@ -15,6 +15,31 @@ public sealed partial class PgTx
     private async Task<IReadOnlyList<OpcionValor>> Opciones(string sql, CancellationToken ct) =>
         [.. (await Conexion.QueryAsync<FilaOpcion>(Cmd(sql, null, ct))).Select(f => new OpcionValor(f.Id, f.Nombre, f.Detalle))];
 
+    private sealed record FilaCalleBuscada(
+        long Tramo, long CalleId, long? ColoniaId, string Nombre, string? Colonia, string? ValorMin, string? ValorMax, int Tramos,
+        double Oeste, double Sur, double Este, double Norte);
+
+    /// <summary>RF-VAL-01: calles por nombre (sin acentos), agrupadas por colonia como las elige el mapa.</summary>
+    public async Task<IReadOnlyList<CalleBuscada>> BuscarCallesValor(string texto, CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaCalleBuscada>(Cmd(
+            """
+            SELECT min(t.tramo_id) AS tramo, t.calle_id, t.colonia_id, c.nombre, col.nombre AS colonia,
+                   min(v.valor_m2)::text AS valor_min, max(v.valor_m2)::text AS valor_max, count(DISTINCT t.tramo_id)::int AS tramos,
+                   ST_XMin(ST_Extent(t.geom)) AS oeste, ST_YMin(ST_Extent(t.geom)) AS sur,
+                   ST_XMax(ST_Extent(t.geom)) AS este, ST_YMax(ST_Extent(t.geom)) AS norte
+              FROM cartografia.tramo_calle t
+              JOIN cartografia.calle c USING (calle_id)
+              LEFT JOIN cartografia.colonia col USING (colonia_id)
+              LEFT JOIN cartografia.valor_suelo v ON v.tramo_id = t.tramo_id AND v.autorizado AND v.vigencia @> catalogo.hoy()
+             WHERE cartografia.sin_acentos(c.nombre) ILIKE cartografia.sin_acentos(@patron)
+             GROUP BY t.calle_id, t.colonia_id, c.nombre, col.nombre
+             ORDER BY c.nombre, col.nombre NULLS LAST
+             LIMIT 20
+            """,
+            new { patron = PatronPredios(texto) },
+            ct)))
+            .Select(f => new CalleBuscada(f.Tramo, f.CalleId, f.ColoniaId, f.Nombre, f.Colonia, f.ValorMin, f.ValorMax, f.Tramos, [f.Oeste, f.Sur, f.Este, f.Norte]))];
+
     public async Task<CatalogoValores> CatalogoValores(IReadOnlyList<string> servicios, CancellationToken ct = default) => new(
         await Opciones("SELECT colonia_id AS id, nombre || ' · ' || codigo_postal AS nombre, NULL::text AS detalle FROM cartografia.colonia ORDER BY nombre", ct),
         await Opciones(

@@ -15,6 +15,16 @@ namespace Catastro.Api.Dominio.Catalogos;
 
 public sealed record OpcionValor(long Id, string Nombre, string? Detalle);
 
+/// <summary>RF-VAL-01: una calle dentro de su colonia, encontrada por su nombre para proponerle valor de suelo.</summary>
+/// <param name="Tramo">Un tramo de la calle: es lo que se manda en la propuesta.</param>
+/// <param name="ValorMin">El menor valor vigente por m² de sus tramos, en texto decimal (null si ninguno tiene).</param>
+/// <param name="ValorMax">El mayor valor vigente por m² de sus tramos.</param>
+/// <param name="Tramos">Cuántos tramos tiene la calle en esa colonia.</param>
+/// <param name="Caja">[oeste, sur, este, norte] de la calle en esa colonia, para acercar el mapa.</param>
+public sealed record CalleBuscada(
+    long Tramo, long CalleId, long? ColoniaId, string Nombre, string? Colonia, string? ValorMin, string? ValorMax, int Tramos,
+    IReadOnlyList<double> Caja);
+
 /// <summary>De dónde elegir al proponer.</summary>
 /// <param name="Tipologias">Con su valor vigente por m².</param>
 /// <param name="Regiones">Con su zona actual.</param>
@@ -102,6 +112,9 @@ public sealed class ValoresModulo : IModulo
         g.MapGet("/catalogo", Catalogo).WithName("catalogo_valores")
             .WithSummary("Colonias, tipologías, regiones y servicios para proponer. Permiso `valor:proponer:todos`.")
             .ProducesProblem(401).ProducesProblem(403);
+        g.MapGet("/calles", BuscarCalles).WithName("calles_valor")
+            .WithSummary("Calles cuyo nombre contiene el texto (sin importar acentos), una por colonia; hasta 20. Permiso `valor:proponer:todos`.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
         g.MapGet("/regiones-manzana", RegionesManzana).WithName("regiones_manzana")
             .WithSummary("Regiones por distancia al punto y números de manzana disponibles. Permiso `valor:proponer:todos`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
@@ -127,6 +140,12 @@ public sealed class ValoresModulo : IModulo
     {
         s.Exigir(Proponer);
         return TypedResults.Ok(await valores.Catalogo(s.Ctx, ct));
+    }
+
+    private static async Task<Ok<IReadOnlyList<CalleBuscada>>> BuscarCalles([FromQuery(Name = "buscar")] string? buscar, Sesion s, ServicioValores valores, CancellationToken ct)
+    {
+        s.Exigir(Proponer);
+        return TypedResults.Ok(await valores.BuscarCalles(s.Ctx, buscar, ct));
     }
 
     private static async Task<Ok<IReadOnlyList<RegionManzana>>> RegionesManzana(double lon, double lat, Sesion s, ServicioManzanas manzanas, CancellationToken ct)
@@ -180,6 +199,19 @@ public sealed class ServicioValores(Pg pg, IReloj reloj)
         var c = await tx.CatalogoValores(Servicios, ct);
         await tx.Confirmar(ct);
         return c;
+    }
+
+    public async Task<IReadOnlyList<CalleBuscada>> BuscarCalles(Contexto ctx, string? buscar, CancellationToken ct)
+    {
+        var texto = (buscar ?? "").Trim();
+        if (texto.Length is < 3 or > 100)
+        {
+            throw new Validacion("buscar", "Escribe de 3 a 100 letras del nombre de la calle");
+        }
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var calles = await tx.BuscarCallesValor(texto, ct);
+        await tx.Confirmar(ct);
+        return calles;
     }
 
     public async Task<IReadOnlyList<PropuestaValor>> Listar(Contexto ctx, string? estado, CancellationToken ct)

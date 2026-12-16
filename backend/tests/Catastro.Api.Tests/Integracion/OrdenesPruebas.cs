@@ -3789,6 +3789,52 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     /// propuesta por colonia completa sigue aplicando a todos sus tramos y predios.
     /// </summary>
     [Fact]
+    public async Task Rf_Val_01_LaCalleSeBuscaPorNombreSinAcentosUnaPorColonia()
+    {
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        await using var c = Dueno();
+        var marca = Guid.CreateVersion7().ToString("N")[^8..];
+        var calle = await c.ExecuteScalarAsync<long>(
+            "INSERT INTO cartografia.calle (codigo_calle, tipo_vialidad, nombre) VALUES (@codigo, 'calle', @nombre) RETURNING calle_id",
+            new { codigo = Guid.CreateVersion7().ToString("N"), nombre = $"Ignacio Zaragoza Pérez {marca}" });
+        var colonias = new List<long>();
+        foreach (var (nombre, x) in new[] { ($"Búsqueda Norte {marca}", 340000), ($"Búsqueda Sur {marca}", 340100) })
+        {
+            var colonia = await c.ExecuteScalarAsync<long>(
+                """
+                INSERT INTO cartografia.colonia (nombre, tipo_asentamiento, codigo_postal, geom)
+                VALUES (@nombre, 'colonia', '96400', ST_Multi(ST_Transform(ST_MakeEnvelope(@x, 2000000, @x + 50, 2000050, 32615), 4326)))
+                RETURNING colonia_id
+                """, new { nombre, x });
+            colonias.Add(colonia);
+            for (var k = 0; k < 2; k++)
+            {
+                await c.ExecuteAsync(
+                    """
+                    INSERT INTO cartografia.tramo_calle (calle_id, colonia_id, geom)
+                    VALUES (@calle, @colonia, ST_Transform(ST_SetSRID(ST_MakeLine(ST_MakePoint(@x0, 2000010), ST_MakePoint(@x0 + 10, 2000010)), 32615), 4326))
+                    """, new { calle, colonia, x0 = x + k * 10 });
+            }
+        }
+
+        // Sin acentos y sin importar mayúsculas: «perez» encuentra «Pérez».
+        var (estado, calles) = await Pedir(ges, "GET", $"/api/v1/valores/calles?buscar=zaragoza%20perez%20{marca}");
+        Assert.Equal(HttpStatusCode.OK, estado);
+        var halladas = calles.EnumerateArray().ToList();
+        Assert.Equal(2, halladas.Count);
+        Assert.All(halladas, h =>
+        {
+            Assert.Equal(calle, h.GetProperty("calle_id").GetInt64());
+            Assert.Equal(2, h.GetProperty("tramos").GetInt32());
+            Assert.Equal(4, h.GetProperty("caja").GetArrayLength());
+        });
+        Assert.Equal(colonias.Order(), halladas.Select(h => h.GetProperty("colonia_id").GetInt64()).Order());
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "GET", "/api/v1/valores/calles?buscar=ab")).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(dir, "GET", $"/api/v1/valores/calles?buscar={marca}")).Estado);
+    }
+
+    [Fact]
     public async Task Rf_Val_01_PropuestaDeSueloPorCalleSoloCambiaEsaCalleEnSuColonia()
     {
         var (ges, _, _) = await Con(api, Rol.Gestor);
