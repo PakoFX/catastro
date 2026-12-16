@@ -105,7 +105,7 @@ public sealed class ServicioPredial(Pg pg, IReloj reloj)
         var actor = ctx.ExigirActor();
         await using var tx = await pg.Iniciar(ctx, ct);
         await tx.ExigirIdentidad(actor, ct); // RF-CTA-16
-        var p = await tx.PredioParaTramite(uuid, ct) ?? throw new NoEncontrado("predio");
+        var p = await tx.ExigirPredioParaTramite(uuid, ct);
         // Uno a la vez por predio: dos personas no abren la misma deuda.
         await tx.BloquearPredial(p.PredioId, ct);
         if (await tx.PredioExento(p.PredioId, ct))

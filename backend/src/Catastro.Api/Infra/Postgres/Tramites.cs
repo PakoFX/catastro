@@ -361,6 +361,10 @@ public sealed partial class PgTx : IRepoTramites
 
     private sealed record FilaPredioTramite(long PredioId, long TitularId);
 
+    public Task<string?> ImpedimentoPredio(Guid uuid, CancellationToken ct = default) =>
+        Conexion.QuerySingleOrDefaultAsync<string?>(Cmd(
+            $"SELECT {ImpedimentoDe("p")} FROM cartografia.predio p WHERE p.uuid_publico = @uuid AND p.estado <> 'baja'", new { uuid }, ct));
+
     public Task BloquearPredio(string llave, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd("SELECT pg_advisory_xact_lock(hashtext('tramite_predio'), hashtext(@llave))", new { llave }, ct));
 

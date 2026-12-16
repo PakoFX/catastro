@@ -540,6 +540,9 @@ public interface IRepoTramites
     /// <summary><c>null</c> si el predio no existe o el actor no lo ve (RLS).</summary>
     Task<PredioParaTramite?> PredioParaTramite(Guid uuid, CancellationToken ct = default);
 
+    /// <summary>#1135: por qué el predio no admite trámites (<see cref="Predios.ImpedimentosPredio"/>); <c>null</c> si los admite o no se ve.</summary>
+    Task<string?> ImpedimentoPredio(Guid uuid, CancellationToken ct = default);
+
     /// <summary>Folio de un trámite abierto del mismo tipo sobre el predio.</summary>
     Task<string?> TramiteAbierto(PredioId predio, TipoTramite tipo, CancellationToken ct = default);
 

@@ -14,6 +14,15 @@ public static class ServicioTramites
 {
     private static Conflicto CambioMientras() => new("El trámite cambió mientras tanto; vuelve a cargarlo");
 
+    /// <summary>#1135: el predio sobre el que se pide un trámite. Si aún no está a nombre de nadie, 409 con el motivo.</summary>
+    public static async Task<PredioParaTramite> ExigirPredioParaTramite(this IRepoTramites tx, Guid predio, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(tx);
+        return await tx.ImpedimentoPredio(predio, ct) is { } impedimento
+            ? throw new Conflicto(ImpedimentosPredio.Motivo(impedimento))
+            : await tx.PredioParaTramite(predio, ct) ?? throw new NoEncontrado("predio");
+    }
+
     /// <summary>
     /// RF-TRA-01/02/04: cédula o no adeudo sobre un predio que el actor ve (RLS), a nombre del titular
     /// principal, con fecha límite a 15 días hábiles.
@@ -32,7 +41,7 @@ public static class ServicioTramites
         await using var tx = await almacen.Iniciar(ctx, ct);
         // RF-CTA-16: antes que buscar el predio, que la RLS oculta a la cuenta sin validar (sería un 404 sin motivo).
         await tx.ExigirIdentidad(actor, ct);
-        var p = await tx.PredioParaTramite(predio, ct) ?? throw new NoEncontrado("predio");
+        var p = await tx.ExigirPredioParaTramite(predio, ct);
         await tx.BloquearPredio($"predio:{p.PredioId.Valor}", ct);
         if (await tx.TramiteAbierto(p.PredioId, tipo, ct) is { } folioAbierto)
         {

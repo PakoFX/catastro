@@ -161,7 +161,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 | --- | --- | --- |
 | RF-VIN-01 | Vincular por CURP o RFC del propietario, nunca solo por nombre. El ciudadano solo vincula predios a su nombre: no ve predios de otras personas por ninguna vía, y con datos ajenos recibe la misma respuesta que con un folio que no coincide; lo único ajeno que ve son los documentos de un trámite por el verificador con QR (RF-ADM-03). La persona moral sí puede: si son de otra persona, el dueño tiene que aceptarlo desde su cuenta (como en RF-MOR-03); antes no se muestra ningún dato (cambio del 13 dic 2026, #959) | M |
 | RF-VIN-02 | Pedir un dato que solo el dueño conoce (folio del último recibo predial, en mayúsculas o minúsculas). Solo con la identidad de la cuenta validada (RF-CTA-16): entonces sus predios del padrón aparecen solos, sin folio, y vincular queda para el predio a su nombre que no apareció (la persona moral, también para el de otra persona) | M |
-| RF-VIN-03 | Con varios predios, el ciudadano elige uno por trámite | M |
+| RF-VIN-03 | Con varios predios, el ciudadano elige uno por trámite. Un predio que aún no está a nombre de nadie (alta sin autorizar o sin dueño en el padrón) no admite ningún trámite: la pantalla dice el motivo y qué hacer en lugar de las opciones, y la API responde 409 con el mismo motivo. El que espera que un Gestor apruebe el vínculo (RF-VIN-05) tampoco. Con un cambio de propietario en curso no se inicia fusión, subdivisión ni baja (cambio del 16 dic 2026, #1135) | M |
 | RF-VIN-04 | Copropiedad: titular de mayor porción + «y copropietario(s)» | M |
 
 ### 5.3 Documentos y validación (DOC)
