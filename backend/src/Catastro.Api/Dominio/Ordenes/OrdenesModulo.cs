@@ -179,10 +179,10 @@ public sealed class OrdenesModulo : IModulo
         return TypedResults.Ok(DetalleOrden.De(d, v));
     }
 
-    private static async Task<Ok<DetalleOrden>> Autorizar(long id, Sesion s, Pg pg, CancellationToken ct)
+    private static async Task<Ok<DetalleOrden>> Autorizar(long id, Sesion s, Pg pg, Configuracion config, CancellationToken ct)
     {
         s.ExigirReciente(Autorizan.FirstOrDefault(s.Tiene) ?? Autorizan[0]);
-        return TypedResults.Ok(DetalleOrden.De(await ServicioOrdenes.Autorizar(pg, s.Ctx, id, ExigirPara(s), ct), null));
+        return TypedResults.Ok(DetalleOrden.De(await ServicioOrdenes.Autorizar(pg, s.Ctx, id, ExigirPara(s), config.UrlPublica, ct), null));
     }
 
     private static async Task<Ok<DetalleOrden>> Regresar(long id, Regreso r, Sesion s, Pg pg, CancellationToken ct)
