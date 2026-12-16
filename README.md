@@ -25,12 +25,12 @@
 
 **Ciudadanos, personas morales y notarías**
 
-- Registro que no consulta ni aparta nada del padrón: la cuenta se une a su persona al probar quién es, con el folio de un recibo propio, con un Gestor o al autorizarse su alta. Se entra con correo, CURP o RFC.
-- La persona moral sube sus documentos y queda limitada hasta que un Gestor la valida.
+- Registro que no consulta ni aparta nada del padrón: la cuenta nace provisional y se une a su persona cuando un Gestor valida su identidad (la INE; en persona moral, también el acta, el poder y la constancia del RFC). Se entra con correo, CURP o RFC.
+- Mientras su identidad no esté validada, la cuenta solo ve «Mi identidad»: no ve predios ni recibos ni inicia trámites.
 - Mapa con sus predios y ficha de cada uno. Un predio ajeno solo se ve con permiso del dueño.
 - Cédula catastral (formato DGCV-015) y constancia de no adeudo, que se acepta con un código del correo.
 - Alta, fusión, subdivisión, baja y cambio de propietario (compra, herencia o sentencia), con oposición del dueño.
-- Mis trámites dice siempre sobre qué predio fue cada trámite, aunque el predio ya no sea suyo o se haya dado de baja.
+- «Mis trámites» dice siempre sobre qué predio fue cada trámite, aunque el predio ya no sea suyo o se haya dado de baja.
 - Pago con tarjeta, SPEI o efectivo en tienda (Openpay en sandbox), incluido el predial por bimestre.
 - Documentos firmados con Ed25519 y QR, que cualquiera puede verificar sin iniciar sesión.
 
@@ -40,20 +40,20 @@
 | --- | --- |
 | Gestor de casos | Toma casos, revisa documentos, valida identidades, propone cobros y valores, programa visitas, traza (Terra Draw, KML o CSV) y captura cédulas |
 | Director | Autoriza, devuelve o rechaza planos, cobros, movimientos, zonas y valores; firma; resuelve controversias, discrepancias y cancelaciones; consulta estadísticas y bitácora |
-| Administrador | Usuarios, roles personalizados, catálogos, tarifas, cola de trabajos y bitácora. No toca trámites ni dinero |
+| Administrador | Usuarios, roles personalizados, catálogos, tarifas, cola de trabajos y bitácora; ve los trámites y el mapa, y asigna o reasigna casos con motivo. No solicita, firma ni autoriza trámites ni maneja dinero |
 
-Nadie autoriza lo que propuso, capturó o trazó, y todo pago lo confirma Openpay ([ADR-0007](docs/adr/0007-tres-roles-y-flujos-corregidos.md)). En alta, fusión, subdivisión y cambio de propietario se paga antes de trabajar el trámite.
+Nadie autoriza lo que propuso, capturó o trazó, y todo pago lo confirma Openpay ([ADR-0007](docs/adr/0007-tres-roles-y-flujos-corregidos.md)). En alta, fusión, subdivisión y cambio de propietario se paga antes de visitar, trazar o aplicar el movimiento.
 
 **Movimientos cartográficos**
 
 | Movimiento | Cómo se traza |
 | --- | --- |
-| Alta | El Gestor visita el predio y lo traza con lo que vio en campo: sin una visita procedente no se traza ni va al Director. La visita se puede registrar con su fecha real, aunque ya haya pasado |
-| Fusión | Predios colindantes del mismo dueño y la misma manzana (se toleran huecos de hasta 1 m de la cartografía). La unión ya viene trazada: el Gestor la revisa y la confirma |
-| Subdivisión | El Gestor corta el predio madre en los lotes del plano, sin huecos ni encimarse |
+| Alta | El Gestor visita el predio y lo traza con lo que vio en campo: sin una visita procedente no se traza ni va al Director (salvo el alta de oficio, que no lleva visita). La visita se puede registrar con su fecha real desde que se pagó el trámite, aunque ya haya pasado |
+| Fusión | Predios colindantes del mismo dueño, en la misma manzana y sin adeudo predial (se toleran huecos de hasta 1 m de la cartografía). La unión ya viene trazada: el Gestor la revisa y la confirma |
+| Subdivisión | El Gestor divide el predio madre en los lotes del plano, sin dejar huecos ni traslapes entre ellos |
 | Baja y cambio de propietario | Sin trazo: van directo al Director |
 
-Al autorizarse, el predio nuevo recibe su clave catastral y su predial del año en curso. Si el predio queda fuera de una región, el Gestor puede ampliarla o crear una nueva al proponer la manzana.
+Al autorizarse un alta, una fusión o una subdivisión, cada predio que resulta recibe su clave catastral (en la fusión conserva la del lote menor) y su predial del año desde el bimestre en curso, salvo que sea exento. Si el predio queda fuera de una región, el Gestor puede ampliarla o crear una nueva al proponer la manzana.
 
 El Director y el personal con permiso tienen además un **visor municipal** (`/personal/visor-catastral`) con todos los predios, búsqueda y ficha completa.
 
@@ -99,7 +99,7 @@ backend/
   src/Catastro.Core/   reglas puras, con pruebas unitarias
   src/Catastro.Datagen/ generador del padrón y la cartografía de prueba
   tests/               xUnit: unitarias e integración contra PostGIS
-db/migrations/         171 migraciones, solo hacia adelante
+db/migrations/         migraciones SQL, solo hacia adelante
 tests/k6/              Escenarios: humo, carga, estrés, pico y resistencia
 tests/fixtures/        Respuestas grabadas de los sandboxes
 infra/                 Compose de despliegue, Caddy, Dockerfile de la web
@@ -164,16 +164,16 @@ La base guarda los componentes y genera la clave como columna `UNIQUE`: no se pu
 - Sesión opaca en cookie `HttpOnly` + `SameSite=Strict`; bloqueo tras 5 intentos fallidos.
 - Contraseñas con Argon2id; TOTP obligatorio para todo el personal, con secreto cifrado AES-256-GCM.
 - Permisos `recurso:acción:alcance` verificados dos veces: en la API y en PostgreSQL con RLS.
-- Separación de funciones en la API y en la base: quien propone, captura o traza no autoriza, y el Administrador no toca trámites ni dinero.
+- Separación de funciones en la API y en la base: quien propone, captura o traza no autoriza, y el Administrador no solicita, firma ni autoriza trámites ni maneja dinero.
 - Bitácora de solo inserción con hash encadenado; `GET /api/v1/bitacora/verificacion` detecta cualquier fila alterada.
 - Openpay solo en sandbox; los datos de tarjeta nunca pasan por el servidor.
-- Secretos solo en `.env`, fuera del repositorio; plantilla en `.env.example`.
+- Secretos solo en variables de entorno, fuera del repositorio.
 
 ---
 
 ## Despliegue
 
-`main` se despliega solo en https://pakofx.online (ADR-0004, [`docs/despliegue.md`](docs/despliegue.md)):
+`main` se despliega automáticamente en https://pakofx.online (ADR-0004, [`docs/despliegue.md`](docs/despliegue.md)):
 
 1. GitHub Actions compila las imágenes de la API y la web y las sube a GHCR con el SHA del commit.
 2. Un runner en la VPS baja esas imágenes y corre `make desplegar`: respalda la base, aplica las migraciones y levanta todo detrás de Caddy con HTTPS. Si el respaldo falla, no despliega.
@@ -188,7 +188,7 @@ Git Flow (ADR-0003):
 
 | Rama | Sale de | Va a | Cómo se fusiona |
 | --- | --- | --- | --- |
-| `feature/RF-XXX-NN-tema`, `bugfix/tema` | `develop` | `develop` | Rebase and merge (cada commit pasa las pruebas solo) |
+| `feature/RF-XXX-NN-tema`, `bugfix/tema` | `develop` | `develop` | Rebase and merge (cada commit pasa las pruebas por sí solo) |
 | `release/X.Y.Z` | `develop` | `main` | Merge commit, etiqueta `vX.Y.Z` y back-merge a `develop` |
 | `hotfix/X.Y.Z` | `main` | `main` | Igual que un release |
 
@@ -196,7 +196,7 @@ Git Flow (ADR-0003):
 - Pruebas en verde antes de cada commit; el CI bloquea el PR si algo falla.
 - Nunca push directo a `main` ni a `develop`: las dos están protegidas (PR y CI obligatorios).
 - A `develop` cada quien fusiona su propio PR («Rebase and merge») cuando el CI está en verde.
-- `main` es producción: cualquiera del equipo puede hacer un release o un hotfix; una IA, solo cuando su persona le pide desplegar ([AGENTS.md](AGENTS.md), «Producción»).
+- `main` es producción: cualquiera del equipo puede hacer un release o un hotfix; una IA solo lo hace cuando la persona con la que trabaja le pide desplegar ([AGENTS.md](AGENTS.md), «Producción»).
 - El PR es el registro del cambio: qué cambia, cómo se probó y qué queda en la base si se revierte.
 - El back-merge se hace desde una rama temporal creada a partir de `main`, no desde `main`: el repositorio borra la rama de origen al fusionar.
 
@@ -209,8 +209,8 @@ Git Flow (ADR-0003):
 | 0 a 2 | Entorno, datos de prueba y núcleo de la API (errores, RLS y permisos) | Hechas |
 | 3 | Registro, sesión, recuperación y TOTP | Hecha; faltan el código por celular y RENAPO |
 | 4 a 8 | Mapa, recibos, trámites, pagos, documentos firmados y verificador | Hechas |
-| 9 | Editor, movimientos, estadísticas, administración y e.firma del personal | Hecha |
-| 10 | Pruebas de estrés y cierre | En curso |
+| 9 | Editor, movimientos, estadísticas y administración | Hecha (la e.firma para iniciar sesión se retiró en 1.7.0) |
+| 10 | Pruebas de estrés y cierre | Cerrada; con 200 usuarios no se alcanzan los umbrales de la ERS (#265) |
 | 11 a 16 | Roles y flujos del BPMN: cuentas, casos, cobros, predial, cartografía, valores y retiros | Hechas (0.8.0) |
 
 El detalle, casilla por casilla, está en [`PLAN.md`](PLAN.md).
@@ -254,7 +254,7 @@ Cómo trabaja el equipo (rama → PR → CI en verde → «Rebase and merge») y
 
 **Todos los derechos reservados.** El repositorio es público solo para consulta: no tiene licencia de uso, así que nadie puede copiar, modificar ni reutilizar su código, documentación o datos sin permiso escrito del equipo. Detalle en [`LICENSE`](LICENSE).
 
-El nombre, el escudo, el logotipo y la identidad gráfica del **H. Ayuntamiento de Coatzacoalcos** son de sus titulares, no del equipo. Se usan solo con fines académicos; este prototipo no tiene relación, aval ni validez oficial con el Ayuntamiento. Los mapas y datos de INEGI, el INE, OpenStreetMap y Esri conservan sus propias licencias. Todos los datos de personas, predios y pagos son ficticios.
+El nombre, el escudo, el logotipo y la identidad gráfica del **H. Ayuntamiento de Coatzacoalcos** son de sus titulares, no del equipo. Se usan solo con fines académicos; este prototipo no tiene relación con el Ayuntamiento ni cuenta con su aval o validez oficial. Los mapas y datos de INEGI, el INE, OpenStreetMap y Esri conservan sus propias licencias. Todos los datos de personas, predios y pagos son ficticios.
 
 ---
 
