@@ -22,7 +22,7 @@ import { getTarifasVigentesQueryOptions } from '@/lib/api/endpoints/administraci
 import { getRecibosTramiteQueryOptions } from '@/lib/api/endpoints/pagos/pagos'
 import { getCasoTramiteQueryOptions, getDetalleQueryKey, getDetalleQueryOptions, getMisTramitesQueryKey } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
-import { marcarAvisoLeido } from '@/lib/avisos-leidos'
+import { useMarcarLeido } from '@/lib/avisos'
 import { PERMISOS_MIS_TRAMITES, tieneAlgunPermiso } from '@/lib/roles'
 import { exigirSesion } from '@/lib/sesion-guardia'
 import { expedienteCompleto } from '@/lib/tramites'
@@ -83,9 +83,7 @@ function MiTramite() {
 
   // Abrir el expediente da por leído el aviso de la campana de su estado actual.
   const estadoActual = t?.estado
-  useEffect(() => {
-    if (estadoActual) marcarAvisoLeido(folio, estadoActual)
-  }, [folio, estadoActual])
+  useMarcarLeido(folio, !!estadoActual, estadoActual)
 
   const corrige = t?.estado === 'observaciones'
   // #993: al corregir, lo vencido se reemplaza aunque sea opcional (la API lo exige igual).
