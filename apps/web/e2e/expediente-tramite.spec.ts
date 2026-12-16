@@ -585,3 +585,24 @@ test('#921 · lo que venció sin pagarse no muestra un recuadro de recibos vací
   await expect(page.getByRole('heading', { name: 'Historial' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Recibos oficiales' })).toHaveCount(0)
 })
+
+// #1117: Kat pidió lo más reciente arriba: la campana del ciudadano no agrupa por tipo de aviso, va por fecha.
+test('#1117 · la campana del ciudadano pone arriba el trámite más reciente', async ({ page }) => {
+  const VIEJO = 'CAT-2026-000700'
+  const NUEVO = 'CAT-2026-000799'
+  const tramites = [
+    { ...alta, folio: VIEJO, estado: 'observaciones', fecha_solicitud: '2026-12-01T15:00:00Z' },
+    { ...alta, folio: NUEVO, estado: 'emitido', fecha_solicitud: '2026-12-15T15:00:00Z' },
+  ]
+  await simularApi(page, () => alta)
+  await page.route('**/api/v1/tramites/mios?**', (r) => {
+    const estado = new URL(r.request().url()).searchParams.get('estado')
+    const elementos = tramites.filter((t) => t.estado === estado)
+    return r.fulfill({ json: { elementos, total: elementos.length } })
+  })
+  await page.route('**/api/v1/avisos/leidos', (r) => r.fulfill({ json: [] }))
+  await page.goto('/mis-tramites')
+  await page.getByRole('button', { name: /^Notificaciones/ }).click()
+  const sinLeer = page.getByRole('dialog', { name: 'Notificaciones' }).getByRole('region', { name: /^Sin leer/ })
+  await expect(sinLeer.getByRole('link')).toHaveText([new RegExp(NUEVO), new RegExp(VIEJO)])
+})
