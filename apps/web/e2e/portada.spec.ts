@@ -163,7 +163,9 @@ test('#920 · portada y pie enlazan los ocho trámites', async ({ page, isMobile
   const fichas = page.getByRole('region', { name: 'Trámites en línea' })
   const pie = page.getByRole('contentinfo').getByRole('heading', { name: 'Trámites', exact: true }).locator('..')
   expect(tramitesCiudadanos).toHaveLength(8)
-  await expect(fichas.getByRole('article')).toHaveCount(8)
+  // Los ocho trámites y, en «Consultas y vinculación», recibos y vincular (#1133).
+  // #1133: los ocho trámites y la tarjeta de «Vincular un predio».
+  await expect(fichas.getByRole('article')).toHaveCount(9)
   await expect(pie.getByRole('link')).toHaveCount(8)
   for (const tipo of tramitesCiudadanos) {
     const selector = `a[href="/servicios/${tipo}"]`
@@ -172,6 +174,8 @@ test('#920 · portada y pie enlazan los ocho trámites', async ({ page, isMobile
   }
   await expect(fichas.getByRole('link', { name: 'Consultar recibos del predial' })).toHaveCount(0)
   await expect(fichas.getByRole('article').filter({ hasText: 'Pagos del predial' })).toHaveCount(1)
+  await expect(fichas.getByRole('article').filter({ hasText: 'Vincular un predio' }).getByRole('link', { name: 'Vincular un predio', exact: true })).toHaveAttribute('href', '/mis-predios/vincular')
+  await expect(fichas.getByRole('link', { name: 'Ver más sobre Vincular un predio' })).toHaveAttribute('href', '/ayuda?pregunta=vincular-predio')
   await expect(fichas.getByRole('radio')).toHaveCount(0)
   // #1073: cada tarjeta lleva su botón para iniciar; sin sesión, la pantalla a la que lleva pide entrar.
   await expect(fichas.getByRole('link', { name: /^Iniciar trámite/ })).toHaveCount(8)
