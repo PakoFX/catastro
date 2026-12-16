@@ -23,7 +23,9 @@ function Inicio() {
           <PasosCuenta />
           {/* Solo los más solicitados; los demás están en «Ver todos los trámites». */}
           <GrupoTramites nombre="Los más solicitados" tipos={tramitesPrincipales} />
-          <Button asChild className="self-center">
+          {/* #1115: en dorado, para que no compita con los «Iniciar trámite» guinda de las tarjetas. Dorado 700 con
+              texto blanco pasa AA. */}
+          <Button asChild className="self-center bg-gold text-white hover:bg-gold-hover active:bg-gold-active active:text-white">
             <Link to="/tramites">Ver todos los trámites<ArrowRight aria-hidden className="size-5" /></Link>
           </Button>
         </section>

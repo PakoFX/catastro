@@ -155,6 +155,8 @@ test('#920 · portada y pie enlazan los ocho trámites', async ({ page, isMobile
   const portada = page.getByRole('region', { name: 'Trámites en línea' })
   await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Inicio', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(portada.getByRole('article')).toHaveCount(3)
+  // #1115: dorado (snd-dorado-700), distinto de los «Iniciar trámite» guinda.
+  await expect(portada.getByRole('link', { name: 'Ver todos los trámites' })).toHaveCSS('background-color', 'rgb(132, 102, 35)')
   await portada.getByRole('link', { name: 'Ver todos los trámites' }).click()
   await expect(page).toHaveURL(/\/tramites$/)
 
