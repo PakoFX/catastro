@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate, createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
 
-import foto from '@/assets/portada-escolleras.webp'
+import foto from '@/assets/coatzacoalcos-aereo.webp'
 import { RequiereIdentidad } from '@/components/acceso/IdentidadPrimero'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { SeccionTramitesDelPredio } from '@/components/predios/SeccionTramitesDelPredio'
@@ -53,7 +53,7 @@ function PaginaTramites() {
           </EnlaceRegreso>
         )}
         <header className="relative isolate overflow-hidden rounded-2xl border-b-4 border-progress bg-brand-wine px-5 py-5 text-white sm:px-8 sm:py-8 lg:px-10">
-          <img src={foto} alt="" className="absolute inset-y-0 right-0 -z-20 size-full object-cover object-[75%_center] opacity-45 sm:w-2/3 sm:opacity-80" />
+          <img src={foto} alt="" className="absolute inset-y-0 right-0 -z-20 size-full object-cover object-center opacity-45 sm:w-2/3 sm:opacity-80" />
           <div aria-hidden className="absolute inset-0 -z-10 bg-brand-wine/75 sm:bg-transparent sm:bg-linear-to-r sm:from-brand-wine sm:via-brand-wine sm:to-brand-wine/35" />
           <h1 className="font-serif text-3xl leading-tight font-bold sm:text-h0">Trámites del predio</h1>
           <p className="mt-2 max-w-xl text-b1 sm:mt-3">Solicita documentos, consulta recibos o pide un cambio en tu predio.</p>
