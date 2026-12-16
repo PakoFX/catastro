@@ -113,3 +113,27 @@ test('Subdividir · abierta directo, «Volver a Trámites del predio» lleva a l
   await expect(page.getByRole('link', { name: 'Volver a Trámites del predio' }))
     .toHaveAttribute('href', `/mis-predios/tramites?predio=${A}`)
 })
+
+test('#1132 · desde los trámites del inicio, «Volver a los trámites» regresa a esa sección', async ({ page }) => {
+  await simularApi(page)
+  await page.goto('/')
+  await page.getByRole('link', { name: 'Iniciar trámite de Cédula catastral' }).click()
+  await expect(titulo(page)).toBeVisible()
+  await page.getByRole('link', { name: 'Volver a los trámites' }).click()
+  await expect(page).toHaveURL((url) => url.pathname === '/')
+  await expect(page.getByRole('heading', { name: 'Trámites en línea' })).toBeInViewport()
+})
+
+test('#1132 · abierta directo con un trámite elegido, regresa a los trámites del inicio', async ({ page }) => {
+  await simularApi(page)
+  await page.goto(`/mis-predios/tramites?predio=${A}&tipo=cedula`)
+  await expect(page.getByRole('link', { name: 'Volver a los trámites' })).toHaveAttribute('href', '/#tramites')
+})
+
+test('#1132 · desde el catálogo de trámites, el regreso dice a dónde vuelve', async ({ page }) => {
+  await simularApi(page)
+  await page.goto('/tramites')
+  await page.getByRole('link', { name: 'Iniciar trámite de Cédula catastral' }).click()
+  await page.getByRole('link', { name: 'Volver a los trámites' }).click()
+  await expect(page).toHaveURL((url) => url.pathname === '/tramites')
+})

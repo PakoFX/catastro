@@ -47,6 +47,8 @@ const PAGINAS: [RegExp, string][] = [
   [/^\/mis-predios\/?$/, 'Volver a Mis predios'],
   [/^\/mis-predios\/tramites\/?$/, 'Volver a Trámites del predio'],
   [/^\/mis-tramites\/?$/, 'Volver a Mis trámites'],
+  // #1132: el catálogo «Trámites en línea».
+  [/^\/tramites\/?$/, 'Volver a los trámites'],
   [/^\/mis-tramites\/[^/]+/, 'Volver al trámite'],
   [/^\/mis-consultas/, 'Volver a Mis consultas'],
   [/^\/servicios\//, 'Volver a la información del trámite'],
