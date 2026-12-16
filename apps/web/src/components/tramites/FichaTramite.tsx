@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { MapPin } from 'lucide-react'
+import { ArrowRight, MapPin } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { Chip } from '@/components/datos/Chip'
@@ -7,6 +7,7 @@ import { Panel } from '@/components/datos/Panel'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { DetalleTramiteOutput, RequisitoTramiteOutput } from '@/lib/api/modelos'
+import { tipoServicio } from '@/lib/fichas-servicios'
 import { formatoClave, formatoDia, formatoFecha } from '@/lib/formato'
 import { TIPOS_TRAMITE, ayudaSolicitante, estadoTramite } from '@/lib/tramites'
 import { cn } from '@/lib/utils'
@@ -96,6 +97,9 @@ export function FichaTramite({
   // #921: quien lo pidió lee qué sigue según su tipo de trámite; el personal, lo de su bandeja.
   const estado = { ...delEstado, ayuda: ayuda ?? (personal ? delEstado.ayuda : ayudaSolicitante(t.tipo, t.estado)) }
   const cerrado = ESTADOS_CERRADOS.has(t.estado)
+  const sinSeguir = cerrado && t.estado !== 'emitido'
+  // #921: «puedes pedirlo de nuevo» lleva a la ficha del trámite, donde se vuelve a pedir.
+  const deNuevo = !personal && sinSeguir && tipoServicio.safeParse(t.tipo).success ? tipoServicio.parse(t.tipo) : null
   // #921: el motivo del rechazo arriba, donde se lee primero; antes solo venía al final del Historial.
   const motivoRechazo = t.estado === 'rechazado' ? t.eventos.findLast((e) => e.a === 'rechazado')?.motivo : null
   const direccion = t.direccion?.trim()
@@ -127,7 +131,7 @@ export function FichaTramite({
   const expediente = (
     <Panel titulo="Expediente">
       {t.requisitos.length > 0 ? (
-        <Requisitos folio={t.folio} requisitos={t.requisitos} acciones={accionesDocumento} />
+        <Requisitos folio={t.folio} requisitos={t.requisitos} acciones={accionesDocumento} cerrado={sinSeguir} />
       ) : (
         <p className="pb-3">Este trámite no pide documentos.</p>
       )}
@@ -170,6 +174,11 @@ export function FichaTramite({
             {!envioExpediente && `${estado.ayuda} `}
             {motivoRechazo && <span className="mt-1 block"><strong className="text-destructive">Motivo:</strong> {motivoRechazo}</span>}
             {/* #921: terminado, la fecha límite ya no dice nada y confunde a quien lo pidió. */}
+            {deNuevo && (
+              <Button asChild className="mt-3 flex w-fit">
+                <Link to="/servicios/$tipo" params={{ tipo: deNuevo }}>Pedirlo de nuevo <ArrowRight aria-hidden /></Link>
+              </Button>
+            )}
             {(personal || !cerrado) && (
               <>
                 Fecha límite de atención: <strong>{formatoDia(t.fecha_limite)}</strong>.
