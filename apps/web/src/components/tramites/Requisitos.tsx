@@ -51,8 +51,9 @@ export function Requisitos({
                 </p>
               )}
               {d?.motivo_rechazo && (
-                <p className="text-sd text-destructive">
-                  <strong>Motivo:</strong> {d.motivo_rechazo}
+                // #1121: solo «Motivo:» va en negritas y en rojo; el texto, en el color normal para que se lea bien.
+                <p className="text-sd text-foreground">
+                  <strong className="text-destructive">Motivo:</strong> {d.motivo_rechazo}
                 </p>
               )}
             </div>
