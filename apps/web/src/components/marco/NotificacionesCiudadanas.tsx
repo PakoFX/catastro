@@ -9,11 +9,16 @@ import { llaveAviso, marcarAvisoLeido, useAvisosLeidos } from '@/lib/avisos-leid
 import { TIPOS_TRAMITE } from '@/lib/tramites'
 import { cn } from '@/lib/utils'
 
-/** Lo que la campana avisa al ciudadano: observaciones, trámites que ya puede pagar y trámites emitidos. */
+/**
+ * Lo que la campana avisa al ciudadano: observaciones, trámites que ya puede pagar, emitidos, rechazados y vencidos.
+ * Son los mismos cambios por los que le llega un correo, para que no se entere solo por el correo.
+ */
 const AVISOS = {
   observaciones: { titulo: 'Hay observaciones', texto: 'Abre el expediente para ver qué te pidieron corregir y por qué.' },
   por_pagar: { titulo: 'Ya puedes pagar', texto: 'Tu trámite fue aceptado. Abre el expediente para pagarlo.' },
   emitido: { titulo: 'Tu trámite está listo', texto: 'Ya se emitió. Abre el expediente para descargar tu documento.' },
+  rechazado: { titulo: 'Tu trámite fue rechazado', texto: 'Abre el expediente para ver el motivo. Si corresponde, puedes pedirlo de nuevo.' },
+  vencido: { titulo: 'Tu trámite venció', texto: 'El plazo terminó sin completarse. Puedes pedirlo de nuevo cuando quieras.' },
 } as const
 
 export function NotificacionesCiudadanas({ puedeConsultar }: { puedeConsultar: boolean }) {
@@ -23,7 +28,9 @@ export function NotificacionesCiudadanas({ puedeConsultar }: { puedeConsultar: b
   const observaciones = useQuery(getMisTramitesQueryOptions({ estado: 'observaciones', por_pagina: 10 }, opciones))
   const porPagar = useQuery(getMisTramitesQueryOptions({ estado: 'por_pagar', por_pagina: 10 }, opciones))
   const emitidos = useQuery(getMisTramitesQueryOptions({ estado: 'emitido', por_pagina: 10 }, opciones))
-  const consultas = [observaciones, porPagar, emitidos]
+  const rechazados = useQuery(getMisTramitesQueryOptions({ estado: 'rechazado', por_pagina: 10 }, opciones))
+  const vencidos = useQuery(getMisTramitesQueryOptions({ estado: 'vencido', por_pagina: 10 }, opciones))
+  const consultas = [observaciones, porPagar, emitidos, rechazados, vencidos]
   const avisos = {
     isError: consultas.some((c) => c.isError),
     isPending: consultas.some((c) => c.isPending),
@@ -33,6 +40,8 @@ export function NotificacionesCiudadanas({ puedeConsultar }: { puedeConsultar: b
     ...(observaciones.data?.data.elementos ?? []).map((t) => ({ ...t, aviso: AVISOS.observaciones })),
     ...(porPagar.data?.data.elementos ?? []).map((t) => ({ ...t, aviso: AVISOS.por_pagar })),
     ...(emitidos.data?.data.elementos ?? []).map((t) => ({ ...t, aviso: AVISOS.emitido })),
+    ...(rechazados.data?.data.elementos ?? []).map((t) => ({ ...t, aviso: AVISOS.rechazado })),
+    ...(vencidos.data?.data.elementos ?? []).map((t) => ({ ...t, aviso: AVISOS.vencido })),
   ] : []
   const total = consultas.reduce((suma, c) => suma + (c.data?.data.total ?? 0), 0)
   // Lo que ya abrió se sigue viendo, atenuado, pero ya no enciende la campana.
