@@ -350,13 +350,29 @@ function ProponerEnMapa() {
                           )}
                         </div>
                         <FormMessage />
-                        <BuscarCalle
-                          onElegir={(calle, caja) => {
-                            setCalleElegida(calle)
-                            setCajaCalle(caja)
-                            form.setValue('tramo', String(calle.tramoId), { shouldValidate: true, shouldTouch: true })
-                          }}
-                        />
+                        {/* #1206: con la calle elegida no se sigue buscando; «Cambiar de calle» quita la elección y vuelve el buscador. */}
+                        {calleElegida ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="self-start"
+                            onClick={() => {
+                              setCalleElegida(undefined)
+                              setCajaCalle(undefined)
+                              form.setValue('tramo', '', { shouldTouch: true })
+                            }}
+                          >
+                            Cambiar de calle
+                          </Button>
+                        ) : (
+                          <BuscarCalle
+                            onElegir={(calle, caja) => {
+                              setCalleElegida(calle)
+                              setCajaCalle(caja)
+                              form.setValue('tramo', String(calle.tramoId), { shouldValidate: true, shouldTouch: true })
+                            }}
+                          />
+                        )}
                       </FormItem>
                     )}
                   />

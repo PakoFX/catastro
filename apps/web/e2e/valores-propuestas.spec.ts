@@ -184,6 +184,16 @@ test('RF-VAL-01 · en modo «Una calle» elige una calle en el mapa y envía el 
   await expect(page.getByText('Acércate para ver las calles')).toBeHidden()
   await expect(page.getByText('Calle: Juárez · Centro')).toBeVisible()
   await expect(page.getByText('Valor vigente: $950.00 por m² · 1 tramo')).toBeVisible()
+  // #1206: con la calle elegida ya no se busca; «Cambiar de calle» la quita y vuelve el buscador.
+  await expect(page.getByLabel('Buscar la calle por su nombre')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Cambiar de calle' }).click()
+  await expect(page.getByLabel('Buscar la calle por su nombre')).toBeVisible()
+  await expect(page.getByText('Valor vigente: $950.00 por m² · 1 tramo')).toHaveCount(0)
+  await expect(async () => {
+    await mapa.click()
+    await expect(page.getByText('Calle Juárez · colonia Centro')).toBeVisible({ timeout: 1_000 })
+  }).toPass({ timeout: 15_000 })
+  await expect(page.getByLabel('Buscar la calle por su nombre')).toHaveCount(0)
 
   await page.getByLabel('Valor por m²').fill('1250')
   await page.getByLabel('Vale desde').fill('2027-01-01')
