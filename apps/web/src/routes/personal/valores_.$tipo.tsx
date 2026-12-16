@@ -9,10 +9,7 @@ import { z } from 'zod'
 import { Campo } from '@/components/acceso/Campo'
 import { CampoBuscable, CampoOpciones } from '@/components/acceso/CampoOpciones'
 import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
-import { AnchoPagina } from '@/components/datos/AnchoPagina'
-import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
-import { Panel } from '@/components/datos/Panel'
 import { MapaElegirArea } from '@/components/mapa/MapaElegirArea'
 import { Button } from '@/components/ui/button'
 import { Form } from '@/components/ui/form'
@@ -132,17 +129,29 @@ function ProponerEnMapa() {
   }
 
   return (
-    <AnchoPagina tipo="datos">
-      <EnlaceRegreso to="/personal/valores">Regresar a Zonas y valores</EnlaceRegreso>
-      <EncabezadoPagina titulo={t.titulo} descripcion={t.descripcion} />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
+    // Pantalla aparte, como el editor (el marco del personal no pone barra ni menú aquí): en escritorio, el mapa llena la ventana.
+    <div className="flex flex-col gap-2 lg:h-full">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <EnlaceRegreso to="/personal/valores" usarHistorial={false}>Regresar a Zonas y valores</EnlaceRegreso>
+      </div>
+      <div className="grid grid-cols-1 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(360px,440px)] lg:grid-rows-[minmax(0,1fr)]">
         <MapaElegirArea
+          className="lg:h-full"
           capa={t.capa}
           elegido={elegido}
           onElegir={(id) => form.setValue('objetivo', String(id), { shouldValidate: true, shouldTouch: true })}
           etiqueta={`Mapa para elegir la ${t.lugar.toLowerCase()}. También puedes elegirla en la lista «${t.lugar}».`}
-        />
-        <Panel titulo="Propuesta">
+        >
+          <p className="rounded-lg border bg-card px-4 py-2.5 text-sd shadow-md">
+            {lugar ? `${t.lugar}: ${lugar.nombre}` : `Elige la ${t.lugar.toLowerCase()} con un clic`}
+          </p>
+        </MapaElegirArea>
+        <aside className="flex flex-col gap-5 rounded-md border bg-card p-6 *:shrink-0 lg:overflow-y-auto">
+          <div className="flex flex-col gap-1">
+            <p className="text-sd text-muted-foreground">Propuesta para el Director</p>
+            <h1 className="text-h2">{t.titulo}</h1>
+            <p className="text-sd text-muted-foreground">{t.descripcion}</p>
+          </div>
           {!catalogo ? (
             <p className="text-muted-foreground">Cargando…</p>
           ) : (
@@ -193,8 +202,8 @@ function ProponerEnMapa() {
               </form>
             </Form>
           )}
-        </Panel>
+        </aside>
       </div>
-    </AnchoPagina>
+    </div>
   )
 }
