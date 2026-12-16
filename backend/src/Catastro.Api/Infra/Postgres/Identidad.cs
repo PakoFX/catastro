@@ -15,23 +15,25 @@ public sealed partial class PgTx
 
     private static string NombreDe(string alias) => NombrePersona.Replace("{0}", alias, StringComparison.Ordinal);
 
-    public Task<FilaIdentidad?> Identidad(UsuarioId u, CancellationToken ct = default) =>
+    public Task<FilaIdentidad?> Identidad(UsuarioId u, CancellationToken ct = default) => Identidad(u, false, ct);
+
+    public Task<FilaIdentidad?> Identidad(UsuarioId u, bool propia, CancellationToken ct) =>
         Conexion.QuerySingleOrDefaultAsync<FilaIdentidad?>(Cmd(
             """
             SELECT u.identidad_probada AS probada, p.tipo_persona::text AS tipo_persona,
                    CASE WHEN u.identidad_probada THEN 'validada' ELSE coalesce(v.estado, 'sin_enviar') END AS estado,
                    v.motivo, u.correo::text AS correo
               FROM seguridad.usuario u
-              JOIN seguridad.rol r ON r.rol_id = u.rol_id AND r.base IN ('CIU', 'MOR')
+              JOIN seguridad.rol r ON r.rol_id = u.rol_id AND (r.base IN ('CIU', 'MOR') OR (@propia AND u.usuario_id = seguridad.usuario_actual()))
               JOIN padron.persona p USING (persona_id)
               LEFT JOIN seguridad.validacion_identidad v ON v.usuario_id = u.usuario_id
              WHERE u.usuario_id = @u FOR UPDATE OF u
             """,
-            new { u = u.Valor },
+            new { u = u.Valor, propia },
             ct));
 
     /// <summary>#919: nombre, CURP, RFC, correo y celular de la cuenta, con lo declarado si aún no se prueba.</summary>
-    public Task<DatosCuenta> DatosCuenta(UsuarioId u, CancellationToken ct = default) =>
+    public Task<DatosCuenta> DatosCuenta(CancellationToken ct = default) =>
         Conexion.QuerySingleAsync<DatosCuenta>(Cmd(
             $"""
             SELECT {NombreDe("p")} AS nombre,
@@ -40,14 +42,16 @@ public sealed partial class PgTx
                    coalesce(p.rfc, p.rfc_declarado)::text AS rfc,
                    CASE WHEN p.tipo_persona = 'moral' THEN nullif({NombreDe("rep")}, '') END AS representante,
                    u.correo::text AS correo, u.correo_verificado_en IS NOT NULL AS correo_verificado,
+                   CASE WHEN EXISTS (SELECT 1 FROM seguridad.token_un_uso t
+                                      WHERE t.usuario_id = u.usuario_id AND t.proposito = 'cambiar_correo'
+                                        AND t.usado_en IS NULL AND t.anulado_en IS NULL AND t.expira > now())
+                        THEN u.correo_pendiente::text END AS correo_pendiente,
                    u.celular::text AS celular, u.celular_verificado_en IS NOT NULL AS celular_verificado
               FROM seguridad.usuario u
               JOIN padron.persona p USING (persona_id)
               LEFT JOIN padron.persona rep ON rep.persona_id = p.representante_id
-             WHERE u.usuario_id = @u
-            """,
-            new { u = u.Valor },
-            ct));
+             WHERE u.usuario_id = seguridad.usuario_actual()
+            """, null, ct));
 
     private sealed record FilaDocIdentidad(string Clave, DateTime SubidoEn);
 

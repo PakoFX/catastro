@@ -13,6 +13,7 @@ export const DatosCuenta = zod.object({
   "rfc": zod.string().nullish().describe('El RFC; la persona física puede no tenerlo.'),
   "representante": zod.string().nullish().describe('Solo en la persona moral: nombre del representante legal.'),
   "correo": zod.string(),
+  "correo_pendiente": zod.string().nullish().describe('Dirección nueva mientras el enlace siga vigente.'),
   "correo_verificado": zod.boolean(),
   "celular": zod.string(),
   "celular_verificado": zod.boolean()

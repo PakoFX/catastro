@@ -418,7 +418,7 @@ public sealed record CorreoCuentaFila(long Id, string Asunto, string Tipo, DateT
         new(c.Id, c.Asunto, Correos.Tipo(c.Asunto), c.EnviadoEn, c.Estado, c.TerminadoEn, c.Error);
 }
 
-/// <param name="Proposito">verificar_correo, recuperar_password o reactivar_cuenta.</param>
+/// <param name="Proposito">verificar_correo, cambiar_correo, recuperar_password o reactivar_cuenta.</param>
 /// <param name="Estado">usado, vencido o vigente.</param>
 public sealed record EnlaceCuentaFila(string Proposito, DateTimeOffset Expira, DateTimeOffset? UsadoEn, string Estado)
 {

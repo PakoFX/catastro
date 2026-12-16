@@ -105,6 +105,8 @@ public sealed record Plantilla(
 public static class Correos
 {
     private const string AsuntoVerificacion = "Verifica tu correo · Catastro de Coatzacoalcos";
+    private const string AsuntoCambioCorreo = "Confirma tu correo nuevo · Catastro de Coatzacoalcos";
+    private const string AsuntoCorreoCambiado = "Tu correo cambió · Catastro de Coatzacoalcos";
     private const string AsuntoBienvenida = "Bienvenido al Catastro de Coatzacoalcos";
     private const string AsuntoYaTienesCuenta = "Ya tienes una cuenta · Catastro de Coatzacoalcos";
     private const string AsuntoIntentoConTuCurp = "Intentaron registrarse con tu CURP · Catastro de Coatzacoalcos";
@@ -127,13 +129,34 @@ public static class Correos
     /// </summary>
     public static string Tipo(string asunto) => asunto switch
     {
-        AsuntoVerificacion or AsuntoBienvenida => "verificacion",
+        AsuntoVerificacion or AsuntoBienvenida or AsuntoCambioCorreo or AsuntoCorreoCambiado => "verificacion",
         AsuntoYaTienesCuenta or AsuntoIntentoConTuCurp => "intento_registro",
         AsuntoRecuperacion or AsuntoCodigo or AsuntoCuentaBloqueada or AsuntoCodigoRecuperacion or AsuntoBajaSolicitada or AsuntoBajaAceptada or AsuntoBajaRechazada => "acceso",
         AsuntoEnlaceReactivacion or AsuntoReactivacionEnRevision or AsuntoReactivada or AsuntoReactivacionRechazada => "reactivacion",
         AsuntoInvitacion => "invitacion",
         _ => "tramite",
     };
+
+    public static EnviarCorreo CambioCorreo(Correo para, string enlace) => new Plantilla(
+        AsuntoCambioCorreo,
+        "Confirma tu correo nuevo",
+        ["Para usar este correo en tu cuenta del Catastro Municipal, abre el enlace. Al confirmar, se cerrarán todas tus sesiones."],
+        ("Confirmar mi correo nuevo", enlace),
+        "El enlace vence en 24 horas y sirve una sola vez. Si no pediste el cambio, ignora este correo.").Mensaje(para);
+
+    public static EnviarCorreo AvisoCambioCorreo(Correo anterior, Correo nuevo) => new Plantilla(
+        AsuntoCorreoCambiado,
+        "Tu correo cambió",
+        [$"El correo de tu cuenta se cambió a {nuevo.Enmascarado()}."],
+        null,
+        "Si no fuiste tú, acude a ventanilla.").Mensaje(anterior);
+
+    public static EnviarCorreo CorreoCambiado(Correo para, string enlace) => new Plantilla(
+        AsuntoCorreoCambiado,
+        "Tu correo cambió",
+        ["Ya puedes iniciar sesión con este correo y tu contraseña. Aquí recibirás tus avisos."],
+        ("Iniciar sesión", enlace),
+        "Si no fuiste tú, acude a ventanilla.").Mensaje(para);
 
     /// <summary>RF-CTA-04: enlace de verificación (24 h).</summary>
     public static EnviarCorreo Verificacion(Correo para, string enlace) => new Plantilla(

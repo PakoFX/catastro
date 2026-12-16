@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { datosCuenta } from './datos-cuenta'
+import { sinBrincos } from './sinBrincos'
 
 // #687 · RF-CTA-13: la validación de identidad es un estado de la cuenta, no un trámite. En el inicio salen los pasos (#913),
 // «Mi identidad» está en el menú y tiene «Regresar». RF-CTA-16: sin validar, Mis predios, Mis trámites y Mis recibos
@@ -161,4 +162,70 @@ test('#919 · «Mi identidad» muestra nombre, CURP, RFC, correo y celular, sin 
   // RF-CTA-14 (15 dic 2026): el ciudadano ya no pide la baja desde el portal; la da el Administrador.
   await expect(page.getByRole('button', { name: /baja/i })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Baja de mi cuenta' })).toHaveCount(0)
+})
+
+test('RF-CTA-17 · cambiar el contacto propio conserva el correo hasta confirmar', async ({ page }) => {
+  const datos = { ...datosCuenta, correo_pendiente: '' }
+  await simular(page, ciudadano, { ...validada, datos })
+  await page.route('**/api/v1/cuentas/actual/celular', (r) => {
+    expect(r.request().method()).toBe('PUT')
+    expect(r.request().postDataJSON()).toEqual({ celular: '9211234567' })
+    datos.celular = '+529211234567'
+    datos.celular_verificado = false
+    return r.fulfill({ status: 204 })
+  })
+  await page.route('**/api/v1/cuentas/actual/correo', (r) => {
+    const cuerpo = r.request().postDataJSON()
+    if (cuerpo.contrasena === 'incorrecta') return r.fulfill({
+      status: 422,
+      json: { type: 'validacion-fallida', title: 'Revisa los datos', status: 422, campos: { contrasena: 'Contraseña incorrecta' } },
+    })
+    datos.correo_pendiente = cuerpo.correo_nuevo
+    return r.fulfill({ status: 202 })
+  })
+  await page.goto('/identidad')
+  await page.getByRole('button', { name: 'Cambiar celular' }).click()
+  await page.getByLabel('Celular nuevo').fill('9211234567')
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click()
+  await expect(page.getByText('+52 9211234567')).toBeVisible()
+  await page.getByRole('button', { name: 'Cambiar correo' }).click()
+  const nuevo = page.getByLabel('Correo nuevo')
+  await nuevo.fill('nuevo@correo.mx')
+  await page.getByLabel('Tu contraseña').fill('incorrecta')
+  const enviar = page.getByRole('button', { name: 'Enviar enlace' })
+  await sinBrincos(page, { nuevo, enviar }, async () => {
+    await enviar.click()
+    await expect(page.getByText('Contraseña incorrecta')).toBeVisible()
+  })
+  await page.getByLabel('Tu contraseña').fill('una-contrasena-larga')
+  await enviar.click()
+  await expect(page.getByText(/Te mandamos un enlace a nuevo@correo.mx/)).toBeVisible()
+  await page.getByRole('button', { name: 'Entendido' }).click()
+  await expect(page.getByText('Pendiente de confirmar: nuevo@correo.mx')).toBeVisible()
+  await expect(page.getByText(datosCuenta.correo)).toBeVisible()
+})
+
+test('RF-CTA-17 · el personal ve su contacto sin subir documentos', async ({ page }) => {
+  await simular(page, { ...ciudadano, rol: 'GES', segundo_factor: true, permisos: [] }, validada)
+  await page.goto('/identidad')
+  await expect(page.getByRole('button', { name: 'Cambiar correo' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cambiar celular' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Documentos' })).toHaveCount(0)
+})
+
+test('RF-CTA-17 · el enlace público se envía una vez y avisa si se reutiliza', async ({ page }) => {
+  let veces = 0
+  await page.route('**/api/v1/**', (r) => r.fulfill({ status: 401 }))
+  await page.route('**/api/v1/cuentas/confirmar-correo', (r) => {
+    expect(r.request().postDataJSON()).toEqual({ token: 'prueba' })
+    return ++veces === 1 ? r.fulfill({ status: 204 }) : r.fulfill({
+      status: 422,
+      json: { type: 'validacion-fallida', title: 'Revisa los datos', status: 422, campos: { token: 'El enlace ya se usó' } },
+    })
+  })
+  await page.goto('/confirmar-correo?token=prueba')
+  await expect(page.getByText('Inicia sesión con el nuevo.')).toBeVisible()
+  expect(veces).toBe(1)
+  await page.reload()
+  await expect(page.getByText('El enlace ya se usó')).toBeVisible()
 })

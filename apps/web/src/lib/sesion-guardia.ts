@@ -12,19 +12,19 @@ export function exigirPermiso(sesion: { permisos: readonly string[] }, permisos:
 
 /** `beforeLoad` de pantallas con sesión: sin sesión → ingreso; sin ninguno de los permisos → 403. */
 export async function exigirSesion(queryClient: QueryClient, volver: string, permisos: string[]) {
-  let sesion
-  try {
-    sesion = (await queryClient.ensureQueryData(consultaSesion())).data
-  } catch (e) {
-    if (interpretarError(e).status === 401) throw redirect({ to: '/ingreso', search: { volver } })
-    throw e
-  }
+  const { sesion } = await obtenerSesion(queryClient, volver)
   exigirPermiso(sesion, permisos)
   return { sesion }
 }
 
-/** `beforeLoad` del backoffice: sin sesión → ingreso; ciudadano → 403; personal sin TOTP → segundo factor. */
-export async function exigirPersonal(queryClient: QueryClient, volver: string) {
+/** Los datos propios están disponibles para todos los roles una vez completado el ingreso. */
+export async function exigirCuenta(queryClient: QueryClient, volver: string) {
+  const { sesion } = await obtenerSesion(queryClient, volver)
+  if (esPersonal(sesion.rol) && !sesion.segundo_factor) throw redirect({ to: '/segundo-factor', search: { volver } })
+  return { sesion }
+}
+
+async function obtenerSesion(queryClient: QueryClient, volver: string) {
   let sesion
   try {
     sesion = (await queryClient.ensureQueryData(consultaSesion())).data
@@ -32,8 +32,13 @@ export async function exigirPersonal(queryClient: QueryClient, volver: string) {
     if (interpretarError(e).status === 401) throw redirect({ to: '/ingreso', search: { volver } })
     throw e
   }
+  return { sesion }
+}
+
+/** Guardia del backoffice: sin sesión → ingreso; ciudadano → 403; personal sin TOTP → segundo factor. */
+export async function exigirPersonal(queryClient: QueryClient, volver: string) {
+  const { sesion } = await exigirCuenta(queryClient, volver)
   if (!esPersonal(sesion.rol)) throw redirect({ to: '/error/$codigo', params: { codigo: '403' } })
-  if (!sesion.segundo_factor) throw redirect({ to: '/segundo-factor', search: { volver } })
   return { sesion }
 }
 

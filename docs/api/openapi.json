@@ -1707,6 +1707,158 @@
         }
       }
     },
+    "/api/v1/cuentas/actual/celular": {
+      "put": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Actualiza el celular propio. El número nuevo queda sin verificar.",
+        "operationId": "cambiar_celular",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudCambioCelular"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Celular guardado"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acceso bloqueado o segundo factor del personal pendiente",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Celular inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cuentas/actual/correo": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Envía al correo nuevo un enlace de un solo uso que vence en 24 horas.",
+        "operationId": "solicitar_cambio_correo",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudCambioCorreo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Enlace en cola"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acceso bloqueado o segundo factor del personal pendiente",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Correo inválido, igual al actual, no disponible o contraseña incorrecta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cuentas/confirmar-correo": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Confirma el cambio de correo, anula los enlaces pendientes y cierra todas las sesiones.",
+        "operationId": "confirmar_correo",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudVerificacion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Correo cambiado y verificado"
+          },
+          "409": {
+            "description": "Correo ya no disponible",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Enlace inválido, vencido o usado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cuentas/actual/solicitud-baja": {
       "post": {
         "tags": [
@@ -11947,7 +12099,7 @@
         "tags": [
           "cuentas"
         ],
-        "summary": "Si la cuenta ya probó quién es y qué documentos le faltan.",
+        "summary": "Datos de la cuenta actual y, para ciudadanos y personas morales, estado y documentos de identidad.",
         "operationId": "mi_identidad",
         "responses": {
           "200": {
@@ -20493,7 +20645,8 @@
             "enum": [
               "verificar_correo",
               "recuperar_password",
-              "reactivar_cuenta"
+              "reactivar_cuenta",
+              "cambiar_correo"
             ]
           },
           "expira": {
@@ -21288,6 +21441,38 @@
             "type": "string",
             "description": "`cedula` o `no_adeudo`.",
             "example": "cedula"
+          }
+        }
+      },
+      "SolicitudCambioCelular": {
+        "type": "object",
+        "required": [
+          "celular"
+        ],
+        "properties": {
+          "celular": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{9}$",
+            "description": "Número nacional de 10 dígitos."
+          }
+        }
+      },
+      "SolicitudCambioCorreo": {
+        "type": "object",
+        "required": [
+          "correo_nuevo",
+          "contrasena"
+        ],
+        "properties": {
+          "correo_nuevo": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          },
+          "contrasena": {
+            "type": "string",
+            "format": "password",
+            "minLength": 1
           }
         }
       },
@@ -22674,6 +22859,13 @@
           },
           "correo": {
             "type": "string"
+          },
+          "correo_pendiente": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Dirección nueva mientras el enlace siga vigente."
           },
           "correo_verificado": {
             "type": "boolean"

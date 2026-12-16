@@ -33,10 +33,7 @@ public sealed class Sesion
     /// </summary>
     public Actor Exigir(string permiso)
     {
-        if (Actor.Rol.EsPersonal() && !SegundoFactor)
-        {
-            throw new Prohibido("confirma tu segundo factor (TOTP) para continuar");
-        }
+        ExigirAccesoCuenta();
         return Tiene(permiso) ? Actor : throw new Prohibido($"falta el permiso {permiso}");
     }
 
@@ -49,6 +46,15 @@ public sealed class Sesion
     {
         var actor = Exigir(permiso);
         return Elevada ? actor : throw new SegundoFactorVencido();
+    }
+
+    /// <summary>Los datos propios no requieren un permiso de administración. El personal debe completar el ingreso.</summary>
+    public void ExigirAccesoCuenta()
+    {
+        if (Actor.Rol.EsPersonal() && !SegundoFactor)
+        {
+            throw new Prohibido("confirma tu segundo factor (TOTP) para continuar");
+        }
     }
 
     /// <summary>¿El rol trae este permiso? Para respuestas que muestran más o menos según el rol.</summary>

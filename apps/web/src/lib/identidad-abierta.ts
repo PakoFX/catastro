@@ -6,7 +6,7 @@ import { esPersonal } from './roles'
  * la verificación de un documento por su QR (`/v/…`), las pantallas de error y las de acceso. Lo demás, también la Ayuda,
  * el verificador por folio y los avisos legales, la regresa a «Mi identidad».
  */
-const ABIERTAS = /^\/(identidad|v|error|ingreso|registro|segundo-factor|recuperar|restablecer|verificar-correo|reactivar-cuenta)(?=[/?#]|$)/
+const ABIERTAS = /^\/(identidad|v|error|ingreso|registro|segundo-factor|recuperar|restablecer|verificar-correo|confirmar-correo|reactivar-cuenta)(?=[/?#]|$)/
 
 export const rutaAbiertaSinIdentidad = (pathname: string) => ABIERTAS.test(pathname)
 

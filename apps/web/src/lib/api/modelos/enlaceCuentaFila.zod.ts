@@ -8,7 +8,7 @@
 import * as zod from 'zod';
 
 export const EnlaceCuentaFila = zod.object({
-  "proposito": zod.enum(['verificar_correo', 'recuperar_password', 'reactivar_cuenta']),
+  "proposito": zod.enum(['verificar_correo', 'recuperar_password', 'reactivar_cuenta', 'cambiar_correo']),
   "expira": zod.iso.datetime({"offset":true}),
   "usado_en": zod.iso.datetime({"offset":true}).nullish(),
   "estado": zod.enum(['usado', 'vencido', 'vigente'])
