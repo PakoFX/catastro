@@ -173,7 +173,8 @@ public sealed class BaseIntegracionPruebas(ApiDePrueba api, Xunit.Abstractions.I
         }
 
         // Otras clases de prueba corren en paralelo y también encolan correos: se procesa hasta dar con el nuestro.
-        for (var i = 0; i < 200 && !correos.Enviados.Any(m => m.Asunto == asunto); i++)
+        // Con 200 a veces no alcanzaba (la cola crece con cada prueba que manda correos); la cola se vacía antes de 2000.
+        for (var i = 0; i < 2000 && !correos.Enviados.Any(m => m.Asunto == asunto); i++)
         {
             Assert.True(await worker.UnaVez(CancellationToken.None), "la cola se vació sin tomar el trabajo");
         }
