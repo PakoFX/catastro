@@ -122,7 +122,12 @@ jobs:
       # La base de pruebas arranca en segundo plano mientras se compila; «Base de pruebas» solo espera a que esté sana.
       - name: Arrancar la base de pruebas
         working-directory: .
-        run: nohup make up AMBIENTE=test > /tmp/base.log 2>&1 &
+        # Docker Hub rechaza a veces a los runners de GitHub («unauthorized» o «toomanyrequests»). La imagen se baja
+        # del espejo de Google y se etiqueta con el nombre de docker-compose.yml, así compose no la pide a Docker Hub.
+        # Si el espejo falla, compose la baja de Docker Hub como antes. Producción no cambia.
+        run: |
+          { docker pull mirror.gcr.io/postgis/postgis:17-3.5 && docker tag mirror.gcr.io/postgis/postgis:17-3.5 postgis/postgis:17-3.5; } > /tmp/base.log 2>&1 || true
+          nohup make up AMBIENTE=test >> /tmp/base.log 2>&1 &
 
       # Solo el espaciado (~7 s, sin compilar): los analizadores y el estilo ya los revisa la compilación
       # (EnforceCodeStyleInBuild y TreatWarningsAsErrors), y backend/.editorconfig no sube ninguna regla a aviso.
