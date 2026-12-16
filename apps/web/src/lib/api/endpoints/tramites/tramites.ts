@@ -26,6 +26,7 @@ import type {
 
 import {
   AvisoCaso,
+  AvisoLeido,
   CapturaCedula,
   CasoPorAutorizar,
   CasoTramite,
@@ -44,6 +45,7 @@ import {
 } from '../../modelos';
 import type {
   AvisoCasoOutput,
+  AvisoLeidoOutput,
   BandejaParams,
   CapturaCedulaOutput,
   CasoPorAutorizarOutput,
@@ -62,6 +64,7 @@ import type {
   DocumentoRevisionOutput,
   GestorCasoOutput,
   GestoresActivosParams,
+  MarcarAvisosLeidos,
   MisTramitesParams,
   NuevaConsulta,
   NuevoMensajeConsulta,
@@ -3379,7 +3382,7 @@ export const getMarcarAvisoLeidoUrl = (folio: string,) => {
 }
 
 /**
- * @summary #1051: quien abre el trámite da por leídos sus avisos hasta ahora (campana del personal); dejan de contar. Permiso `tramite:ver:todos`.
+ * @summary #1051, #1117: da por leídos los avisos del trámite hasta ahora; dejan de contar en la campana. El personal con `tramite:ver:todos` y quien solicitó el trámite.
  */
 export const marcarAvisoLeido = async (folio: string, options?: RequestInit): Promise<marcarAvisoLeidoResponseSuccess> => {
 
@@ -3444,7 +3447,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type MarcarAvisoLeidoMutationError = globalThis.Error & { info?: Problema; status?: number }
     export type MarcarAvisoLeidoMutationVariables = {folio: string}
 
-    /** @summary #1051: quien abre el trámite da por leídos sus avisos hasta ahora (campana del personal); dejan de contar. Permiso `tramite:ver:todos`. */
+    /** @summary #1051, #1117: da por leídos los avisos del trámite hasta ahora; dejan de contar en la campana. El personal con `tramite:ver:todos` y quien solicitó el trámite. */
 export const useMarcarAvisoLeido = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof marcarAvisoLeido>>, TError,MarcarAvisoLeidoMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
@@ -3454,6 +3457,118 @@ export const useMarcarAvisoLeido = <TError = globalThis.Error & { info?: Problem
         TContext
       > => {
       return useMutation(getMarcarAvisoLeidoMutationOptions(options), queryClient);
+    }
+    export type marcarAvisoNoLeidoResponse204 = {
+  data: void
+  status: 204
+}
+
+export type marcarAvisoNoLeidoResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type marcarAvisoNoLeidoResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type marcarAvisoNoLeidoResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type marcarAvisoNoLeidoResponseSuccess = (marcarAvisoNoLeidoResponse204) & {
+  headers: Headers;
+};
+export type marcarAvisoNoLeidoResponseError = (marcarAvisoNoLeidoResponse401 | marcarAvisoNoLeidoResponse403 | marcarAvisoNoLeidoResponse404) & {
+  headers: Headers;
+};
+
+export const getMarcarAvisoNoLeidoUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/avisos/leido`
+}
+
+/**
+ * @summary #1117: regresa los avisos del trámite a «no leídos», para atenderlos después. Mismos permisos que marcarlos leídos.
+ */
+export const marcarAvisoNoLeido = async (folio: string, options?: RequestInit): Promise<marcarAvisoNoLeidoResponseSuccess> => {
+
+  const res = await fetch(getMarcarAvisoNoLeidoUrl(folio),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: marcarAvisoNoLeidoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : marcarAvisoNoLeidoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: marcarAvisoNoLeidoResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as marcarAvisoNoLeidoResponseSuccess
+}
+
+
+
+
+
+export const getMarcarAvisoNoLeidoMutationKey = () => ['marcarAvisoNoLeido'] as const;
+
+export const getMarcarAvisoNoLeidoMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof marcarAvisoNoLeido>>, TError,MarcarAvisoNoLeidoMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof marcarAvisoNoLeido>>, TError,MarcarAvisoNoLeidoMutationVariables, TContext> => {
+
+const mutationKey = getMarcarAvisoNoLeidoMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof marcarAvisoNoLeido>>, MarcarAvisoNoLeidoMutationVariables> = (props) => {
+          const {folio} = props ?? {};
+
+          return  marcarAvisoNoLeido(folio,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MarcarAvisoNoLeidoMutationResult = NonNullable<Awaited<ReturnType<typeof marcarAvisoNoLeido>>>
+
+    export type MarcarAvisoNoLeidoMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type MarcarAvisoNoLeidoMutationVariables = {folio: string}
+
+    /** @summary #1117: regresa los avisos del trámite a «no leídos», para atenderlos después. Mismos permisos que marcarlos leídos. */
+export const useMarcarAvisoNoLeido = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof marcarAvisoNoLeido>>, TError,MarcarAvisoNoLeidoMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof marcarAvisoNoLeido>>,
+        TError,
+        MarcarAvisoNoLeidoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getMarcarAvisoNoLeidoMutationOptions(options), queryClient);
     }
     export type enviarObservacionesResponse200 = {
   data: DetalleTramiteOutput
@@ -4628,6 +4743,269 @@ export const useDecidirSoltarCaso = <TError = globalThis.Error & { info?: Proble
         TContext
       > => {
       return useMutation(getDecidirSoltarCasoMutationOptions(options), queryClient);
+    }
+    export type avisosLeidosResponse200 = {
+  data: AvisoLeidoOutput[]
+  status: 200
+}
+
+export type avisosLeidosResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type avisosLeidosResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type avisosLeidosResponseSuccess = (avisosLeidosResponse200) & {
+  headers: Headers;
+};
+export type avisosLeidosResponseError = (avisosLeidosResponse401 | avisosLeidosResponse403) & {
+  headers: Headers;
+};
+
+export const getAvisosLeidosUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/avisos/leidos`
+}
+
+/**
+ * @summary #1117: los trámites cuyos avisos ya leyó quien consulta y en qué estado estaban (la campana del ciudadano), del más reciente al más viejo; hasta 200.
+ */
+export const avisosLeidos = async ( options?: RequestInit): Promise<avisosLeidosResponseSuccess> => {
+
+  const res = await fetch(getAvisosLeidosUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: avisosLeidosResponseError['data'], status?: number} = new globalThis.Error();
+    const data : avisosLeidosResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(AvisoLeido).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as avisosLeidosResponseSuccess
+}
+
+
+
+
+
+export const getAvisosLeidosQueryKey = () => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/avisos/leidos`
+    ] as const;
+    }
+
+
+export const getAvisosLeidosQueryOptions = <TData = Awaited<ReturnType<typeof avisosLeidos>>, TError = globalThis.Error & { info?: Problema; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof avisosLeidos>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getAvisosLeidosQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof avisosLeidos>>> = ({ signal }) => avisosLeidos({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof avisosLeidos>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type AvisosLeidosQueryResult = NonNullable<Awaited<ReturnType<typeof avisosLeidos>>>
+export type AvisosLeidosQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary #1117: los trámites cuyos avisos ya leyó quien consulta y en qué estado estaban (la campana del ciudadano), del más reciente al más viejo; hasta 200. */
+export function useAvisosLeidos<TData = Awaited<ReturnType<typeof avisosLeidos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof avisosLeidos>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof avisosLeidos>>,
+          TError,
+          Awaited<ReturnType<typeof avisosLeidos>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #1117: los trámites cuyos avisos ya leyó quien consulta y en qué estado estaban (la campana del ciudadano), del más reciente al más viejo; hasta 200. */
+export function useAvisosLeidos<TData = Awaited<ReturnType<typeof avisosLeidos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof avisosLeidos>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof avisosLeidos>>,
+          TError,
+          Awaited<ReturnType<typeof avisosLeidos>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #1117: los trámites cuyos avisos ya leyó quien consulta y en qué estado estaban (la campana del ciudadano), del más reciente al más viejo; hasta 200. */
+export function useAvisosLeidos<TData = Awaited<ReturnType<typeof avisosLeidos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof avisosLeidos>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #1117: los trámites cuyos avisos ya leyó quien consulta y en qué estado estaban (la campana del ciudadano), del más reciente al más viejo; hasta 200. */
+export function useAvisosLeidos<TData = Awaited<ReturnType<typeof avisosLeidos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof avisosLeidos>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getAvisosLeidosQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type marcarAvisosLeidosResponse204 = {
+  data: void
+  status: 204
+}
+
+export type marcarAvisosLeidosResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type marcarAvisosLeidosResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type marcarAvisosLeidosResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type marcarAvisosLeidosResponseSuccess = (marcarAvisosLeidosResponse204) & {
+  headers: Headers;
+};
+export type marcarAvisosLeidosResponseError = (marcarAvisosLeidosResponse401 | marcarAvisosLeidosResponse403 | marcarAvisosLeidosResponse422) & {
+  headers: Headers;
+};
+
+export const getMarcarAvisosLeidosUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/avisos/leidos`
+}
+
+/**
+ * @summary #1117: «Marcar todas como leídas»: da por leídos los avisos de hasta 100 trámites. Los que no ve quien marca se ignoran.
+ */
+export const marcarAvisosLeidos = async (marcarAvisosLeidosBody: MarcarAvisosLeidos, options?: RequestInit): Promise<marcarAvisosLeidosResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getMarcarAvisosLeidosUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(marcarAvisosLeidosBody)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: marcarAvisosLeidosResponseError['data'], status?: number} = new globalThis.Error();
+    const data : marcarAvisosLeidosResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: marcarAvisosLeidosResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as marcarAvisosLeidosResponseSuccess
+}
+
+
+
+
+
+export const getMarcarAvisosLeidosMutationKey = () => ['marcarAvisosLeidos'] as const;
+
+export const getMarcarAvisosLeidosMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof marcarAvisosLeidos>>, TError,MarcarAvisosLeidosMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof marcarAvisosLeidos>>, TError,MarcarAvisosLeidosMutationVariables, TContext> => {
+
+const mutationKey = getMarcarAvisosLeidosMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof marcarAvisosLeidos>>, MarcarAvisosLeidosMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  marcarAvisosLeidos(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MarcarAvisosLeidosMutationResult = NonNullable<Awaited<ReturnType<typeof marcarAvisosLeidos>>>
+    export type MarcarAvisosLeidosMutationBody = MarcarAvisosLeidos
+    export type MarcarAvisosLeidosMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type MarcarAvisosLeidosMutationVariables = {data: MarcarAvisosLeidos}
+
+    /** @summary #1117: «Marcar todas como leídas»: da por leídos los avisos de hasta 100 trámites. Los que no ve quien marca se ignoran. */
+export const useMarcarAvisosLeidos = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof marcarAvisosLeidos>>, TError,MarcarAvisosLeidosMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof marcarAvisosLeidos>>,
+        TError,
+        MarcarAvisosLeidosMutationVariables,
+        TContext
+      > => {
+      return useMutation(getMarcarAvisosLeidosMutationOptions(options), queryClient);
     }
     export type cobrosPorAutorizarResponse200 = {
   data: CobroPorAutorizarOutput[]
