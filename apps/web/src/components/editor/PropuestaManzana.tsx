@@ -99,7 +99,6 @@ export function PropuestaManzana({ id, lote, poligono, onCancelar, onEnviada, on
             </DialogHeader>
             <Form {...form}>
               <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
-                <ErrorFormulario mensaje={form.formState.errors.root?.message} />
                 <CampoSugerido
                   control={form.control}
                   name="objetivo"
@@ -121,6 +120,7 @@ export function PropuestaManzana({ id, lote, poligono, onCancelar, onEnviada, on
                 <Campo control={form.control} name="motivo" etiqueta="Motivo">
                   {(p) => <Textarea rows={3} {...(p as ComponentProps<'textarea'>)} />}
                 </Campo>
+                <ErrorFormulario enDialogo mensaje={form.formState.errors.root?.message} />
                 <DialogFooter>
                   <Button type="button" variant="outline" onClick={() => setAbierto(false)}>
                     Cancelar

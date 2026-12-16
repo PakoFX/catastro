@@ -237,6 +237,18 @@ public static class Escenario
         return t;
     }
 
+    /// <summary>#1049: el Gestor termina la revisión y manda las observaciones juntas; el trámite queda en observaciones.</summary>
+    public static async Task<JsonElement> EnviarObservaciones(HttpClient gestor, string folio)
+    {
+        ArgumentNullException.ThrowIfNull(gestor);
+        var r = await gestor.PostAsync(new Uri($"/api/v1/tramites/{folio}/enviar-observaciones", UriKind.Relative), null);
+        var texto = await r.Content.ReadAsStringAsync();
+        Assert.True(r.IsSuccessStatusCode, texto);
+        var t = JsonElement.Parse(texto);
+        Assert.Equal("observaciones", t.GetProperty("estado").GetString());
+        return t;
+    }
+
     /// <summary>Las 10:00 (hora de Coatzacoalcos) del primer día de lunes a viernes a partir de hoy más <paramref name="dias"/>.</summary>
     public static DateTimeOffset HoraHabil(int dias)
     {

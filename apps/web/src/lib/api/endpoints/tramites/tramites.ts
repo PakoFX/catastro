@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.5.0
+ * OpenAPI spec version: 1.6.0
  */
 import {
   useMutation,
@@ -27,7 +27,9 @@ import type {
 import {
   AvisoCaso,
   CapturaCedula,
+  CasoPorAutorizar,
   CasoTramite,
+  CobroPorAutorizar,
   Consulta,
   ConsultaIne,
   ConsultasIne,
@@ -44,8 +46,10 @@ import type {
   AvisoCasoOutput,
   BandejaParams,
   CapturaCedulaOutput,
+  CasoPorAutorizarOutput,
   CasoTramiteOutput,
   CierreConsulta,
+  CobroPorAutorizarOutput,
   CodigoAceptacion,
   ConsultaIneOutput,
   ConsultaOutput,
@@ -2560,7 +2564,8 @@ export const getRevisarDocumentoUrl = (folio: string,
 
 /**
  * @summary Ventanilla aprueba o rechaza (con motivo) un documento en revisión manual. Al revisar
-el último, el trámite pasa a «por pagar» o a «observaciones». Permiso `documento:revisar:todos`.
+el último con todo aprobado, el trámite pasa solo a «por pagar»; con algo rechazado sigue en revisión hasta que el Gestor
+envía las observaciones (`enviar_observaciones`, #1049). Permiso `documento:revisar:todos`.
  */
 export const revisarDocumento = async (folio: string,
     id: number,
@@ -2644,7 +2649,8 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     /**
  * @summary Ventanilla aprueba o rechaza (con motivo) un documento en revisión manual. Al revisar
-el último, el trámite pasa a «por pagar» o a «observaciones». Permiso `documento:revisar:todos`.
+el último con todo aprobado, el trámite pasa solo a «por pagar»; con algo rechazado sigue en revisión hasta que el Gestor
+envía las observaciones (`enviar_observaciones`, #1049). Permiso `documento:revisar:todos`.
  */
 export const useRevisarDocumento = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revisarDocumento>>, TError,RevisarDocumentoMutationVariables, TContext>, fetch?: RequestInit}
@@ -3336,6 +3342,242 @@ export const useEnviarAFirma = <TError = globalThis.Error & { info?: Problema; s
         TContext
       > => {
       return useMutation(getEnviarAFirmaMutationOptions(options), queryClient);
+    }
+    export type marcarAvisoLeidoResponse204 = {
+  data: void
+  status: 204
+}
+
+export type marcarAvisoLeidoResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type marcarAvisoLeidoResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type marcarAvisoLeidoResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type marcarAvisoLeidoResponseSuccess = (marcarAvisoLeidoResponse204) & {
+  headers: Headers;
+};
+export type marcarAvisoLeidoResponseError = (marcarAvisoLeidoResponse401 | marcarAvisoLeidoResponse403 | marcarAvisoLeidoResponse404) & {
+  headers: Headers;
+};
+
+export const getMarcarAvisoLeidoUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/avisos/leido`
+}
+
+/**
+ * @summary #1051: quien abre el trámite da por leídos sus avisos hasta ahora (campana del personal); dejan de contar. Permiso `tramite:ver:todos`.
+ */
+export const marcarAvisoLeido = async (folio: string, options?: RequestInit): Promise<marcarAvisoLeidoResponseSuccess> => {
+
+  const res = await fetch(getMarcarAvisoLeidoUrl(folio),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: marcarAvisoLeidoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : marcarAvisoLeidoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: marcarAvisoLeidoResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as marcarAvisoLeidoResponseSuccess
+}
+
+
+
+
+
+export const getMarcarAvisoLeidoMutationKey = () => ['marcarAvisoLeido'] as const;
+
+export const getMarcarAvisoLeidoMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof marcarAvisoLeido>>, TError,MarcarAvisoLeidoMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof marcarAvisoLeido>>, TError,MarcarAvisoLeidoMutationVariables, TContext> => {
+
+const mutationKey = getMarcarAvisoLeidoMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof marcarAvisoLeido>>, MarcarAvisoLeidoMutationVariables> = (props) => {
+          const {folio} = props ?? {};
+
+          return  marcarAvisoLeido(folio,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MarcarAvisoLeidoMutationResult = NonNullable<Awaited<ReturnType<typeof marcarAvisoLeido>>>
+
+    export type MarcarAvisoLeidoMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type MarcarAvisoLeidoMutationVariables = {folio: string}
+
+    /** @summary #1051: quien abre el trámite da por leídos sus avisos hasta ahora (campana del personal); dejan de contar. Permiso `tramite:ver:todos`. */
+export const useMarcarAvisoLeido = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof marcarAvisoLeido>>, TError,MarcarAvisoLeidoMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof marcarAvisoLeido>>,
+        TError,
+        MarcarAvisoLeidoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getMarcarAvisoLeidoMutationOptions(options), queryClient);
+    }
+    export type enviarObservacionesResponse200 = {
+  data: DetalleTramiteOutput
+  status: 200
+}
+
+export type enviarObservacionesResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type enviarObservacionesResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type enviarObservacionesResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type enviarObservacionesResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type enviarObservacionesResponseSuccess = (enviarObservacionesResponse200) & {
+  headers: Headers;
+};
+export type enviarObservacionesResponseError = (enviarObservacionesResponse401 | enviarObservacionesResponse403 | enviarObservacionesResponse404 | enviarObservacionesResponse409) & {
+  headers: Headers;
+};
+
+export const getEnviarObservacionesUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/enviar-observaciones`
+}
+
+/**
+ * @summary Ventanilla termina la revisión y manda al solicitante todas las observaciones juntas (#1049): lo rechazado con su motivo y lo obligatorio que falta. El trámite pasa de «en revisión» a «observaciones».
+Rechazar un documento ya no lo pasa solo: el Gestor puede seguir aprobando o rechazando los demás. Con todo aprobado el trámite avanza solo al revisar el último.
+Permiso `documento:revisar:todos`; el Gestor que no lleva el caso lo puede hacer (ADR-0008).
+ */
+export const enviarObservaciones = async (folio: string, options?: RequestInit): Promise<enviarObservacionesResponseSuccess> => {
+
+  const res = await fetch(getEnviarObservacionesUrl(folio),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: enviarObservacionesResponseError['data'], status?: number} = new globalThis.Error();
+    const data : enviarObservacionesResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? DetalleTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as enviarObservacionesResponseSuccess
+}
+
+
+
+
+
+export const getEnviarObservacionesMutationKey = () => ['enviarObservaciones'] as const;
+
+export const getEnviarObservacionesMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof enviarObservaciones>>, TError,EnviarObservacionesMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof enviarObservaciones>>, TError,EnviarObservacionesMutationVariables, TContext> => {
+
+const mutationKey = getEnviarObservacionesMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof enviarObservaciones>>, EnviarObservacionesMutationVariables> = (props) => {
+          const {folio} = props ?? {};
+
+          return  enviarObservaciones(folio,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EnviarObservacionesMutationResult = NonNullable<Awaited<ReturnType<typeof enviarObservaciones>>>
+
+    export type EnviarObservacionesMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type EnviarObservacionesMutationVariables = {folio: string}
+
+    /**
+ * @summary Ventanilla termina la revisión y manda al solicitante todas las observaciones juntas (#1049): lo rechazado con su motivo y lo obligatorio que falta. El trámite pasa de «en revisión» a «observaciones».
+Rechazar un documento ya no lo pasa solo: el Gestor puede seguir aprobando o rechazando los demás. Con todo aprobado el trámite avanza solo al revisar el último.
+Permiso `documento:revisar:todos`; el Gestor que no lleva el caso lo puede hacer (ADR-0008).
+ */
+export const useEnviarObservaciones = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof enviarObservaciones>>, TError,EnviarObservacionesMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof enviarObservaciones>>,
+        TError,
+        EnviarObservacionesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEnviarObservacionesMutationOptions(options), queryClient);
     }
     export type enviarARevisionResponse200 = {
   data: DetalleTramiteOutput
@@ -4387,7 +4629,281 @@ export const useDecidirSoltarCaso = <TError = globalThis.Error & { info?: Proble
       > => {
       return useMutation(getDecidirSoltarCasoMutationOptions(options), queryClient);
     }
-    export type solicitudesSoltarCasosResponse200 = {
+    export type cobrosPorAutorizarResponse200 = {
+  data: CobroPorAutorizarOutput[]
+  status: 200
+}
+
+export type cobrosPorAutorizarResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type cobrosPorAutorizarResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type cobrosPorAutorizarResponseSuccess = (cobrosPorAutorizarResponse200) & {
+  headers: Headers;
+};
+export type cobrosPorAutorizarResponseError = (cobrosPorAutorizarResponse401 | cobrosPorAutorizarResponse403) & {
+  headers: Headers;
+};
+
+export const getCobrosPorAutorizarUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/casos/cobros-por-autorizar`
+}
+
+/**
+ * @summary #1037: propuestas de cobro que esperan al Director, de la más antigua a la más nueva, con quién las propuso y si ya abrió el trámite (`leido`). Permiso `cobro:autorizar:todos`.
+ */
+export const cobrosPorAutorizar = async ( options?: RequestInit): Promise<cobrosPorAutorizarResponseSuccess> => {
+
+  const res = await fetch(getCobrosPorAutorizarUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: cobrosPorAutorizarResponseError['data'], status?: number} = new globalThis.Error();
+    const data : cobrosPorAutorizarResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(CobroPorAutorizar).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as cobrosPorAutorizarResponseSuccess
+}
+
+
+
+
+
+export const getCobrosPorAutorizarQueryKey = () => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/casos/cobros-por-autorizar`
+    ] as const;
+    }
+
+
+export const getCobrosPorAutorizarQueryOptions = <TData = Awaited<ReturnType<typeof cobrosPorAutorizar>>, TError = globalThis.Error & { info?: Problema; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof cobrosPorAutorizar>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getCobrosPorAutorizarQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof cobrosPorAutorizar>>> = ({ signal }) => cobrosPorAutorizar({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof cobrosPorAutorizar>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type CobrosPorAutorizarQueryResult = NonNullable<Awaited<ReturnType<typeof cobrosPorAutorizar>>>
+export type CobrosPorAutorizarQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary #1037: propuestas de cobro que esperan al Director, de la más antigua a la más nueva, con quién las propuso y si ya abrió el trámite (`leido`). Permiso `cobro:autorizar:todos`. */
+export function useCobrosPorAutorizar<TData = Awaited<ReturnType<typeof cobrosPorAutorizar>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof cobrosPorAutorizar>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof cobrosPorAutorizar>>,
+          TError,
+          Awaited<ReturnType<typeof cobrosPorAutorizar>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #1037: propuestas de cobro que esperan al Director, de la más antigua a la más nueva, con quién las propuso y si ya abrió el trámite (`leido`). Permiso `cobro:autorizar:todos`. */
+export function useCobrosPorAutorizar<TData = Awaited<ReturnType<typeof cobrosPorAutorizar>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof cobrosPorAutorizar>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof cobrosPorAutorizar>>,
+          TError,
+          Awaited<ReturnType<typeof cobrosPorAutorizar>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #1037: propuestas de cobro que esperan al Director, de la más antigua a la más nueva, con quién las propuso y si ya abrió el trámite (`leido`). Permiso `cobro:autorizar:todos`. */
+export function useCobrosPorAutorizar<TData = Awaited<ReturnType<typeof cobrosPorAutorizar>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof cobrosPorAutorizar>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #1037: propuestas de cobro que esperan al Director, de la más antigua a la más nueva, con quién las propuso y si ya abrió el trámite (`leido`). Permiso `cobro:autorizar:todos`. */
+export function useCobrosPorAutorizar<TData = Awaited<ReturnType<typeof cobrosPorAutorizar>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof cobrosPorAutorizar>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getCobrosPorAutorizarQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type casosPorAutorizarResponse200 = {
+  data: CasoPorAutorizarOutput[]
+  status: 200
+}
+
+export type casosPorAutorizarResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type casosPorAutorizarResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type casosPorAutorizarResponseSuccess = (casosPorAutorizarResponse200) & {
+  headers: Headers;
+};
+export type casosPorAutorizarResponseError = (casosPorAutorizarResponse401 | casosPorAutorizarResponse403) & {
+  headers: Headers;
+};
+
+export const getCasosPorAutorizarUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/casos/por-autorizar`
+}
+
+/**
+ * @summary #1093: trámites que esperan la firma del Director, del que más espera al más nuevo, con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`.
+ */
+export const casosPorAutorizar = async ( options?: RequestInit): Promise<casosPorAutorizarResponseSuccess> => {
+
+  const res = await fetch(getCasosPorAutorizarUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: casosPorAutorizarResponseError['data'], status?: number} = new globalThis.Error();
+    const data : casosPorAutorizarResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(CasoPorAutorizar).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as casosPorAutorizarResponseSuccess
+}
+
+
+
+
+
+export const getCasosPorAutorizarQueryKey = () => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/casos/por-autorizar`
+    ] as const;
+    }
+
+
+export const getCasosPorAutorizarQueryOptions = <TData = Awaited<ReturnType<typeof casosPorAutorizar>>, TError = globalThis.Error & { info?: Problema; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof casosPorAutorizar>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getCasosPorAutorizarQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof casosPorAutorizar>>> = ({ signal }) => casosPorAutorizar({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof casosPorAutorizar>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type CasosPorAutorizarQueryResult = NonNullable<Awaited<ReturnType<typeof casosPorAutorizar>>>
+export type CasosPorAutorizarQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary #1093: trámites que esperan la firma del Director, del que más espera al más nuevo, con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`. */
+export function useCasosPorAutorizar<TData = Awaited<ReturnType<typeof casosPorAutorizar>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof casosPorAutorizar>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof casosPorAutorizar>>,
+          TError,
+          Awaited<ReturnType<typeof casosPorAutorizar>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #1093: trámites que esperan la firma del Director, del que más espera al más nuevo, con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`. */
+export function useCasosPorAutorizar<TData = Awaited<ReturnType<typeof casosPorAutorizar>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof casosPorAutorizar>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof casosPorAutorizar>>,
+          TError,
+          Awaited<ReturnType<typeof casosPorAutorizar>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #1093: trámites que esperan la firma del Director, del que más espera al más nuevo, con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`. */
+export function useCasosPorAutorizar<TData = Awaited<ReturnType<typeof casosPorAutorizar>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof casosPorAutorizar>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #1093: trámites que esperan la firma del Director, del que más espera al más nuevo, con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`. */
+export function useCasosPorAutorizar<TData = Awaited<ReturnType<typeof casosPorAutorizar>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof casosPorAutorizar>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getCasosPorAutorizarQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type solicitudesSoltarCasosResponse200 = {
   data: SolicitudSoltarCasoOutput[]
   status: 200
 }

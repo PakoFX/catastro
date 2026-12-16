@@ -22,7 +22,8 @@ public sealed record EventoBandeja(long Id, string Tipo, string OpenpayId, DateT
 public sealed record PaginaWebhooks(IReadOnlyList<EventoBandeja> Elementos, long Total);
 
 public sealed record ConceptoPago(string Descripcion, Dinero Monto,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DesglosePredialPago? DesglosePredial = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DesglosePredialPago? DesglosePredial = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dinero? PrecioPorLote = null);
 
 /// <summary>Detalle del saldo predial guardado en la orden, en pesos con dos decimales.</summary>
 public sealed record DesglosePredialPago(string ImporteBase, string Recargos, string Descuentos, string AbonosAnteriores)
@@ -37,35 +38,48 @@ public sealed record DesglosePredialPago(string ImporteBase, string Recargos, st
 /// <param name="Estado"><c>pendiente</c>, <c>pagada</c>, <c>expirada</c> o <c>cancelada</c>.</param>
 public sealed record OrdenTramite(string Estado, DateTimeOffset FechaLimite);
 
-public sealed record CargoTramite(string OpenpayId, string Metodo, string Estado, Dinero Monto, string? Referencia, string? UrlComprobante, DateTimeOffset CreadoEn);
+public sealed record CargoTramite(string OpenpayId, string Metodo, string Estado, Dinero Monto, string? Referencia, string? UrlComprobante, DateTimeOffset CreadoEn,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MotivoRechazo);
 
 public sealed record CargoHistorico(Dinero Monto, string Metodo, string Estado, DateTimeOffset? CompletadoEn, string? Devolucion);
 
 public sealed record ReciboTramite(string Folio, Guid Uuid, bool Cancelado);
+
+public sealed record ConfirmacionPago(string Metodo, Dinero Monto, DateTimeOffset? CompletadoEn, ReciboTramite? Recibo);
 
 public sealed record ReciboDelTramiteDto(string Folio, DateTimeOffset EmitidoEn, string Estado, string TipoRecibo, bool PdfDisponible);
 
 /// <summary>Cuánto cuesta el trámite y cómo van sus intentos de pago.</summary>
 /// <param name="Explicacion">Por qué se cobra la diferencia de un alta: el terreno medido es más grande que la escritura (#490).</param>
 public sealed record PagoTramite(bool Exento, Dinero Monto, IReadOnlyList<ConceptoPago> Conceptos, OrdenTramite? Orden, IReadOnlyList<CargoTramite> Cargos, ReciboTramite? Recibo, string? Explicacion,
-    Dinero Subtotal, IReadOnlyList<ImpuestoPago> Impuestos, IReadOnlyList<CargoHistorico> Historial)
+    Dinero Subtotal, IReadOnlyList<ImpuestoPago> Impuestos, IReadOnlyList<CargoHistorico> Historial,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool VerificacionPendiente,
+    [property: JsonPropertyName("url_3ds"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Url3ds,
+    ConfirmacionPago? Confirmacion)
 {
-    public static PagoTramite De(EstadoPago e)
+    public static PagoTramite De(EstadoPago e, string? url3ds = null)
     {
         ArgumentNullException.ThrowIfNull(e);
         return new(
             e.Exento,
             e.Monto,
             [.. e.Conceptos.Select(c => new ConceptoPago(c.Descripcion, c.Monto,
-                c.DesglosePredial is { } d ? DesglosePredialPago.De(d) : null))],
+                c.DesglosePredial is { } d ? DesglosePredialPago.De(d) : null, c.PrecioPorLote))],
             e.Orden is { } o ? new OrdenTramite(o.Estado.Texto(), o.FechaLimite) : null,
-            [.. e.Cargos.Select(c => new CargoTramite(c.OpenpayId, c.Metodo.Texto(), c.Estado.Texto(), c.Monto, c.Referencia, c.UrlComprobante, c.CreadoEn))],
+            [.. e.Cargos.Select(c => new CargoTramite(c.OpenpayId, c.Metodo.Texto(), c.Estado.Texto(), c.Monto, c.Referencia, c.UrlComprobante, c.CreadoEn,
+                MotivoCargo(c.Metodo, c.Estado, c.ErrorCode)))],
             e.Recibo is { } r ? new ReciboTramite(r.Folio, r.Uuid, r.Cancelado) : null,
             e.Explicacion,
             e.Monto, // El catálogo actual no agrega impuestos al importe de los conceptos.
             e.Exento ? [] : ImpuestoPago.DelTramite(e.Tipo),
-            e.Historial);
+            e.Historial,
+            e.VerificacionPendiente,
+            url3ds,
+            e.Confirmacion);
     }
+
+    internal static string? MotivoCargo(MetodoPago metodo, EstadoCargo estado, int? errorCode) =>
+        metodo == MetodoPago.Tarjeta && estado == EstadoCargo.Failed ? RechazoTarjeta.Mensaje(errorCode) : null;
 }
 
 /// <summary>Cómo se quiere pagar. Con tarjeta van el token de Openpay.js y el <c>device_session_id</c>.</summary>
@@ -82,13 +96,15 @@ public sealed record CargoCreado(
     string? Referencia,
     string? UrlComprobante,
     // snake_case daría "url3ds"; el contrato (y el front, para 3D Secure) usa "url_3ds".
-    [property: System.Text.Json.Serialization.JsonPropertyName("url_3ds")] string? Url3ds);
+    [property: JsonPropertyName("url_3ds")] string? Url3ds,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MotivoRechazo);
 
 public sealed record DiscrepanciaPago(long PagoId, string OpenpayId, string Folio, string Metodo, Dinero Monto, Dinero MontoOrden, DateTimeOffset? CompletadoEn, string Motivo, string? Propuesta, bool RequiereConfirmarDevolucion);
 
 /// <param name="Cancelaciones">Folios de recibos con una cancelación pedida, en espera del Director.</param>
 public sealed record ReporteConciliacion(
-    IReadOnlyList<DiscrepanciaPago> Discrepancias, IReadOnlyList<string> Cancelaciones, long CargosAbiertos, DateTimeOffset? Siguiente);
+    IReadOnlyList<DiscrepanciaPago> Discrepancias, IReadOnlyList<string> Cancelaciones, long CargosAbiertos, DateTimeOffset? Siguiente,
+    IReadOnlyList<IntentoEnRevision> IntentosEnRevision);
 
 public sealed record CorridaConciliacionDto(int OrdenesExpiradas, int CargosPorConsultar);
 
@@ -214,14 +230,21 @@ public sealed partial class PagosModulo : IModulo
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapPost("/tramites/{folio}/pagos", PagarTramite).WithName("pagar_tramite")
             .WithSummary("Paga un trámite «por pagar» con tarjeta (3D Secure), SPEI o tienda. Exige Idempotency-Key.")
-            .Produces<CargoCreado>(201).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+            .AddEndpointFilter(ResponderResultadoDesconocido)
+            .Produces<CargoCreado>(201).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422).ProducesProblem(503);
         g.MapPost("/tramites/{folio}/referencias-pago", GenerarReferencia).WithName("generar_referencia_pago")
             .WithSummary("Genera o reutiliza una referencia SPEI o de tienda para un expediente sin cuenta.")
             .WithDescription("Requiere pago:referencia:todos, rol Gestor, acceso al caso e Idempotency-Key. El correo se usa en el cargo de Openpay.")
-            .Produces<CargoCreado>(201).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+            .AddEndpointFilter(ResponderResultadoDesconocido)
+            .Produces<CargoCreado>(201).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422).ProducesProblem(503);
+        g.MapPost("/tramites/{folio}/pagos/verificar-intento", VerificarIntento).WithName("verificar_intento_pago")
+            .WithSummary("Consulta en Openpay el resultado de un intento de pago del solicitante.")
+            .AddEndpointFilter(ResponderResultadoDesconocido)
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(503);
         g.MapPost("/tramites/{folio}/pagos/{openpay_id}/verificar", VerificarPago).WithName("verificar_pago")
-            .WithSummary("«Ya pagué»: re-consulta el cargo a Openpay y aplica lo que diga (igual que el webhook).")
-            .ProducesProblem(401).ProducesProblem(404);
+            .WithSummary("«Ya pagué»: con tarjeta re-consulta el cargo a Openpay; un SPEI o pago en tienda abierto lo da por pagado (sandbox).")
+            .AddEndpointFilter(ResponderResultadoDesconocido)
+            .ProducesProblem(401).ProducesProblem(404).ProducesProblem(503);
         g.MapGet("/pagos/conciliacion", Reporte).WithName("reporte_conciliacion")
             .WithSummary("Cobros completados que no cuadran, cargos abiertos y la siguiente corrida.")
             .ProducesProblem(401).ProducesProblem(403);
@@ -403,13 +426,47 @@ public sealed partial class PagosModulo : IModulo
     }
 
     private static CargoCreado RespuestaCargo(CargoPasarela cargo, MetodoPago tipo) =>
-        new(cargo.OpenpayId, tipo.Texto(), cargo.Estado.Texto(), cargo.Monto, cargo.Referencia, cargo.UrlComprobante, cargo.Url3ds);
+        new(cargo.OpenpayId, tipo.Texto(), cargo.Estado.Texto(), cargo.Monto, cargo.Referencia, cargo.UrlComprobante,
+            tipo == MetodoPago.Tarjeta ? ServicioPagos.UrlAutenticacion(cargo) : null,
+            PagoTramite.MotivoCargo(tipo, cargo.Estado, cargo.ErrorCode));
 
-    private static async Task<Ok<PagoTramite>> VerificarPago(string folio, [FromRoute(Name = "openpay_id")] string openpayId, Sesion s, ServicioPagos pagos, CancellationToken ct)
+    private static async ValueTask<object?> ResponderResultadoDesconocido(EndpointFilterInvocationContext invocation, EndpointFilterDelegate next)
+    {
+        try
+        {
+            return await next(invocation);
+        }
+        catch (ResultadoCargoDesconocido)
+        {
+            var problema = new Problema("resultado-pago-desconocido", "El servicio de pagos no está disponible", 503, ServicioPagos.ResultadoPendiente);
+            return TypedResults.Json(problema, contentType: Problemas.ContentType, statusCode: problema.Status);
+        }
+        catch (CargoNoEnviado)
+        {
+            var problema = new Problema("cargo-no-enviado", "El servicio de pagos no está disponible", 503,
+                "El cargo no se envió. Intenta de nuevo cuando el servicio esté disponible.");
+            return TypedResults.Json(problema, contentType: Problemas.ContentType, statusCode: problema.Status);
+        }
+        catch (IntentoCargoPendiente)
+        {
+            var problema = new Problema("intento-pago-pendiente", "Hay un intento de pago por verificar", 409, ServicioPagos.ResultadoPendiente);
+            return TypedResults.Json(problema, contentType: Problemas.ContentType, statusCode: problema.Status);
+        }
+    }
+
+    private static async Task<Ok<PagoTramite>> VerificarIntento(string folio, Sesion s, ServicioPagos pagos, CancellationToken ct)
+    {
+        s.Exigir(Pagar);
+        var url = await pagos.VerificarIntento(s.Ctx, folio, ct);
+        return TypedResults.Ok(PagoTramite.De(await pagos.Estado(s.Ctx, folio, ct), url));
+    }
+
+    private static async Task<Ok<PagoTramite>> VerificarPago(string folio, [FromRoute(Name = "openpay_id")] string openpayId,
+        [FromQuery(Name = "retorno_3ds")] bool? retorno3ds, Sesion s, ServicioPagos pagos, CancellationToken ct)
     {
         ExigirAlguno(s, VerPago);
-        await pagos.VerificarPago(s.Ctx, folio, openpayId, ct);
-        return TypedResults.Ok(PagoTramite.De(await pagos.Estado(s.Ctx, folio, ct)));
+        var url = await pagos.VerificarPago(s.Ctx, folio, openpayId, retorno3ds == true, ct);
+        return TypedResults.Ok(PagoTramite.De(await pagos.Estado(s.Ctx, folio, ct), url));
     }
 
     private static async Task<Ok<ReporteConciliacion>> Reporte(Sesion s, ServicioPagos pagos, CancellationToken ct)
@@ -420,7 +477,8 @@ public sealed partial class PagosModulo : IModulo
             [.. r.Discrepancias.Select(d => new DiscrepanciaPago(d.PagoId.Valor, d.OpenpayId, d.Folio, d.Metodo, d.Monto, d.MontoOrden, d.CompletadoEn, d.Motivo, d.Propuesta, d.RequiereConfirmarDevolucion))],
             r.Cancelaciones,
             r.CargosAbiertos,
-            r.Siguiente));
+            r.Siguiente,
+            r.IntentosEnRevision));
     }
 
     private static readonly Problema ConciliacionNoDisponible = new(

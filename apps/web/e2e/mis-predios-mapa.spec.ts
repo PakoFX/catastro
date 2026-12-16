@@ -68,7 +68,7 @@ test('Una cuenta sin predios puede identificar cómo agregar uno', async ({ page
   await expect(page.getByText(/Si aún no está en el padrón/)).toBeVisible()
   await expect(page.getByText(/Si está registrado a nombre de otra persona/)).toBeVisible()
   await page.getByRole('link', { name: 'Vincular predio', exact: true }).click()
-  await expect(page.getByRole('main').getByText(/copia el folio del último recibo predial/)).toBeVisible()
+  await expect(page.getByText('Agrega a tu cuenta un predio a tu nombre con el folio de su último recibo predial.')).toBeVisible()
 })
 
 test('RF-MAP-04 · el mapa llena la pantalla bajo el encabezado, sin pie de página, y el panel flota encima', async ({ page }) => {
@@ -92,7 +92,7 @@ test('RF-MAP-04 · el mapa llena la pantalla bajo el encabezado, sin pie de pág
   const ayuda = page.getByRole('button', { name: '¿Te ayudo?' })
   const acceso = page.getByRole('button', { name: 'Accesibilidad', exact: true })
   const cajaAcceso = (await acceso.boundingBox())!
-  expect(cajaAcceso.x + cajaAcceso.width).toBeLessThan((await ayuda.boundingBox())!.x)
+  expect(cajaAcceso.y + cajaAcceso.height).toBeLessThanOrEqual((await ayuda.boundingBox())!.y)
   await acceso.click({ trial: true })
   await ayuda.click({ trial: true })
   await page.getByRole('button', { name: 'Plano', exact: true }).click({ trial: true })
@@ -202,9 +202,9 @@ test('RF-MOV-01 · el alta envía la colonia, el punto, la calle del mapa y la d
   // #506: con el punto, la calle sale del catálogo del mapa (o se escribe) y se eligen las «entre calles».
   const calle = dialogo.getByRole('combobox', { name: 'Tu calle' })
   // #987: se eligen solas la más cercana y las dos siguientes, sin repetir la calle de otro tramo.
-  await expect(calle).toHaveText('Miguel Hidalgo · a 8 m')
-  await expect(dialogo.getByRole('combobox', { name: 'Entre la calle (opcional)' })).toHaveText('Ignacio Zaragoza · a 45 m')
-  await expect(dialogo.getByRole('combobox', { name: 'Y la calle (opcional)' })).toHaveText('Avenida Benito Juárez · a 60 m')
+  await expect(calle).toHaveText('Miguel Hidalgo')
+  await expect(dialogo.getByRole('combobox', { name: 'Entre la calle (opcional)' })).toHaveText('Ignacio Zaragoza')
+  await expect(dialogo.getByRole('combobox', { name: 'Y la calle (opcional)' })).toHaveText('Avenida Benito Juárez')
   await expect(dialogo.getByText('Pusimos las calles más cercanas al punto que marcaste. Puedes cambiarlas.')).toBeVisible()
   await calle.click()
   await page.getByRole('option', { name: 'No aparece: la escribo' }).click()
@@ -232,15 +232,15 @@ test('RF-MOV-01 · el alta envía la colonia, el punto, la calle del mapa y la d
   await calle.click()
   await page.getByRole('option', { name: 'Avenida Benito Juárez · a 60 m' }).click()
   await expect(entre2).toHaveText('Sin especificar')
-  await expect(entre1).toHaveText('Ignacio Zaragoza · a 45 m')
+  await expect(entre1).toHaveText('Ignacio Zaragoza')
   await calle.click()
   await page.getByRole('option', { name: 'Miguel Hidalgo · a 8 m' }).click()
   await entre2.click()
   await page.getByRole('option', { name: 'Avenida Benito Juárez · a 60 m' }).click()
   await expect(dialogo.getByText('Elige calles distintas')).toHaveCount(0)
-  // #306: tarjetas con radio; «No sé» va elegida mientras no se diga otra cosa.
+  // #306: tarjetas con radio; «Por determinar» va elegida mientras no se diga otra cosa.
   const terreno = dialogo.getByRole('group', { name: '¿Qué hay en el terreno? (opcional)' })
-  await expect(terreno.getByRole('radio', { name: /^No sé/ })).toBeChecked()
+  await expect(terreno.getByRole('radio', { name: /^Por determinar/ })).toBeChecked()
   await terreno.getByRole('radio', { name: /^Casa de 2 pisos/ }).check()
   await expect(terreno.getByRole('radio', { name: /^Casa de 2 pisos/ })).toBeChecked()
 
@@ -335,22 +335,22 @@ test('#987 · al mover el punto se respeta la calle elegida a mano y se avisa si
   const entre1 = dialogo.getByRole('combobox', { name: 'Entre la calle (opcional)' })
   const entre2 = dialogo.getByRole('combobox', { name: 'Y la calle (opcional)' })
   await canvas.click({ position: { x: 100, y: 100 } })
-  await expect(calle).toHaveText('Miguel Hidalgo · a 8 m')
+  await expect(calle).toHaveText('Miguel Hidalgo')
   // Elige a mano la Avenida Juárez como su calle.
   await calle.click()
   await page.getByRole('option', { name: 'Avenida Benito Juárez · a 60 m' }).click()
 
   // Otro punto donde la Juárez sigue cerca: se queda, y las demás se eligen otra vez.
   await canvas.click({ position: { x: 140, y: 120 } })
-  await expect(calle).toHaveText('Avenida Benito Juárez · a 70 m')
-  await expect(entre1).toHaveText('Ignacio Zaragoza · a 5 m')
-  await expect(entre2).toHaveText('Miguel Hidalgo · a 30 m')
+  await expect(calle).toHaveText('Avenida Benito Juárez')
+  await expect(entre1).toHaveText('Ignacio Zaragoza')
+  await expect(entre2).toHaveText('Miguel Hidalgo')
   await expect(dialogo.getByText('Pusimos las calles más cercanas al punto que marcaste. Puedes cambiarlas.')).toBeVisible()
 
   // Otro punto donde ya no está: se pone la más cercana y se avisa.
   await canvas.click({ position: { x: 180, y: 140 } })
-  await expect(calle).toHaveText('Ignacio Zaragoza · a 6 m')
-  await expect(entre1).toHaveText('Morelos · a 20 m')
+  await expect(calle).toHaveText('Ignacio Zaragoza')
+  await expect(entre1).toHaveText('Morelos')
   await expect(entre2).toHaveText('Sin especificar')
   await expect(dialogo.getByText('Moviste el punto y una calle que elegiste ya no queda cerca: la cambiamos. Revísala.')).toBeVisible()
 
@@ -359,7 +359,7 @@ test('#987 · al mover el punto se respeta la calle elegida a mano y se avisa si
   await page.getByRole('option', { name: 'No aparece: la escribo' }).click()
   await dialogo.getByLabel('Nombre de tu calle').fill('Callejón Sin Nombre')
   await canvas.click({ position: { x: 120, y: 160 } })
-  await expect(entre1).toHaveText('Ignacio Zaragoza · a 6 m')
+  await expect(entre1).toHaveText('Ignacio Zaragoza')
   await expect(calle).toHaveText('No aparece: la escribo')
   await expect(dialogo.getByLabel('Nombre de tu calle')).toHaveValue('Callejón Sin Nombre')
 
@@ -368,8 +368,8 @@ test('#987 · al mover el punto se respeta la calle elegida a mano y se avisa si
   await expect(calle).toHaveCount(0)
   // Al volver al mapa, las calles se eligen de nuevo desde cero.
   await dialogo.getByLabel('No puedo marcarlo en el mapa').uncheck()
-  await expect(calle).toHaveText('Ignacio Zaragoza · a 6 m')
-  await expect(entre1).toHaveText('Morelos · a 20 m')
+  await expect(calle).toHaveText('Ignacio Zaragoza')
+  await expect(entre1).toHaveText('Morelos')
 })
 
 test('RF-MOV-01 · el alta pide el número con reglas claras y avisa si el punto cae en otra colonia', async ({ page }) => {
@@ -422,6 +422,10 @@ test('RF-MOV-01 · el alta pide el número con reglas claras y avisa si el punto
   await numero.fill('12-A')
   await numero.blur()
   await expect(dialogo.getByText(/Escribe el número, p\. ej\./)).toHaveCount(0)
+  // #1041: la casilla no queda pegada al campo de abajo (Manzana en escritorio, Interior en teléfono).
+  const casilla = (await dialogo.getByText('Sin número', { exact: true }).boundingBox())!
+  const abajo = await Promise.all(['Manzana (opcional)', 'Interior o depto. (opcional)'].map(async (t) => (await dialogo.getByText(t, { exact: true }).boundingBox())!.y))
+  expect(Math.min(...abajo.filter((y) => y > casilla.y)) - (casilla.y + casilla.height)).toBeGreaterThanOrEqual(16)
   await dialogo.getByLabel('Sin número').check()
   await expect(dialogo.getByLabel('Número exterior')).toHaveCount(0)
   await dialogo.getByLabel(/Interior o depto/).fill('B')
@@ -466,7 +470,10 @@ for (const ancho of [360, 768, 1280, 1920]) {
     await page.goto('/mis-predios')
     await page.getByRole('combobox', { name: 'Predio', exact: true }).click()
     await page.getByRole('option', { name: /Juárez 12/ }).click()
-    await page.getByRole('link', { name: 'Trámites del predio' }).click()
+    // El enlace cambia de predio al terminar de elegirlo: con varias pruebas a la vez, el clic llegaba antes.
+    const tramites = page.getByRole('link', { name: 'Trámites del predio' })
+    await expect(tramites).toHaveAttribute('href', new RegExp(`predio=${B}`))
+    await tramites.click()
 
     await expect(page).toHaveURL((url) => url.pathname === '/mis-predios/tramites' && url.searchParams.get('predio') === B)
     await expect(page.getByRole('heading', { name: 'Trámites del predio', level: 1 })).toBeVisible()
@@ -622,7 +629,7 @@ test('EVE-8 · sin sugerencias el diálogo lo dice en el mismo espacio', async (
   await page.getByRole('link', { name: 'Vincular predio' }).click()
   const dialogo = page.getByRole('region', { name: 'Vincular un predio' })
   await expect(dialogo.getByRole('textbox', { name: 'Tu CURP o RFC' })).toBeVisible()
-  await expect(dialogo.getByText('No encontramos predios a tu CURP o RFC', { exact: false })).toBeVisible()
+  await expect(dialogo.getByText('Aún no encontramos predios con tu CURP o RFC', { exact: false })).toBeVisible()
   await expect(dialogo.getByRole('button', { name: /clave que termina/ })).toHaveCount(0)
 })
 
@@ -646,6 +653,9 @@ const porNombre = (extra: object = {}) => ({
 
 test('EVE-8 · si solo coincide el nombre, se pide revisión al Gestor con el mismo folio, sin mover el diálogo', async ({ page }) => {
   await simularApi(page)
+  await page.route('**/api/v1/cuentas/identidad', (r) =>
+    r.fulfill({ json: { probada: true, tipo_persona: 'fisica', estado: 'validada', documentos: [], datos: datosCuenta } }),
+  )
   await page.route('**/api/v1/predios/vincular/sugerencias', (r) => r.fulfill({ json: { identificador: null, predios: [] } }))
   const enviados: unknown[] = []
   await page.route('**/api/v1/predios/vinculaciones', (r) => {
@@ -666,9 +676,22 @@ test('EVE-8 · si solo coincide el nombre, se pide revisión al Gestor con el mi
   await page.getByRole('link', { name: 'Vincular predio' }).click()
   const dialogo = page.getByRole('region', { name: 'Vincular un predio' })
   const folio = dialogo.getByRole('textbox', { name: 'Folio del último recibo predial' })
+  const casilla = dialogo.getByRole('checkbox', { name: 'El predio está a mi nombre, pero con otra CURP o RFC' })
+  const vincular = dialogo.getByRole('button', { name: 'Vincular', exact: true })
   const pedir = dialogo.getByRole('button', { name: 'Pedir revisión al Gestor' })
   const sugeridos = dialogo.getByRole('region', { name: 'Predios a tu nombre' })
+  // #1066: un solo botón principal, y desactivado dice qué falta. La casilla lo cambia sin mover nada.
+  await expect(vincular).toBeDisabled()
+  await expect(vincular).toHaveAccessibleDescription('Escribe el folio.')
+  await expect(pedir).toHaveCount(0)
+  await expect(sugeridos).toContainText('Aún no encontramos predios')
+  const antes = await vincular.boundingBox()
+  await casilla.check()
+  await expect(vincular).toHaveCount(0)
   await expect(pedir).toBeDisabled() // sin folio no se puede pedir
+  await expect(pedir).toHaveAccessibleDescription('Escribe el folio.')
+  expect(await pedir.boundingBox()).toEqual(antes)
+  await expect(dialogo.getByText('Un Gestor lo revisa con el folio que escribiste', { exact: false })).toBeVisible()
 
   await folio.fill('tes-2026-0009999')
   await sinBrincos(page, { folio, pedir, sugeridos }, async () => {
@@ -739,7 +762,10 @@ test('#855 · #959 · con la identidad validada, el ciudadano solo vincula predi
   await page.getByRole('link', { name: 'Vincular predio', exact: true }).click()
   const dialogo = page.getByRole('region', { name: 'Vincular un predio' })
   await expect(dialogo.getByRole('textbox', { name: 'Tu CURP o RFC' })).toHaveValue(datosCuenta.curp)
-  await expect(dialogo.getByText('Solo puedes vincular predios a tu nombre', { exact: false })).toBeVisible()
+  // #1066: sale de la cuenta y no se edita; el encabezado dice lo mismo que el formulario.
+  await expect(dialogo.getByRole('textbox', { name: 'Tu CURP o RFC' })).not.toBeEditable()
+  await expect(page.getByText('Agrega a tu cuenta un predio a tu nombre con el folio de su último recibo predial.')).toBeVisible()
+  expect((await new AxeBuilder({ page }).include('main').analyze()).violations).toEqual([])
   await expect(dialogo.getByText(/Para el predio de otra persona/)).toHaveCount(0)
   await expect(dialogo.getByRole('link', { name: 'Mi identidad' })).toHaveCount(0)
 })

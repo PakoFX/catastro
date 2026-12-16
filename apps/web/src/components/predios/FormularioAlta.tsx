@@ -326,15 +326,16 @@ export function FormularioAlta({
                 />
               )}
               {/* items-start: la columna del número exterior trae «Sin número» y es más alta; estirar la otra la bajaba. */}
-              <div className="grid items-start gap-2 sm:grid-cols-2">
+              <div className="grid items-start gap-x-2 gap-y-5 sm:grid-cols-2">
                 <div className="flex flex-col gap-2">
                   {!sinNumero && <Campo control={form.control} name="numero" etiqueta="Número exterior" prefijo="#" autoComplete="off" />}
                   <CampoCasilla control={form.control} name="sin_numero" etiqueta="Sin número" />
                 </div>
                 <Campo control={form.control} name="interior" etiqueta="Interior o depto." prefijo="#" opcional autoComplete="off" />
               </div>
-              {/* #984: datos que no siempre hay; van dentro del domicilio. Dos por fila para que las etiquetas quepan en una línea. */}
-              <div className="grid items-start gap-2 sm:grid-cols-2">
+              {/* #984: datos que no siempre hay; van dentro del domicilio. Dos por fila para que las etiquetas quepan en una línea.
+                  mt-3: la casilla «Sin número» no trae renglón de error y quedaba pegada a «Manzana» (#1041). */}
+              <div className="mt-3 grid items-start gap-2 sm:grid-cols-2">
                 <Campo control={form.control} name="manzana" etiqueta="Manzana" prefijo="Mz" opcional autoComplete="off"
                   ayuda={manzana !== '' && manzana === manzanaPuesta.current ? 'Tomada del mapa; cámbiala si no es.' : undefined} />
                 <Campo control={form.control} name="lote" etiqueta="Lote" prefijo="Lt" opcional autoComplete="off" />
@@ -407,13 +408,13 @@ function CallesDelPunto({ control, lista, cargando, onElegir, children }: { cont
       </>
     )
   }
-  const opciones = lista.map((c) => ({ valor: String(c.id), etiqueta: `${c.tipo_vialidad === 'Calle' ? '' : `${c.tipo_vialidad} `}${c.nombre} · a ${c.distancia_m} m` }))
+  const opciones = lista.map((c) => ({ valor: String(c.id), nombre: `${c.tipo_vialidad === 'Calle' ? '' : `${c.tipo_vialidad} `}${c.nombre}`, distancia: `a ${c.distancia_m} m` }))
   const campo = (name: 'calle_id' | 'entre_1' | 'entre_2', etiqueta: string, ninguna: string) => (
     <FormField
       control={control}
       name={name}
       render={({ field }) => (
-        // min-w-0 y truncate: un nombre largo («Francisco Florentino Domínguez · a 40 m») se corta con «…» en vez de
+        // min-w-0 y truncate: un nombre largo («Francisco Florentino Domínguez Ramírez») se corta con «…» en vez de
         // salirse de su columna.
         <FormItem className="min-w-0">
           <FormLabel>{etiqueta}</FormLabel>
@@ -436,16 +437,17 @@ function CallesDelPunto({ control, lista, cargando, onElegir, children }: { cont
           >
             <FormControl>
               <SelectTrigger ref={field.ref} onBlur={field.onBlur} className="w-full min-w-0 *:data-[slot=select-value]:block *:data-[slot=select-value]:truncate">
-                <SelectValue />
+                {/* #1039: la distancia ayuda a elegir en la lista; ya elegida, solo el nombre. */}
+                <SelectValue>{field.value == null ? ninguna : opciones.find(({ valor }) => valor === String(field.value))?.nombre}</SelectValue>
               </SelectTrigger>
             </FormControl>
             <SelectContent>
               <SelectItem value={SIN_CALLE}>{ninguna}</SelectItem>
               {opciones
                 .filter(({ valor }) => !ocupadas(name).includes(Number(valor)))
-                .map(({ valor, etiqueta: e }) => (
+                .map(({ valor, nombre, distancia }) => (
                   <SelectItem key={valor} value={valor}>
-                    {e}
+                    {nombre} · {distancia}
                   </SelectItem>
                 ))}
             </SelectContent>

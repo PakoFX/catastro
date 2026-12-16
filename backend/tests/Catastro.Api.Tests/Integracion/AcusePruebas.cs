@@ -14,7 +14,7 @@ using Npgsql;
 namespace Catastro.Api.Tests.Integracion;
 
 /// <summary>
-/// RF-TRA-03: al pedir una cédula o constancia se encola el acuse de recibo; el worker lo firma con la llave del
+/// RF-TRA-03: al enviar a revisión una cédula o constancia se encola el acuse de recibo (con lo ya anexado); el worker lo firma con la llave del
 /// sistema, el verificador público lo reconoce por su QR y solo quien ve el trámite lo descarga.
 /// Genera PDF con Typst (Docker o TYPST_BIN), igual que <see cref="EmisionPruebas"/>.
 /// </summary>
@@ -27,6 +27,14 @@ public sealed class AcusePruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     {
         var t = await r.Content.ReadAsStringAsync();
         return (r.StatusCode, t.Length > 0 && t[0] == '{' ? JsonElement.Parse(t) : default);
+    }
+
+    private static async Task Subir(HttpClient http, string folio, string tipo)
+    {
+        using var form = new MultipartFormDataContent("XLIMITEX") { { new StringContent(tipo), "tipo" } };
+        form.Add(new ByteArrayContent("%PDF-1.4\n% prueba\n"u8.ToArray()), "archivo", "doc.pdf");
+        var r = await http.PostAsync(U($"/api/v1/tramites/{folio}/documentos"), form);
+        Assert.True(r.IsSuccessStatusCode, $"subir {tipo}: {await r.Content.ReadAsStringAsync()}");
     }
 
     [Fact]
@@ -56,9 +64,15 @@ public sealed class AcusePruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.Created, e);
         var folio = t.GetProperty("folio").GetString()!;
         var tramite = await conexion.ExecuteScalarAsync<long>("SELECT tramite_id FROM tramites.tramite WHERE folio = @folio", new { folio });
-        Assert.True(await conexion.ExecuteScalarAsync<bool>(
-            "SELECT EXISTS (SELECT 1 FROM auditoria.cola_trabajo WHERE tipo = 'emitir_acuse' AND (payload->>'tramite_id')::bigint = @tramite)",
-            new { tramite }), "el acuse va al outbox en la misma transacción de la solicitud");
+        const string encolado = "SELECT EXISTS (SELECT 1 FROM auditoria.cola_trabajo WHERE tipo = 'emitir_acuse' AND (payload->>'tramite_id')::bigint = @tramite)";
+        // Al pedirlo todavía no hay documentos: el acuse diría «Sin anexar». Sale al enviar el expediente a revisión.
+        Assert.False(await conexion.ExecuteScalarAsync<bool>(encolado, new { tramite }), "el acuse no sale al pedir el trámite");
+        foreach (var r in t.GetProperty("requisitos").EnumerateArray().Where(r => r.GetProperty("obligatorio").GetBoolean()))
+        {
+            await Subir(ca, folio, r.GetProperty("clave").GetString()!);
+        }
+        await Escenario.EnviarARevision(ca, folio);
+        Assert.True(await conexion.ExecuteScalarAsync<bool>(encolado, new { tramite }), "el acuse va al outbox al enviar a revisión");
 
         var pdf = $"/api/v1/tramites/{folio}/acuse/pdf";
         Assert.Equal(HttpStatusCode.NotFound, (await ca.GetAsync(U(pdf))).StatusCode); // aún no lo emite el worker
@@ -128,7 +142,7 @@ public sealed class AcusePruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Contains("/Count 1/", System.Text.Encoding.Latin1.GetString(pdf), StringComparison.Ordinal);
     }
 
-    /// <summary>#677: el alta y los movimientos también encolan su acuse, y sale con el nombre del trámite y sin clave si no la hay.</summary>
+    /// <summary>#677: el alta y los movimientos también llevan acuse, y sale con el nombre del trámite y sin clave si no la hay.</summary>
     [Fact]
     public async Task Rf_Tra_03_AltaYSubdivisionTambienLlevanAcuse()
     {
@@ -167,9 +181,6 @@ public sealed class AcusePruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             Assert.True(e == HttpStatusCode.Created, $"{tipo}: {t}");
             var folio = t.GetProperty("folio").GetString()!;
             var tramite = await conexion.ExecuteScalarAsync<long>("SELECT tramite_id FROM tramites.tramite WHERE folio = @folio", new { folio });
-            Assert.True(await conexion.ExecuteScalarAsync<bool>(
-                "SELECT EXISTS (SELECT 1 FROM auditoria.cola_trabajo WHERE tipo = 'emitir_acuse' AND (payload->>'tramite_id')::bigint = @tramite)",
-                new { tramite }), $"{tipo}: el acuse va al outbox al pedir el trámite");
 
             var acuse = await emisor.Emitir(new TramiteId(tramite));
             var pdf = await ca.GetAsync(U($"/api/v1/tramites/{folio}/acuse/pdf"));

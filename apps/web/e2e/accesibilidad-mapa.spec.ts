@@ -206,9 +206,9 @@ test('KAT-10: el visor muestra carga, error, reintento y una ficha con cedula', 
   await expect(page.getByText(/CED-2026-000123/)).toBeVisible()
   await expect(page.getByText(/este predio a.n no tiene c.dula/i)).toHaveCount(0)
   if (telefono) {
-    await page.getByText('Capas visuales', { exact: true }).first().click()
+    await page.getByText('Capas', { exact: true }).first().click()
     await page.getByRole('checkbox', { name: 'Colonias' }).click({ trial: true })
-    await page.getByText('Capas visuales', { exact: true }).first().click()
+    await page.getByText('Capas', { exact: true }).first().click()
   }
   await page.getByRole('searchbox').fill('Hidalgo')
   await page.getByRole('button', { name: 'Buscar', exact: true }).click()

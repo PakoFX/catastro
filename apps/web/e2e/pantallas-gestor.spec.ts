@@ -215,6 +215,11 @@ test('el historial largo muestra los 5 pasos más recientes y despliega los ante
   await expect(historial.getByText('Recibido', { exact: true })).toBeVisible()
   await historial.getByRole('button', { name: 'Ver solo los más recientes' }).click()
   await expect(historial.getByRole('listitem')).toHaveCount(5)
+  // #1044: en una tarjeta angosta (texto grande, columna estrecha) el botón no se sale de ella.
+  await historial.evaluate((n) => { n.style.width = '180px' })
+  const boton = (await historial.getByRole('button', { name: 'Ver los 3 pasos anteriores' }).boundingBox())!
+  const tarjeta = (await historial.boundingBox())!
+  expect(boton.x + boton.width).toBeLessThanOrEqual(tarjeta.x + tarjeta.width)
 })
 
 test('al rechazar un documento, las sugerencias llenan el motivo, se editan y no borran lo escrito', async ({ page }) => {
@@ -253,4 +258,14 @@ test('al rechazar el trámite, el diálogo dice cuándo conviene y da motivos', 
   await expect(dialogo).toContainText('Si falta o está mal un documento, recházalo en el expediente o pídelo')
   await dialogo.getByRole('button', { name: 'El trámite está duplicado' }).click()
   await expect(dialogo.getByLabel('Motivo')).toHaveValue('El trámite está duplicado: ya hay otro igual para este predio.')
+})
+
+test('#1076 · el encabezado muestra la cuenta sin el ícono de una foto vacía', async ({ page }) => {
+  await simular(page)
+  await page.goto('/personal/bandeja')
+  const cuenta = page.locator('[data-slot=cuenta]')
+  await expect(cuenta).toContainText('Gestor de casos')
+  // El único ícono es el de cerrar sesión.
+  await expect(cuenta.locator('svg')).toHaveCount(1)
+  await expect(cuenta.getByRole('button', { name: 'Cerrar sesión' })).toBeVisible()
 })

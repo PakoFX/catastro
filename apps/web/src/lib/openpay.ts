@@ -9,7 +9,7 @@ type OpenPayJs = {
   setSandboxMode(on: boolean): void
   deviceData: { setup(): string }
   token: {
-    create(card: Record<string, string>, ok: (r: { data: unknown }) => void, error: (r: { data: unknown }) => void): void
+    create(card: Record<string, string>, ok: (r: { data: unknown }) => void, error: (r: unknown) => void): void
   }
 }
 declare global {
@@ -50,7 +50,10 @@ function openpay(): Promise<OpenPayJs> {
 }
 
 const Token = z.object({ id: z.string() })
-const ErrorOpenpay = z.object({ description: z.string().optional() })
+const ErrorOpenpay = z.object({
+  status: z.number().optional(),
+  data: z.object({ description: z.string().optional(), error_code: z.number().optional() }).nullish(),
+})
 
 export type DatosTarjeta = { holder_name: string; card_number: string; expiration_month: string; expiration_year: string; cvv2: string }
 
@@ -62,8 +65,13 @@ export async function tokenizar(tarjeta: DatosTarjeta): Promise<{ source_id: str
     op.token.create(
       { ...tarjeta },
       (r) => ok(r.data),
-      (r) => mal(new ErrorTarjeta(mensajeRechazo(ErrorOpenpay.safeParse(r.data).data?.description))),
+      (r) => {
+        const error = ErrorOpenpay.safeParse(r).data
+        mal(new ErrorTarjeta(mensajeRechazo(error?.data?.description, error?.data?.error_code, error?.status)))
+      },
     ),
   )
-  return { source_id: Token.parse(data).id, device_session_id }
+  const token = Token.safeParse(data)
+  if (!token.success) throw new ErrorTarjeta('El servicio de pagos devolvió una respuesta inesperada al validar la tarjeta.')
+  return { source_id: token.data.id, device_session_id }
 }

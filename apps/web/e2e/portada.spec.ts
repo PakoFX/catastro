@@ -1,4 +1,5 @@
 import { tramitesCiudadanos } from '../src/lib/fichas-servicios'
+import { datosCuenta } from './datos-cuenta'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
@@ -17,19 +18,24 @@ test('Con sesión, la imagen de Inicio se ajusta al contenido de bienvenida', as
   const barra = (await busqueda.boundingBox())!
   const viewport = page.viewportSize()!
   const margenLateral = viewport.width >= 1024 ? 48 : viewport.width >= 640 ? 32 : 20
-  expect(barra.y).toBeGreaterThanOrEqual(hero.y + hero.height)
+  // La búsqueda va abajito, dentro de la foto.
+  expect(barra.y).toBeGreaterThan(hero.y)
+  expect(hero.y + hero.height - (barra.y + barra.height)).toBeGreaterThanOrEqual(24)
+  expect(hero.y + hero.height - (barra.y + barra.height)).toBeLessThanOrEqual(40)
   expect(barra.x).toBe(margenLateral)
   expect(barra.width).toBe(viewport.width - margenLateral * 2)
   const tramites = (await page.getByRole('heading', { name: 'Trámites en línea' }).boundingBox())!
-  expect(tramites.y - (barra.y + barra.height)).toBeLessThanOrEqual(40)
+  expect(tramites.y - (barra.y + barra.height)).toBeLessThanOrEqual(96)
   await campo.click()
   expect(await campo.evaluate((elemento) => getComputedStyle(elemento).boxShadow)).not.toContain('oklab(')
   await expect(portada.getByRole('link', { name: 'Ir a mis predios' })).toBeVisible()
-  const borde = (await portada.boundingBox())!
   const boton = (await portada.getByRole('link', { name: 'Ir a mis predios' }).boundingBox())!
-  const margen = borde.y + borde.height - (boton.y + boton.height)
-  expect(margen).toBeGreaterThanOrEqual(52)
-  expect(margen).toBeLessThanOrEqual(84)
+  expect(barra.y - (boton.y + boton.height)).toBeGreaterThanOrEqual(24)
+
+  // Al escribir, los resultados flotan sobre lo de abajo: la foto no crece.
+  await campo.fill('cedula')
+  await expect(busqueda.getByRole('list', { name: 'Resultados' })).toBeVisible()
+  expect((await portada.boundingBox())!.height).toBe(hero.height)
 })
 
 test('Ayuda está en un botón fijo fuera del encabezado', async ({ page }) => {
@@ -58,7 +64,7 @@ test('Ayuda está en un botón fijo fuera del encabezado', async ({ page }) => {
   expect((await correo.boundingBox())?.width).toBe((await telefono.boundingBox())?.width)
 })
 
-test('#982 · Accesibilidad flota a la izquierda, abre con teclado y conserva las preferencias', async ({ page }, testInfo) => {
+test('#982, #1075 · Accesibilidad flota arriba de Ayuda, abre con teclado y conserva las preferencias', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: testInfo.project.name === 'telefono' ? 360 : 1280, height: 800 })
   await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({ status: 401 }))
   await page.goto('/')
@@ -69,10 +75,13 @@ test('#982 · Accesibilidad flota a la izquierda, abre con teclado y conserva la
   const html = page.locator('html')
   await expect(page.getByRole('banner').getByRole('button', { name: /Accesibilidad|Agrandar texto|Tema oscuro/ })).toHaveCount(0)
   await expect(acceso).toBeInViewport({ ratio: 1 })
+  // #1075: en la misma esquina, justo arriba de Ayuda y más chico.
   const caja = (await acceso.boundingBox())!
   const cajaAyuda = (await ayuda.boundingBox())!
-  expect(caja.x + caja.width).toBeLessThan(cajaAyuda.x)
-  expect(caja.x).toBeLessThanOrEqual(24)
+  expect(caja.y + caja.height).toBeLessThanOrEqual(cajaAyuda.y)
+  expect(cajaAyuda.y - (caja.y + caja.height)).toBeLessThanOrEqual(12)
+  expect(Math.round(caja.x + caja.width)).toBe(Math.round(cajaAyuda.x + cajaAyuda.width))
+  expect(caja.height).toBeLessThan(cajaAyuda.height)
 
   await acceso.press('Enter')
   await expect(acceso).toHaveAttribute('aria-expanded', 'true')
@@ -138,8 +147,14 @@ test('#920 · portada y pie enlazan los ocho trámites', async ({ page, isMobile
     ruta.fulfill({ json: [{ nombre: 'Croquis de localización', obligatorio: true, condicion: null, para: null }] }))
   await page.goto('/')
 
-  const fichas = page.getByRole('region', { name: 'Trámites en línea' })
+  // La portada solo muestra los más solicitados; los ocho están en «Ver todos los trámites».
+  const portada = page.getByRole('region', { name: 'Trámites en línea' })
   await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Inicio', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(portada.getByRole('article')).toHaveCount(3)
+  await portada.getByRole('link', { name: 'Ver todos los trámites' }).click()
+  await expect(page).toHaveURL(/\/tramites$/)
+
+  const fichas = page.getByRole('region', { name: 'Trámites en línea' })
   const pie = page.getByRole('contentinfo').getByRole('heading', { name: 'Trámites', exact: true }).locator('..')
   expect(tramitesCiudadanos).toHaveLength(8)
   await expect(fichas.getByRole('article')).toHaveCount(8)
@@ -151,7 +166,12 @@ test('#920 · portada y pie enlazan los ocho trámites', async ({ page, isMobile
   }
   await expect(fichas.getByRole('link', { name: 'Consultar recibos del predial' })).toBeVisible()
   await expect(fichas.getByRole('radio')).toHaveCount(0)
-  await expect(fichas.getByRole('link', { name: /Iniciar trámite/i })).toHaveCount(0)
+  // #1073: cada tarjeta lleva su botón para iniciar; sin sesión, la pantalla a la que lleva pide entrar.
+  await expect(fichas.getByRole('link', { name: /^Iniciar trámite/ })).toHaveCount(8)
+  await expect(fichas.getByRole('link', { name: 'Iniciar trámite de Fusión de predios' })).toHaveAttribute('href', '/mis-predios/tramites?tipo=fusion')
+  await expect(fichas.getByRole('link', { name: 'Iniciar trámite de Alta de predio' })).toHaveAttribute('href', '/mis-predios?accion=alta')
+  await expect(fichas.getByRole('article').filter({ hasText: 'Baja de predio' })).toContainText('Sin costo')
+  await expect(fichas.getByRole('article').filter({ hasText: 'Baja de predio' })).not.toContainText('Importe no disponible')
   expect(await fichas.evaluate((elemento) => elemento.scrollWidth <= elemento.clientWidth)).toBe(true)
   await fichas.getByRole('link', { name: 'Ver más sobre Fusión de predios' }).click()
   await expect(page.getByRole('heading', { name: 'Fusión de predios', level: 1 })).toBeVisible()
@@ -246,5 +266,28 @@ for (const [tipo, nombre, destino] of [
     await page.goto(`/servicios/${tipo}`)
     await expect(page.getByText(/Necesitas una cuenta con identidad confirmada/)).toBeVisible()
     await expect(page.getByRole('link', { name: nombre, exact: true })).toHaveAttribute('href', destino)
+  })
+}
+
+const ciudadanoPortada = { rol: 'CIU', nombre: 'Ana', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['predio:ver:propios', 'tramite:solicitar:propios'] }
+for (const caso of [
+  { nombre: 'sin identidad confirmada', probada: false, predios: [], motivo: 'Primero confirma tu identidad en «Mi identidad».' },
+  { nombre: 'sin predio vinculado', probada: true, predios: [], motivo: 'Primero vincula un predio a tu cuenta.' },
+] as const) {
+  test(`#1073 · ${caso.nombre}, el botón de iniciar se ve desactivado y dice por qué`, async ({ page }) => {
+    await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: ciudadanoPortada }))
+    await page.route('**/api/v1/cuentas/identidad', (r) => r.fulfill({ json: {
+      probada: caso.probada, tipo_persona: 'fisica', estado: caso.probada ? 'validada' : 'por_revisar', motivo: null, documentos: [], datos: datosCuenta,
+    } }))
+    await page.route('**/api/v1/predios/mios', (r) => r.fulfill({ json: caso.predios }))
+    await page.route('**/api/v1/tramites/mios?**', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+    await page.goto('/tramites')
+    const ficha = page.getByRole('region', { name: 'Trámites en línea' }).getByRole('article').filter({ hasText: 'Subdivisión de predio' })
+    const boton = ficha.getByRole('button', { name: 'Iniciar trámite de Subdivisión de predio' })
+    await expect(boton).toBeDisabled()
+    await expect(boton).toHaveAccessibleDescription(caso.motivo)
+    // El alta no pide un predio vinculado.
+    const alta = page.getByRole('region', { name: 'Trámites en línea' }).getByRole('article').filter({ hasText: 'Alta de predio' })
+    if (caso.probada) await expect(alta.getByRole('link', { name: 'Iniciar trámite de Alta de predio' })).toBeVisible()
   })
 }

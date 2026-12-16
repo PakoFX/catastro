@@ -21,7 +21,8 @@ function Input({ className, type, onKeyDown, prefijo, sufijo, sinAnillo = false,
         sinAnillo ? "focus-visible:border-0 focus-visible:shadow-none" : "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
         // Sin brincos: el error cambia el color y suma una sombra interior, nunca el grosor del borde.
         "aria-invalid:border-destructive aria-invalid:shadow-[inset_0_0_0_1px_var(--destructive)]",
-        prefijo && "ps-8",
+        // El prefijo de una letra («$») cabe en ps-8; uno más largo («Mz») necesita más para no encimarse con lo escrito.
+        prefijo && (prefijo.length > 1 ? "ps-12" : "ps-8"),
         sufijo && "pe-11",
         className
       )}

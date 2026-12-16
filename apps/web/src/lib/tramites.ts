@@ -11,20 +11,23 @@ export const TIPOS_TRAMITE: Record<string, string> = {
   predial: 'Pago de predial',
 }
 
-type Tono = 'exito' | 'aviso' | 'error' | 'info' | 'neutro'
+type Tono = 'exito' | 'aviso' | 'error' | 'info' | 'neutro' | 'exito-fuerte' | 'aviso-fuerte' | 'info-fuerte' | 'cerrado'
 
-/** Estados de la máquina del trámite (ERS §8.1), en el orden del camino feliz. */
+/**
+ * Estados de la máquina del trámite (ERS §8.1), en el orden del camino feliz. #1069: cada estado con su propio color,
+ * el mismo en todo el sistema; la etiqueta siempre va escrita, así que el estado no depende solo del color.
+ */
 export const ESTADOS_TRAMITE: Record<string, { etiqueta: string; tono: Tono; ayuda: string }> = {
-  recibido: { etiqueta: 'Recibido', tono: 'info', ayuda: 'Sube los documentos que se piden abajo.' },
+  recibido: { etiqueta: 'Recibido', tono: 'neutro', ayuda: 'Sube los documentos que se piden abajo.' },
   en_revision: { etiqueta: 'En revisión', tono: 'info', ayuda: 'El Gestor revisa tu expediente y, si aplica, propone los cobros.' },
-  observaciones: { etiqueta: 'Con observaciones', tono: 'aviso', ayuda: 'Corrige lo que se indica y vuelve a enviar.' },
+  observaciones: { etiqueta: 'Con observaciones', tono: 'aviso-fuerte', ayuda: 'Corrige lo que se indica y vuelve a enviar.' },
   por_pagar: { etiqueta: 'Por pagar', tono: 'aviso', ayuda: 'Falta el pago; nadie trabaja el trámite hasta que se confirme.' },
   pagado: { etiqueta: 'Pagado', tono: 'exito', ayuda: 'Pago confirmado; sigue la revisión final y la firma.' },
-  por_autorizar: { etiqueta: 'Por autorizar', tono: 'info', ayuda: 'Dirección revisa y firma el documento.' },
-  emitido: { etiqueta: 'Emitido', tono: 'exito', ayuda: 'Tu documento está listo para descargar.' },
+  por_autorizar: { etiqueta: 'Por autorizar', tono: 'info-fuerte', ayuda: 'Dirección revisa y firma el documento.' },
+  emitido: { etiqueta: 'Emitido', tono: 'exito-fuerte', ayuda: 'Tu documento está listo para descargar.' },
   rechazado: { etiqueta: 'Rechazado', tono: 'error', ayuda: 'El trámite no procede; revisa el motivo.' },
-  vencido: { etiqueta: 'Vencido', tono: 'neutro', ayuda: 'Se agotó el plazo.' },
-  cancelado: { etiqueta: 'Cancelado', tono: 'neutro', ayuda: 'Lo cancelaste.' },
+  vencido: { etiqueta: 'Vencido', tono: 'cerrado', ayuda: 'Se agotó el plazo.' },
+  cancelado: { etiqueta: 'Cancelado', tono: 'cerrado', ayuda: 'Lo cancelaste.' },
 }
 
 const ESTADOS_CON_GESTOR = ['en_revision', 'observaciones', 'por_pagar', 'pagado', 'por_autorizar']
@@ -80,4 +83,18 @@ export const ESTADOS_DOCUMENTO: Record<string, { etiqueta: string; tono: Tono }>
   aprobado_manual: { etiqueta: 'Aprobado', tono: 'exito' },
   rechazado: { etiqueta: 'Rechazado', tono: 'error' },
   vencido: { etiqueta: 'Vencido', tono: 'error' },
+}
+
+const POR_REVISAR = ['pendiente', 'validando', 'en_revision_manual']
+const NO_ENTREGADO = ['rechazado', 'vencido']
+
+/**
+ * #1049: lo que el Gestor manda junto al solicitante al terminar la revisión: los documentos rechazados y los
+ * obligatorios que faltan. `null` mientras quede algo por revisar o si no hay nada que corregir; es la misma regla con
+ * la que la API deja enviar las observaciones (`Documentos.Situacion`).
+ */
+export function observacionesPorEnviar(requisitos: { nombre: string; obligatorio: boolean; documento?: { estado: string } | null }[]) {
+  if (requisitos.some((r) => POR_REVISAR.includes(r.documento?.estado ?? ''))) return null
+  const corregir = requisitos.filter((r) => r.documento?.estado === 'rechazado' || (r.obligatorio && (!r.documento || NO_ENTREGADO.includes(r.documento.estado))))
+  return corregir.length > 0 ? corregir.map((r) => r.nombre) : null
 }

@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useForm } from 'react-hook-form'
+import { useEffect } from 'react'
+import { useForm, useWatch } from 'react-hook-form'
 import { z } from 'zod'
 
 import { Campo } from '@/components/acceso/Campo'
@@ -7,6 +8,7 @@ import { CampoOpciones } from '@/components/acceso/CampoOpciones'
 import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
 import { Button } from '@/components/ui/button'
 import { Form } from '@/components/ui/form'
+import { Input } from '@/components/ui/input'
 import { useSolicitarCambioPropietario } from '@/lib/api/endpoints/ordenes/ordenes'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
 import { SolicitudCambioPropietario } from '@/lib/api/modelos/solicitudCambioPropietario.zod'
@@ -30,6 +32,14 @@ export function FormularioCompra({
 }) {
   const solicitar = useSolicitarCambioPropietario()
   const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { clave: '', motivo: 'compra' as const, porcentaje: 100, transmite: '' } })
+  // #1062: con menos del 100 % hay que decir quién transmite (la API exige lo mismo).
+  const recibe = Number(useWatch({ control: form.control, name: 'porcentaje' }))
+  const motivo = useWatch({ control: form.control, name: 'motivo' })
+  const parcial = recibe > 0 && recibe < 100
+  const { clearErrors } = form
+  useEffect(() => {
+    if (!parcial) clearErrors('transmite')
+  }, [parcial, clearErrors])
 
   async function enviar(datos: z.output<typeof esquema>) {
     try {
@@ -57,6 +67,10 @@ export function FormularioCompra({
           <li>Un Gestor revisa los documentos y realizas el pago.</li>
           <li>El dueño anterior tiene 15 días hábiles para oponerse; después el Director autoriza.</li>
         </ol>
+        <h3 className="mt-4 font-semibold">Si la herencia es entre varios</h3>
+        <p className="mt-1 text-sd">
+          Cada heredero pide su parte desde su cuenta, y los trámites pueden avanzar al mismo tiempo. El predio queda a nombre de todos. Para partir el terreno, después se pide una subdivisión.
+        </p>
       </section>
       <div className="min-w-0">
         <Form {...form}>
@@ -70,7 +84,7 @@ export function FormularioCompra({
               inputMode="numeric"
               className="font-mono"
             />
-            <div className="grid gap-x-4 sm:grid-cols-2">
+            <div className="grid items-start gap-x-4 sm:grid-cols-2">
               <CampoOpciones
                 control={form.control}
                 name="motivo"
@@ -81,9 +95,30 @@ export function FormularioCompra({
                   { valor: 'sentencia', etiqueta: 'Sentencia' },
                 ]}
               />
-              <Campo control={form.control} name="porcentaje" etiqueta="Parte que recibes (%)" inputMode="decimal" />
+              {/* Los dos textos caben en el espacio reservado: cambiar el motivo no mueve lo de abajo. */}
+              <div className="**:data-[slot=form-description]:min-h-10">
+                <Campo
+                  control={form.control}
+                  name="porcentaje"
+                  etiqueta="Parte que recibes (%)"
+                  ayuda={motivo === 'herencia' ? 'Solo tu parte del predio completo. Los demás herederos piden la suya.' : 'Del predio completo.'}
+                  inputMode="decimal"
+                />
+              </div>
             </div>
-            <Campo control={form.control} name="transmite" etiqueta="CURP o RFC de quien transmite" opcional autoComplete="off" className="font-mono uppercase" />
+            <Campo
+              control={form.control}
+              name="transmite"
+              etiqueta="CURP o RFC de quien transmite"
+              opcional={!parcial}
+              obligatorio={parcial}
+              ayuda={parcial ? 'Obligatorio porque recibes menos del 100 %.' : 'Solo es obligatorio si recibes menos del 100 %.'}
+              autoComplete="off"
+              className="font-mono uppercase"
+            >
+              {/* Pasar por el campo sin escribir no marca error; vacío se avisa al enviar. */}
+              {(p) => <Input {...p} onBlur={(e) => e.target.value && p.onBlur?.(e)} />}
+            </Campo>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button type="button" variant="outline" onClick={onCancelar} disabled={form.formState.isSubmitting}>
                 Cancelar

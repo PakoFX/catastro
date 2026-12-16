@@ -71,6 +71,41 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         return (ca, folio, predioId);
     }
 
+    [Fact]
+    public async Task Rf_Pag_01_SubdivisionMuestraElPrecioPorLoteDeLaTarifaDeLaOrden()
+    {
+        var (cliente, usuario) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        using var ca = cliente;
+        var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(usuario));
+        await Escenario.AsignarClave(predioId);
+        var (estado, tramite) = await Post(ca, "/api/v1/tramites/movimiento", new { tipo = "subdivision", predios = new[] { predio } });
+        Assert.Equal(HttpStatusCode.Created, estado);
+        var folio = tramite.GetProperty("folio").GetString()!;
+        var concepto = $"Subdivisión por lote {Nueva()}";
+        await using var bd = Dueno();
+        var historica = await bd.ExecuteScalarAsync<long>(
+            """
+            INSERT INTO catalogo.tarifa (tipo_tramite, concepto, monto, vigencia)
+            VALUES ('subdivision', @concepto, 237.50, daterange(catalogo.hoy() - 1, catalogo.hoy()))
+            RETURNING tarifa_id
+            """, new { concepto });
+        var sistema = api.Services.GetRequiredService<PgSistema>();
+        await using (var tx = await sistema.Iniciar(Contexto.Sistema()))
+        {
+            var t = await tx.TramiteParaActualizar(folio) ?? throw new InvalidOperationException("Falta la subdivisión de prueba");
+            var renglones = Cobro.Renglones([new Concepto(historica, concepto, Dinero.Nuevo(237.50m), "MXN")], [new(historica, 2)]);
+            await tx.CrearOrden(t.Id, renglones, Cobro.MontoOrden(renglones), DateTimeOffset.UtcNow.AddHours(1));
+            await tx.Confirmar();
+        }
+        var (estadoPago, pago) = await Get(ca, $"/api/v1/tramites/{folio}/pago");
+        Assert.Equal(HttpStatusCode.OK, estadoPago);
+        var renglon = Assert.Single(pago.GetProperty("conceptos").EnumerateArray());
+        Assert.Equal($"{concepto} × 2", renglon.GetProperty("descripcion").GetString());
+        Assert.Equal("237.50", renglon.GetProperty("precio_por_lote").GetString());
+        Assert.Equal("475.00", renglon.GetProperty("monto").GetString());
+        Assert.Equal("475.00", pago.GetProperty("monto").GetString());
+    }
+
     [Theory]
     [InlineData(2, false)] // Bimestres 30 y actual, ambos cobrables.
     [InlineData(1, true)] // Bimestre 31, ya prescrito.
@@ -100,6 +135,13 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (abierto, tramite) = await Post(ca, $"/api/v1/predios/{predio}/predial/pago", new { cuantos });
         Assert.Equal(HttpStatusCode.OK, abierto);
         var folio = tramite.GetProperty("folio").GetString()!;
+        // Se abre ya por pagar: un solo correo (la orden de pago), no también «Recibimos tu trámite».
+        Assert.Equal("por_pagar", await bd.ExecuteScalarAsync<string>(
+            """
+            SELECT string_agg(lower(q.payload->>'estado'), ',' ORDER BY q.trabajo_id)
+              FROM auditoria.cola_trabajo q JOIN tramites.tramite t ON t.tramite_id = (q.payload->>'tramite_id')::bigint
+             WHERE q.tipo = 'avisar_tramite' AND t.folio = @folio
+            """, new { folio }));
         var (creado, cargo) = await Pagar(ca, $"/api/v1/tramites/{folio}/pagos", Nueva(), new { metodo = "bank_account" });
         Assert.Equal(HttpStatusCode.Created, creado);
         var id = cargo.GetProperty("openpay_id").GetString()!;
@@ -488,17 +530,17 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.StartsWith("%PDF-", Encoding.ASCII.GetString((await pdf.Content.ReadAsByteArrayAsync())[..5]), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.NotFound, (await cb.GetAsync(U($"/api/v1/tramites/{folio}/orden-pago"))).StatusCode);
 
-        // Llega el pago en tienda: se re-consulta a Openpay.
+        // «Ya pagué» en tienda: en el sandbox nadie paga, así que el aviso del ciudadano basta (Openpay sigue abierto).
         var id = tienda.GetProperty("openpay_id").GetString()!;
         var verificar = $"{pagos}/{id}/verificar";
-        Assert.Equal("pendiente", (await Post(ca, verificar)).Item2.GetProperty("orden").GetProperty("estado").GetString());
-        Assert.True(Falsa.FijarEstado(id, EstadoCargo.Completed));
         Assert.Equal(HttpStatusCode.NotFound, (await Post(cb, verificar)).Item1); // pago ajeno
         var (e4, p2) = await Post(ca, verificar);
         Assert.Equal((HttpStatusCode.OK, "pagada"), (e4, p2.GetProperty("orden").GetProperty("estado").GetString()));
         Assert.Equal("pagado", (await Get(ca, $"/api/v1/tramites/{folio}")).Item2.GetProperty("estado").GetString()); // la cédula pagada sigue con el Gestor (G7)
         Assert.Equal(HttpStatusCode.Conflict, (await Pagar(ca, pagos, Nueva(), new { metodo = "store" })).Item1); // ya no hay nada por pagar
         Assert.Equal(HttpStatusCode.NotFound, (await ca.GetAsync(U($"/api/v1/tramites/{folio}/orden-pago"))).StatusCode); // pagada
+        Assert.Equal(1, await RecibosEncolados(folio));
+        Assert.Equal(HttpStatusCode.OK, (await Post(ca, verificar)).Item1); // repetirlo no cobra ni emite otro recibo
         Assert.Equal(1, await RecibosEncolados(folio));
     }
 
@@ -1089,8 +1131,10 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         ciudadano.DefaultRequestHeaders.Add("Cookie", escenario.DefaultRequestHeaders.GetValues("Cookie"));
         await Escenario.AsignarClave(predioId);
         var ruta = $"/api/v1/tramites/{folio}";
-        Assert.Equal(HttpStatusCode.InternalServerError, (await Pagar(ciudadano, $"{ruta}/pagos", Nueva(), new { metodo = "bank_account" })).Item1);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await Pagar(ciudadano, $"{ruta}/pagos", Nueva(), new { metodo = "bank_account" })).Item1);
         Assert.NotNull(fixture.Cargo);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pagar(ciudadano, $"{ruta}/pagos", Nueva(), new { metodo = "store" })).Item1);
+        Assert.Equal(1, fixture.Envios);
         var servicio = app.Services.GetRequiredService<ServicioPagos>();
         var ctx = Contexto.Sistema();
         var ct = CancellationToken.None;
@@ -1148,6 +1192,7 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         public string Id { get; } = $"tr{Guid.CreateVersion7():N}";
         public JsonObject? Cargo { get; private set; }
         public bool CargoEnElListado { get; private set; }
+        public int Envios { get; private set; }
 
         public void DevolverCargoAntiguo()
         {
@@ -1165,6 +1210,7 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         {
             if (request.Method == HttpMethod.Post)
             {
+                Envios++;
                 var solicitud = JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct))!;
                 Cargo = JsonNode.Parse(OpenpayPruebas.Fixture("cargo_tarjeta_completado.json"))!.AsObject();
                 Cargo["id"] = Id;
@@ -1177,6 +1223,13 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             if (request.RequestUri!.AbsolutePath.EndsWith("/charges", StringComparison.Ordinal))
             {
                 var consulta = QueryHelpers.ParseQuery(request.RequestUri.Query);
+                if (consulta.TryGetValue("order_id", out var orden))
+                {
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = JsonContent.Create(Cargo?["order_id"]?.ToString() == orden.ToString() ? new[] { Cargo } : []),
+                    };
+                }
                 var desde = DateOnly.ParseExact(consulta["creation[gte]"].ToString(), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
                 var fecha = Cargo!["creation_date"]!.GetValue<DateTimeOffset>().ToOffset(TimeSpan.FromHours(-6));
                 CargoEnElListado = DateOnly.FromDateTime(fecha.DateTime) >= desde;
@@ -1197,6 +1250,351 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
                 Content = JsonContent.Create(new { http_code = 404, error_code = 1005, category = "request" }),
             };
         }
+    }
+
+    [Theory]
+    [InlineData("preparado", false)]
+    [InlineData("enviado", true)]
+    public async Task Issue1038_InterrupcionAntesDelEnvio(string estado, bool conservaBloqueo)
+    {
+        var (ca, folio, _) = await TramitePorPagar();
+        using var ciudadano = ca;
+        var (referencia, _) = await Pagar(ciudadano, $"/api/v1/tramites/{folio}/pagos", Nueva(), new { metodo = "bank_account" });
+        Assert.Equal(HttpStatusCode.Created, referencia);
+        var ordenPerdida = Nueva();
+        await Escenario.Sql("""
+            INSERT INTO pagos.intento_cargo (order_id, orden_pago_id, tramite_id, metodo, estado)
+            SELECT @ordenPerdida, o.orden_pago_id, t.tramite_id, 'card', @estado
+              FROM tramites.tramite t JOIN pagos.orden_pago o USING (tramite_id) WHERE t.folio = @folio
+            """, new { folio, ordenPerdida, estado });
+
+        var ruta = $"/api/v1/tramites/{folio}/pagos";
+        var (consulta, detalle) = await Post(ciudadano, $"{ruta}/verificar-intento");
+        Assert.Equal(HttpStatusCode.OK, consulta);
+        var (cobro, _) = await Pagar(ciudadano, ruta, Nueva(), Tarjeta("nuevo"));
+        Assert.Equal(conservaBloqueo ? HttpStatusCode.Conflict : HttpStatusCode.Created, cobro);
+        if (conservaBloqueo)
+        {
+            Assert.True(detalle.GetProperty("verificacion_pendiente").GetBoolean());
+            var (operador, _) = await Escenario.ClienteCon(api, Rol.Director);
+            using var director = operador;
+            var reporte = (await Get(director, "/api/v1/pagos/conciliacion")).Item2;
+            Assert.Contains(reporte.GetProperty("intentos_en_revision").EnumerateArray(),
+                intento => intento.GetProperty("order_id").GetString() == ordenPerdida);
+        }
+        await using var db = Dueno();
+        Assert.Equal(conservaBloqueo ? "revision" : "no_enviado", await db.ExecuteScalarAsync<string>(
+            "SELECT estado FROM pagos.intento_cargo WHERE order_id = @ordenPerdida", new { ordenPerdida }));
+        Assert.Equal(0, await RecibosEncolados(folio));
+    }
+
+    [Fact]
+    public async Task Issue1038_RechazoDefinitivoUsaNuevoIdentificadorYVerifica3ds()
+    {
+        var (ca, folio, _) = await TramitePorPagar();
+        using var ciudadano = ca;
+        var ruta = $"/api/v1/tramites/{folio}";
+        var registro = new PasarelaRecuperacion { CodigoRechazo = 3003 };
+        using var app = api.WithWebHostBuilder(host => host.ConfigureServices(s => s.AddSingleton<IPasarelaPago>(registro)));
+        using var cliente = ClienteDe(app, ciudadano);
+        var (rechazo, problema) = await Pagar(cliente, $"{ruta}/pagos", Nueva(), Tarjeta("uno"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, rechazo);
+        Assert.Equal("La tarjeta no tiene fondos suficientes.", problema.GetProperty("campos").GetProperty("tarjeta").GetString());
+        Assert.DoesNotContain("fraud_rules", problema.GetRawText(), StringComparison.Ordinal);
+
+        var ordenRechazada = registro.OrderId;
+        registro.CodigoRechazo = null;
+        registro.EstadoInicial = EstadoCargo.ChargePending;
+        Assert.Equal(HttpStatusCode.Created, (await Pagar(cliente, $"{ruta}/pagos", Nueva(), Tarjeta("dos"))).Item1);
+        Assert.NotEqual(ordenRechazada, registro.OrderId);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pagar(cliente, $"{ruta}/pagos", Nueva(), Tarjeta("tres"))).Item1);
+        var verificar = $"{ruta}/pagos/{registro.Cargo!.OpenpayId}/verificar";
+        var (_, pendiente) = await Post(cliente, verificar);
+        Assert.Equal("charge_pending", pendiente.GetProperty("cargos")[0].GetProperty("estado").GetString());
+        registro.Cargo = registro.Cargo with { Estado = EstadoCargo.Failed, ErrorCode = 2010 };
+        var (_, fallido) = await Post(cliente, verificar);
+        Assert.Equal("La autenticación 3D Secure no se completó.", fallido.GetProperty("cargos")[0].GetProperty("motivo_rechazo").GetString());
+        Assert.Equal("pendiente", fallido.GetProperty("orden").GetProperty("estado").GetString());
+        Assert.Equal(0, await RecibosEncolados(folio));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Issue1038_RecuperacionConcurrenteNoVuelveACobrar(bool ordenRepetida)
+    {
+        var (ca, folio, predio) = await TramitePorPagar();
+        using var ciudadano = ca;
+        await Escenario.AsignarClave(predio);
+        var ruta = $"/api/v1/tramites/{folio}/pagos";
+        var pasarela = new PasarelaRecuperacion { Interrumpir = true, OrdenRepetida = ordenRepetida, EsperarEnvio = true };
+        using var primeraInstancia = api.WithWebHostBuilder(host => host.ConfigureServices(s => s.AddSingleton<IPasarelaPago>(pasarela)));
+        using var segundaInstancia = api.WithWebHostBuilder(host => host.ConfigureServices(s => s.AddSingleton<IPasarelaPago>(pasarela)));
+        using var primera = ClienteDe(primeraInstancia, ciudadano);
+        using var segunda = ClienteDe(segundaInstancia, ciudadano);
+        var inicial = Pagar(primera, ruta, Nueva(), Tarjeta("uno"));
+        await pasarela.Enviado.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await using var db = Dueno();
+        Assert.Equal("enviado", await db.ExecuteScalarAsync<string>(
+            "SELECT estado FROM pagos.intento_cargo WHERE order_id = @orderId", new { orderId = pasarela.OrderId }));
+        var otraTarjeta = Pagar(segunda, ruta, Nueva(), Tarjeta("dos"));
+        var otraForma = Pagar(segunda, ruta, Nueva(), new { metodo = "store" });
+        pasarela.ContinuarEnvio.SetResult();
+        Assert.Equal(ordenRepetida ? HttpStatusCode.Conflict : HttpStatusCode.ServiceUnavailable, (await inicial).Item1);
+        Assert.All(await Task.WhenAll(otraTarjeta, otraForma), r => Assert.Equal(HttpStatusCode.Conflict, r.Item1));
+        Assert.Equal(1, pasarela.Envios);
+        if (ordenRepetida)
+        {
+            Assert.Equal(pasarela.OrderId, Assert.Single(pasarela.Busquedas));
+        }
+        pasarela.NoDisponible = true;
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await Post(primera, $"{ruta}/verificar-intento")).Item1);
+        pasarela.NoDisponible = false;
+        var (_, vacio) = await Post(segunda, $"{ruta}/verificar-intento");
+        Assert.True(vacio.GetProperty("verificacion_pendiente").GetBoolean());
+        pasarela.Visible = true;
+        var recuperados = await Task.WhenAll(Post(primera, $"{ruta}/verificar-intento"), Post(segunda, $"{ruta}/verificar-intento"));
+        Assert.All(recuperados, r =>
+        {
+            Assert.Equal(HttpStatusCode.OK, r.Item1);
+            Assert.Equal("pagada", r.Item2.GetProperty("orden").GetProperty("estado").GetString());
+            Assert.Single(r.Item2.GetProperty("cargos").EnumerateArray());
+        });
+        Assert.All(pasarela.Busquedas, id => Assert.Equal(pasarela.OrderId, id));
+        Assert.Equal(1, pasarela.Envios);
+        Assert.Equal(1, await RecibosEncolados(folio));
+        var (emisor, _) = await EmisorDePrueba(primeraInstancia.Services);
+        var pagoId = new PagoId(await db.ExecuteScalarAsync<long>("SELECT pago_id FROM pagos.pago WHERE openpay_id = @id",
+            new { id = pasarela.Cargo!.OpenpayId }));
+        Assert.Equal(await emisor.Emitir(pagoId), await emisor.Emitir(pagoId));
+        Assert.Equal(1, await db.ExecuteScalarAsync<int>("SELECT count(*) FROM pagos.recibo_oficial WHERE pago_id = @pagoId",
+            new { pagoId = pagoId.Valor }));
+    }
+
+    [Fact]
+    public async Task Issue1038_OrdenRepetidaRecuperaCriterioDeOpenpayYRespetaLaMismaClave()
+    {
+        var (ca, folio, predio) = await TramitePorPagar();
+        using var ciudadano = ca;
+        await Escenario.AsignarClave(predio);
+        var ruta = $"/api/v1/tramites/{folio}/pagos";
+        var pasarela = new PasarelaRecuperacion { OrdenRepetida = true, Visible = true };
+        using var app = api.WithWebHostBuilder(host => host.ConfigureServices(s => s.AddSingleton<IPasarelaPago>(pasarela)));
+        using var cliente = ClienteDe(app, ciudadano);
+        var clave = Nueva();
+        var solicitud = Tarjeta("token-efimero");
+        var (estado, cargo) = await Pagar(cliente, ruta, clave, solicitud);
+        Assert.Equal(HttpStatusCode.Created, estado);
+        var (estadoReintento, cargoReintento) = await Pagar(cliente, ruta, clave, solicitud);
+        Assert.Equal(HttpStatusCode.Created, estadoReintento);
+        Assert.Equal(cargo.GetProperty("openpay_id").GetString(), cargoReintento.GetProperty("openpay_id").GetString());
+        Assert.Equal(pasarela.OrderId, Assert.Single(pasarela.Busquedas));
+        Assert.Equal(1, pasarela.Envios);
+        Assert.Equal(1, await RecibosEncolados(folio));
+    }
+
+    [Fact]
+    public async Task Issue1038_FalloLocalLiberaElIntentoYUnaRespuestaPerdidaConservaElBloqueo()
+    {
+        var (ca, folio, _) = await TramitePorPagar();
+        using var ciudadano = ca;
+        var ruta = $"/api/v1/tramites/{folio}/pagos";
+        using var configuracionInvalida = api.WithWebHostBuilder(host => host.ConfigureServices(s =>
+            s.AddSingleton<IPasarelaPago>(new PasarelaNoConfigurada("configuración local"))));
+        using var clienteLocal = ClienteDe(configuracionInvalida, ciudadano);
+        var (estadoLocal, errorLocal) = await Pagar(clienteLocal, ruta, Nueva(), Tarjeta("local"));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, estadoLocal);
+        Assert.Equal("cargo-no-enviado", errorLocal.GetProperty("type").GetString());
+
+        var pasarela = new PasarelaRecuperacion { Interrumpir = true };
+        using var otraInstancia = api.WithWebHostBuilder(host => host.ConfigureServices(s => s.AddSingleton<IPasarelaPago>(pasarela)));
+        using var clienteRemoto = ClienteDe(otraInstancia, ciudadano);
+        var (estadoRemoto, errorRemoto) = await Pagar(clienteRemoto, ruta, Nueva(), Tarjeta("remoto"));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, estadoRemoto);
+        Assert.Equal("resultado-pago-desconocido", errorRemoto.GetProperty("type").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await Pagar(clienteLocal, ruta, Nueva(), new { metodo = "store" })).Item1);
+        Assert.Equal(1, pasarela.Envios);
+        await using var db = Dueno();
+        Assert.Equal(new[] { "no_enviado", "revision" }, (await db.QueryAsync<string>(
+            """
+            SELECT i.estado FROM pagos.intento_cargo i JOIN tramites.tramite t USING (tramite_id)
+             WHERE t.folio = @folio ORDER BY i.creado_en
+            """, new { folio })).ToArray());
+    }
+
+    [Theory]
+    [InlineData("card")]
+    [InlineData("bank_account")]
+    [InlineData("store")]
+    public async Task Issue1038_RetornoAutomaticoSoloVerificaTarjetaYPermiteRetomar3ds(string metodo)
+    {
+        var (ca, folio, _) = await TramitePorPagar();
+        using var ciudadano = ca;
+        const string url = "https://sandbox-api.openpay.mx/v1/comercio/charges/trprueba/redirect";
+        var esTarjeta = metodo == "card";
+        var pasarela = new PasarelaRecuperacion { EstadoInicial = esTarjeta ? EstadoCargo.ChargePending : EstadoCargo.InProgress };
+        using var app = api.WithWebHostBuilder(host => host.ConfigureServices(s => s.AddSingleton<IPasarelaPago>(pasarela)));
+        using var cliente = ClienteDe(app, ciudadano);
+        var ruta = $"/api/v1/tramites/{folio}";
+        var (creado, cargo) = await Pagar(cliente, $"{ruta}/pagos", Nueva(), esTarjeta ? Tarjeta("prueba") : new { metodo });
+        Assert.Equal(HttpStatusCode.Created, creado);
+        pasarela.Cargo = pasarela.Cargo! with { Url3ds = url };
+        var verificar = $"{ruta}/pagos/{cargo.GetProperty("openpay_id").GetString()}/verificar";
+        var (estado, pago) = await Post(cliente, $"{verificar}?retorno_3ds=true");
+        Assert.Equal(esTarjeta ? HttpStatusCode.OK : HttpStatusCode.NotFound, estado);
+        Assert.Equal(0, await RecibosEncolados(folio));
+        if (esTarjeta)
+        {
+            Assert.Equal("charge_pending", pago.GetProperty("cargos")[0].GetProperty("estado").GetString());
+            Assert.Equal(url, pago.GetProperty("url_3ds").GetString());
+            var (_, porFolio) = await Post(cliente, $"{ruta}/pagos/verificar-intento");
+            Assert.Equal(url, porFolio.GetProperty("url_3ds").GetString());
+            Assert.Equal(HttpStatusCode.Conflict, (await Pagar(cliente, $"{ruta}/pagos", Nueva(), Tarjeta("otro"))).Item1);
+        }
+        else
+        {
+            var (_, antes) = await Get(cliente, $"{ruta}/pago");
+            Assert.Equal("pendiente", antes.GetProperty("orden").GetProperty("estado").GetString());
+            var (explicitamente, confirmado) = await Post(cliente, verificar);
+            Assert.Equal(HttpStatusCode.OK, explicitamente);
+            Assert.Equal("pagada", confirmado.GetProperty("orden").GetProperty("estado").GetString());
+        }
+        Assert.Equal(1, pasarela.Envios);
+    }
+
+    [Fact]
+    public async Task Issue1038_PredialConIntentoInciertoNoPuedeCambiarFolioAunqueVenzaLaOrden()
+    {
+        var (ca, actor) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        using var ciudadano = ca;
+        var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(actor));
+        var (otraCuenta, otroActor) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        using var otroSolicitante = otraCuenta;
+        var otraPersona = await Escenario.PersonaDe(otroActor);
+        await Escenario.AsignarClave(predioId);
+        await Escenario.Sql("""
+            UPDATE padron.propietario_predio SET porcentaje = 50, tipo_vinculo = 'copropietario' WHERE predio_id = @predioId;
+            INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje)
+              VALUES (@otraPersona, @predioId, 'copropietario', 50);
+            INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base) VALUES
+              (@predioId, extract(year FROM current_date)::smallint, 1, 100),
+              (@predioId, extract(year FROM current_date)::smallint, 2, 100)
+            """, new { predioId, otraPersona = otraPersona.Valor });
+        var rutaPredial = $"/api/v1/predios/{predio}/predial";
+        var (_, tramite) = await Post(ciudadano, $"{rutaPredial}/pago", new { cuantos = 1 });
+        var folio = tramite.GetProperty("folio").GetString()!;
+        var rutaPago = $"/api/v1/tramites/{folio}/pagos";
+        var pasarela = new PasarelaRecuperacion { Interrumpir = true, EsperarEnvio = true };
+        using var app = api.WithWebHostBuilder(host => host.ConfigureServices(s => s.AddSingleton<IPasarelaPago>(pasarela)));
+        using var cliente = ClienteDe(app, ciudadano);
+        var envio = Pagar(cliente, rutaPago, Nueva(), Tarjeta("uno"));
+        await pasarela.Enviado.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        try
+        {
+            await Escenario.Sql("""
+                UPDATE pagos.orden_pago o SET estado = 'expirada'
+                  FROM tramites.tramite t WHERE t.tramite_id = o.tramite_id AND t.folio = @folio
+                """, new { folio });
+            var cruces = await Task.WhenAll(
+                Post(otroSolicitante, $"{rutaPredial}/pago", new { cuantos = 1 }),
+                Post(otroSolicitante, $"{rutaPredial}/pago", new { cuantos = 2 }));
+            Assert.All(cruces, r =>
+            {
+                Assert.Equal(HttpStatusCode.Conflict, r.Item1);
+                Assert.Equal(ServicioPagos.PredialPendiente, r.Item2.GetProperty("detail").GetString());
+                Assert.DoesNotContain(folio, r.Item2.GetRawText(), StringComparison.Ordinal);
+            });
+        }
+        finally
+        {
+            pasarela.ContinuarEnvio.SetResult();
+        }
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await envio).Item1);
+        var (_, adeudo) = await Get(cliente, rutaPredial);
+        Assert.False(adeudo.GetProperty("puede_cambiar_bimestres").GetBoolean());
+        Assert.False(adeudo.GetProperty("orden_vencida").GetBoolean());
+        var (_, mismo) = await Post(cliente, $"{rutaPredial}/pago", new { cuantos = 2 });
+        Assert.Equal(folio, mismo.GetProperty("folio").GetString());
+
+        pasarela.Visible = true;
+        var (_, recuperado) = await Post(cliente, $"{rutaPago}/verificar-intento");
+        Assert.True(recuperado.GetProperty("verificacion_pendiente").GetBoolean());
+        Assert.Equal("completed", recuperado.GetProperty("cargos")[0].GetProperty("estado").GetString());
+        Assert.Equal("expirada", recuperado.GetProperty("orden").GetProperty("estado").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await Pagar(cliente, rutaPago, Nueva(), Tarjeta("dos"))).Item1);
+        Assert.Equal(1, pasarela.Envios);
+        Assert.Equal(0, await RecibosEncolados(folio));
+    }
+
+    private static object Tarjeta(string token) => new { metodo = "card", source_id = token, device_session_id = "dispositivo-prueba" };
+
+    private static HttpClient ClienteDe(WebApplicationFactory<Program> app, HttpClient original)
+    {
+        var cliente = app.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        cliente.DefaultRequestHeaders.Add("Cookie", original.DefaultRequestHeaders.GetValues("Cookie"));
+        return cliente;
+    }
+
+    private sealed class PasarelaRecuperacion : IPasarelaPago
+    {
+        public bool Interrumpir { get; init; }
+        public bool OrdenRepetida { get; init; }
+        public bool EsperarEnvio { get; init; }
+        public TaskCompletionSource Enviado { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource ContinuarEnvio { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool NoDisponible { get; set; }
+        public bool Visible { get; set; }
+        public int? CodigoRechazo { get; set; }
+        public EstadoCargo EstadoInicial { get; set; } = EstadoCargo.Completed;
+        public CargoPasarela? Cargo { get; set; }
+        public string? OrderId { get; private set; }
+        public int Envios { get; private set; }
+        public List<string> Busquedas { get; } = [];
+        private MetodoPago _metodo;
+
+        public async Task<CargoPasarela> CrearCargo(SolicitudCargo solicitud, CancellationToken ct = default)
+        {
+            Envios++;
+            OrderId = solicitud.OrderId;
+            _metodo = solicitud.Metodo.Metodo;
+            if (CodigoRechazo is { } codigo)
+            {
+                throw new ErrorOpenpay(402, codigo, "gateway", "fraud_rules y otros detalles internos");
+            }
+            Cargo = new CargoPasarela($"tr{Guid.CreateVersion7():N}", EstadoInicial, solicitud.Monto);
+            if (EsperarEnvio)
+            {
+                Enviado.TrySetResult();
+                await ContinuarEnvio.Task.WaitAsync(ct);
+            }
+            if (OrdenRepetida)
+            {
+                throw new ErrorOpenpay(409, 1006, "request", "orden ya procesada");
+            }
+            if (Interrumpir)
+            {
+                throw new HttpRequestException("Se perdió la respuesta después del envío.");
+            }
+            return Cargo;
+        }
+
+        public Task<CargoListado?> BuscarCargoPorOrden(string orderId, CancellationToken ct = default)
+        {
+            Busquedas.Add(orderId);
+            if (NoDisponible)
+            {
+                throw new HttpRequestException("Pasarela indisponible.");
+            }
+            return Task.FromResult(Visible && Cargo is { } cargo && orderId == OrderId
+                ? new CargoListado(orderId, _metodo, DateTimeOffset.UtcNow, cargo)
+                : null);
+        }
+
+        public Task<CargoPasarela> ConsultarCargo(string openpayId, CancellationToken ct = default) =>
+            Task.FromResult(Cargo ?? throw new InvalidOperationException());
+        public Task<IReadOnlyList<CargoListado>> ListarCargos(DateOnly desde, DateOnly hasta, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<CargoListado>>([]);
+        public Task<CargoPasarela> Devolver(string openpayId, CancellationToken ct = default) => throw new NotSupportedException();
     }
 
     [Theory]
@@ -1352,22 +1750,46 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var segundoPdf = Encoding.ASCII.GetBytes("%PDF-1.7\n% segundo recibo de prueba\n");
         await archivos.Guardar(llave, "application/pdf", segundoPdf);
         await using var c = Dueno();
+        var fechaPago = new DateTimeOffset(2026, 11, 16, 21, 39, 3, TimeSpan.Zero);
+        var segundoPago = await c.QuerySingleAsync<long>(
+            """
+            WITH orden AS (
+                INSERT INTO pagos.orden_pago (tramite_id, order_id, monto, fecha_limite, estado)
+                SELECT tramite_id, @cargo, 25, now() + interval '1 day', 'pagada'
+                  FROM tramites.tramite WHERE folio = @folio RETURNING orden_pago_id
+            )
+            INSERT INTO pagos.pago (orden_pago_id, openpay_id, metodo, estado, monto, completado_en)
+            SELECT orden_pago_id, @cargo, 'store', 'completed', 25, @fechaPago FROM orden RETURNING pago_id
+            """,
+            new { folio, cargo, fechaPago });
+        await c.ExecuteAsync(
+            """
+            INSERT INTO pagos.pago (orden_pago_id, openpay_id, metodo, estado, monto, completado_en)
+            SELECT orden_pago_id, @duplicado, 'card', 'completed', monto, @fechaPago + interval '1 minute'
+              FROM pagos.pago WHERE pago_id = @segundoPago
+            """,
+            new { segundoPago, fechaPago, duplicado = Nueva() });
+        var rutaPago = $"/api/v1/tramites/{folio}/pago";
+        var (estadoPago, pago) = await Get(ca, rutaPago);
+        Assert.Equal(HttpStatusCode.OK, estadoPago);
+        Assert.Equal(primero.Folio, pago.GetProperty("recibo").GetProperty("folio").GetString());
+        var confirmacion = pago.GetProperty("confirmacion");
+        Assert.Equal("store", confirmacion.GetProperty("metodo").GetString());
+        Assert.Equal("25.00", confirmacion.GetProperty("monto").GetString());
+        Assert.Equal(fechaPago, confirmacion.GetProperty("completado_en").GetDateTimeOffset());
+        Assert.Equal(JsonValueKind.Null, confirmacion.GetProperty("recibo").ValueKind);
+
         var segundo = await c.QuerySingleAsync<string>(
             """
-            WITH tramite AS (SELECT tramite_id, solicitante_id FROM tramites.tramite WHERE folio = @folio),
-            orden AS (
-                INSERT INTO pagos.orden_pago (tramite_id, order_id, monto, fecha_limite, estado)
-                SELECT tramite_id, @cargo, 25, now() + interval '1 day', 'pagada' FROM tramite RETURNING orden_pago_id
-            ), cargo AS (
-                INSERT INTO pagos.pago (orden_pago_id, openpay_id, metodo, estado, monto, completado_en)
-                SELECT orden_pago_id, @cargo, 'store', 'completed', 25, now() FROM orden RETURNING pago_id
-            )
             INSERT INTO pagos.recibo_oficial (pago_id, tipo_recibo, firma_autoridad, pdf_storage_key,
                                              cancelado_en, cancelado_por, motivo_cancelacion)
-            SELECT pago_id, 'Derechos catastrales', 'Prueba', @llave, now(), solicitante_id, 'Cancelación de prueba'
-              FROM cargo CROSS JOIN tramite RETURNING folio
+            SELECT @segundoPago, 'Derechos catastrales', 'Prueba', @llave, now(), solicitante_id, 'Cancelación de prueba'
+              FROM tramites.tramite WHERE folio = @folio RETURNING folio
             """,
-            new { folio, cargo, llave });
+            new { folio, segundoPago, llave });
+        var reciboConfirmado = (await Get(ca, rutaPago)).Item2.GetProperty("confirmacion").GetProperty("recibo");
+        Assert.Equal(segundo, reciboConfirmado.GetProperty("folio").GetString());
+        Assert.True(reciboConfirmado.GetProperty("cancelado").GetBoolean());
 
         (estado, lista) = await Get(ca, ruta);
         Assert.Equal(HttpStatusCode.OK, estado);
@@ -1946,8 +2368,26 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     {
         public Task<CargoPasarela> CrearCargo(SolicitudCargo solicitud, CancellationToken ct = default) => throw error;
         public Task<CargoPasarela> ConsultarCargo(string openpayId, CancellationToken ct = default) => throw error;
+        public Task<CargoListado?> BuscarCargoPorOrden(string orderId, CancellationToken ct = default) => throw error;
         public Task<IReadOnlyList<CargoListado>> ListarCargos(DateOnly desde, DateOnly hasta, CancellationToken ct = default) => throw error;
         public Task<CargoPasarela> Devolver(string openpayId, CancellationToken ct = default) => throw error;
+    }
+
+    /// <summary>Con un solo bimestre pendiente el error no dice «Elige de 1 a 1 bimestres».</summary>
+    [Fact]
+    public async Task Predial_ConUnSoloBimestreElErrorSeEntiende()
+    {
+        var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        using var ciudadano = ca;
+        var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
+        await Escenario.AsignarClave(predioId);
+        await using var c = Dueno();
+        await c.ExecuteAsync(
+            "INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base) VALUES (@predioId, extract(year FROM current_date)::smallint, 1, 100)",
+            new { predioId });
+        var (estado, problema) = await Post(ciudadano, $"/api/v1/predios/{predio}/predial/pago", new { cuantos = 2 });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, estado);
+        Assert.Equal("Solo debes 1 bimestre: paga ese", problema.GetProperty("campos").GetProperty("cuantos").GetString());
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 
+import { AvanceCaso } from '@/components/tramites/AvanceCaso'
 import { CasoTramite, DatosCaso } from '@/components/tramites/CasoTramite'
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { OrdenVentanilla } from '@/components/pagos/OrdenVentanilla'
@@ -14,6 +15,7 @@ import { Responsables } from '@/components/tramites/Responsables'
 import { FirmaDirector } from '@/components/tramites/FirmaDirector'
 import { SubirDocumento } from '@/components/tramites/SubirDocumento'
 import { DeshacerRechazo } from '@/components/tramites/DeshacerRechazo'
+import { EnviarObservaciones } from '@/components/tramites/EnviarObservaciones'
 import { RevisarDocumento } from '@/components/tramites/RevisarDocumento'
 import { HistorialConCaso } from '@/components/tramites/HistorialCaso'
 import { DecidirSoltarCaso } from '@/components/tramites/DecidirSoltarCaso'
@@ -27,8 +29,9 @@ import {
   getRevisionesDocumentosQueryKey,
 } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
+import { useMarcarLeido } from '@/lib/avisos'
 import { consultaSesion } from '@/lib/sesion'
-import { expedienteAprobado } from '@/lib/tramites'
+import { expedienteAprobado, observacionesPorEnviar } from '@/lib/tramites'
 import { exigirPermiso } from '@/lib/sesion-guardia'
 
 export const Route = createFileRoute('/personal/bandeja/$folio')({
@@ -60,6 +63,8 @@ function TramiteBandeja() {
   const sesion = useQuery(consultaSesion()).data?.data
   const permisos = sesion?.permisos ?? []
   const puedeVerTodo = permisos.includes('tramite:ver:todos')
+  // #1051: abrir el trámite marca sus avisos como leídos.
+  useMarcarLeido(folio, puedeVerTodo)
   const puedeRevisar = permisos.includes('documento:revisar:todos')
   const puedeFirmar = permisos.includes('cedula:firmar:todos')
   const exento = permisos.includes('movimiento:abrir:exento')
@@ -71,6 +76,8 @@ function TramiteBandeja() {
   // RF-MOV-10: el alta que abre el Gestor (bien municipal, ejido o institución). No basta con que pida el documento de
   // exento: el Gestor también puede pedirlo aparte en un alta ciudadana, y esa sí lleva cobros.
   const deOficio = !!t?.de_oficio
+  // #1049: con todo revisado y algo que corregir, el Gestor manda las observaciones juntas.
+  const porCorregir = puedeRevisar && t?.estado === 'en_revision' ? observacionesPorEnviar(t.requisitos) : null
   // #685: la captura de la cédula va en su propia pestaña, junto al expediente.
   const capturaCedula = !!t && (edita || puedeFirmar) && t.tipo === 'cedula' && !['recibido', 'observaciones', 'cancelado', 'vencido'].includes(t.estado)
 
@@ -101,14 +108,18 @@ function TramiteBandeja() {
       ) : t ? (
         <FichaTramite
           tramite={t}
-          ayuda={t.estado !== 'pagado' || !['alta', 'fusion', 'subdivision'].includes(t.tipo) ? AYUDA_PERSONAL[t.estado] : deOficio ? 'Sin cobro: falta trazar el predio y enviarlo a Dirección.' : 'El pago fue confirmado: falta trazar el predio y enviarlo a Dirección.'}
+          ayuda={t.estado !== 'pagado' || !['alta', 'fusion', 'subdivision'].includes(t.tipo) ? AYUDA_PERSONAL[t.estado] : deOficio ? 'Sin cobro: falta trazar el predio y enviarlo a Dirección.' : t.tipo === 'alta' ? 'El pago fue confirmado: falta visitar el predio, trazarlo y enviarlo a Dirección.' : 'El pago fue confirmado: falta trazar el predio y enviarlo a Dirección.'}
           audiencia="personal"
           responsables={<Responsables gestor={CERRADOS.includes(t.estado) ? t.gestor : undefined} director={t.director} />}
           historial={<HistorialConCaso folio={folio} eventos={t.eventos} conRevisiones={puedeVerTodo} />}
           barra={
             // #685: las acciones del caso van arriba, justo debajo del estado. Ya no se quedan fijas al bajar: el panel
             // flotaba encima del expediente y del historial y tapaba lo que se estaba leyendo.
-            <CasoTramite tramite={t} gestor={puedeRevisar} director={puedeFirmar} onCambio={() => detalle.refetch()} />
+            <>
+              {t.tipo !== 'predial' && <AvanceCaso tramite={t} />}
+              <CasoTramite tramite={t} gestor={puedeRevisar} director={puedeFirmar} onCambio={() => detalle.refetch()} />
+              {porCorregir && <EnviarObservaciones folio={folio} corregir={porCorregir} onEnviado={actualizar} onConflicto={recargar} />}
+            </>
           }
           captura={capturaCedula ? { titulo: 'Captura de la cédula', contenido: <CapturaCedula key={`captura-${t.estado}`} folio={folio} edita={edita} onEnviada={actualizar} />, primero: t.estado !== 'en_revision' || expedienteAprobado(t.requisitos) } : undefined}
           accionesDocumento={(r) => {

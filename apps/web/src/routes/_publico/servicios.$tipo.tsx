@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link, createFileRoute, notFound } from '@tanstack/react-router'
-import { ArrowRight, FileText, MapPin } from 'lucide-react'
+import { createFileRoute, notFound } from '@tanstack/react-router'
+import { FileText, MapPin } from 'lucide-react'
 
-import { Button } from '@/components/ui/button'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
+import { EncabezadoConFoto } from '@/components/marco/EncabezadoConFoto'
 import { DocumentosDelCatalogo } from '@/components/servicios/DocumentosDelCatalogo'
 import { getTarifasVigentesQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
-import { accesoServicio, FICHAS_SERVICIOS, plazoTramite, tipoServicio } from '@/lib/fichas-servicios'
-import { formatoPesos } from '@/lib/formato'
+import { IniciarServicio } from '@/components/servicios/IniciarServicio'
+import { accesoServicio, FICHAS_SERVICIOS, plazoTramite, textoImporte, tipoServicio } from '@/lib/fichas-servicios'
 import { puedeAbrirServicio } from '@/lib/roles'
 import { consultaSesion } from '@/lib/sesion'
 
@@ -36,35 +36,36 @@ function DetalleServicio() {
   const tarifas = useQuery({ ...getTarifasVigentesQueryOptions(), enabled: !consulta && !pago })
   const monto = tarifas.data?.data.elementos.find((tarifa) => tarifa.tipo_tramite === tipo)?.monto
 
+  // Una sola tarjeta, del ancho del encabezado: requisitos y pasos a la izquierda, separados por una línea, y la
+  // información con el botón en un recuadro gris a la derecha (igual que «Cómo sigue» en los formularios).
   return (
-    <div className="mx-auto grid w-full max-w-6xl gap-6 px-5 py-10 sm:px-8 lg:py-14">
-      <EnlaceRegreso to="/">Volver a Inicio</EnlaceRegreso>
-      <header className="rounded-2xl border border-border border-l-4 border-l-progress bg-card p-6 sm:p-8">
-        <h1 className="font-serif text-h1 text-primary">{ficha.titulo}</h1>
-        <p className="mt-3 max-w-prose text-b1 text-muted-foreground">{ficha.descripcion}</p>
-      </header>
-      <div className="grid items-start gap-6 lg:grid-cols-[2fr_1fr]">
-        <div className="grid gap-6">
-          <section className="rounded-2xl border bg-card p-6 sm:p-8" aria-labelledby="requisitos">
+    <div className="mx-auto grid w-full max-w-[1800px] gap-4 px-4 pt-3 pb-9 sm:gap-5 sm:px-6 sm:pt-4 sm:pb-12 2xl:px-8">
+      <div className="grid min-w-0 gap-1 sm:gap-2">
+        <EnlaceRegreso to="/">Volver a Inicio</EnlaceRegreso>
+        <EncabezadoConFoto titulo={ficha.titulo} descripcion={ficha.descripcion} />
+      </div>
+      <div className="grid gap-6 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6 lg:grid-cols-[minmax(0,3fr)_minmax(18rem,2fr)] lg:items-start lg:gap-10 lg:p-8">
+        <div className="flex min-w-0 flex-col gap-6">
+          <section aria-labelledby="requisitos">
             <h2 id="requisitos" className="flex items-center gap-3 text-sh1 font-semibold text-primary">
               <FileText aria-hidden className="size-5 shrink-0" /> {consulta ? 'Qué necesitas' : 'Requisitos'}
             </h2>
-            <p className="mt-4">{accesoServicio(tipo)}</p>
+            <p className="mt-3 text-b1">{accesoServicio(tipo)}</p>
             {consulta || pago ? (
-              <ul className="mt-4 list-disc space-y-2 pl-5 text-b1">
+              <ul className="mt-3 list-disc space-y-2 pl-5 text-b1">
                 {ficha.requisitos.map((requisito) => <li key={requisito}>{requisito}</li>)}
               </ul>
             ) : (
-              <div className="mt-4">
+              <div className="mt-3">
                 <DocumentosDelCatalogo tipo={tipo} extra={ficha.requisitos} className="list-disc space-y-2 pl-5 text-b1" />
               </div>
             )}
           </section>
-          <section className="rounded-2xl border bg-card p-6 sm:p-8" aria-labelledby="como-hacerlo">
+          <section aria-labelledby="como-hacerlo" className="border-t border-border pt-6">
             <h2 id="como-hacerlo" className="flex items-center gap-3 text-sh1 font-semibold text-primary">
               <MapPin aria-hidden className="size-5 shrink-0" /> Cómo hacerlo en línea
             </h2>
-            <ol className="mt-4 list-decimal space-y-2 pl-5 text-b1">
+            <ol className="mt-3 list-decimal space-y-2 pl-5 text-b1">
               <li>{accion ? 'Inicia sesión para abrir el formulario en Mis predios.' : 'Inicia sesión y elige tu predio.'}</li>
               {pago ? <li>Revisa el saldo y elige cómo pagar.</li> : consulta ? (
                 <li>Elige el año para consultar o descargar el historial.</li>
@@ -77,9 +78,9 @@ function DetalleServicio() {
             </ol>
           </section>
         </div>
-        <aside className="grid gap-5 rounded-2xl border bg-card p-6 sm:p-8" aria-labelledby="informacion">
-          <h2 id="informacion" className="text-sh1 font-semibold text-primary">Información del servicio</h2>
-          <dl className="grid gap-4 text-b1">
+        <aside className="flex flex-col gap-4 rounded-xl bg-muted p-4 sm:p-5" aria-labelledby="informacion">
+          <h2 id="informacion" className="text-sh1 font-semibold">Información del servicio</h2>
+          <dl className="grid gap-3 text-b1">
             <div>
               <dt className="font-semibold">Resultado</dt>
               <dd>{ficha.resultado}</dd>
@@ -90,22 +91,14 @@ function DetalleServicio() {
             {!consulta && !pago && (
               <div>
                 <dt className="font-semibold">Tarifa vigente</dt>
-                <dd>{monto != null ? formatoPesos(monto) : tarifas.isPending ? 'Consultando tarifa…' : 'Importe no disponible'}</dd>
+                <dd>{textoImporte(tipo, monto, tarifas.isPending)}</dd>
               </div>
             )}
           </dl>
           {puedeIniciar && (
-            <Button asChild className="w-full">
-              {tipo === 'alta' || tipo === 'cambio_propietario' ? (
-                <Link to="/mis-predios" search={{ accion }}>{ficha.boton} <ArrowRight aria-hidden /></Link>
-              ) : pago ? (
-                <Link to="/recibos" search={{}}>{ficha.boton} <ArrowRight aria-hidden /></Link>
-              ) : (
-                <Link to="/mis-predios/tramites" search={{ tipo }}>
-                  {consulta ? 'Consultar recibos' : 'Solicitar trámite'} <ArrowRight aria-hidden />
-                </Link>
-              )}
-            </Button>
+            <IniciarServicio tipo={tipo} className="w-full">
+              {accion || pago ? ficha.boton : consulta ? 'Consultar recibos' : 'Solicitar trámite'}
+            </IniciarServicio>
           )}
         </aside>
       </div>

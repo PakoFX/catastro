@@ -6,7 +6,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { getPagoTramiteQueryOptions } from '@/lib/api/endpoints/pagos/pagos'
 import { formatoFecha, formatoPesos } from '@/lib/formato'
 
-const METODOS = { card: 'Tarjeta', bank_account: 'Transferencia SPEI', store: 'Pago en tienda' }
+import { NOMBRES_METODOS_PAGO } from './metodosPago'
+
 const DEVOLUCIONES = {
   en_proceso: 'Devolución en proceso',
   hecha: 'Devolución hecha',
@@ -33,7 +34,7 @@ export function HistorialPago({ folio }: { folio: string }) {
               Pagado {formatoPesos(cargo.monto)}{cargo.devolucion && ` · ${DEVOLUCIONES[cargo.devolucion]}`}
             </p>
             <p className="text-sd text-muted-foreground">
-              {METODOS[cargo.metodo]}{cargo.completado_en && ` · ${formatoFecha(cargo.completado_en)}`}
+              {NOMBRES_METODOS_PAGO[cargo.metodo]}{cargo.completado_en && ` · ${formatoFecha(cargo.completado_en)}`}
             </p>
           </li>
         ))}

@@ -26,7 +26,8 @@ const pagadoSinRecibo = {
   conceptos: [{ descripcion: 'Cédula catastral', monto: '969.98' }],
   orden: { estado: 'pagada', fecha_limite: '2026-11-16T21:39:03Z' },
   cargos: [],
-  recibo: null,
+  recibo: { folio: 'REC-2026-0000450', uuid: '01a1d405-582f-7a5c-aa4b-0cc1dec0070d', cancelado: false },
+  confirmacion: { metodo: 'bank_account', monto: '969.98', completado_en: null, recibo: null },
 }
 const recibo = { folio: 'REC-2026-0000452', uuid: '01a1d405-582f-7a5c-aa4b-0cc1dec0070d', cancelado: false }
 
@@ -45,7 +46,9 @@ async function simularApi(page: Page) {
   }))
   await page.route(`**/api/v1/tramites/${FOLIO}/pago`, (r) => {
     n++
-    return r.fulfill({ json: conRecibo ? { ...pagadoSinRecibo, recibo } : pagadoSinRecibo })
+    return r.fulfill({
+      json: conRecibo ? { ...pagadoSinRecibo, recibo, confirmacion: { ...pagadoSinRecibo.confirmacion, recibo } } : pagadoSinRecibo,
+    })
   })
   await page.route(`**/api/v1/tramites/${FOLIO}/recibos`, (r) => r.fulfill({ json: [] }))
   return { consultas: () => n, llegaRecibo: () => (conRecibo = true) }
@@ -70,14 +73,15 @@ for (const [pantalla, ruta] of [
     await expect(page.getByText('Generando tu recibo oficial…')).toBeVisible()
     const aviso = page.getByRole('status').filter({ hasText: 'Pago confirmado' })
     await expect(aviso).toBeVisible()
+    await expect(page.locator('[data-slot="pago-confirmado"]')).not.toContainText(pagadoSinRecibo.recibo.folio)
 
     // Antes del tope sigue preguntando cada 3 s.
     const antes = api.consultas()
     await avanzar(page, 30_000)
     expect(api.consultas()).toBeGreaterThan(antes + 5)
 
-    // Al pasar el tope: mismo aviso (dos renglones reservados) con otro texto y el botón en el lugar de «Generando…».
-    await sinBrincos(page, { aviso: page.locator('p[role="status"].min-h-20') }, async () => {
+    // Al pasar el tope: mismo aviso, del mismo alto, con otro texto y el botón en el lugar de «Generando…».
+    await sinBrincos(page, { aviso: page.locator('[data-slot="pago-confirmado"]') }, async () => {
       await avanzar(page, 96_000)
       await expect(page.getByText('Tu pago ya quedó. El recibo está tardando.')).toBeVisible()
     })
@@ -93,8 +97,8 @@ for (const [pantalla, ruta] of [
     // «Volver a consultar» pregunta de nuevo y, si ya está, aparece el recibo.
     api.llegaRecibo()
     await volver.click()
-    await expect(page.getByRole('link', { name: /Recibo oficial REC-2026-0000452/ })).toBeVisible()
-    await expect(page.getByText('Pago confirmado. El Gestor continúa con la captura de tu cédula.')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Descargar recibo oficial (PDF)' })).toHaveAttribute('download', `${recibo.folio}.pdf`)
+    await expect(aviso).toBeVisible()
   })
 }
 

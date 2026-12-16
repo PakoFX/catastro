@@ -318,7 +318,48 @@ public sealed partial class PgTx : IRepoOrdenes
                 : null,
             propuesta is null ? null : new PropuestaManzanaOt(propuesta.Id, propuesta.Descripcion, Utc(propuesta.PropuestaEn)),
             calle is null ? null : new CalleDeclarada(calle.Calle, calle.Entre, calle.Trazo,
-                calle is { CalleDeclaradaId: { } declarada, TrazoId: { } trazo } ? declarada == trazo : null));
+                calle is { CalleDeclaradaId: { } declarada, TrazoId: { } trazo } ? declarada == trazo : null))
+        { Cambio = r.TipoTramite == "cambio_propietario" ? await CambioDeOrden(id, ct) : null };
+    }
+
+    private sealed record FilaCambioOt(string? Motivo, decimal Porcentaje, string Recibe, string? RecibeId, string? Transmite, string? TransmiteId);
+
+    /// <summary>#1063: lo que pidió el solicitante y los dueños vigentes del predio, del de mayor parte al de menor.</summary>
+    private async Task<CambioOt> CambioDeOrden(long id, CancellationToken ct)
+    {
+        var f = await Conexion.QuerySingleAsync<FilaCambioOt>(Cmd(
+            """
+            SELECT t.motivo_cambio AS motivo, coalesce(t.porcentaje, 100) AS porcentaje,
+                   coalesce(r.razon_social, concat_ws(' ', r.nombres, r.apellido_paterno, r.apellido_materno)) AS recibe,
+                   coalesce(r.curp::text, r.rfc::text) AS recibe_id,
+                   coalesce(tr.razon_social, nullif(concat_ws(' ', tr.nombres, tr.apellido_paterno, tr.apellido_materno), '')) AS transmite,
+                   coalesce(tr.curp::text, tr.rfc::text) AS transmite_id
+              FROM tramites.orden_trabajo o
+              JOIN tramites.tramite t USING (tramite_id)
+              JOIN padron.persona r ON r.persona_id = t.titular_id
+              LEFT JOIN padron.persona tr ON tr.persona_id = t.transmite_id
+             WHERE o.ot_id = @id
+            """,
+            new { id },
+            ct));
+        var duenos = await Conexion.QueryAsync<PersonaCambio>(Cmd(
+            """
+            SELECT coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS nombre,
+                   coalesce(pe.curp::text, pe.rfc::text) AS identificador, pp.porcentaje
+              FROM tramites.ot_predio op
+              JOIN padron.propietario_predio pp ON pp.predio_id = op.predio_id AND upper_inf(pp.vigencia)
+              JOIN padron.persona pe ON pe.persona_id = pp.persona_id
+             WHERE op.ot_id = @id
+             ORDER BY pp.porcentaje DESC, pp.vinculo_id
+            """,
+            new { id },
+            ct));
+        return new CambioOt(
+            f.Motivo is null ? null : EnumBd.Parse<MotivoCambio>(f.Motivo),
+            f.Porcentaje,
+            new PersonaCambio(f.Recibe, f.RecibeId),
+            f.Transmite is null ? null : new PersonaCambio(f.Transmite, f.TransmiteId),
+            [.. duenos]);
     }
 
     private sealed class FilaCalleDeclarada
@@ -485,9 +526,9 @@ public sealed partial class PgTx : IRepoOrdenes
             new { geojson, lote },
             ct));
 
-    private sealed record FilaOrdenLotes(bool Encimados, bool? Dentro);
+    private sealed record FilaOrdenLotes(bool Encimados, bool? Dentro, decimal? Hueco);
 
-    public async Task<(bool Encimados, bool? Dentro)> RevisarLotes(PredioId? origen, IReadOnlyList<string> lotes, CancellationToken ct = default)
+    public async Task<(bool Encimados, bool? Dentro, decimal? HuecoM2)> RevisarLotes(PredioId? origen, IReadOnlyList<string> lotes, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(lotes);
         var r = await Conexion.QuerySingleAsync<FilaOrdenLotes>(Cmd(
@@ -497,11 +538,14 @@ public sealed partial class PgTx : IRepoOrdenes
             SELECT EXISTS (SELECT 1 FROM l a JOIN l b ON a.i < b.i AND a.g && b.g
                             WHERE ST_Relate(a.g, b.g, '2********')) AS encimados,
                    (SELECT ST_CoveredBy(ST_Union(l.g), ST_Buffer(p.geom::geography, 0.01)::geometry)
-                      FROM l, cartografia.predio p WHERE p.predio_id = @origen GROUP BY p.geom) AS dentro
+                      FROM l, cartografia.predio p WHERE p.predio_id = @origen GROUP BY p.geom) AS dentro,
+                   -- #1067: lo que la unión de los lotes deja sin cubrir de la madre, en m² (UTM 15N).
+                   (SELECT round(coalesce(ST_Area(ST_Difference(ST_Transform(p.geom, 32615), ST_Transform(ST_Union(l.g), 32615))), 0)::numeric, 2)
+                      FROM l, cartografia.predio p WHERE p.predio_id = @origen GROUP BY p.geom) AS hueco
             """,
             new { lotes = lotes.ToArray(), origen = origen?.Valor },
             ct));
-        return (r.Encimados, origen is null ? null : r.Dentro);
+        return origen is null ? (r.Encimados, null, null) : (r.Encimados, r.Dentro, r.Hueco);
     }
 
     public async Task<EstadoVisita> UltimaVisita(TramiteId tramite, CancellationToken ct = default)
@@ -753,6 +797,7 @@ public sealed partial class PgTx : IRepoPropiedad
     private sealed record FilaOrdenOposicion(
         DateOnly Plazo,
         bool Vencido,
+        int DiasHabiles,
         long? Id,
         string? Por,
         string? Motivo,
@@ -767,7 +812,11 @@ public sealed partial class PgTx : IRepoPropiedad
     {
         var filas = (await Conexion.QueryAsync<FilaOrdenOposicion>(Cmd(
             """
-            SELECT o.plazo, o.plazo < catalogo.hoy() AS vencido, x.oposicion_id AS id,
+            SELECT o.plazo, o.plazo < catalogo.hoy() AS vencido,
+                   (SELECT count(*)::int FROM generate_series(catalogo.hoy() + 1, o.plazo, interval '1 day') g(d)
+                     WHERE extract(isodow FROM g.d) < 6
+                       AND NOT EXISTS (SELECT 1 FROM catalogo.dia_inhabil i WHERE i.fecha = g.d::date)) AS dias_habiles,
+                   x.oposicion_id AS id,
                    concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno, pe.razon_social) AS por,
                    x.motivo, x.opuesta_en, x.a_favor, x.motivo_resolucion, x.espera, x.espera_motivo, x.espera_hasta
               FROM tramites.oposicion o
@@ -779,7 +828,7 @@ public sealed partial class PgTx : IRepoPropiedad
             new { tramite = tramite.Valor },
             ct))).ToList();
         return filas is [var o, ..]
-            ? new Oposicion(o.Plazo, o.Vencido, [.. filas.Where(x => x.Id is not null).Select(x => new OposicionPresentada(
+            ? new Oposicion(o.Plazo, o.Vencido, o.DiasHabiles, [.. filas.Where(x => x.Id is not null).Select(x => new OposicionPresentada(
                 x.Id!.Value, x.Por!, x.Motivo!, Utc(x.OpuestaEn!.Value), x.AFavor is null ? null : EnumBd.Parse<AFavor>(x.AFavor), x.MotivoResolucion,
                 (x.Espera, x.EsperaMotivo) is (string tipo, string porque) ? new Espera(tipo, porque, x.EsperaHasta) : null))])
             : null;
@@ -795,12 +844,12 @@ public sealed partial class PgTx : IRepoPropiedad
     public Task<string?> Oponerse(string folio, string motivo, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT tramites.oponerse(@folio, @motivo)", new { folio, motivo }, ct));
 
-    private sealed record FilaOrdenPendiente(string Folio, string Clave, string? Comprador, DateOnly Plazo, bool Opuesta, bool Vecino);
+    private sealed record FilaOrdenPendiente(string Folio, string Clave, string Comprador, DateOnly Plazo, bool Opuesta);
 
     public async Task<IReadOnlyList<OposicionPendiente>> OposicionesPendientes(CancellationToken ct = default) =>
         [.. (await Conexion.QueryAsync<FilaOrdenPendiente>(Cmd(
-                "SELECT folio, clave, comprador, plazo, opuesta, vecino FROM tramites.oposiciones_pendientes()", null, ct)))
-            .Select(o => new OposicionPendiente(o.Folio, o.Clave, o.Comprador, o.Plazo, o.Opuesta, o.Vecino))];
+                "SELECT folio, clave, comprador, plazo, opuesta FROM tramites.oposiciones_pendientes()", null, ct)))
+            .Select(o => new OposicionPendiente(o.Folio, o.Clave, o.Comprador, o.Plazo, o.Opuesta))];
 
     public Task GuardarResolucion(OposicionPresentada oposicion, UsuarioId usuario, CancellationToken ct = default)
     {
@@ -820,6 +869,19 @@ public sealed partial class PgTx : IRepoPropiedad
             },
             ct));
     }
+
+    public Task<bool> OtraControversia(TramiteId tramite, PredioId predio, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM tramites.oposicion_presentada x
+                  JOIN tramites.tramite t USING (tramite_id)
+                  JOIN tramites.tramite_predio tp USING (tramite_id)
+                 WHERE tp.predio_id = @predio AND t.tramite_id <> @tramite AND x.a_favor IS NULL
+                   AND t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado'))
+            """,
+            new { tramite = tramite.Valor, predio = predio.Valor },
+            ct));
 
     public Task CambiarEstadoPredio(PredioId predio, EstadoPredio estado, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(

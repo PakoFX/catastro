@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.5.0
+ * OpenAPI spec version: 1.6.0
  */
 import * as zod from 'zod';
 
@@ -14,7 +14,8 @@ export const CargoCreado = zod.object({
   "openpay_id": zod.string(),
   "referencia": zod.string().nullish(),
   "url_3ds": zod.string().nullish().describe('Con tarjeta: a dónde mandar al navegador para 3D Secure.'),
-  "url_comprobante": zod.string().nullish()
+  "url_comprobante": zod.string().nullish(),
+  "motivo_rechazo": zod.string().optional().describe('Mensaje público para un intento fallido con tarjeta.')
 })
 
 export type CargoCreado = zod.input<typeof CargoCreado>;

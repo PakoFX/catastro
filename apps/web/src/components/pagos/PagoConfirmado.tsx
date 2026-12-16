@@ -1,46 +1,73 @@
-import { RefreshCw } from 'lucide-react'
+import { CircleCheck, RefreshCw } from 'lucide-react'
+import type { ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button'
 import type { PagoTramiteOutput } from '@/lib/api/modelos'
+import { formatoFecha, formatoPesos } from '@/lib/formato'
 
 import { EnlaceRecibo } from './EnlaceRecibo'
+import { NOMBRES_METODOS_PAGO } from './metodosPago'
 
-/**
- * Pago confirmado y su recibo oficial. Si el recibo tarda más que el tope, se deja de preguntar y se ofrece
- * «Volver a consultar». El aviso reserva espacio para el texto más largo y el botón mide lo mismo que «Generando…»: nada se mueve.
- */
 export function PagoConfirmado({
-  folio,
-  tipoTramite,
-  recibo,
-  reciboEnLista = false,
-  esperaAgotada,
-  onVolverAConsultar,
+  folio, pago, recibo, reciboEnLista = false, reciboPrincipal = false, esperaAgotada, onVolverAConsultar, children,
 }: {
   folio: string
-  tipoTramite: string
+  pago: PagoTramiteOutput
   recibo: PagoTramiteOutput['recibo']
   reciboEnLista?: boolean
+  reciboPrincipal?: boolean
   esperaAgotada: boolean
   onVolverAConsultar: () => void
+  children?: ReactNode
 }) {
-  const tarda = esperaAgotada && !recibo
-  let mensaje = 'Pago confirmado.'
-  if (tipoTramite === 'alta') mensaje = 'Pago confirmado. Consulta el avance del trazo y la autorización de tu plano.'
-  if (tipoTramite === 'cedula') mensaje = 'Pago confirmado. El Gestor continúa con la captura de tu cédula.'
-  if (tipoTramite === 'no_adeudo') mensaje = 'Pago confirmado. Tu trámite pasa a firma.'
+  const confirmacion = pago.confirmacion
   return (
-    <>
-      <p role="status" className="min-h-20 rounded-md bg-success-bg p-4 text-success-fg lg:min-h-[calc(3lh+2rem)]">
-        {tarda ? 'Tu pago ya quedó. El recibo está tardando.' : mensaje}
-      </p>
-      {tarda ? (
-        <Button variant="outline" className="self-start" onClick={onVolverAConsultar}>
-          <RefreshCw aria-hidden /> Volver a consultar
-        </Button>
-      ) : !reciboEnLista && (
-        <EnlaceRecibo folio={folio} recibo={recibo} />
+    <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
+      <div data-slot="pago-confirmado">
+        <div className="flex items-center gap-2 border-b bg-success-bg px-5 py-3 text-success-fg">
+          <CircleCheck aria-hidden className="size-5 shrink-0" />
+          <p role="status" className="font-semibold">Pago confirmado</p>
+        </div>
+        <div className="space-y-4 p-5">
+          <dl className="grid gap-x-6 gap-y-3 text-sd sm:grid-cols-2">
+            <div className="min-w-0 sm:col-span-2">
+              <dt className="text-muted-foreground">Concepto</dt>
+              <dd className="font-semibold text-foreground">{pago.conceptos.map(({ descripcion }) => descripcion).join(', ')}</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Monto pagado</dt>
+              <dd className="font-semibold tabular-nums text-foreground">{formatoPesos(confirmacion?.monto ?? pago.monto)}</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Forma de pago</dt>
+              <dd className="font-semibold text-foreground">{confirmacion ? NOMBRES_METODOS_PAGO[confirmacion.metodo] : 'Sin registro'}</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Fecha y hora del pago</dt>
+              <dd className="font-semibold text-foreground">{confirmacion?.completado_en ? formatoFecha(confirmacion.completado_en) : 'Sin registro'}</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Folio del recibo</dt>
+              <dd className="font-mono font-semibold text-foreground">{recibo?.folio ?? 'Por emitir'}{recibo?.cancelado && ' · cancelado'}</dd>
+            </div>
+          </dl>
+          {children}
+        </div>
+      </div>
+      {!reciboEnLista && (
+        <div className="border-t px-5 py-4">
+          {esperaAgotada && !recibo ? (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <p role="status" className="text-sd text-muted-foreground">Tu pago ya quedó. El recibo está tardando.</p>
+              <Button variant="outline" onClick={onVolverAConsultar}>
+                <RefreshCw aria-hidden /> Volver a consultar
+              </Button>
+            </div>
+          ) : (
+            <EnlaceRecibo folio={folio} recibo={recibo} variante={reciboPrincipal ? 'default' : 'outline'} />
+          )}
+        </div>
       )}
-    </>
+    </div>
   )
 }

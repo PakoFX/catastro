@@ -26,11 +26,11 @@ import type { CasoTramiteOutput, DetalleTramiteOutput } from '@/lib/api/modelos'
 import { formatoClave, formatoDia, formatoFecha } from '@/lib/formato'
 import { motivoCaso } from '@/lib/motivo'
 import { MOTIVOS_RECHAZO_TRAMITE } from '@/lib/motivos-sugeridos'
+import { MOTIVOS_CAMBIO } from '@/lib/ordenes'
 import { DIAS_AVISO_PLAZO, estadoTramite, textoEspera, textoLleva, textoPlazo } from '@/lib/tramites'
 
 import { ChipPrioridad } from './ChipPrioridad'
 
-const MOTIVOS: Record<string, string> = { compra: 'Compra o donación', herencia: 'Herencia', sentencia: 'Sentencia' }
 export const CAUSAS_BAJA: Record<string, string> = {
   duplicado: 'Predio duplicado',
   error_registro: 'Error de registro',
@@ -51,7 +51,7 @@ export function DatosCaso({ folio }: { folio: string }) {
           <div>
             <dt className="text-muted-foreground">Motivo</dt>
             <dd className="font-semibold">
-              {MOTIVOS[c.motivo_cambio] ?? c.motivo_cambio} · {c.porcentaje ?? 100} %{c.transmite && ` · transmite ${c.transmite}`}
+              {MOTIVOS_CAMBIO[c.motivo_cambio] ?? c.motivo_cambio} · {c.porcentaje ?? 100} %{c.transmite && ` · transmite ${c.transmite}`}
             </dd>
             {c.clave_solicitada && <dd className="font-mono">{formatoClave(c.clave_solicitada)}</dd>}
           </div>
@@ -155,8 +155,24 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
         </span>
         {t.documento_esperando != null && <span className="text-muted-foreground">{textoEspera(t.documento_esperando)}</span>}
       </p>
-      <div className="flex flex-wrap items-center gap-3">
-        <p className="wrap-anywhere text-b1">{propio && !c.asignado ? 'Lo abriste tú.' : gestor && c.mio ? 'Lo llevas tú.' : c.asignado ? `Gestor asignado: ${c.asignado}.` : gestor ? 'Está libre.' : 'El caso aún no tiene Gestor asignado.'}</p>
+      <p className="wrap-anywhere text-b1">{propio && !c.asignado ? 'Lo abriste tú.' : gestor && c.mio ? 'Lo llevas tú.' : c.asignado ? `Gestor asignado: ${c.asignado}.` : gestor ? 'Está libre.' : 'El caso aún no tiene Gestor asignado.'}</p>
+      {gestor && c.mio && c.soltar_pedido && (
+        <p className="wrap-anywhere text-b1">
+          <span className="font-semibold">Pediste soltarlo el {formatoFecha(c.soltar_pedido.pedido_en)}:</span> {c.soltar_pedido.motivo}. Lo sigues llevando hasta que el Director decida.
+        </p>
+      )}
+      {c.devolucion && (
+        <p className="text-b1">
+          <span className="font-semibold">El Director lo devolvió:</span> {c.devolucion}
+        </p>
+      )}
+      {gestor && !propio && !c.mio && c.asignado && (
+        <p className="text-sd text-muted-foreground">
+          Puedes aprobar o rechazar los documentos del expediente sin tomar el caso; el responsable sigue siendo {c.asignado}.
+        </p>
+      )}
+      {/* Todas las acciones del caso en una sola fila, separadas del texto. */}
+      <div className="flex flex-wrap items-center gap-3 border-t border-border pt-3 empty:hidden">
         {/* #926: el Gestor pide soltarlo; lo sigue llevando hasta que el Director decide. */}
         {gestor && (c.mio ? (
           !c.soltar_pedido && (
@@ -177,23 +193,6 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
             </Button>
           )
         ))}
-      </div>
-      {gestor && c.mio && c.soltar_pedido && (
-        <p className="wrap-anywhere text-b1">
-          <span className="font-semibold">Pediste soltarlo el {formatoFecha(c.soltar_pedido.pedido_en)}:</span> {c.soltar_pedido.motivo}. Lo sigues llevando hasta que el Director decida.
-        </p>
-      )}
-      {c.devolucion && (
-        <p className="text-b1">
-          <span className="font-semibold">El Director lo devolvió:</span> {c.devolucion}
-        </p>
-      )}
-      {gestor && !propio && !c.mio && c.asignado && (
-        <p className="text-sd text-muted-foreground">
-          Puedes aprobar o rechazar los documentos del expediente sin tomar el caso; el responsable sigue siendo {c.asignado}.
-        </p>
-      )}
-      <div className="flex flex-wrap gap-3 empty:hidden">
         {trabajable && devuelto && ['en_revision', 'pagado'].includes(t.estado) && (
           <Button disabled={reenviar.isPending} onClick={() => directo(reenviar.mutateAsync({ folio }), 'Reenviado al Director')}>
             Reenviar a autorización
@@ -286,7 +285,7 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
         {rechaza && (
           <DialogoMotivo
             disparador={
-              <Button variant="outline" className="text-destructive">
+              <Button variant="outline" className="text-destructive hover:bg-destructive hover:text-destructive-foreground">
                 Rechazar trámite
               </Button>
             }

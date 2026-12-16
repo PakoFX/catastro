@@ -9,6 +9,7 @@ import { AccionesDirector, AccionesEditor, RechazarOrden } from '@/components/ed
 import { DialogoImportarTrazo } from '@/components/editor/DialogoImportarTrazo'
 import { ExpedienteOrden } from '@/components/editor/ExpedienteOrden'
 import { MapaEditor } from '@/components/editor/MapaEditor'
+import { PanelCambio } from '@/components/editor/PanelCambio'
 import { PanelOposicion } from '@/components/editor/PanelOposicion'
 import { PropuestaManzana } from '@/components/editor/PropuestaManzana'
 import { ResumenTrazo, TrazoAutorizado } from '@/components/editor/ResumenTrazo'
@@ -17,11 +18,14 @@ import { PaginaError } from '@/components/errores/PaginaError'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Undo2 } from 'lucide-react'
+import { PanelRightClose, PanelRightOpen, Scissors, Undo2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { getDetalleOrdenQueryKey, getDetalleOrdenQueryOptions, getListarOrdenesQueryKey, validarTrazo } from '@/lib/api/endpoints/ordenes/ordenes'
 import type { CalleDeclaradaOutput, DetalleOrdenOutput } from '@/lib/api/modelos'
 import { formatoClave } from '@/lib/formato'
 import { consultaSesion } from '@/lib/sesion'
+import { cortarLotes, unirConVecino } from '@/lib/corte'
+import { cn } from '@/lib/utils'
 import { idDeRuta } from '@/lib/parametros'
 import { ROTULO_REFERENCIA, estadoOt, faltaManzanaParaProponer, folioOt, zona, type Vertice } from '@/lib/ordenes'
 import { PERMISOS_ORDENES } from '@/lib/roles'
@@ -40,11 +44,19 @@ export const Route = createFileRoute('/personal/ordenes/$id')({
 
 function Orden() {
   const { id } = Route.useParams()
+  // El panel de la orden se puede ocultar para dejar todo el ancho al mapa.
+  const [conPanel, setConPanel] = useState(true)
   const queryClient = useQueryClient()
   const detalle = useQuery(getDetalleOrdenQueryOptions(id))
   const permisos = useQuery(consultaSesion()).data?.data.permisos ?? []
   const o = detalle.data?.data
   const [lotes, ponerLotes] = useState<Vertice[][]>([])
+  // Subdivisión sin trazo guardado: quien traza empieza con la madre como único lote, lista para cortarla con las tijeras.
+  const cortaMadre = !!o && o.tipo === 'subdivision' && !o.falta_para_trazar
+    && ['abierta', 'en_trazo'].includes(o.estado) && permisos.includes('predio:trazar:ot')
+  const parteMadre = cortaMadre && !o.lotes?.length
+  const madre = o ? anilloMadreDe(o) : []
+  const inicial = (parteMadre && madre.length >= 3 ? [madre] : (o?.lotes ?? [])) as Vertice[][]
   // Deshacer: cada cambio del trazo (mapa, tabla, importar, descartar) guarda cómo estaba. Se vacía al cambiar de orden o
   // cuando el servidor manda otro trazo (guardado, regresado).
   const historial = useRef<Vertice[][][]>([])
@@ -72,13 +84,15 @@ function Orden() {
   useEffect(() => {
     historial.current = []
     setPuedeDeshacer(false)
-    ponerLotes((o?.lotes ?? []) as Vertice[][])
-  }, [o?.lotes])
+    ponerLotes(inicial)
+  }, [o?.lotes, parteMadre])
   useEffect(() => setManzanaPropuesta(null), [id])
   // #490: centro de lo que se ve en el mapa, para el primer vértice si el ciudadano no marcó punto.
   const centroVista = useRef<Vertice | undefined>(undefined)
 
-  const editable = !!o && permisos.includes('predio:trazar:ot') && ['abierta', 'en_trazo'].includes(o.estado)
+  const traza = !!o && permisos.includes('predio:trazar:ot') && ['abierta', 'en_trazo'].includes(o.estado)
+  // #1054: el alta no se traza hasta programar la visita; la API también lo rechaza (409).
+  const editable = traza && !o.falta_para_trazar
   const decide = !!o && permisos.includes(o.tipo === 'alta' ? 'movimiento:autorizar:alta' : 'movimiento:autorizar:todos')
   const autoriza = decide && o.estado === 'por_autorizar'
   // #696: el Director también rechaza una OT que sigue abierta o en trazo.
@@ -104,7 +118,7 @@ function Orden() {
   const proponeManzana = editable && o?.tipo === 'alta' && permisos.includes('valor:proponer:todos')
   const faltaManzana = !!lote && validacionActual && faltaManzanaParaProponer(validacion)
   // #652: el servidor solo guarda trazos válidos; salir con cambios sin guardar los perdía sin avisar.
-  const sinGuardar = editable && JSON.stringify(lotes) !== JSON.stringify(o?.lotes ?? [])
+  const sinGuardar = editable && JSON.stringify(lotes) !== JSON.stringify(inicial)
   const salida = useBlocker({ shouldBlockFn: () => sinGuardar, enableBeforeUnload: () => sinGuardar, withResolver: true })
 
   async function actualizar(nuevo: DetalleOrdenOutput) {
@@ -120,19 +134,27 @@ function Orden() {
         <ErrorConsulta consulta={detalle} />
       </div>
     )
-  if (!o) return <Skeleton className="h-[calc(100dvh-10rem)] w-full" />
+  if (!o) return <Skeleton className="h-[calc(100dvh-4rem)] w-full" />
   const e = estadoOt(o.estado)
   const terreno = etiquetaTerreno(o.terreno)
   const subdivision = o.tipo === 'subdivision'
   // Baja y cambio de propietario no se trazan.
   const baja = ['baja', 'cambio_propietario', 'cambio_zona'].includes(o.tipo)
+  // #1063: sin trazo que ver, en lugar del mapa van los datos y, al lado, los documentos.
+  const cambio = o.tipo === 'cambio_propietario'
   // Guía punteada: lo que hoy existe (los que se fusionan, la madre); en un alta, nada.
   const referencia = o.predios.filter((p) => p.estado !== 'en_tramite').flatMap((p) => p.contorno) as Vertice[][]
   const referencia_m2 = validacion?.referencia_m2 ?? o.predios.filter((p) => !subdivision || p.rol === 'origen').reduce((a, p) => a + Number(p.superficie_m2), 0).toFixed(2)
   const claves = o.predios.filter((p) => p.rol === 'resultado' && p.clave).map((p) => p.clave)
+  const cortar = (linea: Vertice[]) => {
+    const { lotes: nuevos, cortados } = cortarLotes(vigentes.current, linea)
+    if (cortados) setLotes(nuevos)
+    else toast.error('La línea tiene que entrar al lote y salir de él una sola vez. Empieza y termina fuera del lote.')
+  }
   const cambiarLote = (i: number) => (v: Vertice[]) => setLotes((ls) => ls.map((l, j) => (j === i ? v : l)))
   return (
-    <div className="flex flex-col gap-4">
+    // Pantalla aparte (el marco del personal no pone barra ni menú aquí): en escritorio, el mapa llena lo que queda de la ventana.
+    <div className={cn('flex flex-col gap-2', !cambio && 'lg:h-full')}>
       <Dialog open={salida.status === 'blocked'} onOpenChange={(abierto) => !abierto && salida.reset?.()}>
         <DialogContent>
           <DialogHeader>
@@ -147,9 +169,19 @@ function Orden() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <EnlaceRegreso to="/personal/ordenes">Órdenes de trabajo</EnlaceRegreso>
-      <div className="grid grid-cols-1 gap-4 lg:h-[calc(100dvh-10rem)] lg:grid-cols-[minmax(0,1fr)_minmax(360px,440px)]">
-        <MapaEditor
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <EnlaceRegreso to="/personal/ordenes">Órdenes de trabajo</EnlaceRegreso>
+        <span className="font-mono text-sd font-semibold">{folioOt(o.id, o.abierta_en)}</span>
+        {!cambio && (
+          <Button variant="ghost" size="sm" className="ml-auto max-lg:hidden" aria-expanded={conPanel} onClick={() => setConPanel((v) => !v)}>
+            {conPanel ? <PanelRightClose aria-hidden /> : <PanelRightOpen aria-hidden />} {conPanel ? 'Ocultar panel' : 'Mostrar panel'}
+          </Button>
+        )}
+      </div>
+      <div className={cn('grid grid-cols-1 gap-4',
+        (conPanel || cambio) && 'lg:grid-cols-[minmax(0,1fr)_minmax(360px,440px)]',
+        cambio ? 'items-start' : 'lg:min-h-0 lg:flex-1 lg:grid-rows-[minmax(0,1fr)]')}>
+        {!cambio && <MapaEditor
           lotes={manzanaPropuesta ? [manzanaPropuesta] : lotes}
           onCambiar={dibujandoManzana ? (poligonos) => setManzanaPropuesta(poligonos[0] ?? []) : setLotes}
           maximo={subdivision ? 50 : 1}
@@ -162,6 +194,7 @@ function Orden() {
           onCentro={(c) => (centroVista.current = c)}
           region={dibujandoManzana ? regionManzana : null}
           onDeshacer={dibujandoManzana ? undefined : deshacer}
+          onCortar={subdivision && editable && !dibujandoManzana ? cortar : undefined}
         >
           <div className="pointer-events-none! flex items-center gap-3 rounded-lg border bg-card px-4 py-2.5 shadow-md">
             <Chip tono={e.tono} tamano="chico">{e.etiqueta}</Chip>
@@ -179,8 +212,8 @@ function Orden() {
                   : 'Sin manzana todavía'}
             </span>
           </div>
-        </MapaEditor>
-        <aside className="flex flex-col gap-5 rounded-md border bg-card p-6 *:shrink-0 lg:overflow-y-auto">
+        </MapaEditor>}
+        <aside className={cn(!conPanel && !cambio && 'lg:hidden', 'flex flex-col gap-5 rounded-md border bg-card p-6 *:shrink-0 lg:overflow-y-auto')}>
           <div>
             <p className="text-sd text-muted-foreground">Orden de trabajo</p>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -203,8 +236,35 @@ function Orden() {
               Regresado por el Director: {o.observaciones}
             </p>
           )}
+          {/* #1065: «Devuelta al Gestor» sale solo si el Director la devolvió; se dice por qué y qué sigue. */}
+          {o.observaciones && o.estado === 'devuelta' && (
+            <p role="status" className="rounded-md border border-warning-fg/30 bg-warning-bg p-3 text-sd text-warning-fg">
+              El Director la devolvió al Gestor: {o.observaciones}
+              <span className="block">Se podrá autorizar cuando el Gestor la reenvíe.</span>
+            </p>
+          )}
+          {traza && o.falta_para_trazar && (
+            <div role="status" className="flex flex-col items-start gap-3 rounded-md border border-warning-fg/30 bg-warning-bg p-3 text-sd text-warning-fg">
+              <p>{o.falta_para_trazar}.</p>
+              <Button asChild variant="outline" size="sm">
+                <Link to="/personal/bandeja/$folio" params={{ folio: o.tramite_folio }}>Ir al trámite a programarla</Link>
+              </Button>
+            </div>
+          )}
           {subdivision && editable && (
-            <p className="text-sd text-muted-foreground">Traza un polígono por lote dentro del predio madre (línea punteada).</p>
+            // La forma fácil: copiar la madre y cortarla como dice el plano; los lotes comparten bordes y la suma cuadra sola.
+            <div className="flex flex-col items-start gap-2 rounded-md border border-border bg-muted p-3 text-sd">
+              <p>
+                El predio madre ya está marcado: pártelo con la herramienta <Scissors className="inline size-4" aria-label="Cortar lote" /> siguiendo el
+                plano de lotificación: empieza fuera del lote, marca las esquinas del corte (puede ir en escuadra) y termina fuera del otro
+                lado con Enter o doble clic. La línea se queda para que muevas sus vértices; Enter otra vez o «Aplicar corte» parte el lote. Así los lotes quedan dentro de la madre y su suma cuadra.
+              </p>
+              {madre.length >= 3 && JSON.stringify(lotes) !== JSON.stringify([madre]) && (
+                <Button variant="outline" size="sm" onClick={() => setLotes([madre])}>
+                  <Scissors aria-hidden /> Volver a empezar desde el predio madre
+                </Button>
+              )}
+            </div>
           )}
           {baja ? (
             <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-b1">
@@ -225,7 +285,12 @@ function Orden() {
                   titulo={dibujandoManzana ? 'Vértices de la manzana (WGS84)' : subdivision ? `Lote ${i + 1} · vértices (WGS84)` : 'Vértices (WGS84)'}
                   vertices={l}
                   onCambiar={dibujandoManzana ? setManzanaPropuesta : lotes.length ? cambiarLote(i) : (v) => setLotes([v])}
-                  onQuitar={subdivision && lotes.length ? () => setLotes((ls) => ls.filter((_, j) => j !== i)) : undefined}
+                  // Con lotes que salieron de partir la madre, quitar uno lo une a su vecino: la madre no queda con huecos.
+                  // Partiendo la madre ningún lote se borra: solo se une a su vecino (deshace un corte) y la madre queda cubierta.
+                  onQuitar={!subdivision || !lotes.length ? undefined
+                    : cortaMadre ? (unirConVecino(lotes, i) ? () => setLotes((ls) => unirConVecino(ls, i)?.lotes ?? ls) : undefined)
+                    : () => setLotes((ls) => ls.filter((_, j) => j !== i))}
+                  textoQuitar={cortaMadre ? 'Unir al lote vecino' : 'Quitar lote'}
                   editable={editable}
                   inicio={() => primerVertice(o.punto, centroVista.current, o.caja_colonia)}
                 />
@@ -246,6 +311,8 @@ function Orden() {
                         ? 'Revisa el área y las revisiones antes de autorizar el trazo.'
                         : o.estado === 'por_autorizar'
                           ? 'El trazo espera la autorización del Director.'
+                          : traza
+                          ? 'El trazo se habilita al programar la visita.'
                           : 'El trazo sigue en manos de quien lo dibuja.'
                   }
                 />
@@ -297,6 +364,7 @@ function Orden() {
               <span className="block text-sd text-muted-foreground">{o.zona.motivo}</span>
             </p>
           )}
+          {o.cambio && <PanelCambio cambio={o.cambio} folio={o.tramite_folio} />}
           {o.oposicion && <PanelOposicion orden={o} oposicion={o.oposicion} resuelve={autoriza} onCambio={actualizar} />}
           {editable && o.falta_para_enviar && (
             <p role="status" className="rounded-md border border-warning-fg/30 bg-warning-bg p-3 text-sd text-warning-fg">
@@ -317,7 +385,7 @@ function Orden() {
               lotes={lotes}
               listo={!!validacion?.valida && validacionActual}
               onCambio={actualizar}
-              onDescartar={() => setLotes([])}
+              onDescartar={() => setLotes(cortaMadre && madre.length >= 3 ? [madre] : [])}
             />
           )}
           {autoriza && <AccionesDirector orden={o} onCambio={actualizar} />}
@@ -327,11 +395,23 @@ function Orden() {
             </div>
           )}
           {/* Al final: llega después que la orden y así no empuja el panel al cargar. */}
-          {!baja && (editable || autoriza) && <ExpedienteOrden folio={o.tramite_folio} />}
+          {!baja && (traza || autoriza) && <ExpedienteOrden folio={o.tramite_folio} />}
         </aside>
+        {cambio && (
+          <div className="rounded-md border bg-card p-6">
+            <ExpedienteOrden folio={o.tramite_folio} />
+          </div>
+        )}
       </div>
     </div>
   )
+}
+
+/** El contorno del predio madre de una subdivisión, sin repetir el primer vértice al final. */
+function anilloMadreDe(o: DetalleOrdenOutput): Vertice[] {
+  const anillo = (o.predios.find((p) => p.rol === 'origen')?.contorno[0] ?? []) as Vertice[]
+  const [primero, ultimo] = [anillo[0], anillo[anillo.length - 1]]
+  return primero && ultimo && primero[0] === ultimo[0] && primero[1] === ultimo[1] ? anillo.slice(0, -1) : anillo
 }
 
 /** #490: el primer vértice va al punto del ciudadano; si no marcó, al centro de lo que se ve (o de su colonia). */

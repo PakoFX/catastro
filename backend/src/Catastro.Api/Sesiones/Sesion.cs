@@ -92,11 +92,13 @@ public sealed class Sesion
         // Para el registro de solicitudes (auditoría): quién fue.
         http.Items[ActorAuditado.Llave] = new ActorAuditado(actor.UsuarioId.Valor, actor.Rol.Clave());
 
+        // SIN_SEGUNDO_FACTOR=1 (solo local): la sesión cuenta como confirmada y reciente; no se pide el TOTP.
+        var sinSegundoFactor = servicios.GetService<Configuracion>()?.SinSegundoFactor == true;
         return new Sesion
         {
             Id = id,
-            Elevada = sesion.Elevada(ahora),
-            SegundoFactor = sesion.ConSegundoFactor,
+            Elevada = sinSegundoFactor || sesion.Elevada(ahora),
+            SegundoFactor = sinSegundoFactor || sesion.ConSegundoFactor,
             Ctx = new Contexto(actor, requestId),
             Permisos = permisos,
         };

@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.5.0
+ * OpenAPI spec version: 1.6.0
  */
 
 export * from './abrirAltaExentaBody.zod';
@@ -31,6 +31,7 @@ export * from './calleServicios.zod';
 export * from './callesCercanasParams.zod';
 export * from './cambiarRolBody.zod';
 export * from './cambioCampo.zod';
+export * from './cambioOrden.zod';
 export * from './cambioRol.zod';
 export * from './cancelacionTramite.zod';
 export * from './cancelarReciboBody.zod';
@@ -38,6 +39,7 @@ export * from './capturaCedula.zod';
 export * from './cargoCreado.zod';
 export * from './cargoHistorico.zod';
 export * from './cargoTramite.zod';
+export * from './casoPorAutorizar.zod';
 export * from './casoTramite.zod';
 export * from './catalogoResumen.zod';
 export * from './catalogoValores.zod';
@@ -45,6 +47,7 @@ export * from './cerrarConsultaBody.zod';
 export * from './cerrarTarifaBody.zod';
 export * from './cierreConsulta.zod';
 export * from './coberturaServicio.zod';
+export * from './cobroPorAutorizar.zod';
 export * from './cobrosTramite.zod';
 export * from './codigoAceptacion.zod';
 export * from './codigoTotp.zod';
@@ -59,6 +62,7 @@ export * from './coloniaServicios.zod';
 export * from './conceptoPago.zod';
 export * from './conceptoTarifaFila.zod';
 export * from './conceptosTarifaParams.zod';
+export * from './confirmacionPago.zod';
 export * from './confirmarEfirmaBody.zod';
 export * from './confirmarEfirmaSolicitud.zod';
 export * from './confirmarTotp.zod';
@@ -173,6 +177,7 @@ export * from './identidadesParams.zod';
 export * from './impuestoPago.zod';
 export * from './iniciarSesionBody.zod';
 export * from './intentoAcceso.zod';
+export * from './intentoEnRevision.zod';
 export * from './lista.zod';
 export * from './listaAccesos.zod';
 export * from './listaAccesosSospechosos.zod';
@@ -238,6 +243,7 @@ export * from './pedirSeguimientoBody.zod';
 export * from './pedirVinculacionPorNombreBody.zod';
 export * from './periodoInhabilRegistrado.zod';
 export * from './permisoDescrito.zod';
+export * from './personaOrden.zod';
 export * from './personalCreado.zod';
 export * from './peticionVinculacionPorNombre.zod';
 export * from './predioBuscado.zod';
@@ -390,6 +396,7 @@ export * from './verCatalogoParams.zod';
 export * from './verificacion.zod';
 export * from './verificacionDocumento.zod';
 export * from './verificarCorreoBody.zod';
+export * from './verificarPagoParams.zod';
 export * from './vincularBody.zod';
 export * from './visitaTramite.zod';
 export * from './vivo.zod';

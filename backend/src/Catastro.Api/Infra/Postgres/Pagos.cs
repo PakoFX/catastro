@@ -184,6 +184,9 @@ public sealed partial class PgTx
     public Task<OrdenPago?> OrdenParaActualizar(OrdenPagoId id, CancellationToken ct = default) =>
         LeerOrden(id, bloquear: true, ct);
 
+    internal Task<OrdenPago?> OrdenParaConsultar(OrdenPagoId id, CancellationToken ct) =>
+        LeerOrden(id, bloquear: false, ct);
+
     private async Task<OrdenPago?> LeerOrden(OrdenPagoId id, bool bloquear, CancellationToken ct)
     {
         var f = await Conexion.QuerySingleOrDefaultAsync<FilaOrden>(Cmd(
@@ -329,7 +332,8 @@ public sealed partial class PgTx
     private sealed record FilaPropuesta(long OrdenPagoId, long? PropuestaPor, string? Observaciones);
 
     private sealed record FilaConceptoOrden(long TarifaId, string Descripcion, decimal Monto, string UnidadCobro, long? HistorialId,
-        decimal? PredialImporteBase, decimal? PredialRecargos, decimal? PredialDescuentos, decimal? PredialAbonosAnteriores);
+        decimal? PredialImporteBase, decimal? PredialRecargos, decimal? PredialDescuentos, decimal? PredialAbonosAnteriores,
+        decimal? PrecioPorLote);
 
     private static DesglosePredial? LeerDesglosePredial(decimal? importeBase, decimal? recargos, decimal? descuentos, decimal? abonos) =>
         importeBase is { } monto ? new DesglosePredial(monto, recargos!.Value, descuentos!.Value, abonos!.Value) : null;
@@ -339,7 +343,11 @@ public sealed partial class PgTx
         [.. (await Conexion.QueryAsync<FilaConceptoOrden>(Cmd(
             """
             SELECT coalesce(c.tarifa_id, 0) AS tarifa_id, c.descripcion, c.monto, coalesce(t.unidad_cobro, 'MXN') AS unidad_cobro, c.historial_id,
-                   c.predial_importe_base, c.predial_recargos, c.predial_descuentos, c.predial_abonos_anteriores
+                   c.predial_importe_base, c.predial_recargos, c.predial_descuentos, c.predial_abonos_anteriores,
+                   CASE WHEN t.tipo_tramite = 'subdivision' AND t.unidad_cobro = 'MXN' AND t.monto > 0
+                             AND c.monto > t.monto AND mod(c.monto, nullif(t.monto, 0)) = 0
+                             AND c.descripcion = t.concepto || ' × ' || div(c.monto, nullif(t.monto, 0))::text
+                        THEN t.monto END AS precio_por_lote
               FROM pagos.orden_pago_concepto c LEFT JOIN catalogo.tarifa t USING (tarifa_id)
              WHERE c.orden_pago_id = @id ORDER BY c.renglon
             """,
@@ -347,6 +355,7 @@ public sealed partial class PgTx
             ct))).Select(c => new Concepto(c.TarifaId, c.Descripcion, Dinero.Nuevo(c.Monto), c.UnidadCobro, c.HistorialId)
             {
                 DesglosePredial = LeerDesglosePredial(c.PredialImporteBase, c.PredialRecargos, c.PredialDescuentos, c.PredialAbonosAnteriores),
+                PrecioPorLote = c.PrecioPorLote is { } precio ? Dinero.Nuevo(precio) : null,
             })];
 
     /// <summary>La orden más reciente del trámite con su autor y sus conceptos (RF-COB-01).</summary>
@@ -469,9 +478,30 @@ public sealed partial class PgTx
         return (f.Contribuyente, f.Curp, f.Clave);
     }
 
-    private sealed record FilaCargo(string OpenpayId, string Metodo, string Estado, decimal Monto, string? Referencia, string? UrlComprobante, DateTime CreadoEn);
+    private sealed record FilaCargo(string OpenpayId, string Metodo, string Estado, decimal Monto, string? Referencia, string? UrlComprobante, DateTime CreadoEn, int? ErrorCode);
 
     private sealed record FilaCargoHistorico(decimal Monto, string Metodo, string Estado, DateTime? CompletadoEn, string? Devolucion);
+
+    private sealed record FilaConfirmacion(string Metodo, decimal Monto, DateTime? CompletadoEn, string? Folio, Guid? CodigoVerificacion, bool Cancelado);
+
+    /// <summary>Prefiere el cargo con recibo vigente; antes de emitirse, el primer cobro válido por el total de la orden.</summary>
+    internal async Task<ConfirmacionPago?> ConfirmacionDeOrden(OrdenPago orden, CancellationToken ct)
+    {
+        var fila = await Conexion.QuerySingleOrDefaultAsync<FilaConfirmacion>(Cmd(
+            """
+            SELECT p.metodo::text, p.monto, p.completado_en, r.folio, r.codigo_verificacion,
+                   r.cancelado_en IS NOT NULL AS cancelado
+              FROM pagos.pago p LEFT JOIN pagos.recibo_oficial r USING (pago_id)
+             WHERE p.orden_pago_id = @id AND p.monto = @monto
+               AND ((p.estado = 'completed' AND p.resuelto_en IS NULL) OR r.folio IS NOT NULL)
+             ORDER BY (r.folio IS NOT NULL AND r.cancelado_en IS NULL) DESC,
+                      (p.estado = 'completed') DESC, p.completado_en NULLS LAST, p.pago_id
+             LIMIT 1
+            """, new { id = orden.Id.Valor, monto = orden.Monto.ComoDecimal }, ct));
+        return fila is null ? null : new(
+            fila.Metodo, Dinero.Nuevo(fila.Monto), fila.CompletadoEn is { } fecha ? Utc(fecha) : null,
+            fila.Folio is { } folio && fila.CodigoVerificacion is { } uuid ? new ReciboTramite(folio, uuid, fila.Cancelado) : null);
+    }
 
     public async Task<IReadOnlyList<CargoHistorico>> HistorialDePagos(TramiteId tramite, CancellationToken ct) =>
         [.. (await Conexion.QueryAsync<FilaCargoHistorico>(Cmd(
@@ -490,13 +520,13 @@ public sealed partial class PgTx
     public async Task<IReadOnlyList<CargoResumen>> Cargos(OrdenPagoId orden, CancellationToken ct = default) =>
         [.. (await Conexion.QueryAsync<FilaCargo>(Cmd(
             """
-            SELECT openpay_id, metodo::text AS metodo, estado::text AS estado, monto, referencia, url_comprobante, creado_en
+            SELECT openpay_id, metodo::text AS metodo, estado::text AS estado, monto, referencia, url_comprobante, creado_en, error_code
               FROM pagos.pago WHERE orden_pago_id = @id ORDER BY pago_id DESC
             """,
             new { id = orden.Valor },
             ct))).Select(p => new CargoResumen(
                 p.OpenpayId, EnumBd.Parse<MetodoPago>(p.Metodo), EnumBd.Parse<EstadoCargo>(p.Estado), Dinero.Nuevo(p.Monto),
-                p.Referencia, p.UrlComprobante, Utc(p.CreadoEn)))];
+                p.Referencia, p.UrlComprobante, Utc(p.CreadoEn), p.ErrorCode))];
 
     /// <summary>Devuelve el id solo si el cargo se registró por primera vez.</summary>
     public async Task<PagoId?> RegistrarCargo(OrdenPagoId orden, MetodoPago metodo, CargoPasarela c, CancellationToken ct = default) =>

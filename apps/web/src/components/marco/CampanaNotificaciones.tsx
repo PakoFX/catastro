@@ -11,13 +11,16 @@ export function CampanaNotificaciones({ descripcion, aviso, total, children }: {
   aviso?: string
   children: ReactNode
 }) {
+  const cifra = total ? (total > 99 ? '99+' : String(total)) : null
+  // La cifra visible también va en el nombre accesible (WCAG 2.5.3, nombre que coincide con lo que se ve).
+  const nombre = aviso ? `Notificaciones, ${aviso}${cifra ? `, ${cifra} sin leer` : ''}` : 'Notificaciones'
   return (
     <Popover.Root>
       <Popover.Trigger asChild>
         <Button type="button" variant="ghost" size="icon" className="relative shrink-0 transition-colors aria-expanded:bg-accent aria-expanded:text-accent-foreground motion-reduce:transition-none"
-          aria-label={aviso ? `Notificaciones, ${aviso}` : 'Notificaciones'}>
+          aria-label={nombre}>
           <Bell aria-hidden />
-          {total ? <span aria-hidden className="absolute top-0 right-0 min-w-5 rounded-full bg-primary px-1 text-xs leading-5 text-primary-foreground">{total > 99 ? '99+' : total}</span> : aviso && <span aria-hidden className="absolute top-2 right-2 size-2.5 rounded-full bg-primary ring-2 ring-card" />}
+          {cifra ? <span aria-hidden className="absolute top-0 right-0 min-w-5 rounded-full bg-primary px-1 text-xs leading-5 text-primary-foreground">{cifra}</span> : aviso && <span aria-hidden className="absolute top-2 right-2 size-2.5 rounded-full bg-primary ring-2 ring-card" />}
         </Button>
       </Popover.Trigger>
       <PanelDesplegable side="bottom" className={total != null ? 'w-[42rem]' : 'w-[25rem]'}>

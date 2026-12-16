@@ -249,8 +249,8 @@ function SegundoFactor() {
   }
 
   return (
-    <LayoutAcceso>
-      <header className="mx-auto flex w-full max-w-sm items-center gap-3">
+    <LayoutAcceso compacto>
+      <header className="flex w-full items-center gap-3">
         <ShieldCheck className="size-10 shrink-0 text-primary" aria-hidden />
         <h1 className="font-serif text-h2 leading-tight font-normal">
           {codigosNuevos ? 'Códigos de recuperación' : alta ? 'Activa tu segundo factor' : 'Verificación de seguridad'}
@@ -258,13 +258,13 @@ function SegundoFactor() {
       </header>
 
       {codigosNuevos && (
-        <div className="mx-auto flex w-full max-w-sm flex-col gap-4">
+        <div className="flex w-full flex-col gap-4">
           <CodigosRecuperacion codigos={codigosNuevos} onContinuar={continuar} />
         </div>
       )}
 
       {!codigosNuevos && aviso && (
-        <div className="mx-auto flex w-full max-w-sm flex-col gap-4">
+        <div className="flex w-full flex-col gap-4">
           <div role="status" className="flex flex-col gap-1 rounded-lg bg-secondary p-4 text-sd text-secondary-foreground">
             <p className="font-semibold">
               {aviso.usado
@@ -295,7 +295,7 @@ function SegundoFactor() {
       )}
 
       {!codigosNuevos && !aviso && (
-        <div className="mx-auto flex w-full max-w-sm flex-col gap-4">
+        <div className="flex w-full flex-col gap-4">
           {!alta && motivo === 'reciente' && (
             <p role="status" className="rounded-lg bg-secondary p-4 text-sd text-secondary-foreground">
               Por seguridad, firmar, autorizar, cambiar roles o cancelar recibos pide confirmar tu identidad si pasaron más de 30 minutos. Confírmala y vuelve a intentar la operación.
@@ -335,8 +335,10 @@ function SegundoFactor() {
                   <ErrorFormulario className="min-h-0 empty:hidden" mensaje={form.formState.errors.root?.message} />
                 </>
               )}
+              {/* En el alta, el QR a la izquierda y el código a la derecha: la tarjeta se usa completa. */}
+              <div className={alta ? 'grid gap-6 md:grid-cols-2 md:items-start' : 'contents'}>
               {alta && (
-                <ol className="flex list-decimal flex-col gap-2 rounded-lg bg-secondary p-4 pl-9 text-sd text-secondary-foreground">
+                <ol className="flex list-decimal flex-col gap-2 rounded-lg bg-secondary p-4 pl-9 text-b1 text-secondary-foreground">
                   <li>
                     Escanea este QR con Google Authenticator, Microsoft Authenticator o una app similar.
                     <img
@@ -354,7 +356,7 @@ function SegundoFactor() {
                     </a>
                     .
                   </li>
-                  <li>Escribe abajo el código que te muestre.</li>
+                  <li>Escribe el código que te muestre.</li>
                 </ol>
               )}
               {(alta || !sinTotp) && <Form {...form}>
@@ -393,14 +395,19 @@ function SegundoFactor() {
                     </Button>
                   )}
                   {!alta && (
-                    <Button type="button" variant="link" onClick={() => cambiarARecuperacion(!recuperacion)} className="self-center">
-                      {recuperacion ? <Smartphone aria-hidden /> : <KeyRound aria-hidden />}
-                      {recuperacion ? 'Usar el código de mi app autenticadora' : 'Usar un código de recuperación'}
-                    </Button>
+                    <div className="mt-4 flex flex-col items-center">
+                      {/* Antes del enlace, para quien no tiene a la mano su app autenticadora. */}
+                      {!recuperacion && <p className="text-sd text-muted-foreground">¿No puedes acceder a tu app autenticadora?</p>}
+                      <Button type="button" variant="link" onClick={() => cambiarARecuperacion(!recuperacion)}>
+                        {recuperacion ? <Smartphone aria-hidden /> : <KeyRound aria-hidden />}
+                        {recuperacion ? 'Usar el código de mi app autenticadora' : 'Usar un código de recuperación'}
+                      </Button>
+                    </div>
                   )}
                   <ErrorFormulario className="min-h-0 empty:hidden" mensaje={form.formState.errors.root?.message} />
                 </form>
               </Form>}
+              </div>
             </>
           )}
 

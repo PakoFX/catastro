@@ -6,7 +6,7 @@ import type { EventoTramiteOutput } from '@/lib/api/modelos'
 import { formatoFecha } from '@/lib/formato'
 import { estadoTramite } from '@/lib/tramites'
 
-/** Un paso de la línea del tiempo: qué pasó, cuándo, quién (o «—») y por qué. */
+/** Un paso de la línea del tiempo: qué pasó, cuándo, quién (si se sabe) y por qué. */
 export interface PasoHistorial {
   clave: string
   titulo: ReactNode
@@ -29,7 +29,8 @@ export function LineaTiempo({ pasos }: { pasos: PasoHistorial[] }) {
   return (
     <div className="flex flex-col gap-3">
       {pasos.length > PASOS_VISIBLES + 1 && (
-        <Button type="button" variant="outline" size="sm" className="self-start" aria-expanded={todos} onClick={() => setTodos(!todos)}>
+        // #1044: en una tarjeta angosta el texto pasa a dos renglones en vez de salirse.
+        <Button type="button" variant="outline" size="sm" className="h-auto min-h-8 max-w-full self-start py-1 text-left whitespace-normal" aria-expanded={todos} onClick={() => setTodos(!todos)}>
           {todos ? 'Ver solo los más recientes' : `Ver los ${ocultos} pasos anteriores`}
         </Button>
       )}
@@ -45,8 +46,8 @@ export function LineaTiempo({ pasos }: { pasos: PasoHistorial[] }) {
             <div className="min-w-0">
               <p className="wrap-anywhere text-b1 font-semibold">{p.titulo}</p>
               <p className="text-sd text-muted-foreground">{formatoFecha(p.fecha)}</p>
-              {/* Siempre presente («—» sin dato) para que la línea del tiempo no brinque cuando llega. */}
-              <p className="text-sd text-muted-foreground">{p.quien ? `por ${p.quien}` : '—'}</p>
+              {/* #1070: sin dato no se pinta una línea «—» vacía. */}
+              {p.quien && <p className="text-sd text-muted-foreground">{`por ${p.quien}`}</p>}
               {p.motivo && <p className="mt-1 whitespace-pre-line wrap-anywhere text-sd">{p.motivo}</p>}
             </div>
           </li>
@@ -54,6 +55,18 @@ export function LineaTiempo({ pasos }: { pasos: PasoHistorial[] }) {
       </ol>
     </div>
   )
+}
+
+/**
+ * #1070: junta varias listas de pasos, ya ordenadas cada una, del más viejo al más nuevo. Lo que se guardó en la misma
+ * operación tiene la misma hora exacta; entonces manda el orden de las listas (la causa antes que su efecto, p. ej. el
+ * documento aprobado antes de «Por pagar») y, dentro de cada una, el orden en que llegaron.
+ */
+export function ordenarPasos(listas: PasoHistorial[][]): PasoHistorial[] {
+  return listas
+    .flatMap((pasos, lista) => pasos.map((paso, i) => ({ paso, lista, i, en: Date.parse(paso.fecha) })))
+    .sort((a, b) => a.en - b.en || a.lista - b.lista || a.i - b.i)
+    .map(({ paso }) => paso)
 }
 
 export const pasosDeEventos = (eventos: EventoTramiteOutput[]): PasoHistorial[] =>

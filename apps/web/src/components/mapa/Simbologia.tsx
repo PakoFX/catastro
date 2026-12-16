@@ -13,9 +13,9 @@ const LEYENDA = [
   ['Baldío', 'bg-(--mapa-baldio)'],
 ] as const
 
-type Props = { base: Base; vista: 'propios' | 'visor' | 'editor' | 'propuesta' | 'punto' }
+type Props = { base: Base; vista: 'propios' | 'visor' | 'editor' | 'propuesta' | 'punto'; className?: string }
 
-export function Simbologia({ base, vista }: Props) {
+export function Simbologia({ base, vista, className }: Props) {
   const satelite = base === 'satelite'
   const linea = satelite ? 'border-(--snd-neutro-100)' : 'border-primary'
   const colonia = satelite ? 'border-(--mapa-colonia-satelite)' : 'border-(--mapa-colonia)'
@@ -43,6 +43,7 @@ export function Simbologia({ base, vista }: Props) {
         'flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-background px-2 py-1.5 text-xs [&>li]:flex [&>li]:items-center [&>li]:gap-1',
         // El botón flotante de Ayuda del personal ocupa la esquina inferior derecha.
         vista === 'visor' && 'pr-20',
+        className,
       )}
     >
       {trazos.map(([texto, clase]) => (

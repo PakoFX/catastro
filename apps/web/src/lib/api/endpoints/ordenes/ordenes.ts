@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.5.0
+ * OpenAPI spec version: 1.6.0
  */
 import {
   useMutation,
@@ -1639,7 +1639,7 @@ export const getMisOposicionesUrl = () => {
 }
 
 /**
- * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios o sobre uno colindante, con su plazo
+ * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios, con su plazo
 para oponerte. Permiso `predio:ver:propios`.
  */
 export const misOposiciones = async ( options?: RequestInit): Promise<misOposicionesResponseSuccess> => {
@@ -1702,7 +1702,7 @@ export type MisOposicionesQueryError = globalThis.Error & { info?: Problema; sta
 
 
 /**
- * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios o sobre uno colindante, con su plazo
+ * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios, con su plazo
 para oponerte. Permiso `predio:ver:propios`.
  */
 export function useMisOposiciones<TData = Awaited<ReturnType<typeof misOposiciones>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
@@ -1716,7 +1716,7 @@ export function useMisOposiciones<TData = Awaited<ReturnType<typeof misOposicion
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios o sobre uno colindante, con su plazo
+ * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios, con su plazo
 para oponerte. Permiso `predio:ver:propios`.
  */
 export function useMisOposiciones<TData = Awaited<ReturnType<typeof misOposiciones>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
@@ -1730,7 +1730,7 @@ export function useMisOposiciones<TData = Awaited<ReturnType<typeof misOposicion
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios o sobre uno colindante, con su plazo
+ * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios, con su plazo
 para oponerte. Permiso `predio:ver:propios`.
  */
 export function useMisOposiciones<TData = Awaited<ReturnType<typeof misOposiciones>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
@@ -1738,7 +1738,7 @@ export function useMisOposiciones<TData = Awaited<ReturnType<typeof misOposicion
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios o sobre uno colindante, con su plazo
+ * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios, con su plazo
 para oponerte. Permiso `predio:ver:propios`.
  */
 export function useMisOposiciones<TData = Awaited<ReturnType<typeof misOposiciones>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
@@ -2212,7 +2212,7 @@ export const getOponerseUrl = (folio: string,) => {
 }
 
 /**
- * @summary RF-MOV-02: el dueño vigente del predio o de uno colindante se opone dentro del plazo. El predio
+ * @summary RF-MOV-02: el dueño vigente del predio se opone dentro del plazo. El predio
 pasa a controversia y el Director la resuelve. Permiso `predio:ver:propios`.
  */
 export const oponerse = async (folio: string,
@@ -2294,7 +2294,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type OponerseMutationVariables = {folio: string;data: CuerpoOposicion}
 
     /**
- * @summary RF-MOV-02: el dueño vigente del predio o de uno colindante se opone dentro del plazo. El predio
+ * @summary RF-MOV-02: el dueño vigente del predio se opone dentro del plazo. El predio
 pasa a controversia y el Director la resuelve. Permiso `predio:ver:propios`.
  */
 export const useOponerse = <TError = globalThis.Error & { info?: Problema; status?: number },

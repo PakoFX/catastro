@@ -83,7 +83,6 @@ export function DialogoFormulario({
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex min-w-0 flex-col gap-2 [&>*]:min-w-0">
-            <ErrorFormulario className="min-h-0 empty:hidden" mensaje={form.formState.errors.root?.message} />
             {campos.map((c) => (
               <Fragment key={c.nombre}>
               {c.tipo === 'buscable' ? (
@@ -108,6 +107,8 @@ export function DialogoFormulario({
               {c.vista?.(form.watch(c.nombre) ?? '')}
               </Fragment>
             ))}
+            {/* #1052: el error va junto a los botones y no reserva espacio. */}
+            <ErrorFormulario enDialogo mensaje={form.formState.errors.root?.message} />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setAbierto(false)}>
                 Cancelar

@@ -1,7 +1,8 @@
 import { RequiereIdentidad } from '@/components/acceso/IdentidadPrimero'
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, useLocation } from '@tanstack/react-router'
+import { useEffect } from 'react'
 
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { PanelPago } from '@/components/pagos/PanelPago'
@@ -21,6 +22,7 @@ import { getTarifasVigentesQueryOptions } from '@/lib/api/endpoints/administraci
 import { getRecibosTramiteQueryOptions } from '@/lib/api/endpoints/pagos/pagos'
 import { getCasoTramiteQueryOptions, getDetalleQueryKey, getDetalleQueryOptions, getMisTramitesQueryKey } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
+import { marcarAvisoLeido } from '@/lib/avisos-leidos'
 import { PERMISOS_MIS_TRAMITES, tieneAlgunPermiso } from '@/lib/roles'
 import { exigirSesion } from '@/lib/sesion-guardia'
 import { expedienteCompleto } from '@/lib/tramites'
@@ -54,6 +56,15 @@ function MiTramite() {
   const t = detalle.data?.data
   const consultaTarifas = vePagos && t?.estado !== 'rechazado'
   const tarifas = useQuery({ ...getTarifasVigentesQueryOptions(), enabled: consultaTarifas })
+  const hash = useLocation({ select: (location) => location.hash })
+  const expedienteVisible = !!t && (!consultaTarifas || !tarifas.isPending)
+  const datosCasoVisibles = !!caso?.visitas.length
+  useEffect(() => {
+    // El destino puede montarse después de que el router navegue al expediente.
+    if (!expedienteVisible || (hash !== 'documento-emitido' && hash !== 'datos-del-tramite')) return
+    if (hash === 'datos-del-tramite' && !datosCasoVisibles) return
+    document.getElementById(hash)?.scrollIntoView()
+  }, [hash, expedienteVisible, datosCasoVisibles])
   const recibos = useQuery(getRecibosTramiteQueryOptions(folio, {
     query: {
       enabled: vePagos && !!t,
@@ -69,6 +80,12 @@ function MiTramite() {
     queryClient.setQueryData(getDetalleQueryKey(folio), { ...detalle.data, data: nuevo })
     await queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(getMisTramitesQueryKey()[0]) })
   }
+
+  // Abrir el expediente da por leído el aviso de la campana de su estado actual.
+  const estadoActual = t?.estado
+  useEffect(() => {
+    if (estadoActual) marcarAvisoLeido(folio, estadoActual)
+  }, [folio, estadoActual])
 
   const corrige = t?.estado === 'observaciones'
   // #993: al corregir, lo vencido se reemplaza aunque sea opcional (la API lo exige igual).
@@ -121,13 +138,14 @@ function MiTramite() {
           {vePagos && ['por_pagar', 'pagado', 'por_autorizar', 'emitido'].includes(t.estado) && cobrable(t.tipo) && (
             <PanelPago
               folio={folio}
-              tipoTramite={t.tipo}
               puedePagar={puedePagar && (t.estado === 'por_pagar' || (t.tipo === 'alta' && t.estado === 'por_autorizar'))}
               foliosListados={recibos.isSuccess ? recibos.data.map((r) => r.folio) : undefined}
             />
           )}
           {vePagos && <RecibosDelTramite folio={folio} consulta={recibos} />}
-          <DatosCaso folio={folio} />
+          <div id="datos-del-tramite" className="scroll-mt-24 empty:hidden">
+            <DatosCaso folio={folio} />
+          </div>
           {t.tipo === 'no_adeudo' && t.estado === 'recibido' && <AceptarConstancia folio={folio} onAceptada={actualizar} />}
           <CancelarTramite tramite={t} onCancelado={actualizar} />
         </FichaTramite>

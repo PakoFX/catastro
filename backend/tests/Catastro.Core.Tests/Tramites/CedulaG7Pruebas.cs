@@ -66,4 +66,21 @@ public class CedulaG7Pruebas
         Assert.Equal(Gestor.UsuarioId, t.AtendidoPor);
         Assert.Throws<Prohibido>(() => T(EstadoTramite.EnRevision).Transicionar(EventoTramite.AprobarPagado, Director, null));
     }
+
+    [Fact]
+    public void LaConstanciaPagadaSeEmiteSolaSinFirmaDelDirector()
+    {
+        // #1068: el sistema la emite al confirmarse el pago; nadie la autoriza.
+        var t = T(EstadoTramite.Pagado, TipoTramite.NoAdeudo);
+        var c = t.Transicionar(EventoTramite.EmitirAlPagar, null, null);
+        Assert.Equal((EstadoTramite.Pagado, EstadoTramite.Emitido), (c.De, c.A));
+        Assert.Null(t.AutorizadoPor);
+        Assert.Null(c.UsuarioId);
+        // Solo el sistema, solo la constancia y solo ya pagada.
+        Assert.Throws<Prohibido>(() => T(EstadoTramite.Pagado, TipoTramite.NoAdeudo).Transicionar(EventoTramite.EmitirAlPagar, Director, null));
+        Assert.Throws<Conflicto>(() => T(EstadoTramite.Pagado).Transicionar(EventoTramite.EmitirAlPagar, null, null));
+        Assert.Throws<TransicionInvalida>(() => T(EstadoTramite.PorPagar, TipoTramite.NoAdeudo).Transicionar(EventoTramite.EmitirAlPagar, null, null));
+        // Con adeudo o sin clave sigue a la firma del Director.
+        Assert.Equal(EstadoTramite.PorAutorizar, T(EstadoTramite.Pagado, TipoTramite.NoAdeudo).Transicionar(EventoTramite.PasarAAutorizacion, null, null).A);
+    }
 }

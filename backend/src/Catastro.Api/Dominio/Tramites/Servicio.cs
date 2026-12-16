@@ -337,6 +337,11 @@ public static class ServicioTramites
         }
         var corrige = t.Estado == EstadoTramite.Observaciones;
         var cambio = t.Transicionar(corrige ? EventoTramite.Corregir : EventoTramite.EnviarARevision, actor, null);
+        // RF-TRA-12: aceptar es el primer paso de la constancia; se dice antes que lo que falta subir.
+        if (await tx.FaltaAceptar(t.Id, ct))
+        {
+            throw new Conflicto("Primero acepta tu solicitud con el código que llega a tu correo");
+        }
         var (requisitos, vigentes) = await tx.Expediente(folio, ct);
         var s = Documentos.Situacion(requisitos, vigentes);
         // #993: lo vencido se reemplaza aunque sea opcional (DIO-5); si no, volvería a revisión sin nada que revisar.
@@ -345,10 +350,6 @@ public static class ServicioTramites
         if (faltan.Count > 0)
         {
             throw new Conflicto($"Falta subir: {string.Join(", ", faltan)}");
-        }
-        if (await tx.FaltaAceptar(t.Id, ct))
-        {
-            throw new Conflicto("Primero acepta tu solicitud con el código que llega a tu correo");
         }
         // #635: lo que esperaba en «pendiente» entra a revisión hasta ahora.
         foreach (var p in vigentes.Where(v => v.Estado == EstadoDocumento.Pendiente && requisitos.Any(r => r.Clave == v.Clave)))
@@ -502,13 +503,53 @@ public static class ServicioTramites
                 var aprobar = await tx.TramiteExento(t.Id, ct) ? EventoTramite.AprobarExento : EventoTramite.AprobarExpediente;
                 cambio = t.Transicionar(aprobar, actor, null);
                 break;
+            // #1049: con algo rechazado el trámite sigue en revisión: el Gestor puede seguir aprobando o rechazando
+            // (también lo ya aprobado, #766) y manda todas las observaciones juntas con EnviarObservaciones.
             case false:
-                cambio = t.Transicionar(EventoTramite.Observar, actor, s.Observaciones);
-                break;
             default:
                 break;
         }
         if (cambio is not null && !await tx.GuardarEstadoTramite(t, cambio, ct))
+        {
+            throw CambioMientras();
+        }
+        var d = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
+        await tx.Confirmar(ct);
+        return d;
+    }
+
+    /// <summary>
+    /// #1049 (RF-DOC-05): el Gestor termina la revisión y manda al solicitante todas las observaciones juntas: lo
+    /// rechazado con su motivo y lo obligatorio que falta. Solo con todo revisado y algo que corregir; con todo aprobado
+    /// el trámite ya avanzó solo al revisar el último documento.
+    /// </summary>
+    public static async Task<DetalleTramite> EnviarObservaciones<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirActor();
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+        if (t.Estado != EstadoTramite.EnRevision)
+        {
+            throw new Conflicto("El trámite ya no está en revisión");
+        }
+        if (t.SolicitanteId == actor.UsuarioId)
+        {
+            throw new SeparacionFunciones("nadie revisa su propio trámite");
+        }
+        await ServicioCasos.LlevarDocumento(tx, t, actor, ct);
+        var (requisitos, vigentes) = await tx.Expediente(folio, ct);
+        var s = Documentos.Situacion(requisitos, vigentes);
+        switch (s.Dictamen)
+        {
+            case null:
+                throw new Conflicto("Aún hay documentos por revisar; revísalos antes de enviar las observaciones");
+            case true:
+                throw new Conflicto("No hay nada que corregir: el expediente está completo y aprobado");
+        }
+        if (!await tx.GuardarEstadoTramite(t, t.Transicionar(EventoTramite.Observar, actor, s.Observaciones), ct))
         {
             throw CambioMientras();
         }
@@ -525,9 +566,9 @@ public static class ServicioTramites
         where TTx : IRepoTramites, IRepoAperturaMovimientos, IColaTrabajo
     {
         await tx.AbrirOposicion(tramite, await tx.Vencimiento(hoy, DiasHabiles.PlazoOposicion, ct), ct);
-        foreach (var (correo, clave, plazo, vecino) in await tx.AvisosOposicion(tramite, ct))
+        foreach (var (correo, clave, plazo) in await tx.AvisosOposicion(tramite, ct))
         {
-            await tx.Encolar(Correos.AvisoOposicion(correo, clave, plazo, vecino, $"{urlPublica.TrimEnd('/')}/mis-predios"), null, ct);
+            await tx.Encolar(Correos.AvisoOposicion(correo, clave, plazo, $"{urlPublica.TrimEnd('/')}/mis-predios"), null, ct);
         }
     }
 

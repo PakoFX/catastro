@@ -1,10 +1,15 @@
 import { z } from 'zod'
 
+import { formatoPesos } from '@/lib/formato'
+
 export const gruposTramites = [
   { nombre: 'Documentos y pagos', tipos: ['cedula', 'no_adeudo', 'predial'] },
   { nombre: 'Registro y propiedad', tipos: ['alta', 'cambio_propietario'] },
   { nombre: 'Cambios al predio', tipos: ['fusion', 'subdivision', 'baja'] },
 ] as const
+
+/** Los que más se piden: los únicos que salen en la portada. */
+export const tramitesPrincipales = gruposTramites[0].tipos
 
 export const tramitesCiudadanos = gruposTramites.flatMap(({ tipos }) => [...tipos])
 export const tipoServicio = z.enum([...tramitesCiudadanos, 'recibos'] as const)
@@ -29,7 +34,7 @@ export const FICHAS_SERVICIOS = {
     boton: 'Constancia de no adeudo',
     requisitos: ['El predio debe estar al corriente en el impuesto predial.'],
     vigencia: '60 días naturales',
-    resultado: 'Constancia firmada digitalmente, con código QR para verificarla.',
+    resultado: 'Constancia firmada digitalmente, con código QR para verificarla. Se emite en cuanto se confirma tu pago.',
   },
   predial: {
     titulo: 'Pago del predial',
@@ -94,6 +99,15 @@ export function accesoServicio(tipo: TipoServicio) {
   return tipo === 'alta' || tipo === 'cambio_propietario'
     ? 'Necesitas una cuenta con identidad confirmada.'
     : 'Necesitas una cuenta con identidad confirmada y un predio vinculado.'
+}
+
+/** #1073 (ADR-0007): la baja no se cobra; no tiene tarifa y antes decía «Importe no disponible». */
+export const SIN_COSTO: readonly TipoServicio[] = ['baja']
+
+/** El importe de una ficha: la tarifa vigente, «Sin costo» o por qué no se muestra. */
+export function textoImporte(tipo: TipoServicio, monto: string | null | undefined, consultando: boolean) {
+  if (SIN_COSTO.includes(tipo)) return 'Sin costo'
+  return monto != null ? formatoPesos(monto) : consultando ? 'Consultando tarifa…' : 'Importe no disponible'
 }
 
 export function plazoTramite(tipo: TipoServicio) {

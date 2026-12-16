@@ -220,7 +220,8 @@ test('RF-EDI-02 · en el mapa: Retroceso quita el último punto, Supr borra el p
   const cx = caja.width / 2
   const cy = caja.height / 2
   await page.getByRole('button', { name: 'Trazar polígono' }).click()
-  await expect(page.getByText(/Retroceso quita el último punto/)).toBeVisible()
+  // La ayuda del trazo va en el botón (title), no encima del mapa.
+  await expect(page.getByRole('button', { name: 'Trazar polígono' })).toHaveAttribute('title', /Retroceso quita el último punto/)
   const esquinas = [[cx - 60, cy - 60], [cx + 60, cy - 60], [cx + 60, cy + 60], [cx - 60, cy + 60]] as const
   for (const [x, y] of esquinas) await canvas.click({ position: { x, y } })
   // Un clic de más, y Retroceso lo quita sin cancelar el trazo.
@@ -360,6 +361,10 @@ test('PAK-19 · un alta sin manzana permite proponer su perímetro y retomar el 
   await expect(dialogo.getByRole('radio', { name: 'Región 02-28 · AGEB 182-2 · aquí está el lote' })).toBeChecked()
   await expect(dialogo.getByRole('radio', { name: '019 · siguiente libre' })).toBeChecked()
   await expect(dialogo.getByRole('combobox')).toHaveCount(0)
+  // #1052: sin error no queda hueco entre el subtítulo y «Región» (el aviso de error va junto a los botones).
+  const subtitulo = (await dialogo.getByText('El lote quedará guardado en la orden mientras se revisa la propuesta.').boundingBox())!
+  const region = (await dialogo.getByText('Región', { exact: true }).boundingBox())!
+  expect(region.y - (subtitulo.y + subtitulo.height)).toBeLessThanOrEqual(24)
   await dialogo.getByRole('radio', { name: 'Otra región' }).check()
   await dialogo.getByRole('combobox').click()
   await page.getByRole('searchbox', { name: /Buscar región/ }).fill('01-06')
@@ -519,4 +524,20 @@ test('#696 · el Director rechaza una OT abierta', async ({ page }) => {
   await dialogo.getByRole('textbox').fill('Se abrió por error: el predio ya existe')
   await dialogo.getByRole('button', { name: 'Rechazar' }).click()
   await expect.poll(() => rechazo).toEqual({ motivo: 'Se abrió por error: el predio ya existe' })
+})
+
+test('#1054 · el alta sin visita programada no se traza y lleva al trámite a programarla', async ({ page }) => {
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  await simularApi(page, { ...editor, permisos: [...editor.permisos, 'tramite:ver:todos', 'documento:revisar:todos'] }, orden('abierta', { lotes: [], falta_para_trazar: 'Primero programa la visita al predio; después podrás trazar' }))
+  await page.goto('/personal/ordenes/42')
+  const aviso = page.getByRole('status').filter({ hasText: 'Primero programa la visita al predio' })
+  await expect(aviso).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Importar archivo' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Deshacer' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Enviar/ })).toHaveCount(0)
+  // Los documentos se siguen consultando mientras tanto.
+  await expect(page.getByRole('button', { name: 'Ver Croquis de localización' })).toBeVisible()
+  expect((await new AxeBuilder({ page }).include('aside').analyze()).violations).toEqual([])
+  await aviso.getByRole('link', { name: 'Ir al trámite a programarla' }).click()
+  await expect(page).toHaveURL(/\/personal\/bandeja\/CAT-2026-000119$/)
 })

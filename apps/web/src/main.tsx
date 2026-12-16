@@ -6,6 +6,7 @@ import { RouterProvider, createRouter } from '@tanstack/react-router'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
+import { recordarPaginaAnterior } from './lib/pagina-anterior'
 import { aplicarPreferencias, leerPreferencias } from './lib/preferencias'
 import { pideSegundoFactorReciente } from './lib/segundo-factor'
 import { routeTree } from './routeTree.gen'
@@ -29,6 +30,7 @@ const queryClient = new QueryClient({
 })
 
 const router = createRouter({ routeTree, context: { queryClient }, defaultPreload: 'intent', scrollRestoration: true })
+recordarPaginaAnterior(router)
 
 declare module '@tanstack/react-router' {
   interface Register {

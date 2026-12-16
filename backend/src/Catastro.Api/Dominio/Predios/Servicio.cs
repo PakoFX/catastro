@@ -124,7 +124,7 @@ public static class ServicioPredios
         if (await tx.PredioParaVincular(propietario, folioRecibo.Trim(), ct) is not { } candidato)
         {
             await NoCoincide(tx, actor, ct);
-            throw new Validacion("folio_recibo", NoCoincideMensaje);
+            throw new Validacion("folio_recibo", NoCoincideMensaje(actor));
         }
         // RF-CTA-13: conocer el folio de un recibo propio prueba la identidad de quien ya estaba en el padrón.
         var declaro = await tx.DeclaroSer(actor.UsuarioId, candidato.PropietarioId, ct);
@@ -136,7 +136,7 @@ public static class ServicioPredios
             {
                 // #959: sin revelar que el predio existe.
                 await NoCoincide(tx, actor, ct);
-                throw new Validacion("folio_recibo", NoCoincideMensaje);
+                throw new Validacion("folio_recibo", NoCoincideMensaje(actor));
             }
             if (visto is null)
             {
@@ -172,7 +172,10 @@ public static class ServicioPredios
         return predio;
     }
 
-    private const string NoCoincideMensaje = "Los datos no coinciden con ningún predio. Revisa la CURP/RFC y el folio del último recibo";
+    /// <summary>#1066: el ciudadano no puede cambiar su CURP o RFC; solo se le pide revisar el folio.</summary>
+    private static string NoCoincideMensaje(Actor actor) => actor.Rol == Rol.Ciudadano
+        ? "No encontramos un predio con ese folio y tu CURP o RFC. Revisa el folio del último recibo"
+        : "Los datos no coinciden con ningún predio. Revisa la CURP/RFC y el folio del último recibo";
 
     /// <summary>El intento fallido se confirma aunque la respuesta sea error: cuenta para el bloqueo.</summary>
     private static async Task NoCoincide<TTx>(TTx tx, Actor actor, CancellationToken ct)

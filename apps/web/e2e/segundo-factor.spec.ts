@@ -157,7 +157,11 @@ test('#889 · RF-CTA-15 · sin la app se entra con un código de recuperación y
   await page.route('**/api/v1/sesiones/actual/codigos-recuperacion', (ruta) => ruta.fulfill({ json: { codigos: CODIGOS } }))
   await page.goto('/segundo-factor?volver=%2Fpersonal')
 
+  // Arriba del enlace, la pregunta de cuándo usarlo; con el código de recuperación ya no se muestra.
+  const pregunta = page.getByText('¿No puedes acceder a tu app autenticadora?')
+  await expect(pregunta).toBeVisible()
   await page.getByRole('button', { name: 'Usar un código de recuperación' }).click()
+  await expect(pregunta).toHaveCount(0)
   const campo = page.getByLabel('Código de recuperación')
   await campo.fill('123')
   await page.getByRole('button', { name: 'Verificar', exact: true }).click()
@@ -228,4 +232,20 @@ test('#979 · sin app autenticadora pero con e.firma, se ofrece vincularla sin p
   await page.getByRole('button', { name: 'Código TOTP' }).click()
   await page.getByRole('button', { name: 'Vincular app autenticadora' }).click()
   await expect(page.getByRole('img', { name: 'QR para configurar la app autenticadora de Catastro' })).toBeVisible()
+})
+
+test('anotación de Kat · en pantalla ancha, la verificación no deja un hueco grande bajo el formulario', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'en teléfono el panel guinda no se muestra')
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({
+    json: { rol: 'GES', elevada: false, segundo_factor: false, tiene_efirma: true, permisos: [], codigos_recuperacion: 10 },
+  }))
+  await page.goto('/segundo-factor')
+  const tarjeta = page.locator('[data-slot="formulario-acceso"]')
+  const ultimo = page.getByRole('button', { name: 'Usar un código de recuperación' })
+  await expect(ultimo).toBeVisible()
+  const caja = (await tarjeta.boundingBox())!
+  const fin = (await ultimo.boundingBox())!
+  // Antes la tarjeta se estiraba al alto mínimo del panel guinda y quedaban ~150 px vacíos.
+  expect(caja.y + caja.height - (fin.y + fin.height)).toBeLessThanOrEqual(120)
 })

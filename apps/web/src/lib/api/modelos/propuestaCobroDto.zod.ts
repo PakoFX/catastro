@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.5.0
+ * OpenAPI spec version: 1.6.0
  */
 import * as zod from 'zod';
 
@@ -18,7 +18,8 @@ export const PropuestaCobroDto = zod.object({
   "recargos": zod.string(),
   "descuentos": zod.string(),
   "abonos_anteriores": zod.string()
-}).optional().describe('Componentes monetarios del bimestre guardados al crear la orden. El monto del concepto es el saldo neto. Se omite en órdenes antiguas sin desglose y en cobros distintos del predial.')
+}).optional().describe('Componentes monetarios del bimestre guardados al crear la orden. El monto del concepto es el saldo neto. Se omite en órdenes antiguas sin desglose y en cobros distintos del predial.'),
+  "precio_por_lote": zod.string().optional().describe('Precio unitario en MXN según la tarifa histórica del renglón de subdivisión, cuando cubre más de un lote.')
 })),
   "observaciones": zod.string().nullish().describe('Motivo del Director si la devolvió o rechazó.')
 })

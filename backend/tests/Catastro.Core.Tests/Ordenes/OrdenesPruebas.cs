@@ -91,6 +91,10 @@ public class OrdenesPruebas
         Assert.True(v.Cuadra);
         v = ReglasOrdenes.Evaluar(sub, [Lote(100), Lote(90)], false, true, 200m);
         Assert.StartsWith("La suma de los lotes (190 m²)", v.Problema, StringComparison.Ordinal);
+        // #1067: con el hueco medido en PostGIS, se dice cuánto falta cubrir de la madre; dentro de la tolerancia, pasa.
+        v = ReglasOrdenes.Evaluar(sub, [Lote(100), Lote(90)], false, true, 200m, huecoM2: 10m);
+        Assert.Equal("Los lotes dejan sin cubrir 10 m² del predio madre", v.Problema);
+        Assert.True(ReglasOrdenes.Evaluar(sub, [Lote(100), Lote(100)], false, true, 200m, huecoM2: 0.5m).EsValida);
         v = ReglasOrdenes.Evaluar(sub, [Lote(200)], false, true, 200m);
         Assert.Equal("La subdivisión necesita al menos dos lotes", v.Problema);
         v = ReglasOrdenes.Evaluar(sub, [Lote(100), Lote(100)], true, true, 200m);
@@ -115,7 +119,7 @@ public class OrdenesPruebas
 
     private static OposicionPresentada Presentada(long id = 1) => new(id, "ANA", "No vendí", DateTimeOffset.UnixEpoch);
 
-    private static Oposicion Oposicion(bool vencido, params OposicionPresentada[] presentadas) => new(new DateOnly(2026, 11, 20), vencido, presentadas);
+    private static Oposicion Oposicion(bool vencido, params OposicionPresentada[] presentadas) => new(new DateOnly(2026, 11, 20), vencido, 0, presentadas);
 
     /// <summary>#639: resolver una oposición no corta el plazo de los demás, y hacen falta todas a favor del comprador.</summary>
     [Fact]
@@ -217,6 +221,8 @@ public class OrdenesPruebas
     public void Eve_4_ElPlanoDelAltaEsperaLaVisita(EstadoVisita visita, string? empieza)
     {
         var motivo = ReglasOrdenes.MotivoVisita(visita);
+        // #1054: para trazar basta con que la visita esté programada.
+        Assert.Equal(visita == EstadoVisita.SinVisita, ReglasOrdenes.MotivoSinCita(visita) is not null);
         if (empieza is null)
         {
             Assert.Null(motivo);

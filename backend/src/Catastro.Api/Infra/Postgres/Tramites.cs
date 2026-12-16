@@ -4,6 +4,7 @@ using Catastro.Core.Puertos;
 using Catastro.Core.Tramites;
 using Catastro.Core.Valores;
 using Dapper;
+using Npgsql;
 
 namespace Catastro.Api.Infra.Postgres;
 
@@ -195,11 +196,12 @@ public sealed partial class PgTx : IRepoTramites
             new { id, u = nuevo.SolicitanteId.Valor },
             ct));
         var tramite = new TramiteId(id);
-        await Encolar(new AvisarTramite(tramite, EstadoTramite.Recibido), null, ct);
-        if (nuevo.Tipo.LlevaAcuse())
+        // El predial se abre ya por pagar: le basta el correo de la orden de pago, no dos seguidos.
+        if (nuevo.Tipo != TipoTramite.Predial)
         {
-            await Encolar(new EmitirAcuse(tramite), null, ct); // RF-TRA-03: acuse firmado de la solicitud
+            await Encolar(new AvisarTramite(tramite, EstadoTramite.Recibido), null, ct);
         }
+        // RF-TRA-03: el acuse no sale aquí sino al dejar «recibido» (GuardarEstadoTramite), con los documentos ya anexados.
         return (tramite, folio);
     }
 
@@ -266,22 +268,31 @@ public sealed partial class PgTx : IRepoTramites
     {
         ArgumentNullException.ThrowIfNull(tramite);
         ArgumentNullException.ThrowIfNull(cambio);
-        var hecho = await Conexion.ExecuteAsync(Cmd(
-            """
-            UPDATE tramites.tramite
-               SET estado = @a::text::catalogo.estado_tramite, atendido_por = @atendido, autorizado_por = @autorizado,
-                   version = version + 1
-             WHERE tramite_id = @id AND version = @version
-            """,
-            new
-            {
-                id = tramite.Id.Valor,
-                a = cambio.A.Texto(),
-                atendido = tramite.AtendidoPor?.Valor,
-                autorizado = tramite.AutorizadoPor?.Valor,
-                version = tramite.Version,
-            },
-            ct)) == 1;
+        bool hecho;
+        try
+        {
+            hecho = await Conexion.ExecuteAsync(Cmd(
+                """
+                UPDATE tramites.tramite
+                   SET estado = @a::text::catalogo.estado_tramite, atendido_por = @atendido, autorizado_por = @autorizado,
+                       version = version + 1
+                 WHERE tramite_id = @id AND version = @version
+                """,
+                new
+                {
+                    id = tramite.Id.Valor,
+                    a = cambio.A.Texto(),
+                    atendido = tramite.AtendidoPor?.Valor,
+                    autorizado = tramite.AutorizadoPor?.Valor,
+                    version = tramite.Version,
+                },
+                ct)) == 1;
+        }
+        catch (PostgresException e) when (e.SqlState == "P0020")
+        {
+            // #1049: fn_caso_de_otro: el caso es de otro Gestor y este no revisó documentos en esta revisión.
+            throw new Conflicto("Este caso lo lleva otro Gestor; solo quien revisó documentos en esta revisión puede cambiar su estado");
+        }
         if (hecho)
         {
             await Conexion.ExecuteAsync(Cmd(
@@ -291,6 +302,12 @@ public sealed partial class PgTx : IRepoTramites
                 """,
                 new { id = tramite.Id.Valor, de = cambio.De.Texto(), a = cambio.A.Texto(), u = cambio.UsuarioId?.Valor, motivo = cambio.Motivo },
                 ct));
+            // RF-TRA-03: el acuse se firma cuando el expediente deja «recibido» (enviado a revisión o completado de oficio).
+            // Antes salía al pedir el trámite y siempre decía «Sin anexar». Emitir es idempotente: una vez por trámite.
+            if (cambio.De == EstadoTramite.Recibido && cambio.A is not (EstadoTramite.Cancelado or EstadoTramite.Vencido or EstadoTramite.Rechazado) && tramite.Tipo.LlevaAcuse())
+            {
+                await Encolar(new EmitirAcuse(tramite.Id), null, ct);
+            }
             // DIO-5: desde que entra a observaciones corren sus 15 días hábiles para corregir.
             if (cambio.A == EstadoTramite.Observaciones)
             {
@@ -639,18 +656,28 @@ public sealed partial class PgTx : IRepoAperturaMovimientos
     public async Task<bool> CobrosConElDirector(TramiteId tramite, CancellationToken ct = default) =>
         await PropuestaCobro(tramite, bloquear: false, ct) is { Orden.Estado: Catastro.Core.Pagos.EstadoOrdenPago.PorAutorizar };
 
-    public Task<string?> MotivoNoCambio(TramiteId tramite, CancellationToken ct = default) =>
-        Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT tramites.motivo_no_cambio(@id)", new { id = tramite.Valor }, ct));
+    public async Task<string?> MotivoNoCambio(TramiteId tramite, CancellationToken ct = default)
+    {
+        // #1064: dos herederos del mismo predio se forman (la llave de BloquearPredio); si no, los dos verían libre la misma parte.
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            SELECT pg_advisory_xact_lock(hashtext('tramite_predio'), hashtext('predio:' || predio_id))
+              FROM tramites.tramite_predio WHERE tramite_id = @id ORDER BY predio_id
+            """,
+            new { id = tramite.Valor },
+            ct));
+        return await Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT tramites.motivo_no_cambio(@id)", new { id = tramite.Valor }, ct));
+    }
 
     public Task AbrirOposicion(TramiteId tramite, DateOnly plazo, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
             "INSERT INTO tramites.oposicion (tramite_id, plazo) VALUES (@tramite, @plazo)", new { tramite = tramite.Valor, plazo }, ct));
 
-    private sealed record FilaAvisoOposicion(string Correo, string Clave, DateOnly Plazo, bool Vecino);
+    private sealed record FilaAvisoOposicion(string Correo, string Clave, DateOnly Plazo);
 
-    /// <summary>EVE-12: quién se puede oponer y tiene cuenta (0081). Cada uno con la clave, el plazo y si es vecino.</summary>
-    public async Task<IReadOnlyList<(Correo Correo, string Clave, DateOnly Plazo, bool Vecino)>> AvisosOposicion(TramiteId tramite, CancellationToken ct = default) =>
+    /// <summary>EVE-12: quién se puede oponer y tiene cuenta . Cada uno con la clave y el plazo.</summary>
+    public async Task<IReadOnlyList<(Correo Correo, string Clave, DateOnly Plazo)>> AvisosOposicion(TramiteId tramite, CancellationToken ct = default) =>
         [.. (await Conexion.QueryAsync<FilaAvisoOposicion>(Cmd(
-            "SELECT correo, clave, plazo, vecino FROM tramites.correos_aviso_oposicion(@tramite)", new { tramite = tramite.Valor }, ct)))
-            .Select(f => (Correo.Desde(f.Correo), f.Clave, f.Plazo, f.Vecino))];
+            "SELECT correo, clave, plazo FROM tramites.correos_aviso_oposicion(@tramite)", new { tramite = tramite.Valor }, ct)))
+            .Select(f => (Correo.Desde(f.Correo), f.Clave, f.Plazo))];
 }

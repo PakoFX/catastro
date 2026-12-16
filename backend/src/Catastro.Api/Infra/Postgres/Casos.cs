@@ -39,7 +39,7 @@ public sealed partial class PgTx : IRepoDevolucion
             """,
             new { id = tramite.Valor }, ct));
 
-    private sealed record FilaAvisoCaso(string Folio, string Tipo, bool Recibido, string? Por, string? Lleva, string? Motivo, DateTime CreadoEn, bool DocumentosCorregidos, bool Nuevo, bool SoltarRechazado, bool Urgente);
+    private sealed record FilaAvisoCaso(string Folio, string Tipo, bool Recibido, string? Por, string? Lleva, string? Motivo, DateTime CreadoEn, bool DocumentosCorregidos, bool Nuevo, bool SoltarRechazado, bool Urgente, string? Evento, bool Leido);
 
     /// <summary>
     /// #683: los casos que le dieron o le quitaron al Gestor en los últimos 3 días y siguen así. #916: también los
@@ -54,7 +54,7 @@ public sealed partial class PgTx : IRepoDevolucion
                    (m.tipo = 'reparto' AND m.a = @yo AND NOT EXISTS (
                         SELECT 1 FROM tramites.caso_movimiento p
                          WHERE p.tramite_id = m.tramite_id AND p.movimiento_id < m.movimiento_id AND p.a IS NOT NULL)) AS nuevo,
-                   m.tipo = 'rechazar_soltar' AS soltar_rechazado, false AS urgente
+                   m.tipo = 'rechazar_soltar' AS soltar_rechazado, false AS urgente, NULL::text AS evento
               FROM tramites.caso_movimiento m
               JOIN tramites.tramite t USING (tramite_id)
               LEFT JOIN seguridad.usuario up ON up.usuario_id = m.por
@@ -69,7 +69,7 @@ public sealed partial class PgTx : IRepoDevolucion
              ORDER BY m.creado_en DESC LIMIT 10
             ), correcciones AS (
             SELECT t.folio, t.tipo::text AS tipo, true AS recibido, NULL::text AS por, NULL::text AS lleva,
-                   NULL::text AS motivo, ultimo.creado_en, true AS documentos_corregidos, false AS nuevo, false AS soltar_rechazado, false AS urgente
+                   NULL::text AS motivo, ultimo.creado_en, true AS documentos_corregidos, false AS nuevo, false AS soltar_rechazado, false AS urgente, NULL::text AS evento
               FROM tramites.tramite t
               JOIN LATERAL (
                    SELECT e.de_estado, e.a_estado, e.creado_en, e.usuario_id
@@ -77,22 +77,12 @@ public sealed partial class PgTx : IRepoDevolucion
                     ORDER BY e.evento_id DESC LIMIT 1
               ) ultimo ON ultimo.de_estado = 'observaciones' AND ultimo.a_estado = 'en_revision'
                        AND ultimo.usuario_id = t.solicitante_id
+             -- #1093: basta con que el solicitante reenvíe; el documento puede seguir validándose o la observación ser de datos.
              WHERE t.asignado_a = @yo AND t.estado = 'en_revision'
-               AND EXISTS (
-                   SELECT 1 FROM tramites.documento d
-                    WHERE d.tramite_id = t.tramite_id AND d.estado = 'en_revision_manual'
-                      AND d.subido_en >= (
-                          SELECT max(e.creado_en) FROM tramites.tramite_evento e
-                           WHERE e.tramite_id = t.tramite_id AND e.a_estado = 'observaciones'
-                      )
-                      AND NOT EXISTS (SELECT 1 FROM tramites.documento nuevo
-                                       WHERE nuevo.tramite_id = d.tramite_id AND nuevo.tipo_documento_id = d.tipo_documento_id
-                                         AND nuevo.documento_id > d.documento_id)
-               )
              ORDER BY ultimo.creado_en DESC LIMIT 10
             ), libres AS (
             SELECT t.folio, t.tipo::text AS tipo, false AS recibido, NULL::text AS por, NULL::text AS lleva,
-                   NULL::text AS motivo, llego.en AS creado_en, false AS documentos_corregidos, true AS nuevo, false AS soltar_rechazado, false AS urgente
+                   NULL::text AS motivo, llego.en AS creado_en, false AS documentos_corregidos, true AS nuevo, false AS soltar_rechazado, false AS urgente, NULL::text AS evento
               FROM tramites.tramite t
               JOIN LATERAL (SELECT max(e.creado_en) AS en FROM tramites.tramite_evento e
                              WHERE e.tramite_id = t.tramite_id AND e.a_estado IN ('en_revision', 'pagado')) llego ON true
@@ -103,23 +93,132 @@ public sealed partial class PgTx : IRepoDevolucion
             -- #927: sus casos con plazo legal vencidos o con 3 días hábiles o menos; la fecha es la límite.
             SELECT t.folio, t.tipo::text AS tipo, true AS recibido, NULL::text AS por, NULL::text AS lleva,
                    NULL::text AS motivo, t.fecha_limite::timestamp AS creado_en, false AS documentos_corregidos,
-                   false AS nuevo, false AS soltar_rechazado, true AS urgente
+                   false AS nuevo, false AS soltar_rechazado, true AS urgente, NULL::text AS evento
               FROM tramites.tramite t
              WHERE t.asignado_a = @yo AND t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado')
                AND t.tipo::text = ANY(@con_plazo) AND tramites.dias_habiles_hasta(t.fecha_limite) <= @urgente
              ORDER BY t.fecha_limite, t.folio LIMIT 10
+            ), sucesos AS (
+            -- #1093: lo que pasó en sus casos en los últimos 3 días y no hizo él: se pagó, el Director lo devolvió o el
+            -- trámite terminó (emitido, rechazado o cancelado; estos llegan ya leídos).
+            SELECT t.folio, t.tipo::text AS tipo, true AS recibido, nullif({NombreDe("pe")}, '') AS por, NULL::text AS lleva,
+                   e.motivo, e.creado_en, false AS documentos_corregidos, false AS nuevo, false AS soltar_rechazado, false AS urgente,
+                   CASE WHEN e.a_estado IN ('emitido', 'rechazado', 'cancelado') THEN e.a_estado::text
+                        WHEN e.de_estado = 'por_pagar' THEN 'pagado'
+                        ELSE 'devuelto' END AS evento
+              FROM tramites.tramite t
+              JOIN LATERAL (
+                   SELECT x.de_estado, x.a_estado, x.creado_en, x.usuario_id, x.motivo
+                     FROM tramites.tramite_evento x WHERE x.tramite_id = t.tramite_id
+                    ORDER BY x.evento_id DESC LIMIT 1
+              ) e ON (e.de_estado = 'por_pagar' AND e.a_estado = 'pagado')
+                  OR (e.de_estado = 'por_autorizar' AND e.a_estado IN ('en_revision', 'pagado'))
+                  OR e.a_estado IN ('emitido', 'rechazado', 'cancelado')
+              LEFT JOIN seguridad.usuario ue ON ue.usuario_id = e.usuario_id
+              LEFT JOIN padron.persona pe ON pe.persona_id = ue.persona_id
+             WHERE t.asignado_a = @yo AND e.creado_en > now() - interval '3 days' AND e.usuario_id IS DISTINCT FROM @yo
+             ORDER BY e.creado_en DESC LIMIT 10
+            ), cobros AS (
+            -- #1093: el Director decidió los cobros que propuso; si los devolvió, con su motivo.
+            SELECT t.folio, t.tipo::text AS tipo, true AS recibido, nullif({NombreDe("pd")}, '') AS por, NULL::text AS lleva,
+                   CASE WHEN o.estado = 'cancelada' THEN o.observaciones END AS motivo, o.decidida_en AS creado_en,
+                   false AS documentos_corregidos, false AS nuevo, false AS soltar_rechazado, false AS urgente,
+                   CASE WHEN o.estado = 'cancelada' THEN 'cobros_devueltos' ELSE 'cobros_autorizados' END AS evento
+              FROM (SELECT DISTINCT ON (tramite_id) * FROM pagos.orden_pago WHERE propuesta_por = @yo ORDER BY tramite_id, orden_pago_id DESC) o
+              JOIN tramites.tramite t USING (tramite_id)
+              LEFT JOIN seguridad.usuario ud ON ud.usuario_id = o.autorizada_por
+              LEFT JOIN padron.persona pd ON pd.persona_id = ud.persona_id
+             WHERE o.decidida_en > now() - interval '3 days' AND o.estado IN ('pendiente', 'pagada', 'cancelada')
+               AND o.autorizada_por IS DISTINCT FROM @yo
+               AND t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado')
+             ORDER BY o.decidida_en DESC LIMIT 10
+            ), oposiciones AS (
+            -- #1093: alguien se opuso a un cambio de propietario que lleva.
+            SELECT t.folio, t.tipo::text AS tipo, true AS recibido, NULL::text AS por, NULL::text AS lleva, NULL::text AS motivo,
+                   op.opuesta_en AS creado_en, false AS documentos_corregidos, false AS nuevo, false AS soltar_rechazado,
+                   false AS urgente, 'oposicion' AS evento
+              FROM tramites.oposicion_presentada op
+              JOIN tramites.tramite t USING (tramite_id)
+             WHERE t.asignado_a = @yo AND op.resuelta_en IS NULL AND op.opuesta_en > now() - interval '3 days'
+               AND op.registrada_por IS DISTINCT FROM @yo
+             ORDER BY op.opuesta_en DESC LIMIT 10
             )
-            SELECT * FROM correcciones
-            UNION ALL
-            SELECT * FROM urgentes
-            UNION ALL
-            SELECT * FROM libres
-            UNION ALL
-            SELECT * FROM asignaciones
-            ORDER BY documentos_corregidos DESC, urgente DESC, nuevo DESC, creado_en DESC, folio
+            -- #1051: leído si abrió el trámite después del aviso; el urgente se vuelve a avisar cada día.
+            SELECT a.*, a.evento IN ('emitido', 'rechazado', 'cancelado')
+                        OR EXISTS (SELECT 1 FROM tramites.aviso_leido l JOIN tramites.tramite lt USING (tramite_id)
+                                    WHERE lt.folio = a.folio AND l.usuario_id = @yo
+                                      AND l.leido_en >= CASE WHEN a.urgente THEN date_trunc('day', now()) ELSE a.creado_en END) AS leido
+              FROM (SELECT * FROM correcciones
+                    UNION ALL
+                    SELECT * FROM urgentes
+                    UNION ALL
+                    SELECT * FROM libres
+                    UNION ALL
+                    SELECT * FROM asignaciones
+                    UNION ALL
+                    SELECT * FROM sucesos
+                    UNION ALL
+                    SELECT * FROM cobros
+                    UNION ALL
+                    SELECT * FROM oposiciones) a
+            ORDER BY leido, documentos_corregidos DESC, urgente DESC, nuevo DESC, creado_en DESC, folio
             """,
             new { yo = yo.Valor, con_plazo = Prioridades.ConPlazoLegal.Select(x => x.Texto()).ToArray(), urgente = Prioridades.UrgenteConDiasRestantes }, ct)))
-            .Select(f => new AvisoCaso(f.Folio, EnumBd.Parse<TipoTramite>(f.Tipo), f.Recibido, f.Por, f.Lleva, f.Motivo, Utc(f.CreadoEn), f.DocumentosCorregidos, f.Nuevo, f.SoltarRechazado, f.Urgente))];
+            .Select(f => new AvisoCaso(f.Folio, EnumBd.Parse<TipoTramite>(f.Tipo), f.Recibido, f.Por, f.Lleva, f.Motivo, Utc(f.CreadoEn), f.DocumentosCorregidos, f.Nuevo, f.SoltarRechazado, f.Urgente, f.Leido, f.Evento))];
+
+    /// <summary>#1051: quien abre el trámite da por leídos sus avisos hasta ahora. <c>false</c> si el folio no existe o no lo ve.</summary>
+    public async Task<bool> MarcarAvisoLeido(string folio, CancellationToken ct = default) =>
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            INSERT INTO tramites.aviso_leido (usuario_id, tramite_id)
+            SELECT seguridad.usuario_actual(), tramite_id FROM tramites.tramite WHERE folio = @folio
+            ON CONFLICT (usuario_id, tramite_id) DO UPDATE SET leido_en = now()
+            """,
+            new { folio },
+            ct)) == 1;
+
+    private sealed record FilaCasoPorAutorizar(string Folio, string Tipo, string? Gestor, DateTime LlegoEn, bool Leido);
+
+    /// <summary>#1093: los trámites en «por autorizar», del que más espera al más nuevo; los no leídos primero.</summary>
+    public async Task<IReadOnlyList<CasoPorAutorizar>> CasosPorAutorizar(UsuarioId yo, CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaCasoPorAutorizar>(Cmd(
+            $"""
+            SELECT t.folio, t.tipo::text AS tipo, nullif({NombreDe("pg")}, '') AS gestor, llego.en AS llego_en,
+                   EXISTS (SELECT 1 FROM tramites.aviso_leido l
+                            WHERE l.tramite_id = t.tramite_id AND l.usuario_id = @yo AND l.leido_en >= llego.en) AS leido
+              FROM tramites.tramite t
+              JOIN LATERAL (SELECT max(e.creado_en) AS en FROM tramites.tramite_evento e
+                             WHERE e.tramite_id = t.tramite_id AND e.a_estado = 'por_autorizar') llego ON llego.en IS NOT NULL
+              LEFT JOIN seguridad.usuario u ON u.usuario_id = t.asignado_a
+              LEFT JOIN padron.persona pg ON pg.persona_id = u.persona_id
+             WHERE t.estado = 'por_autorizar'
+             ORDER BY leido, llego.en, t.folio
+             LIMIT 50
+            """,
+            new { yo = yo.Valor },
+            ct)))
+            .Select(f => new CasoPorAutorizar(f.Folio, EnumBd.Parse<TipoTramite>(f.Tipo), f.Gestor, Utc(f.LlegoEn), f.Leido))];
+
+    private sealed record FilaCobroPorAutorizar(string Folio, string Tipo, string? Gestor, decimal Monto, DateTime PropuestoEn, bool Leido);
+
+    /// <summary>#1037: las propuestas de cobro que esperan al Director, de la más antigua a la más nueva.</summary>
+    public async Task<IReadOnlyList<CobroPorAutorizar>> CobrosPorAutorizar(UsuarioId yo, CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaCobroPorAutorizar>(Cmd(
+            $"""
+            SELECT t.folio, t.tipo::text AS tipo, nullif({NombreDe("pp")}, '') AS gestor, o.monto, o.creado_en AS propuesto_en,
+                   EXISTS (SELECT 1 FROM tramites.aviso_leido l
+                            WHERE l.tramite_id = t.tramite_id AND l.usuario_id = @yo AND l.leido_en >= o.creado_en) AS leido
+              FROM pagos.orden_pago o
+              JOIN tramites.tramite t USING (tramite_id)
+              LEFT JOIN seguridad.usuario u ON u.usuario_id = o.propuesta_por
+              LEFT JOIN padron.persona pp ON pp.persona_id = u.persona_id
+             WHERE o.estado = 'por_autorizar'
+             ORDER BY leido, o.creado_en, t.folio
+             LIMIT 50
+            """,
+            new { yo = yo.Valor },
+            ct)))
+            .Select(f => new CobroPorAutorizar(f.Folio, EnumBd.Parse<TipoTramite>(f.Tipo), f.Gestor, f.Monto.ToString("F2", System.Globalization.CultureInfo.InvariantCulture), Utc(f.PropuestoEn), f.Leido))];
 
     /// <summary>#683: a quién se le manda correo por un movimiento del caso (solo el sistema).</summary>
     public async Task<IReadOnlyList<(string Correo, bool Recibe, string Folio)>> AvisosDeCaso(long movimiento, CancellationToken ct = default) =>

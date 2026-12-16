@@ -83,6 +83,9 @@ public enum EventoTramite
 
     /// <summary>#766: el Gestor retira el documento que pidió por error y no queda nada que corregir: vuelve a revisión.</summary>
     RetirarPeticion,
+
+    /// <summary>#1068: la constancia pagada, con el predial al corriente, se emite sola con la firma del sistema.</summary>
+    EmitirAlPagar,
 }
 
 /// <summary>Quién puede disparar un evento: el sistema, el solicitante o un rol.</summary>
@@ -132,6 +135,7 @@ public static class Eventos
         EventoTramite.RetirarPeticion => "retirar la petición",
         EventoTramite.VencerDocumento => "venció un documento",
         EventoTramite.PerderAcceso => "sin acceso al predio",
+        EventoTramite.EmitirAlPagar => "emitir al confirmarse el pago",
         _ => "de oficio",
     };
 
@@ -141,7 +145,8 @@ public static class Eventos
         EventoTramite.DocumentosCompletos or EventoTramite.ConfirmarPago or EventoTramite.ExpirarOrden
             or EventoTramite.PasarAAutorizacion or EventoTramite.VencerPlazo or EventoTramite.VencerDiferencia or EventoTramite.AbrirPago
             or EventoTramite.AplicarPredial or EventoTramite.VencerDocumento
-            or EventoTramite.PerderAcceso or EventoTramite.AprobarSinDocumentos or EventoTramite.AprobarSinDocumentosExento => new Quien.Sistema(),
+            or EventoTramite.PerderAcceso or EventoTramite.AprobarSinDocumentos or EventoTramite.AprobarSinDocumentosExento
+            or EventoTramite.EmitirAlPagar => new Quien.Sistema(),
         EventoTramite.EnviarARevision or EventoTramite.Corregir or EventoTramite.Cancelar
             or EventoTramite.AbrirExento or EventoTramite.CancelarExento => new Quien.Solicitante(),
         EventoTramite.Observar or EventoTramite.AprobarExpediente or EventoTramite.AprobarExento
@@ -193,6 +198,8 @@ public static class MaquinaTramite
         (EstadoTramite.Recibido, EventoTramite.DeOficio) => EstadoTramite.PorAutorizar,
         (EstadoTramite.Recibido, EventoTramite.AbrirPago) => EstadoTramite.PorPagar,
         (EstadoTramite.Pagado, EventoTramite.AplicarPredial) => EstadoTramite.Emitido,
+        // #1068: solo la constancia de no adeudo; con adeudo o sin clave pasa a la firma del Director (PasarAAutorizacion).
+        (EstadoTramite.Pagado, EventoTramite.EmitirAlPagar) => EstadoTramite.Emitido,
         (EstadoTramite.EnRevision, EventoTramite.AbrirExento) => EstadoTramite.Pagado,
         // #692 y #702: lo que se traza espera en «pagado» hasta que el Gestor envía el trazo. CancelarExento, solo el alta de oficio.
         (EstadoTramite.Pagado, EventoTramite.EnviarTrazo) => EstadoTramite.PorAutorizar,
@@ -249,6 +256,10 @@ public sealed class Tramite
         if (evento is (EventoTramite.AprobarSinDocumentos or EventoTramite.AprobarSinDocumentosExento) && Tipo != TipoTramite.NoAdeudo)
         {
             throw new Conflicto("Solo la constancia de no adeudo avanza sin documentos que revisar");
+        }
+        if (evento == EventoTramite.EmitirAlPagar && Tipo != TipoTramite.NoAdeudo)
+        {
+            throw new Conflicto("Solo la constancia de no adeudo se emite sin la firma del Director");
         }
         if (evento == EventoTramite.DeOficio && Tipo != TipoTramite.CambioZona)
         {
@@ -569,8 +580,8 @@ public interface IRepoAperturaMovimientos
     /// <summary>RF-MOV-02: desde hoy corre el plazo para que el propietario se oponga.</summary>
     Task AbrirOposicion(TramiteId tramite, DateOnly plazo, CancellationToken ct = default);
 
-    /// <summary>EVE-12: a quién se le avisa que puede oponerse, con la clave, el plazo y si es vecino.</summary>
-    Task<IReadOnlyList<(Valores.Correo Correo, string Clave, DateOnly Plazo, bool Vecino)>> AvisosOposicion(TramiteId tramite, CancellationToken ct = default);
+    /// <summary>EVE-12: a quién se le avisa que puede oponerse, con la clave y el plazo.</summary>
+    Task<IReadOnlyList<(Valores.Correo Correo, string Clave, DateOnly Plazo)>> AvisosOposicion(TramiteId tramite, CancellationToken ct = default);
 
     /// <summary>Por qué un cambio de propietario no puede seguir; <c>null</c> si puede.</summary>
     Task<string?> MotivoNoCambio(TramiteId tramite, CancellationToken ct = default);

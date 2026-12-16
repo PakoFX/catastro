@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getArchivoDocumentoUrl, getDetalleQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
+import { ESTADOS_DOCUMENTO } from '@/lib/tramites'
 
 /**
  * RF-EDI-01: el croquis, la escritura y el plano del expediente se consultan sin salir del editor.
@@ -30,7 +31,10 @@ export function ExpedienteOrden({ folio }: { folio: string }) {
             return (
               <li key={d.id} className="flex items-center gap-3 px-3 py-2">
                 <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                <span className="min-w-0 flex-1 truncate text-sd">{d.nombre}</span>
+                <span className="min-w-0 flex-1 text-sd">
+                  <span className="block truncate">{d.nombre}</span>
+                  <span className="block text-muted-foreground">{ESTADOS_DOCUMENTO[d.estado]?.etiqueta ?? d.estado}</span>
+                </span>
                 <Dialog>
                   <DialogTrigger asChild>
                     <Button type="button" variant="ghost" size="sm">

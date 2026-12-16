@@ -8,8 +8,9 @@ export const EnlaceRegreso = createLink(function Enlace({
   children,
   className,
   onClick,
+  textoRegreso = 'Regresar',
   ...props
-}: ComponentProps<'a'>) {
+}: ComponentProps<'a'> & { /** Lo que dice cuando regresa con el historial; sin él, «Regresar». */ textoRegreso?: string }) {
   const { history } = useRouter()
   const puedeRegresar = useCanGoBack()
 
@@ -29,7 +30,7 @@ export const EnlaceRegreso = createLink(function Enlace({
       }}
     >
       <ArrowLeft className="size-4" aria-hidden />
-      {puedeRegresar ? 'Regresar' : children}
+      {puedeRegresar ? textoRegreso : children}
     </a>
   )
 })

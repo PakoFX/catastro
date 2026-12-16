@@ -1,11 +1,12 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 
 import maplibregl, { type FilterSpecification, type GeoJSONSource, type LngLatBoundsLike, type PointLike, type StyleSpecification } from 'maplibre-gl'
-import { LocateFixed, MousePointer2, Pentagon } from 'lucide-react'
+import { LocateFixed, MousePointer2, Pentagon, Scissors } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import {
   type GeoJSONStoreFeatures,
   TerraDraw,
+  TerraDrawLineStringMode,
   TerraDrawModeUndoRedo,
   TerraDrawPolygonMode,
   TerraDrawSelectMode,
@@ -13,7 +14,6 @@ import {
 } from 'terra-draw'
 import { TerraDrawMapLibreGLAdapter } from 'terra-draw-maplibre-gl-adapter'
 
-import { plegarCreditos } from '@/components/mapa/creditos'
 import { type Base, CENTRO, ESTILO, LIMITES, limitarAlejamiento, pintarCartografia, verFondo, ZOOM } from '@/components/mapa/estilo'
 import { Button } from '@/components/ui/button'
 import { entorno } from '@/lib/entorno'
@@ -48,7 +48,7 @@ const ESTILO_EDITOR: StyleSpecification = {
   ],
 }
 
-type Modo = 'select' | 'polygon'
+type Modo = 'select' | 'polygon' | 'linestring'
 
 /** Lleva el mapa a los polígonos dados. False si no hay ninguno. */
 function encuadrar(mapa: maplibregl.Map, poligonos: Vertice[][], duracion: number) {
@@ -83,6 +83,7 @@ export function MapaEditor({
   onCentro,
   region,
   onDeshacer,
+  onCortar,
   children,
 }: {
   lotes: Vertice[][]
@@ -102,6 +103,8 @@ export function MapaEditor({
   region?: number | null
   /** Ctrl+Z (⌘Z) fuera de un trazo en curso y fuera de un campo: deshace el último cambio del trazo. */
   onDeshacer?: () => void
+  /** Subdivisión: la herramienta «Cortar» traza una línea y la entrega aquí para partir los lotes que cruza. */
+  onCortar?: (linea: Vertice[]) => void
   children?: ReactNode
 }) {
   const nodo = useRef<HTMLDivElement>(null)
@@ -111,6 +114,12 @@ export function MapaEditor({
   const oscuro = useTemaOscuro()
   const avisar = useRef(onCambiar)
   avisar.current = onCambiar
+  const cortar = useRef(onCortar)
+  cortar.current = onCortar
+  // Subdivisión: los lotes solo cambian con las tijeras (o la tabla); no se arrastran ni se borran con Supr.
+  const soloCortes = useRef(!!onCortar)
+  /** Línea de corte terminada que espera «Aplicar corte»: mientras, sus vértices se arrastran. */
+  const [corte, setCorte] = useState<string | number>()
   const caja = useRef(cajaColonia)
   const tope = useRef(maximo)
   const avisarCentro = useRef(onCentro)
@@ -123,9 +132,8 @@ export function MapaEditor({
   const [base, setBase] = useState<Base>('plano')
 
   useEffect(() => {
-    const m = new maplibregl.Map({ container: nodo.current!, style: ESTILO_EDITOR, center: CENTRO, zoom: 17, ...LIMITES, attributionControl: { compact: true } })
+    const m = new maplibregl.Map({ container: nodo.current!, style: ESTILO_EDITOR, center: CENTRO, zoom: 17, ...LIMITES, attributionControl: false })
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
-    plegarCreditos(m)
     limitarAlejamiento(m)
     let d: TerraDraw | undefined
     // #572: el editor se arma con el estilo, no con «load». «load» espera a que se dibujen todas las teselas; con una red
@@ -170,15 +178,27 @@ export function MapaEditor({
           }),
         },
         modes: [
+          // La línea de corte no es un lote: al terminarla se borra y se entrega a `onCortar`.
+          new TerraDrawLineStringMode({ styles: { lineStringColor: color, lineStringWidth: 3 } }),
           new TerraDrawPolygonMode({ styles: { fillColor: color, outlineColor: color, fillOpacity: 0.25, outlineWidth: 2 } }),
           new TerraDrawSelectMode({
-            flags: { polygon: { feature: { draggable: true, coordinates: { draggable: true, midpoints: true, deletable: true } } } },
-            styles: { selectedPolygonColor: color, selectedPolygonOutlineColor: color, selectedPolygonFillOpacity: 0.25 },
+            flags: {
+              polygon: soloCortes.current ? {} : { feature: { draggable: true, coordinates: { draggable: true, midpoints: true, deletable: true } } },
+              linestring: { feature: { draggable: true, coordinates: { draggable: true, midpoints: true, deletable: true } } },
+            },
+            ...(soloCortes.current && { keyEvents: { deselect: 'Escape', delete: null, rotate: null, scale: null } }),
+            styles: { selectedPolygonColor: color, selectedPolygonOutlineColor: color, selectedPolygonFillOpacity: 0.25, selectedLineStringColor: color, selectedLineStringWidth: 3 },
           }),
         ],
       })
       d.start()
       d.on('finish', (id) => {
+        // La línea de corte no corta al terminarla: se queda marcada y elegida para ajustar sus vértices con el ratón.
+        if (d!.getSnapshot().some((f) => f.id === id && f.geometry.type === 'LineString')) {
+          setCorte(id)
+          setModo('select')
+          return
+        }
         // Un solo polígono: el trazo nuevo reemplaza al anterior.
         if (tope.current === 1) d!.removeFeatures(poligonosDe(d!).filter((f) => f.id !== id).map((f) => f.id!))
         avisar.current(poligonosDe(d!).map(anilloDe).filter((a) => a.length >= 3))
@@ -261,6 +281,34 @@ export function MapaEditor({
   }, [mapa, lotes, referencia])
 
   useEffect(() => dibujo?.setMode(editable ? modo : 'static'), [dibujo, editable, modo])
+  // Ya en «seleccionar», la línea de corte pendiente queda elegida: sus vértices se arrastran y se agregan.
+  useEffect(() => {
+    if (dibujo && editable && corte !== undefined && modo === 'select') dibujo.selectFeature(corte)
+  }, [dibujo, editable, corte, modo])
+
+  const lineaPendiente = () => (corte === undefined ? undefined : dibujo?.getSnapshot().find((f) => f.id === corte && f.geometry.type === 'LineString'))
+  const descartarCorte = () => {
+    if (lineaPendiente()) dibujo?.removeFeatures([corte!])
+    setCorte(undefined)
+  }
+  const aplicarCorte = () => {
+    const linea = lineaPendiente()
+    descartarCorte()
+    if (linea) cortar.current?.((linea.geometry.coordinates as number[][]).map(([x = 0, y = 0]) => [x, y] as Vertice))
+  }
+  const teclasCorte = useRef({ aplicarCorte, descartarCorte })
+  teclasCorte.current = { aplicarCorte, descartarCorte }
+  // Enter aplica el corte pendiente y Esc lo descarta (fuera de los campos de la tabla).
+  useEffect(() => {
+    if (corte === undefined) return
+    const tecla = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, button, [contenteditable="true"]')) return
+      if (e.key === 'Enter') (e.preventDefault(), teclasCorte.current.aplicarCorte())
+      else if (e.key === 'Escape') teclasCorte.current.descartarCorte()
+    }
+    window.addEventListener('keydown', tecla)
+    return () => window.removeEventListener('keydown', tecla)
+  }, [corte])
 
   const deshacer = useRef(onDeshacer)
   deshacer.current = onDeshacer
@@ -318,6 +366,8 @@ export function MapaEditor({
     mapa.setLayoutProperty('plano-manzanas', 'visibility', 'visible')
     mapa.setPaintProperty('plano-manzanas', 'fill-opacity', base === 'plano' ? 1 : 0)
     pintarCartografia(mapa, base)
+    // Al trazar, la colonia no cruza el lote: se ve de lejos y se oculta donde empiezan las manzanas.
+    mapa.setLayerZoomRange('colonias', ZOOM.regionesHasta, ZOOM.manzanasDesde)
     // Sobre la foto, los predios existentes van en claro, como las manzanas.
     mapa.setPaintProperty('existentes', 'line-color', colorDeToken(base === 'plano' ? '--muted-foreground' : '--snd-neutro-100'))
     // En el editor el contorno de la manzana manda sobre los lotes: más grueso y desde antes.
@@ -331,8 +381,9 @@ export function MapaEditor({
   }, [mapa, oscuro, base])
 
   return (
-    <section className="grid grid-rows-[minmax(0,1fr)_auto] min-h-[420px] overflow-hidden rounded-md border border-border lg:h-full">
-      <div className="relative">
+    // El mapa llena lo que hay; la simbología y la fuente van en una barra fija abajo, sin tapar el trazo.
+    <section className="flex min-h-[420px] flex-col overflow-hidden rounded-md border border-border lg:h-full lg:min-h-0">
+      <div className="relative min-h-0 flex-1">
         {/* MapLibre pone `position: relative` a su contenedor; por eso va dentro de la capa absoluta. */}
         <div className="absolute inset-0">
           <div
@@ -351,12 +402,17 @@ export function MapaEditor({
           <div className="flex w-full flex-wrap items-center gap-3 *:pointer-events-auto">
             {editable && (
               <div role="group" aria-label="Herramientas de trazo" className="flex gap-1 rounded-lg border bg-card p-1 shadow-md">
-                <Button variant={modo === 'select' ? 'default' : 'ghost'} size="icon" aria-label="Seleccionar" aria-pressed={modo === 'select'} onClick={() => setModo('select')} className="size-11">
+                <Button variant={modo === 'select' ? 'default' : 'ghost'} size="icon" aria-label="Seleccionar" title="Arrastra un vértice para moverlo; clic derecho lo quita. Supr borra el polígono elegido. Ctrl+Z deshace." aria-pressed={modo === 'select'} onClick={() => setModo('select')} className="size-11">
                   <MousePointer2 aria-hidden />
                 </Button>
-                <Button variant={modo === 'polygon' ? 'default' : 'ghost'} size="icon" aria-label="Trazar polígono" aria-pressed={modo === 'polygon'} onClick={() => setModo('polygon')} className="size-11">
+                {!onCortar && <Button variant={modo === 'polygon' ? 'default' : 'ghost'} size="icon" aria-label="Trazar polígono" title="Clic en cada esquina (al menos 3); clic en el primer punto o doble clic cierra. Retroceso quita el último punto; Esc cancela." aria-pressed={modo === 'polygon'} onClick={() => setModo('polygon')} className="size-11">
                   <Pentagon aria-hidden />
-                </Button>
+                </Button>}
+                {onCortar && (
+                  <Button variant={modo === 'linestring' ? 'default' : 'ghost'} size="icon" aria-label="Cortar lote" title="Cortar: empieza fuera del lote, marca las esquinas que quieras y termina fuera del otro lado con Enter o doble clic. La línea se queda para ajustarla con el ratón; Enter otra vez o «Aplicar corte» parte el lote." aria-pressed={modo === 'linestring'} onClick={() => (descartarCorte(), setModo('linestring'))} className="size-11">
+                    <Scissors aria-hidden />
+                  </Button>
+                )}
               </div>
             )}
             {mapa && (lotes.some((l) => l.length) || referencia.length > 0) && (
@@ -385,17 +441,23 @@ export function MapaEditor({
               ))}
             </div>
           </div>
-          <div className="pointer-events-auto">{children}</div>
+          {/* El aviso de la orden solo informa: los clics pasan al mapa (en teléfono queda sobre el área de trazo). */}
+          <div>{children}</div>
         </div>
-        {editable && (
-          <p className="pointer-events-none absolute right-12 bottom-2 left-2 w-fit max-w-[calc(100%-4rem)] rounded-md bg-card/90 px-3 py-1.5 text-sd text-muted-foreground shadow-sm">
-            {modo === 'polygon'
-              ? 'Clic en cada esquina (al menos 3); clic en el primer punto o doble clic cierra. Retroceso quita el último punto; Esc cancela.'
-              : 'Arrastra un vértice para moverlo; clic derecho lo quita. Supr borra el polígono elegido. Ctrl+Z deshace.'}
-          </p>
-        )}
       </div>
-      <Simbologia base={base} vista="editor" />
+      {corte !== undefined && (
+        // La línea marcada espera: se ajusta con el ratón y se aplica aquí o con Enter.
+        <div role="group" aria-label="Corte pendiente" className="flex flex-wrap items-center justify-center gap-2 border-t border-border bg-card px-3 py-2">
+          <p className="text-sd">Ajusta la línea arrastrando sus vértices.</p>
+          <Button size="sm" onClick={aplicarCorte}><Scissors aria-hidden /> Aplicar corte (Enter)</Button>
+          <Button size="sm" variant="outline" onClick={descartarCorte}>Descartar línea (Esc)</Button>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center justify-center gap-x-4 border-t border-border bg-background">
+        <Simbologia base={base} vista="editor" />
+        {/* Los créditos de MapLibre tapaban el trazo; la fuente se queda, chica, en la barra. */}
+        <p className="px-2 py-1 text-xs text-muted-foreground">Fuente: INEGI, Marco Geoestadístico 2025 · © OpenStreetMap</p>
+      </div>
     </section>
   )
 }

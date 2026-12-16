@@ -106,11 +106,12 @@
   ..filas.flatten(),
 )
 
-// QR real con su pie; `d.qr` son los bytes del SVG.
+// QR real con su pie; `d.qr` son los bytes del SVG. Debajo va el enlace completo, para copiarlo o teclearlo sin
+// escanear: en el PDF se le puede dar clic, o copiarlo y pegarlo en /verificar.
 #let qr(d) = box[
-  #image(d.qr, format: "svg", width: 66pt)
+  #align(center, image(d.qr, format: "svg", width: 66pt))
   #v(-5pt)
-  #align(center, text(size: 5.4pt, fill: gris)[Verificación · #d.url_verificacion.split("/").last().slice(0, 8)])
+  #align(center, text(size: 4.6pt, fill: gris)[Verifícalo en \ #link(d.url_verificacion, d.url_verificacion)])
 ]
 
 #let pie(texto) = place(bottom + center, dy: 42pt, block(width: 100%, {
@@ -120,13 +121,14 @@
 }))
 
 // Firma electrónica del Director (Ed25519) en lugar de la firma y el sello a mano. `derecha`, si no es
-// `none`, deja un renglón para lo que sí se llena a mano (el acta de notificación de la cédula).
-#let firmas(titulo, lugar_fecha, kid, derecha) = seccion(titulo, aire: 7pt, grid(
+// `none`, deja un renglón para lo que sí se llena a mano (el acta de notificación de la cédula). `por`
+// cambia quién firmó: la constancia de no adeudo sin adeudo sale sola con la llave del sistema (#1068).
+#let firmas(titulo, lugar_fecha, kid, derecha, por: "el Director de Catastro Municipal") = seccion(titulo, aire: 7pt, grid(
   columns: (1fr, if derecha == none { 0pt } else { 1fr }),
   column-gutter: 18pt,
   [
     #lugar_fecha \
-    #text(size: 6.8pt, fill: gris)[Firmado electrónicamente por el Director de Catastro Municipal · Ed25519 · llave #mono(kid). La firma se comprueba con el código QR en el verificador público.]
+    #text(size: 6.8pt, fill: gris)[Firmado electrónicamente por #por · Ed25519 · llave #mono(kid). La firma se comprueba con el código QR en el verificador público.]
   ],
   if derecha != none [
     #v(14pt)

@@ -9,7 +9,6 @@ import { CENTRO, ESTILO, fuente, fuentePredios, FUENTE_PREDIOS, LIMITES, limitar
 import { Simbologia } from '@/components/mapa/Simbologia'
 import { activarVolumen, capasVolumen, colorPorCategoria, pintarVolumen, predioEnPunto } from '@/components/mapa/vista3d'
 import { useGeometria } from '@/lib/api/endpoints/mapa/mapa'
-import { useConsultaMedios } from '@/lib/pantalla'
 import { formatoPesos } from '@/lib/formato'
 import { colorDeToken, useTemaOscuro } from '@/lib/tema'
 import { cn } from '@/lib/utils'
@@ -274,8 +273,6 @@ export function MapaMunicipalDirector({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo cuando cambia la caja, no la referencia del arreglo
   }, [mapa, claveEncuadre])
 
-  const ancho = useConsultaMedios('(min-width: 64rem)')
-
   return (
     <>
       <div className="relative min-h-0 overflow-hidden">
@@ -301,10 +298,11 @@ export function MapaMunicipalDirector({
             </div>
           </div>
 
-          <details open={ancho} className="rounded-sm border border-border bg-background px-3 py-2 text-sd shadow-sm">
-            <summary className="cursor-pointer font-semibold lg:hidden">Capas visuales</summary>
-            <fieldset>
-              <legend className="sr-only text-sd font-semibold text-muted-foreground lg:not-sr-only">Capas visuales</legend>
+          {/* Como Mis predios: las capas se pliegan en un botón y dejan libre el mapa. */}
+          <details className="rounded-sm border border-border bg-background text-sd shadow-sm">
+            <summary className="cursor-pointer px-3 py-1.5 font-semibold">Capas</summary>
+            <fieldset className="px-3 pb-2">
+              <legend className="sr-only">Capas visuales</legend>
               {(Object.keys(CAPAS) as Capa[]).map((c) => {
                 const { desde, hasta } = CAPAS[c]
                 const nota = zoom < desde ? 'se ve al acercar' : zoom >= hasta ? 'se ve al alejar' : undefined
@@ -324,22 +322,18 @@ export function MapaMunicipalDirector({
             </fieldset>
             {/* #1000: qué significa cada color de las capas de calles. */}
             {capas.valores && (
-              <p className="mt-1 max-w-56 text-xs text-muted-foreground">
+              <p className="mx-3 mb-2 max-w-56 text-xs text-muted-foreground">
                 Valor del suelo: más intenso entre más alto, de menos de {pesosM2(CORTES_VALOR[0]!)} a más de {pesosM2(CORTES_VALOR.at(-1)!)}. Toca una calle para ver su valor.
               </p>
             )}
             {capas.servicios && (
-              <p className="mt-1 max-w-56 text-xs text-muted-foreground">
+              <p className="mx-3 mb-2 max-w-56 text-xs text-muted-foreground">
                 Servicios básicos (agua, drenaje, luz y pavimento): rojo con 0 o 1, dorado con 2 o 3 y verde con los 4.
               </p>
             )}
           </details>
         </div>
 
-        {/* #718 y #773: arriba de los créditos, que a su vez van arriba del botón de Ayuda; sin encimarse con ellos. */}
-        <div className="pointer-events-none absolute right-3 bottom-24 hidden max-w-md rounded-sm border border-border bg-background/90 px-3 py-1.5 text-xs text-muted-foreground shadow-sm backdrop-blur-xs lg:block">
-          Inclina el mapa para ver los volúmenes. Acércate a los lotes y haz clic para ver su información y dueño.
-        </div>
       </div>
       <Simbologia base={base} vista="visor" />
     </>

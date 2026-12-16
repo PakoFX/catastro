@@ -71,8 +71,9 @@ test('#323, #686, #982 · Ayuda y Accesibilidad flotan en el backoffice', async 
   const margen = page.viewportSize()!.width >= 640 ? '24px' : '16px'
   await expect(flotantes).toHaveCSS('right', margen)
   await expect(flotantes).toHaveCSS('bottom', margen)
+  // #1075: Accesibilidad va justo arriba de Ayuda.
   const caja = (await acceso.boundingBox())!
-  expect(caja.x + caja.width).toBeLessThan((await ayuda.boundingBox())!.x)
+  expect(caja.y + caja.height).toBeLessThanOrEqual((await ayuda.boundingBox())!.y)
   await acceso.click()
   const opciones = page.getByRole('dialog', { name: 'Accesibilidad' })
   await opciones.getByRole('button', { name: 'Agrandar texto' }).click()
@@ -81,9 +82,15 @@ test('#323, #686, #982 · Ayuda y Accesibilidad flotan en el backoffice', async 
   expect(violations.map(({ id, nodes }) => [id, nodes.map(({ target }) => target)])).toEqual([])
   await page.keyboard.press('Escape')
   await expect(acceso).toBeFocused()
-  await ayuda.focus()
+  // Con Tab, como quien usa el teclado. El enfoque se ve con el anillo del botón (`focus-visible:ring`, una sombra),
+  // que crece con `transition-all`: medir el ancho del borde a veces leía la mitad de la animación y fallaba sola.
+  const sombra = () => ayuda.evaluate((el) => getComputedStyle(el).boxShadow)
+  const sinFoco = await sombra()
+  await page.keyboard.press('Tab')
   await expect(ayuda).toBeFocused()
-  await expect(ayuda).toHaveCSS('outline-width', '2px')
+  expect(await ayuda.evaluate((el) => el.matches(':focus-visible'))).toBe(true)
+  // Con foco se suma el anillo a la sombra que ya tiene el botón.
+  await expect.poll(sombra).not.toBe(sinFoco)
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL((url) => url.pathname === '/personal/ayuda')
   await expect(acceso).toBeVisible()

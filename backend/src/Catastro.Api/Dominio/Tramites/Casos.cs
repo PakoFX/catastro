@@ -62,7 +62,23 @@ public sealed record DecisionSoltar(bool Aprobar, long? Gestor, string? Motivo);
 /// <param name="Nuevo">#916: un trámite que acaba de llegar: libre en la bandeja (24 h) o que el reparto le dio por primera vez.</param>
 /// <param name="SoltarRechazado">#926: el Director no aprobó que soltara el caso; sigue siendo suyo.</param>
 /// <param name="Urgente">#927: un caso suyo con plazo legal, vencido o con 3 días hábiles o menos; <c>CreadoEn</c> es su fecha límite.</param>
-public sealed record AvisoCaso(string Folio, TipoTramite Tipo, bool Recibido, string? Por, string? Lleva, string? Motivo, DateTimeOffset CreadoEn, bool DocumentosCorregidos, bool Nuevo = false, bool SoltarRechazado = false, bool Urgente = false);
+/// <param name="Leido">#1051: la persona abrió el trámite después del aviso; no cuenta en la campana.</param>
+/// <param name="Evento">#1093: qué pasó en el caso, si no es una asignación: <c>pagado</c>, <c>devuelto</c> (el Director lo
+/// regresó, con motivo), <c>cobros_autorizados</c>, <c>cobros_devueltos</c> (con motivo), <c>oposicion</c>, o el final:
+/// <c>emitido</c>, <c>rechazado</c> o <c>cancelado</c> (llegan leídos).</param>
+public sealed record AvisoCaso(string Folio, TipoTramite Tipo, bool Recibido, string? Por, string? Lleva, string? Motivo, DateTimeOffset CreadoEn, bool DocumentosCorregidos, bool Nuevo = false, bool SoltarRechazado = false, bool Urgente = false, bool Leido = false, string? Evento = null);
+
+/// <summary>#1093: un trámite que espera la firma del Director.</summary>
+/// <param name="Gestor">Quién lo lleva.</param>
+/// <param name="LlegoEn">Cuándo pasó a «por autorizar».</param>
+/// <param name="Leido">El Director abrió el trámite después de que llegó.</param>
+public sealed record CasoPorAutorizar(string Folio, TipoTramite Tipo, string? Gestor, DateTimeOffset LlegoEn, bool Leido);
+
+/// <summary>#1037: una propuesta de cobro que espera la decisión del Director.</summary>
+/// <param name="Gestor">Quién la propuso.</param>
+/// <param name="Monto">Total propuesto, en pesos con dos decimales.</param>
+/// <param name="Leido">El Director abrió el trámite después de la propuesta.</param>
+public sealed record CobroPorAutorizar(string Folio, TipoTramite Tipo, string? Gestor, string Monto, DateTimeOffset PropuestoEn, bool Leido);
 
 /// <summary>Un paso del historial del caso (RF-CAS-01, RF-CAS-05, RF-CAS-06).</summary>
 /// <param name="Tipo"><c>tomar</c>, <c>soltar</c> (antes de #926), <c>pedir_soltar</c>, <c>rechazar_soltar</c>, <c>reparto</c>, <c>reasignar</c>, <c>liberar</c>, <c>devolver</c> (el Director devuelve el caso, con motivo) o <c>reenviar</c> (vuelve a esperar al Director).</param>
@@ -140,6 +156,15 @@ public sealed class CasosModulo : IModulo
         g.MapPost("/caso/soltar/decision", DecidirSoltar).WithName("decidir_soltar_caso")
             .WithSummary("RF-CAS-06 (#926): el Director aprueba (y elige otro Gestor o deja que elija el sistema) o rechaza con motivo la solicitud de soltar el caso. Permiso `caso:reasignar:todos`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        api.MapGet("/casos/por-autorizar", PorAutorizar).WithName("casos_por_autorizar").WithTags("tramites")
+            .WithSummary("#1093: trámites que esperan la firma del Director, del que más espera al más nuevo, con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`.")
+            .ProducesProblem(401).ProducesProblem(403);
+        api.MapGet("/casos/cobros-por-autorizar", CobrosPorAutorizar).WithName("cobros_por_autorizar").WithTags("tramites")
+            .WithSummary("#1037: propuestas de cobro que esperan al Director, con quién las propuso y si ya abrió el trámite. Permiso `cobro:autorizar:todos`.")
+            .ProducesProblem(401).ProducesProblem(403);
+        g.MapPost("/avisos/leido", MarcarAvisoLeido).WithName("marcar_aviso_leido")
+            .WithSummary("#1051: quien abre el trámite da por leídos sus avisos hasta ahora; dejan de contar en la campana. Permiso `tramite:ver:todos`.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
         api.MapGet("/casos/solicitudes-soltar", SolicitudesSoltar).WithName("solicitudes_soltar_casos").WithTags("tramites")
             .WithSummary("RF-CAS-06 (#926): solicitudes de los Gestores para soltar casos, de la más antigua a la más nueva. Permiso `caso:reasignar:todos`.")
             .ProducesProblem(401).ProducesProblem(403);
@@ -211,6 +236,25 @@ public sealed class CasosModulo : IModulo
         ArgumentNullException.ThrowIfNull(d);
         s.Exigir(Reasignar);
         return TypedResults.Ok(await casos.DecidirSoltar(s.Ctx, folio, d.Aprobar, d.Gestor, d.Motivo, ct));
+    }
+
+    private static async Task<Ok<IReadOnlyList<CasoPorAutorizar>>> PorAutorizar(Sesion s, ServicioCasos casos, CancellationToken ct)
+    {
+        s.Exigir("cedula:firmar:todos");
+        return TypedResults.Ok(await casos.PorAutorizar(s.Ctx, ct));
+    }
+
+    private static async Task<Ok<IReadOnlyList<CobroPorAutorizar>>> CobrosPorAutorizar(Sesion s, ServicioCasos casos, CancellationToken ct)
+    {
+        s.Exigir("cobro:autorizar:todos");
+        return TypedResults.Ok(await casos.CobrosPorAutorizar(s.Ctx, ct));
+    }
+
+    private static async Task<NoContent> MarcarAvisoLeido(string folio, Sesion s, ServicioCasos casos, CancellationToken ct)
+    {
+        s.Exigir("tramite:ver:todos");
+        await casos.MarcarAvisoLeido(s.Ctx, folio, ct);
+        return TypedResults.NoContent();
     }
 
     private static async Task<Ok<IReadOnlyList<SolicitudSoltarCaso>>> SolicitudesSoltar(Sesion s, ServicioCasos casos, CancellationToken ct)
@@ -523,6 +567,41 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
     }
 
     /// <summary>#926: las solicitudes pendientes para soltar casos (Director y Administrador).</summary>
+    /// <summary>#1051: el personal abrió el trámite: sus avisos hasta ahora quedan leídos.</summary>
+    public async Task MarcarAvisoLeido(Contexto ctx, string folio, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        ctx.ExigirActor();
+        await using var tx = await pg.Iniciar(ctx, ct);
+        if (!await tx.MarcarAvisoLeido(folio, ct))
+        {
+            throw new NoEncontrado("trámite");
+        }
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>#1093: los trámites que esperan la firma del Director, para su campana.</summary>
+    public async Task<IReadOnlyList<CasoPorAutorizar>> PorAutorizar(Contexto ctx, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirActor();
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var r = await tx.CasosPorAutorizar(actor.UsuarioId, ct);
+        await tx.Confirmar(ct);
+        return r;
+    }
+
+    /// <summary>#1037: las propuestas de cobro por autorizar, para la campana del Director.</summary>
+    public async Task<IReadOnlyList<CobroPorAutorizar>> CobrosPorAutorizar(Contexto ctx, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirActor();
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var r = await tx.CobrosPorAutorizar(actor.UsuarioId, ct);
+        await tx.Confirmar(ct);
+        return r;
+    }
+
     public async Task<IReadOnlyList<SolicitudSoltarCaso>> SolicitudesSoltar(Contexto ctx, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);

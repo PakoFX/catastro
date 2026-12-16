@@ -18,6 +18,7 @@ export function TablaVertices({
   vertices,
   onCambiar,
   onQuitar,
+  textoQuitar = 'Quitar lote',
   editable,
   inicio,
 }: {
@@ -26,6 +27,8 @@ export function TablaVertices({
   onCambiar: (v: Vertice[]) => void
   /** Subdivisión: quitar el lote completo. */
   onQuitar?: () => void
+  /** Lo que dice el botón de quitar: si el lote se une a su vecino en vez de borrarse, lo dice. */
+  textoQuitar?: string
   editable: boolean
   /** #490: dónde va el primer vértice si la tabla está vacía (el punto del ciudadano o el centro de la vista). */
   inicio?: () => Vertice | undefined
@@ -62,7 +65,7 @@ export function TablaVertices({
         <h2 className="font-bold">{titulo}</h2>
         {editable && onQuitar && (
           <Button variant="ghost" size="sm" onClick={onQuitar}>
-            <X aria-hidden /> Quitar lote
+            <X aria-hidden /> {textoQuitar}
           </Button>
         )}
       </div>

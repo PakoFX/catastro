@@ -34,6 +34,6 @@
   alinear: (left, left, right, right, right),
 ))
 
-#firmas("Uso exclusivo de la Dirección", d.lugar_fecha, d.kid, none)
+#firmas("Uso exclusivo de la Dirección", d.lugar_fecha, d.kid, none, por: d.at("firmado_por", default: "el Director de Catastro Municipal"))
 
 #pie[Constancia válida por 60 días naturales desde su emisión y solo para el predio descrito. Verifica su autenticidad y vigencia con el código QR.]

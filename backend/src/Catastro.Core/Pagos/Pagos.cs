@@ -156,6 +156,7 @@ public sealed record CargoPasarela(
 public sealed record Concepto(long TarifaId, string Descripcion, Dinero Monto, string Unidad, long? HistorialId = null)
 {
     public DesglosePredial? DesglosePredial { get; init; }
+    public Dinero? PrecioPorLote { get; init; }
     public decimal? BaseM2 { get; init; }
     public decimal? BloqueM2 { get; init; }
 }
@@ -248,7 +249,7 @@ public static class Cobro
 }
 
 /// <summary>Un cargo de la orden, para mostrarlo.</summary>
-public sealed record CargoResumen(string OpenpayId, MetodoPago Metodo, EstadoCargo Estado, Dinero Monto, string? Referencia, string? UrlComprobante, DateTimeOffset CreadoEn);
+public sealed record CargoResumen(string OpenpayId, MetodoPago Metodo, EstadoCargo Estado, Dinero Monto, string? Referencia, string? UrlComprobante, DateTimeOffset CreadoEn, int? ErrorCode = null);
 
 /// <summary>Un cargo ya registrado, tal como lo tenemos (no como lo cuenta el webhook).</summary>
 public sealed record PagoRegistrado(PagoId Id, OrdenPagoId OrdenId, EstadoCargo Estado);
@@ -358,6 +359,8 @@ public interface IPasarelaPago
 
     /// <summary>La verdad sobre un cargo: se consulta SIEMPRE antes de creerle a un webhook.</summary>
     Task<CargoPasarela> ConsultarCargo(string openpayId, CancellationToken ct = default);
+
+    Task<CargoListado?> BuscarCargoPorOrden(string orderId, CancellationToken ct = default);
 
     /// <summary>Cargos del comercio por fecha de creación, en días de la Ciudad de México.</summary>
     Task<IReadOnlyList<CargoListado>> ListarCargos(DateOnly desde, DateOnly hasta, CancellationToken ct = default);

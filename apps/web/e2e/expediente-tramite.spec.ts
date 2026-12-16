@@ -114,6 +114,32 @@ test('#991 · RF-DOC-01 · la cédula completa se puede enviar sin bajar al expe
   expect(await page.evaluate(() => window.scrollY)).toBe(0)
 })
 
+test('La campana avisa al ciudadano cuando su trámite ya se puede pagar', async ({ page }) => {
+  await simularApi(page, () => ({ ...alta, estado: 'por_pagar' }))
+  await page.route('**/api/v1/tramites/mios?**', (r) => {
+    const porPagar = new URL(r.request().url()).searchParams.get('estado') === 'por_pagar'
+    const elementos = porPagar ? [{ ...alta, estado: 'por_pagar' }] : []
+    return r.fulfill({ json: { elementos, total: elementos.length } })
+  })
+  await page.goto('/mis-tramites')
+  await page.getByRole('button', { name: 'Notificaciones, hay trámites que necesitan tu atención' }).click()
+  await page.getByRole('dialog', { name: 'Notificaciones' }).getByRole('link', { name: new RegExp(`Ya puedes pagar · ${FOLIO}`) }).click()
+  await expect(page).toHaveURL(`/mis-tramites/${FOLIO}`)
+})
+
+test('La campana avisa al ciudadano cuando le rechazan el trámite, igual que el correo', async ({ page }) => {
+  await simularApi(page, () => ({ ...alta, estado: 'rechazado' }))
+  await page.route('**/api/v1/tramites/mios?**', (r) => {
+    const rechazado = new URL(r.request().url()).searchParams.get('estado') === 'rechazado'
+    const elementos = rechazado ? [{ ...alta, estado: 'rechazado' }] : []
+    return r.fulfill({ json: { elementos, total: elementos.length } })
+  })
+  await page.goto('/mis-tramites')
+  await page.getByRole('button', { name: 'Notificaciones, hay trámites que necesitan tu atención' }).click()
+  await page.getByRole('dialog', { name: 'Notificaciones' }).getByRole('link', { name: new RegExp(`Tu trámite fue rechazado · ${FOLIO}`) }).click()
+  await expect(page).toHaveURL(`/mis-tramites/${FOLIO}`)
+})
+
 test('La notificación ciudadana de observaciones abre el motivo del rechazo', async ({ page }) => {
   const rechazado = {
     id: 1, estado: 'rechazado', mime: 'application/pdf', bytes: 1200,
@@ -128,7 +154,7 @@ test('La notificación ciudadana de observaciones abre el motivo del rechazo', a
     return r.fulfill({ json: { elementos, total: elementos.length } })
   })
   await page.goto('/mis-tramites')
-  const campana = page.getByRole('button', { name: 'Notificaciones, hay trámites por corregir' })
+  const campana = page.getByRole('button', { name: 'Notificaciones, hay trámites que necesitan tu atención' })
   await campana.click()
   const dialogo = page.getByRole('dialog', { name: 'Notificaciones' })
   await expect(dialogo).not.toHaveAttribute('aria-modal', 'true')
@@ -195,17 +221,24 @@ test('DIO-11 · RF-DOC-01 · con lo obligatorio completo sube la carta poder y l
   await expect(enviar).toBeDisabled()
   await expect(page.getByText('Movimiento anterior 20')).toBeVisible()
   expect((await enviar.boundingBox())!.y).toBeLessThan((await expediente.boundingBox())!.y)
+  // #1048: en escritorio, arriba a la derecha, sobre el Historial y en su misma columna.
+  if (page.viewportSize()!.width >= 768) {
+    const historial = (await page.getByRole('heading', { name: 'Historial', exact: true }).boundingBox())!
+    const boton = (await enviar.boundingBox())!
+    expect(boton.y).toBeLessThan(historial.y)
+    expect(boton.x).toBeGreaterThanOrEqual(historial.x - 24)
+    expect(boton.x).toBeGreaterThan((await expediente.boundingBox())!.x + 200)
+  }
 
   // Completar lo obligatorio activa el botón y cambia el aviso sin mover nada de la columna ni sacar el trámite de «Recibido».
-  await sinBrincos(page, { aviso, expediente }, async () => {
+  await sinBrincos(page, { expediente }, async () => {
     await subirInePdf(page, pdf)
     await expect(enviar).toBeEnabled()
   })
   await expect(aviso).toContainText('Tu expediente está listo para enviar.')
   await expect(cancelar).toBeVisible()
-  const acuse = page.getByRole('button', { name: /Preparando acuse/ })
-  const bordeCancelar = (await cancelar.boundingBox())!
-  expect((await acuse.boundingBox())!.y - (bordeCancelar.y + bordeCancelar.height)).toBeLessThanOrEqual(28)
+  // RF-TRA-03: el acuse sale hasta enviar el expediente.
+  await expect(page.getByText(/acuse de recibo/)).toHaveCount(0)
 
   // El opcional todavía se puede subir; entregado, ya no se menciona (#989: ni se habla de la carta poder).
   const opcional = page.getByText('Si necesitas un opcional, súbelo antes', { exact: false })

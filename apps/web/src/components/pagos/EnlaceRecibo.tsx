@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import type { PagoTramiteOutput } from '@/lib/api/modelos'
 
 /** Pago confirmado: descarga del recibo oficial firmado (dice si se canceló), o aviso mientras el worker lo emite. */
-export function EnlaceRecibo({ folio, recibo }: { folio: string; recibo: PagoTramiteOutput['recibo'] }) {
+export function EnlaceRecibo({ folio, recibo, variante = 'outline' }: { folio: string; recibo: PagoTramiteOutput['recibo']; variante?: 'default' | 'outline' }) {
   if (!recibo)
     return (
       // Misma altura que el botón que lo reemplaza.
@@ -13,11 +13,10 @@ export function EnlaceRecibo({ folio, recibo }: { folio: string; recibo: PagoTra
       </p>
     )
   return (
-    <Button variant="outline" asChild>
-      <a href={`/api/v1/tramites/${encodeURIComponent(folio)}/recibo`} target="_blank" rel="noreferrer">
-        <FileText aria-hidden /> Recibo oficial {recibo.folio}
+    <Button variant={variante} className="h-auto min-h-12 self-start whitespace-normal" asChild>
+      <a href={`/api/v1/tramites/${encodeURIComponent(folio)}/recibos/${encodeURIComponent(recibo.folio)}/pdf`} download={`${recibo.folio}.pdf`}>
+        <FileText aria-hidden /> Descargar recibo oficial (PDF)
         {recibo.cancelado && ' · cancelado'}
-        <span className="sr-only"> (PDF, se abre en otra pestaña)</span>
       </a>
     </Button>
   )

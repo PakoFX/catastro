@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.5.0
+ * OpenAPI spec version: 1.6.0
  */
 import * as zod from 'zod';
 
@@ -22,7 +22,12 @@ export const ReporteConciliacion = zod.object({
   "requiere_confirmar_devolucion": zod.boolean().describe('Indica si aceptar exige confirmar que la devolución externa ya se realizó.')
 })),
   "siguiente": zod.iso.datetime({"offset":true}).nullish().describe('Siguiente corrida automática.'),
-  "cancelaciones": zod.array(zod.string()).describe('Folios de recibos con una cancelación pedida, en espera del Director.')
+  "cancelaciones": zod.array(zod.string()).describe('Folios de recibos con una cancelación pedida, en espera del Director.'),
+  "intentos_en_revision": zod.array(zod.object({
+  "folio": zod.string(),
+  "order_id": zod.string(),
+  "metodo": zod.string()
+})).optional()
 })
 
 export type ReporteConciliacion = zod.input<typeof ReporteConciliacion>;

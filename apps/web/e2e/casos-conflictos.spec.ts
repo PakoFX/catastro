@@ -21,12 +21,16 @@ async function preparar(page: Page, sesion: object, estado = 'en_revision') {
     ],
   })
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: sesion }))
+  // #1093: la campana del Director pide lo que espera su firma; vacío salvo que la prueba diga otra cosa.
+  await page.route('**/api/v1/casos/por-autorizar', (r) => r.fulfill({ json: [] }))
   await page.route(TRAMITE, (r) => r.fulfill({ json: detalle() }))
   await page.route(`${TRAMITE}/caso`, (r) =>
     r.fulfill({ json: { asignado: s.asignado, mio: s.mio, falta_aceptar: false, visitas: [], tipos_documento: [], movimientos: [], devolucion: null } }),
   )
   await page.route(`${TRAMITE}/documentos/revisiones`, (r) => r.fulfill({ json: [] }))
   await page.route('**/api/v1/consultas?**', (r) => r.fulfill({ json: [] }))
+  // La campana del Director pregunta por lo que espera su firma.
+  await page.route('**/api/v1/tramites?**', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
   return { s, detalle }
 }
 
@@ -111,13 +115,13 @@ test('La campanita del Gestor abre el expediente corregido', async ({ page }) =>
     folio: FOLIO, tipo: 'cedula', recibido: true, documentos_corregidos: true, creado_en: '2026-12-11T15:00:00Z',
   }] }))
   await page.goto('/personal')
-  await page.getByRole('button', { name: /Notificaciones, hay documentos corregidos/ }).click()
+  await page.getByRole('button', { name: /Notificaciones, hay correcciones por revisar/ }).click()
   const lista = page.getByRole('dialog', { name: 'Notificaciones' })
   await lista.getByRole('button', { name: /^Trámites \(/ }).click()
   await expect(lista.getByRole('button', { name: /^Trámites \(/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(lista).not.toHaveAttribute('aria-modal', 'true')
   await expect(page.getByRole('navigation', { name: 'Secciones' })).toBeVisible()
-  await lista.getByRole('link', { name: new RegExp(`Documentos corregidos · ${FOLIO}`) }).click()
+  await lista.getByRole('link', { name: new RegExp(`Correcciones enviadas · ${FOLIO}`) }).click()
   await expect(page).toHaveURL(`/personal/bandeja/${FOLIO}`)
   await expect(lista).toHaveCount(0)
 })
@@ -220,4 +224,96 @@ test('#859 · en observaciones el rechazo ya no se deshace', async ({ page }) =>
   await page.goto(`/personal/bandeja/${FOLIO}`)
   await expect(page.getByText('Predial', { exact: true }).first()).toBeVisible()
   await expect(page.getByRole('button', { name: /Deshacer rechazo/ })).toHaveCount(0)
+})
+
+// #1049: rechazar ya no manda solo a observaciones; con todo revisado, el Gestor las envía juntas.
+test('#1049 · con todo revisado y algo rechazado, el Gestor envía las observaciones juntas', async ({ page }) => {
+  const { s, detalle } = await preparar(page, gestor)
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  // Con documentos por revisar todavía no se puede enviar.
+  await expect(page.getByRole('button', { name: 'Aprobar Predial' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Enviar observaciones' })).toHaveCount(0)
+
+  s.documento = 'rechazado'
+  let enviadas = false
+  await page.route(`${TRAMITE}/enviar-observaciones`, (r) => {
+    enviadas = true
+    s.estado = 'observaciones'
+    return r.fulfill({ json: detalle() })
+  })
+  await page.reload()
+  // Sigue en revisión: el rechazo se puede deshacer y las observaciones esperan al Gestor.
+  await expect(page.getByRole('button', { name: 'Deshacer rechazo de Predial' })).toBeVisible()
+  await expect(page.getByText('Falta corregir: Predial.', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: 'Enviar observaciones' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Enviar observaciones' }).click()
+  await expect(page.getByText('Observaciones enviadas al solicitante')).toBeVisible()
+  expect(enviadas).toBe(true)
+  await expect(page.getByRole('button', { name: 'Enviar observaciones' })).toHaveCount(0)
+})
+
+// #1037 y #1051: el Director ve en la campana los cobros por autorizar; al abrir el trámite se marca leído y el contador baja.
+test('#1037 · #1051 · el cobro por autorizar llega a la campana del Director y deja de contar al abrirlo', async ({ page }) => {
+  const dirCobros = { ...director, permisos: [...director.permisos, 'cobro:autorizar:todos'] }
+  await preparar(page, dirCobros)
+  await page.route('**/api/v1/panel/resumen', (r) => r.fulfill({ json: {} }))
+  let leido = false
+  let marcado = 0
+  await page.route('**/api/v1/casos/cobros-por-autorizar', (r) => r.fulfill({ json: [
+    { folio: FOLIO, tipo: 'alta', gestor: 'Gema Gestora', monto: '1250.00', propuesto_en: '2026-12-14T16:00:00Z', leido },
+  ] }))
+  await page.route(`${TRAMITE}/avisos/leido`, (r) => {
+    marcado += 1
+    leido = true
+    return r.fulfill({ status: 204 })
+  })
+  await page.goto('/personal')
+  const campana = page.getByRole('button', { name: /Notificaciones, hay cobros por autorizar/ })
+  await expect(campana).toContainText('1')
+  await campana.click()
+  const lista = page.getByRole('dialog', { name: 'Notificaciones' })
+  await expect(lista.getByText(/Alta de predio · \$1,250\.00 · lo propuso Gema Gestora/)).toBeVisible()
+  await lista.getByRole('link', { name: new RegExp(`Cobro por autorizar · ${FOLIO}`) }).click()
+  await expect(page).toHaveURL(`/personal/bandeja/${FOLIO}`)
+  // Abrir el trámite lo marca leído y la campana se actualiza sola, sin recargar.
+  await expect.poll(() => marcado).toBeGreaterThan(0)
+  await expect(page.getByRole('button', { name: 'Notificaciones', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Notificaciones', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'Notificaciones' }).getByRole('link', { name: /Cobro por autorizar.*\(leído\)/ })).toBeVisible()
+})
+
+// #1093: al Gestor le llega lo que pasa en sus casos (no solo asignaciones) y al Director, lo que espera su firma.
+test('#1093 · la campana del Gestor avisa de la devolución del Director y no la confunde con una asignación', async ({ page }) => {
+  await preparar(page, gestor)
+  await page.route('**/api/v1/panel/resumen', (r) => r.fulfill({ json: {} }))
+  await page.route('**/api/v1/tramites?**', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+  await page.route('**/api/v1/casos/avisos', (r) => r.fulfill({ json: [
+    { folio: FOLIO, tipo: 'cedula', recibido: true, por: 'Dora Directora', motivo: 'Falta revisar la superficie', evento: 'devuelto', creado_en: '2026-12-15T15:00:00Z' },
+    { folio: 'CAT-2026-000777', tipo: 'cedula', recibido: true, evento: 'emitido', leido: true, creado_en: '2026-12-15T14:00:00Z' },
+  ] }))
+  await page.goto('/personal')
+  await expect(page.getByText('Nadie te ha asignado ni quitado casos en los últimos 3 días.')).toBeVisible()
+  const campana = page.getByRole('button', { name: /Notificaciones, hay novedades en tus casos/ })
+  await expect(campana).toContainText('1')
+  await campana.click()
+  const lista = page.getByRole('dialog', { name: 'Notificaciones' })
+  await expect(lista.getByText('Cédula catastral · Dora Directora lo regresó para corregirlo. Motivo: Falta revisar la superficie')).toBeVisible()
+  await expect(lista.getByRole('link', { name: /Trámite emitido · CAT-2026-000777.*\(leído\)/ })).toBeVisible()
+  await lista.getByRole('link', { name: new RegExp(`El Director devolvió el caso · ${FOLIO}`) }).click()
+  await expect(page).toHaveURL(`/personal/bandeja/${FOLIO}`)
+})
+
+test('#1093 · el Director ve en la campana los trámites que esperan su firma', async ({ page }) => {
+  await preparar(page, { ...director, permisos: [...director.permisos, 'cedula:firmar:todos'] })
+  await page.route('**/api/v1/panel/resumen', (r) => r.fulfill({ json: {} }))
+  await page.route('**/api/v1/casos/por-autorizar', (r) => r.fulfill({ json: [
+    { folio: FOLIO, tipo: 'cedula', gestor: 'Gema Gestora', llego_en: '2026-12-15T16:00:00Z', leido: false },
+  ] }))
+  await page.goto('/personal')
+  await page.getByRole('button', { name: /Notificaciones, hay trámites por firmar/ }).click()
+  const lista = page.getByRole('dialog', { name: 'Notificaciones' })
+  await expect(lista.getByRole('button', { name: 'Por firmar (1)' })).toBeVisible()
+  await expect(lista.getByText('Cédula catastral · lo lleva Gema Gestora.')).toBeVisible()
+  await lista.getByRole('link', { name: new RegExp(`Por firmar · ${FOLIO}`) }).click()
+  await expect(page).toHaveURL(`/personal/bandeja/${FOLIO}`)
 })

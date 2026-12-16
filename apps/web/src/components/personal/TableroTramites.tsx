@@ -179,7 +179,8 @@ function SolicitudesSoltar() {
 function AvisosDeCasos() {
   const avisos = useQuery(getAvisosCasosQueryOptions())
   // #916: los trámites nuevos que siguen libres no son asignaciones; salen en la campana.
-  const lista = (avisos.data?.data ?? []).filter((aviso) => !aviso.documentos_corregidos && !aviso.urgente && !(aviso.nuevo && !aviso.recibido))
+  // #1093: los sucesos del caso (pago, devolución, cobros, oposición, final) tampoco son asignaciones.
+  const lista = (avisos.data?.data ?? []).filter((aviso) => !aviso.evento && !aviso.documentos_corregidos && !aviso.urgente && !(aviso.nuevo && !aviso.recibido))
   return (
     <Panel titulo="Asignaciones recientes" className="min-w-0">
       {avisos.isError ? <p className="text-sd text-muted-foreground">No se pudieron consultar tus asignaciones.</p>

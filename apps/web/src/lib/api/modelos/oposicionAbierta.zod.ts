@@ -3,18 +3,17 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 1.5.0
+ * OpenAPI spec version: 1.6.0
  */
 import * as zod from 'zod';
 
 export const OposicionAbierta = zod.object({
   "clave": zod.string(),
-  "comprador": zod.string().nullable().describe('Quien dice haber comprado. Solo lo ve el dueño del predio; al vecino le llega vacío.'),
+  "comprador": zod.string().describe('Quien dice haber comprado.'),
   "folio": zod.string(),
   "opuesta": zod.boolean().describe('Ya te opusiste; espera la resolución del Director.'),
-  "plazo": zod.iso.date().describe('Último día para oponerte.'),
-  "vecino": zod.boolean().describe('Lo ves porque tu predio colinda con el del cambio, no porque seas su dueño.')
-}).describe('Cambio de propietario pedido sobre un predio tuyo o uno colindante.')
+  "plazo": zod.iso.date().describe('Último día para oponerte.')
+}).describe('Cambio de propietario pedido sobre un predio tuyo.')
 
 export type OposicionAbierta = zod.input<typeof OposicionAbierta>;
 export type OposicionAbiertaOutput = zod.output<typeof OposicionAbierta>;

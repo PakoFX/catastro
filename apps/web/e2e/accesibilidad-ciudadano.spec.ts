@@ -124,8 +124,11 @@ async function simularApi(page: Page) {
           resumen(POR_PAGAR, 'cedula', 'por_pagar', 0),
           resumen('CAT-2026-000101', 'no_adeudo', 'observaciones', -2),
           resumen(EMITIDO, 'no_adeudo', 'emitido', null),
+          // #1069: un renglón por cada estado, para revisar el contraste de todos los chips.
+          ...['en_revision', 'pagado', 'por_autorizar', 'rechazado', 'vencido', 'cancelado'].map((estado, i) =>
+            resumen(`CAT-2026-00020${i}`, 'cedula', estado, ['vencido', 'cancelado', 'rechazado'].includes(estado) ? null : 4)),
         ],
-        total: 4,
+        total: 10,
       },
     }),
   )
@@ -165,6 +168,9 @@ for (const tema of ['claro', 'oscuro'] as const) {
     await page.goto('/mis-tramites')
     await expect(page.getByRole('link', { name: EMITIDO })).toBeVisible({ timeout: 15_000 })
     await revisar(page)
+    // #1069: Emitido y Pagado ya no se ven iguales.
+    const fondo = (texto: string) => page.getByText(texto, { exact: true }).first().evaluate((n) => getComputedStyle(n).backgroundColor)
+    expect(await fondo('Emitido')).not.toBe(await fondo('Pagado'))
   })
 
   test(`Accesibilidad · Seguimiento de un trámite emitido, tema ${tema}`, async ({ page }) => {
@@ -172,7 +178,7 @@ for (const tema of ['claro', 'oscuro'] as const) {
     await simularApi(page)
     await page.goto(`/mis-tramites/${EMITIDO}`)
     await expect(page.getByText('por Director', { exact: true })).toBeVisible({ timeout: 15_000 })
-    await expect(page.getByRole('link', { name: /Recibo oficial REC-2026-0000606/ })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Descargar recibo oficial (PDF)' })).toHaveAttribute('download', 'REC-2026-0000606.pdf')
     await revisar(page)
   })
 

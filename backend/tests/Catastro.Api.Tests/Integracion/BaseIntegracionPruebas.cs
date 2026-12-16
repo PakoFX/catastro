@@ -29,6 +29,7 @@ public sealed class ApiDePrueba : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("WORKER", "0"); // el worker se corre a mano en las pruebas
         Environment.SetEnvironmentVariable("ARCHIVOS", "memoria"); // nada sube al bucket de R2
         Environment.SetEnvironmentVariable("PASARELA", "falsa"); // nunca se llama al sandbox de Openpay
+        Environment.SetEnvironmentVariable("SIN_SEGUNDO_FACTOR", "0"); // aunque el .env local lo apague, las pruebas exigen el TOTP
         Environment.SetEnvironmentVariable("OPENPAY_WEBHOOK_USER", "openpay");
         Environment.SetEnvironmentVariable("OPENPAY_WEBHOOK_PASSWORD", "secreto-de-prueba");
         // #235: las llaves de los Directores de prueba (Escenario.LlaveDe) van aquí, como en el servidor.

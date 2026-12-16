@@ -155,13 +155,38 @@ public sealed record OposicionRecibida(
 
 /// <param name="Plazo">Último día para oponerse.</param>
 /// <param name="Oposiciones">Las que llegaron, una por persona.</param>
-public sealed record OposicionOrden(DateOnly Plazo, bool PlazoVencido, OposicionRecibida[] Oposiciones)
+/// <param name="DiasHabilesRestantes">Días hábiles que faltan para el último día del plazo; 0 ese día o ya vencido.</param>
+public sealed record OposicionOrden(DateOnly Plazo, bool PlazoVencido, int DiasHabilesRestantes, OposicionRecibida[] Oposiciones)
 {
     public static OposicionOrden De(Oposicion o)
     {
         ArgumentNullException.ThrowIfNull(o);
-        return new(o.Plazo, o.PlazoVencido, [.. o.Presentadas.Select(x => new OposicionRecibida(
+        return new(o.Plazo, o.PlazoVencido, o.DiasHabilesRestantes, [.. o.Presentadas.Select(x => new OposicionRecibida(
             x.Id, x.Por, x.Motivo, x.En, x.AFavor is { } a ? EnumBd.Texto(a) : null, x.MotivoResolucion, x.Espera?.Tipo, x.Espera?.Motivo, x.Espera?.Hasta))]);
+    }
+}
+
+/// <param name="Identificador">CURP o, si no tiene, RFC.</param>
+/// <param name="Porcentaje">Parte del predio que tiene hoy, en decimal; solo en los dueños.</param>
+public sealed record PersonaOrden(string Nombre, string? Identificador, string? Porcentaje)
+{
+    public static PersonaOrden De(PersonaCambio p)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        return new(p.Nombre, p.Identificador, p.Porcentaje is { } x ? TextoOrden.Decimal(x) : null);
+    }
+}
+
+/// <summary>#1063: lo que el Director necesita para decidir un cambio de propietario.</summary>
+/// <param name="Porcentaje">Parte del predio que recibe el titular, en decimal (<c>70.00</c>).</param>
+/// <param name="Transmite">Null si no se indicó o no es un dueño vigente.</param>
+public sealed record CambioOrden(string? Motivo, string Porcentaje, PersonaOrden Recibe, PersonaOrden? Transmite, PersonaOrden[] Duenos)
+{
+    public static CambioOrden De(CambioOt c)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        return new(c.Motivo is { } m ? EnumBd.Texto(m) : null, TextoOrden.Decimal(c.Porcentaje), PersonaOrden.De(c.Recibe),
+            c.Transmite is { } t ? PersonaOrden.De(t) : null, [.. c.Duenos.Select(PersonaOrden.De)]);
     }
 }
 
@@ -204,6 +229,12 @@ public sealed record DetalleOrden(
     /// <summary>Con la orden en trazo, lo que falta en el trámite (visita, captura) para poder enviarla; <c>null</c> si nada.</summary>
     public string? FaltaParaEnviar { get; init; }
 
+    /// <summary>Alta sin visita programada: por qué todavía no se puede trazar (#1054); <c>null</c> si ya se puede.</summary>
+    public string? FaltaParaTrazar { get; init; }
+
+    /// <summary>Cambio de propietario: motivo, quién transmite, quién recibe y los dueños vigentes (#1063).</summary>
+    public CambioOrden? Cambio { get; init; }
+
     /// <summary>Huella del borrador guardado; el editor la devuelve al guardar (<see cref="Trazo.Version"/>).</summary>
     public string VersionBorrador { get; init; } = "";
 
@@ -228,13 +259,12 @@ public sealed record DetalleOrden(
             d.Cercana,
             d.PropuestaManzana,
             d.CalleDeclarada)
-        { VersionBorrador = d.VersionBorrador() };
+        { VersionBorrador = d.VersionBorrador(), Cambio = d.Cambio is { } c ? CambioOrden.De(c) : null };
     }
 }
 
-/// <summary>Cambio de propietario pedido sobre un predio tuyo o uno colindante.</summary>
-/// <param name="Comprador">Quien dice haber comprado. Solo lo ve el dueño del predio; al vecino le llega vacío.</param>
+/// <summary>Cambio de propietario pedido sobre un predio tuyo.</summary>
+/// <param name="Comprador">Quien dice haber comprado.</param>
 /// <param name="Plazo">Último día para oponerte.</param>
 /// <param name="Opuesta">Ya te opusiste; espera la resolución del Director.</param>
-/// <param name="Vecino">Lo ves porque tu predio colinda con el del cambio, no porque seas su dueño.</param>
-public sealed record OposicionAbierta(string Folio, string Clave, string? Comprador, DateOnly Plazo, bool Opuesta, bool Vecino);
+public sealed record OposicionAbierta(string Folio, string Clave, string Comprador, DateOnly Plazo, bool Opuesta);

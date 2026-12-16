@@ -15,7 +15,7 @@
 | | |
 | --- | --- |
 | **En producción** | https://pakofx.online |
-| **Versión** | `1.5.0` ([notas](docs/versiones/v1.5.0.md) · [todas las versiones](https://github.com/PakoFX/catastro/releases)) |
+| **Versión** | `1.6.0` ([notas](docs/versiones/v1.6.0.md) · [todas las versiones](https://github.com/PakoFX/catastro/releases)) |
 | **Fuente de verdad** | [`docs/requerimientos/ERS.md`](docs/requerimientos/ERS.md) |
 | **Plan por fases** | [`PLAN.md`](PLAN.md) |
 
@@ -205,6 +205,8 @@ Sin llaves de Openpay la API selecciona la pasarela ficticia. Para usarla en una
 4. Espera a que el worker emita el recibo y abre el PDF desde la confirmación. Usa otra cédula **Por pagar** para probar el otro método.
 
 Para desactivar el modo, reinicia con `PASARELA_COMPLETAR=0`. SPEI y tienda vuelven a generar referencias pendientes. Las referencias ficticias creadas antes de activar el modo se pueden cerrar con `make pagar FOLIO=CAT-…` en local o test. Tarjeta requiere las llaves públicas para tokenizar con Openpay.js y se prueba con el flujo de Openpay Sandbox.
+
+Para probar un cambio de propietario completo sin esperar los 15 días hábiles de oposición, `make vencer-plazo FOLIO=CAT-…` termina el plazo (solo local o test).
 
 ### Comandos
 

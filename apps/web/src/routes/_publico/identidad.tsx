@@ -4,7 +4,6 @@ import { createFileRoute } from '@tanstack/react-router'
 import { toast } from 'sonner'
 
 import { DatosCuenta } from '@/components/acceso/DatosCuenta'
-import { SolicitarBaja } from '@/components/acceso/SolicitarBaja'
 import { Chip } from '@/components/datos/Chip'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { Panel } from '@/components/datos/Panel'
@@ -56,7 +55,8 @@ function MiIdentidad() {
   }
 
   const estado = ESTADOS_IDENTIDAD[i?.estado ?? ''] ?? ESTADOS_IDENTIDAD.sin_enviar!
-  const abierta = !!i && !i.probada && i.estado !== 'rechazada'
+  // #1091: se sube mientras falta algo o cuando el Gestor pide corrección; ya enviados, esperan su revisión.
+  const abierta = !!i && !i.probada && (i.estado === 'sin_enviar' || i.estado === 'observada')
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6">
       {/* RF-CTA-16: sin validar, Mis predios manda de vuelta aquí; el regreso va al inicio. */}
@@ -108,14 +108,14 @@ function MiIdentidad() {
             </ul>
             <p className="text-sd text-muted-foreground">
               {i.estado === 'por_revisar'
-                ? 'PDF, JPG o PNG de hasta 15 MB. Si cambias un archivo, reemplaza al anterior y conservas tu lugar en la fila.'
-                : 'Sube un archivo por cada documento marcado como «Falta». Usa PDF, JPG o PNG de hasta 15 MB. Al completar la lista, los documentos pasan a revisión.'}
+                ? 'Tus documentos están en revisión. Si el Gestor te pide corregir alguno, aquí podrás subirlo de nuevo.'
+                : i.estado === 'observada'
+                  ? 'Sube de nuevo el documento que te pidieron corregir. Usa PDF, JPG o PNG de hasta 15 MB. Al subirlo, vuelve a revisión.'
+                  : 'Sube un archivo por cada documento marcado como «Falta». Usa PDF, JPG o PNG de hasta 15 MB. Al completar la lista, los documentos pasan a revisión.'}
             </p>
           </Panel>
         </>
       )}
-      {/* #914: al final, para no estorbar a lo que se hace a diario aquí. */}
-      <SolicitarBaja />
     </div>
   )
 }

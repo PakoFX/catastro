@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { getMisOposicionesQueryKey, getMisOposicionesQueryOptions, useOponerse } from '@/lib/api/endpoints/ordenes/ordenes'
 import { formatoClave, formatoDia } from '@/lib/formato'
 
-/** RF-MOV-02 (EVE-9): alguien pidió poner a su nombre un predio tuyo o uno colindante. Tienes un plazo para oponerte. */
+/** RF-MOV-02 (EVE-9): alguien pidió poner a su nombre un predio tuyo. Tienes un plazo para oponerte. */
 export function AvisoOposiciones() {
   const queryClient = useQueryClient()
   const lista = useQuery(getMisOposicionesQueryOptions()).data?.data
@@ -19,27 +19,14 @@ export function AvisoOposiciones() {
       {lista.map((o) => (
         <Alert key={o.folio} variant={o.opuesta ? 'default' : 'destructive'}>
           <TriangleAlert aria-hidden />
-          <AlertTitle>
-            {o.vecino ? 'Cambio de propietario junto a tu predio' : 'Cambio de propietario de tu predio'}
-          </AlertTitle>
+          <AlertTitle>Cambio de propietario de tu predio</AlertTitle>
           <AlertDescription className="flex flex-col gap-2">
-            {/* EVE-9: al vecino solo le toca saber qué predio y hasta cuándo; quién compra lo ve el dueño. */}
             <p>
-              {o.vecino ? (
-                <>
-                  Pidieron poner a otro nombre el predio <span className="font-mono">{formatoClave(o.clave)}</span>, junto al tuyo.{' '}
-                </>
-              ) : (
-                <>
-                  {o.comprador} pidió poner a su nombre el predio <span className="font-mono">{formatoClave(o.clave)}</span> (trámite{' '}
-                  <span className="font-mono">{o.folio}</span>).{' '}
-                </>
-              )}
+              {o.comprador} pidió poner a su nombre el predio <span className="font-mono">{formatoClave(o.clave)}</span> (trámite{' '}
+              <span className="font-mono">{o.folio}</span>).{' '}
               {o.opuesta
                 ? 'Ya registraste tu oposición; el Director resolverá.'
-                : o.vecino
-                  ? `Si el cambio te afecta, oponte a más tardar el ${formatoDia(o.plazo)}.`
-                  : `Si no lo vendiste o el cambio te afecta, oponte a más tardar el ${formatoDia(o.plazo)}.`}
+                : `Si no lo vendiste o el cambio te afecta, oponte a más tardar el ${formatoDia(o.plazo)}.`}
             </p>
             {!o.opuesta && (
               <DialogoMotivo

@@ -17,14 +17,16 @@ export function Portada() {
     <>
       <section
         className={cn(
-          'relative isolate flex items-center overflow-hidden bg-brand-wine text-white dark:bg-background',
+          'relative isolate z-10 flex items-center bg-brand-wine text-white dark:bg-background',
           !sesion && 'min-h-[calc(100svh-16rem)] lg:min-h-[calc(100svh-11.25rem)]',
         )}
         aria-labelledby="portada-titulo"
       >
         <img src={foto} alt="" aria-hidden className="absolute inset-0 -z-20 size-full object-cover object-[center_55%]" fetchPriority="high" />
         <div className="absolute inset-0 -z-10 bg-linear-to-r from-brand-wine/85 via-brand-wine/35 to-transparent dark:from-background/90 dark:via-background/50 dark:to-transparent" />
-        <Contenedor className={cn('flex flex-col gap-4', sesion ? 'py-14 sm:py-20' : 'py-8 sm:py-12')}>
+        {/* El texto va al centro de la foto y el buscador abajito, dentro de ella. */}
+        <Contenedor className={cn('flex flex-col gap-8 self-stretch', sesion ? 'pt-14 pb-8 sm:pt-20' : 'py-8 sm:py-12')}>
+          <div className="my-auto flex flex-col gap-4">
           <span className="w-fit border-b-2 border-progress pb-3 text-sd font-bold uppercase tracking-[0.2em] text-white">Catastro municipal · Coatzacoalcos</span>
           <h1 id="portada-titulo" className="max-w-4xl font-serif text-[clamp(2.25rem,5vw,4.75rem)] leading-[1.05] font-normal tracking-tight wrap-anywhere">
             {sesion ? <>BIENVENIDO{nombre && <>, {nombre}</>}</> : 'El Catastro de Coatzacoalcos a tu alcance'}
@@ -44,14 +46,11 @@ export function Portada() {
               <Link to="/mis-predios" search={{}} className="inline-flex h-12 items-center gap-2 rounded-lg border border-white/80 px-6 text-cta font-semibold text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Ir a mis predios</Link>
             )}
           </div>
+          </div>
+          <Busqueda portada nombre={nombre} />
         </Contenedor>
         <span className="absolute bottom-0 left-0 h-1 w-full bg-progress" aria-hidden />
       </section>
-      <div className="bg-muted">
-        <Contenedor className="py-2">
-          <Busqueda portada nombre={nombre} />
-        </Contenedor>
-      </div>
     </>
   )
 }

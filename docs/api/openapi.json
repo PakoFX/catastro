@@ -6,7 +6,7 @@
     "license": {
       "name": "Uso académico"
     },
-    "version": "1.5.0"
+    "version": "1.6.0"
   },
   "paths": {
     "/api/v1/consultas": {
@@ -4553,7 +4553,7 @@
         "tags": [
           "ordenes"
         ],
-        "summary": "RF-MOV-02: cambios de propietario pedidos sobre tus predios o sobre uno colindante, con su plazo\npara oponerte. Permiso `predio:ver:propios`.",
+        "summary": "RF-MOV-02: cambios de propietario pedidos sobre tus predios, con su plazo\npara oponerte. Permiso `predio:ver:propios`.",
         "operationId": "mis_oposiciones",
         "responses": {
           "200": {
@@ -8337,7 +8337,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "Ventanilla aprueba o rechaza (con motivo) un documento en revisión manual. Al revisar\nel último, el trámite pasa a «por pagar» o a «observaciones». Permiso `documento:revisar:todos`.",
+        "summary": "Ventanilla aprueba o rechaza (con motivo) un documento en revisión manual. Al revisar\nel último con todo aprobado, el trámite pasa solo a «por pagar»; con algo rechazado sigue en revisión hasta que el Gestor\nenvía las observaciones (`enviar_observaciones`, #1049). Permiso `documento:revisar:todos`.",
         "operationId": "revisar_documento",
         "parameters": [
           {
@@ -8827,6 +8827,133 @@
         }
       }
     },
+    "/api/v1/tramites/{folio}/avisos/leido": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "#1051: quien abre el trámite da por leídos sus avisos hasta ahora (campana del personal); dejan de contar. Permiso `tramite:ver:todos`.",
+        "operationId": "marcar_aviso_leido",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Marcado"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/enviar-observaciones": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "Ventanilla termina la revisión y manda al solicitante todas las observaciones juntas (#1049): lo rechazado con su motivo y lo obligatorio que falta. El trámite pasa de «en revisión» a «observaciones».\nRechazar un documento ya no lo pasa solo: el Gestor puede seguir aprobando o rechazando los demás. Con todo aprobado el trámite avanza solo al revisar el último.\nPermiso `documento:revisar:todos`; el Gestor que no lleva el caso lo puede hacer (ADR-0008).",
+        "operationId": "enviar_observaciones",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso, o el trámite es tuyo (separación de funciones)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya no está en revisión, aún hay documentos por revisar o no hay nada que corregir",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tramites/{folio}/enviar-revision": {
       "post": {
         "tags": [
@@ -8976,7 +9103,7 @@
         "tags": [
           "ordenes"
         ],
-        "summary": "RF-MOV-02: el dueño vigente del predio o de uno colindante se opone dentro del plazo. El predio\npasa a controversia y el Director la resuelve. Permiso `predio:ver:propios`.",
+        "summary": "RF-MOV-02: el dueño vigente del predio se opone dentro del plazo. El predio\npasa a controversia y el Director la resuelve. Permiso `predio:ver:propios`.",
         "operationId": "oponerse",
         "parameters": [
           {
@@ -9282,6 +9409,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "La pasarela no está disponible o aún no se puede confirmar el resultado.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
           }
         }
       }
@@ -9383,9 +9520,91 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "La pasarela no está disponible o aún no se puede confirmar el resultado.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
           }
         },
         "description": "Requiere el permiso `pago:referencia:todos`, rol Gestor y un caso propio o disponible. El correo del solicitante se usa para el cargo de Openpay."
+      }
+    },
+    "/api/v1/tramites/{folio}/pagos/verificar-intento": {
+      "post": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "Consulta en Openpay el resultado de un intento de pago del solicitante.",
+        "operationId": "verificar_intento_pago",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagoTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "La pasarela no está disponible o aún no se puede confirmar el resultado.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/tramites/{folio}/pagos/{openpay_id}/verificar": {
@@ -9393,7 +9612,7 @@
         "tags": [
           "pagos"
         ],
-        "summary": "«Ya pagué»: re-consulta el cargo a Openpay y aplica lo que diga (igual que el webhook).\nRegresa el estado del pago ya actualizado.",
+        "summary": "«Ya pagué»: con tarjeta re-consulta el cargo a Openpay; un SPEI o pago en tienda abierto lo da por pagado (sandbox).\nRegresa el estado del pago ya actualizado.",
         "operationId": "verificar_pago",
         "parameters": [
           {
@@ -9412,6 +9631,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "retorno_3ds",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Restringe la consulta a un cargo de tarjeta del solicitante."
           }
         ],
         "responses": {
@@ -9437,6 +9664,16 @@
           },
           "404": {
             "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "La pasarela no está disponible o aún no se puede confirmar el resultado.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11735,7 +11972,7 @@
         "tags": [
           "cuentas"
         ],
-        "summary": "Cuentas por validar; `buscar` encuentra por correo, CURP o RFC exactos. Permiso `identidad:validar:todos`.",
+        "summary": "Cuentas por validar; `buscar` encuentra por correo, CURP o RFC exactos. #1089: `estado` y `tipo` filtran la lista. Permiso `identidad:validar:todos`.",
         "operationId": "identidades",
         "parameters": [
           {
@@ -11743,6 +11980,34 @@
             "in": "query",
             "schema": {
               "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "description": "#1089: `por_revisar`, `observada`, `rechazada` o `todas` (las que aún no se validan). Por omisión `por_revisar`, y `todas` si hay `buscar`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "por_revisar",
+                "observada",
+                "rechazada",
+                "todas"
+              ]
+            },
+            "required": false
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "description": "#1089: `fisica` o `moral`; sin él, las dos.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "fisica",
+                "moral"
+              ]
             },
             "required": false
           }
@@ -11773,6 +12038,16 @@
           },
           "403": {
             "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Filtro no válido",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -12378,6 +12653,94 @@
           },
           "422": {
             "description": "Falta el motivo o el Gestor no es válido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/casos/cobros-por-autorizar": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "#1037: propuestas de cobro que esperan al Director, de la más antigua a la más nueva, con quién las propuso y si ya abrió el trámite (`leido`). Permiso `cobro:autorizar:todos`.",
+        "operationId": "cobros_por_autorizar",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CobroPorAutorizar"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso: solo el Director o el Administrador",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/casos/por-autorizar": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "#1093: trámites que esperan la firma del Director, del que más espera al más nuevo, con quién lo lleva y si ya lo abrió (`leido`). Permiso `cedula:firmar:todos`.",
+        "operationId": "casos_por_autorizar",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CasoPorAutorizar"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso: solo el Director o el Administrador",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -15633,6 +15996,10 @@
               "string",
               "null"
             ]
+          },
+          "motivo_rechazo": {
+            "type": "string",
+            "description": "Mensaje público para un intento fallido con tarjeta."
           }
         }
       },
@@ -15678,6 +16045,10 @@
               "null"
             ],
             "description": "Código de barras de tienda."
+          },
+          "motivo_rechazo": {
+            "type": "string",
+            "description": "Mensaje público para un intento fallido con tarjeta."
           }
         }
       },
@@ -15968,6 +16339,37 @@
           },
           "desglose_predial": {
             "$ref": "#/components/schemas/DesglosePredialPago"
+          },
+          "precio_por_lote": {
+            "type": "string",
+            "description": "Precio unitario en MXN según la tarifa histórica del renglón de subdivisión, cuando cubre más de un lote."
+          }
+        }
+      },
+      "ConfirmacionPago": {
+        "type": "object",
+        "description": "Cobro que respalda la orden pagada que se muestra.",
+        "required": ["metodo", "monto", "completado_en", "recibo"],
+        "properties": {
+          "metodo": {
+            "type": "string",
+            "enum": ["card", "bank_account", "store"]
+          },
+          "monto": {
+            "type": "string",
+            "description": "Importe confirmado en MXN."
+          },
+          "completado_en": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Fecha de confirmación del cargo, si consta en el registro."
+          },
+          "recibo": {
+            "oneOf": [
+              { "type": "null" },
+              { "$ref": "#/components/schemas/ReciboTramite" }
+            ],
+            "description": "Recibo de este cobro cuando ya se emitió."
           }
         }
       },
@@ -16448,6 +16850,24 @@
                   "null"
                 ],
                 "description": "Con la orden en trazo y a quien traza: lo que falta en el trámite (visita, captura) para poder enviarla."
+              },
+              "falta_para_trazar": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Alta sin visita programada y a quien traza: por qué todavía no se puede trazar (#1054). `null` si ya se puede."
+              },
+              "cambio": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CambioOrden",
+                    "description": "Cambio de propietario: motivo, quién transmite, quién recibe y los dueños vigentes (#1063)."
+                  }
+                ]
               },
               "calle_declarada": {
                 "oneOf": [
@@ -18070,7 +18490,21 @@
               "string",
               "null"
             ],
-            "description": "Folio de la fusión, subdivisión o baja en curso; mientras siga abierta no se pide otra."
+            "description": "Folio de la fusión, subdivisión, baja o cambio de propietario en curso: mientras siga abierto no se pide cédula ni constancia, y si es fusión, subdivisión o baja tampoco otro movimiento."
+          },
+          "movimiento_tipo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "fusion",
+              "subdivision",
+              "baja",
+              "cambio_propietario",
+              null
+            ],
+            "description": "Tipo del movimiento en curso de `movimiento_folio`; `null` si no hay."
           },
           "numero_postal": {
             "type": [
@@ -18116,25 +18550,21 @@
       },
       "OposicionAbierta": {
         "type": "object",
-        "description": "Cambio de propietario pedido sobre un predio tuyo o uno colindante.",
+        "description": "Cambio de propietario pedido sobre un predio tuyo.",
         "required": [
           "folio",
           "clave",
           "comprador",
           "plazo",
-          "opuesta",
-          "vecino"
+          "opuesta"
         ],
         "properties": {
           "clave": {
             "type": "string"
           },
           "comprador": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Quien dice haber comprado. Solo lo ve el dueño del predio; al vecino le llega vacío."
+            "type": "string",
+            "description": "Quien dice haber comprado."
           },
           "folio": {
             "type": "string",
@@ -18148,10 +18578,73 @@
             "type": "string",
             "format": "date",
             "description": "Último día para oponerte."
+          }
+        }
+      },
+      "PersonaOrden": {
+        "type": "object",
+        "required": [
+          "nombre"
+        ],
+        "properties": {
+          "nombre": {
+            "type": "string"
           },
-          "vecino": {
-            "type": "boolean",
-            "description": "Lo ves porque tu predio colinda con el del cambio, no porque seas su dueño."
+          "identificador": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "CURP o, si no tiene, RFC."
+          },
+          "porcentaje": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Parte del predio que tiene hoy, en decimal; solo en los dueños."
+          }
+        }
+      },
+      "CambioOrden": {
+        "type": "object",
+        "required": [
+          "porcentaje",
+          "recibe",
+          "duenos"
+        ],
+        "properties": {
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`compra` (incluye donación), `herencia` o `sentencia`."
+          },
+          "porcentaje": {
+            "type": "string",
+            "description": "Parte del predio que recibe el titular, en decimal (`70.00`)."
+          },
+          "recibe": {
+            "$ref": "#/components/schemas/PersonaOrden"
+          },
+          "transmite": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonaOrden",
+                "description": "`null` si no se indicó o no es un dueño vigente."
+              }
+            ]
+          },
+          "duenos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonaOrden"
+            },
+            "description": "Dueños vigentes del predio, del de mayor parte al de menor."
           }
         }
       },
@@ -18159,6 +18652,7 @@
         "required": [
           "plazo",
           "plazo_vencido",
+          "dias_habiles_restantes",
           "oposiciones"
         ],
         "type": "object",
@@ -18170,6 +18664,11 @@
           },
           "plazo_vencido": {
             "type": "boolean"
+          },
+          "dias_habiles_restantes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Días hábiles que faltan para el último día del plazo; 0 ese día o ya vencido."
           },
           "oposiciones": {
             "type": "array",
@@ -18390,6 +18889,25 @@
           "devolucion": { "type": ["string", "null"], "enum": ["en_proceso", "hecha", "sin_confirmacion", null] }
         }
       },
+      "IntentoEnRevision": {
+        "type": "object",
+        "required": [
+          "folio",
+          "order_id",
+          "metodo"
+        ],
+        "properties": {
+          "folio": {
+            "type": "string"
+          },
+          "order_id": {
+            "type": "string"
+          },
+          "metodo": {
+            "type": "string"
+          }
+        }
+      },
       "PagoTramite": {
         "type": "object",
         "description": "Cuánto cuesta el trámite y cómo van sus intentos de pago.",
@@ -18466,6 +18984,21 @@
               "null"
             ],
             "description": "Por qué se cobra la diferencia de un alta: el terreno medido es más grande que la escritura (#490)."
+          },
+          "verificacion_pendiente": {
+            "type": "boolean",
+            "description": "Hay un intento de cargo cuyo resultado se debe verificar antes de volver a pagar."
+          },
+          "confirmacion": {
+            "oneOf": [
+              { "type": "null" },
+              { "$ref": "#/components/schemas/ConfirmacionPago" }
+            ],
+            "description": "Confirmación correspondiente a la orden devuelta, cuando está pagada y se identifica su cobro."
+          },
+          "url_3ds": {
+            "type": "string",
+            "description": "En una verificación, enlace del cargo de tarjeta pendiente cuando Openpay lo devuelve."
           }
         }
       },
@@ -19134,6 +19667,12 @@
               "type": "string"
             },
             "description": "Folios de recibos con una cancelación pedida, en espera del Director."
+          },
+          "intentos_en_revision": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntentoEnRevision"
+            }
           }
         }
       },
@@ -22195,6 +22734,79 @@
           }
         }
       },
+      "CobroPorAutorizar": {
+        "type": "object",
+        "description": "#1037: una propuesta de cobro que espera la decisión del Director.",
+        "required": [
+          "folio",
+          "tipo",
+          "monto",
+          "propuesto_en",
+          "leido"
+        ],
+        "properties": {
+          "folio": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string"
+          },
+          "gestor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quién la propuso."
+          },
+          "monto": {
+            "type": "string",
+            "description": "Total propuesto, en pesos con dos decimales.",
+            "example": "1250.00"
+          },
+          "propuesto_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "leido": {
+            "type": "boolean",
+            "description": "El Director abrió el trámite después de la propuesta."
+          }
+        }
+      },
+      "CasoPorAutorizar": {
+        "type": "object",
+        "description": "#1093: un trámite que espera la firma del Director.",
+        "required": [
+          "folio",
+          "tipo",
+          "llego_en",
+          "leido"
+        ],
+        "properties": {
+          "folio": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string"
+          },
+          "gestor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quién lo lleva."
+          },
+          "llego_en": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Cuándo pasó a «por autorizar»."
+          },
+          "leido": {
+            "type": "boolean",
+            "description": "El Director abrió el trámite después de que llegó."
+          }
+        }
+      },
       "AvisoCaso": {
         "required": [
           "folio",
@@ -22253,7 +22865,9 @@
           "urgente": {
             "type": "boolean",
             "description": "#927: un caso suyo con plazo legal, vencido o con 3 días hábiles o menos; `creado_en` es su fecha límite."
-          }
+          },
+          "leido": {"type": "boolean", "description": "#1051: la persona abrió el trámite después del aviso; no cuenta en la campana. El urgente se vuelve a avisar cada día."},
+          "evento": {"type": ["string", "null"], "description": "#1093: qué pasó en el caso, si no es una asignación: `pagado`, `devuelto` (el Director lo regresó, con `motivo`), `cobros_autorizados`, `cobros_devueltos` (con `motivo`), `oposicion`, o el final: `emitido`, `rechazado` o `cancelado` (llegan leídos)."}
         }
       },
       "GestorCaso": {
