@@ -170,7 +170,7 @@ test('RF-MOV-01 · el alta envía la colonia, el punto, la calle del mapa y la d
 
   await page.goto('/mis-predios')
   await page.getByText('Agregar predios', { exact: true }).click()
-  await page.getByRole('link', { name: 'Agregar solicitud de predio', exact: true }).click()
+  await page.getByRole('link', { name: 'Alta de predio', exact: true }).click()
   const dialogo = page.getByRole('region', { name: 'Dar de alta un predio' })
   const superficie = dialogo.getByLabel('Superficie según la escritura (m²) (opcional)', { exact: true })
   await expect(superficie.locator('..').getByText('m²', { exact: true })).toBeVisible()
@@ -328,7 +328,7 @@ test('#987 · al mover el punto se respeta la calle elegida a mano y se avisa si
 
   await page.goto('/mis-predios')
   await page.getByText('Agregar predios', { exact: true }).click()
-  await page.getByRole('link', { name: 'Agregar solicitud de predio', exact: true }).click()
+  await page.getByRole('link', { name: 'Alta de predio', exact: true }).click()
   const dialogo = page.getByRole('region', { name: 'Dar de alta un predio' })
   const canvas = dialogo.getByRole('region', { name: 'Mapa para marcar tu terreno' }).locator('canvas')
   const calle = dialogo.getByRole('combobox', { name: 'Tu calle' })
@@ -394,7 +394,7 @@ test('RF-MOV-01 · el alta pide el número con reglas claras y avisa si el punto
 
   await page.goto('/mis-predios')
   await page.getByText('Agregar predios', { exact: true }).click()
-  await page.getByRole('link', { name: 'Agregar solicitud de predio', exact: true }).click()
+  await page.getByRole('link', { name: 'Alta de predio', exact: true }).click()
   const dialogo = page.getByRole('region', { name: 'Dar de alta un predio' })
   // La coma decimal se acepta y viaja con punto.
   await dialogo.getByLabel(/Superficie según la escritura/).fill('120,5')
@@ -445,7 +445,7 @@ test('RF-MOV-01 · el alta pide el número con reglas claras y avisa si el punto
   conColonia = false
   await page.goto('/mis-predios')
   await page.getByText('Agregar predios', { exact: true }).click()
-  await page.getByRole('link', { name: 'Agregar solicitud de predio', exact: true }).click()
+  await page.getByRole('link', { name: 'Alta de predio', exact: true }).click()
   await page.getByRole('region', { name: 'Dar de alta un predio' }).getByRole('region', { name: 'Mapa para marcar tu terreno' }).locator('canvas').click({ position: { x: 100, y: 100 } })
   await expect(page.getByText(/no cae en ninguna colonia del mapa\. Puedes continuar/)).toBeVisible()
 })
@@ -508,7 +508,7 @@ test('#523 · el mapa del alta abre con los créditos plegados y se ven con la �
   await simularApi(page)
   await page.goto('/mis-predios')
   await page.getByText('Agregar predios', { exact: true }).click()
-  await page.getByRole('link', { name: 'Agregar solicitud de predio', exact: true }).click()
+  await page.getByRole('link', { name: 'Alta de predio', exact: true }).click()
   const selector = page.getByRole('region', { name: 'Dar de alta un predio' }).getByRole('region', { name: 'Mapa para marcar tu terreno' })
   const creditos = selector.locator('.maplibregl-ctrl-attrib')
   await expect(creditos).toHaveClass(/maplibregl-compact/)

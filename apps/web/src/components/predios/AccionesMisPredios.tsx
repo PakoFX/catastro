@@ -47,7 +47,7 @@ export function AccionesMisPredios({
         {puedeAlta && (
           <>
             <p className="mt-1 text-sd text-muted-foreground">Si aún no está en el padrón, prepara el domicilio, la ubicación y la superficie de la escritura para solicitar el alta.</p>
-            <Button variant="outline" asChild><Link to="/mis-predios/alta">Agregar solicitud de predio</Link></Button>
+            <Button variant="outline" asChild><Link to="/mis-predios/alta">Alta de predio</Link></Button>
             <p className="mt-1 text-sd text-muted-foreground">Si está registrado a nombre de otra persona y lo adquiriste por compra, donación, herencia o sentencia, ten a la mano la clave catastral de 22 dígitos.</p>
             <Button variant="outline" asChild><Link to="/mis-predios/cambio-propietario">Cambio de propietario</Link></Button>
             {rol === 'MOR' && <>
