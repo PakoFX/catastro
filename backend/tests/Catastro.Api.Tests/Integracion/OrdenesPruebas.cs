@@ -858,7 +858,8 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var todo = await Rect(cx - 10, cy - 5, cx + 10, cy + 5);
         Assert.Equal("La subdivisión necesita al menos dos lotes", await Validar(todo));
         Assert.Equal("Los lotes se enciman entre sí", await Validar(izq, todo));
-        Assert.StartsWith("La suma de los lotes", await Validar(izq, media), StringComparison.Ordinal);
+        // #1067: la API mide el hueco que los lotes dejan en la madre (la mitad derecha sin la mitad de «media»).
+        Assert.StartsWith("Los lotes dejan sin cubrir ", await Validar(izq, media), StringComparison.Ordinal);
         var fuera = await Rect(cx, cy - 5, cx + 12, cy + 5);
         Assert.Equal("Los lotes salen del predio madre", await Validar(izq, fuera));
         // RF-EDI-03: la misma superficie corrida 30 cm ya sale de la madre (antes pasaba hasta 0.5 m).

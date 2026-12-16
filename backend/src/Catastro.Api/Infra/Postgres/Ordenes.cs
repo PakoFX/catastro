@@ -526,9 +526,9 @@ public sealed partial class PgTx : IRepoOrdenes
             new { geojson, lote },
             ct));
 
-    private sealed record FilaOrdenLotes(bool Encimados, bool? Dentro);
+    private sealed record FilaOrdenLotes(bool Encimados, bool? Dentro, decimal? Hueco);
 
-    public async Task<(bool Encimados, bool? Dentro)> RevisarLotes(PredioId? origen, IReadOnlyList<string> lotes, CancellationToken ct = default)
+    public async Task<(bool Encimados, bool? Dentro, decimal? HuecoM2)> RevisarLotes(PredioId? origen, IReadOnlyList<string> lotes, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(lotes);
         var r = await Conexion.QuerySingleAsync<FilaOrdenLotes>(Cmd(
@@ -538,11 +538,14 @@ public sealed partial class PgTx : IRepoOrdenes
             SELECT EXISTS (SELECT 1 FROM l a JOIN l b ON a.i < b.i AND a.g && b.g
                             WHERE ST_Relate(a.g, b.g, '2********')) AS encimados,
                    (SELECT ST_CoveredBy(ST_Union(l.g), ST_Buffer(p.geom::geography, 0.01)::geometry)
-                      FROM l, cartografia.predio p WHERE p.predio_id = @origen GROUP BY p.geom) AS dentro
+                      FROM l, cartografia.predio p WHERE p.predio_id = @origen GROUP BY p.geom) AS dentro,
+                   -- #1067: lo que la unión de los lotes deja sin cubrir de la madre, en m² (UTM 15N).
+                   (SELECT round(coalesce(ST_Area(ST_Difference(ST_Transform(p.geom, 32615), ST_Transform(ST_Union(l.g), 32615))), 0)::numeric, 2)
+                      FROM l, cartografia.predio p WHERE p.predio_id = @origen GROUP BY p.geom) AS hueco
             """,
             new { lotes = lotes.ToArray(), origen = origen?.Valor },
             ct));
-        return (r.Encimados, origen is null ? null : r.Dentro);
+        return origen is null ? (r.Encimados, null, null) : (r.Encimados, r.Dentro, r.Hueco);
     }
 
     public async Task<EstadoVisita> UltimaVisita(TramiteId tramite, CancellationToken ct = default)
