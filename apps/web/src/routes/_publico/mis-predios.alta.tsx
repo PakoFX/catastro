@@ -16,7 +16,7 @@ export const Route = createFileRoute('/_publico/mis-predios/alta')({
 function PaginaAlta() {
   const navegar = Route.useNavigate()
   return (
-    <PaginaAccionPredio amplia titulo="Dar de alta un predio"
+    <PaginaAccionPredio titulo="Dar de alta un predio"
       descripcion="Para predios que aún no están en el padrón. Un Gestor revisará tus documentos y trazará el predio.">
       <FormularioAlta
         onCancelar={() => navegar({ to: '/mis-predios' })}
