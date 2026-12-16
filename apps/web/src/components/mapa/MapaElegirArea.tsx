@@ -1,6 +1,6 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 
-import maplibregl, { type StyleSpecification } from 'maplibre-gl'
+import maplibregl, { type StyleSpecification, type VectorSourceSpecification } from 'maplibre-gl'
 import { useEffect, useRef } from 'react'
 
 import { plegarCreditos } from '@/components/mapa/creditos'
@@ -51,10 +51,18 @@ export function MapaElegirArea({
   const delMapa = useRef(false)
 
   useEffect(() => {
+    // Solo se ven los contornos y los nombres de lo que se elige, en todos los zooms: así las AGEB no se confunden con
+    // las colonias. El nombre conserva su id para que `pintarCartografia` le dé color.
+    const nombre = ESTILO.layers.find((l) => l.id === `${capa}-nombre`)
+    const sinZoom = nombre && (({ minzoom: _min, maxzoom: _max, ...resto }) => resto as typeof nombre)(nombre)
     const estilo: StyleSpecification = {
       ...ESTILO,
+      // Las regiones se piden desde el zoom 10 (en el visor, desde el 12): así todo el municipio se puede elegir.
+      sources: { ...ESTILO.sources, regiones: { ...(ESTILO.sources.regiones as VectorSourceSpecification), minzoom: 10 } },
       layers: [
-        ...ESTILO.layers.filter((l) => l.id !== 'satelite' && !l.id.startsWith('predios') && l.id !== 'seleccion'),
+        ...ESTILO.layers.filter(
+          (l) => l.id !== 'satelite' && !l.id.startsWith('predios') && l.id !== 'seleccion' && !/^(regiones|colonias)(-nombre)?$/.test(l.id),
+        ),
         { id: 'area-relleno', type: 'fill', source: capa, 'source-layer': capa, paint: { 'fill-opacity': 0.08 } },
         { id: 'area-borde', type: 'line', source: capa, 'source-layer': capa, paint: { 'line-width': 1.5 } },
         {
@@ -73,9 +81,21 @@ export function MapaElegirArea({
           filter: ['==', ['id'], -1],
           paint: { 'line-width': 3 },
         },
+        ...(sinZoom ? [sinZoom] : []),
       ],
     }
-    const m = new maplibregl.Map({ container: nodo.current!, style: estilo, ...LIMITES, bounds: LIMITES.maxBounds, attributionControl: { compact: true } })
+    // Abre con todo el municipio a la vista: así todo se puede elegir desde el inicio. El límite del visor no deja ver el
+    // municipio completo (la vista tiene que caber dentro), por eso aquí es un poco más amplio.
+    const [[oeste, sur], [este, norte]] = LIMITES.maxBounds
+    const m = new maplibregl.Map({
+      container: nodo.current!,
+      style: estilo,
+      maxBounds: [[oeste - 0.15, sur - 0.15], [este + 0.15, norte + 0.15]],
+      minZoom: 10,
+      bounds: LIMITES.maxBounds,
+      fitBoundsOptions: { padding: 16 },
+      attributionControl: { compact: true },
+    })
     mapa.current = m
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
     plegarCreditos(m)
@@ -115,6 +135,14 @@ export function MapaElegirArea({
       if (elegido != null && !delMapa.current) {
         const caja = cajaDe(m, capa, elegido)
         if (caja) m.fitBounds(caja, { padding: 48, maxZoom: 16 })
+        else {
+          // Fuera de la vista sus teselas no están: se aleja a todo el municipio y lo busca otra vez.
+          m.once('idle', () => {
+            const otra = cajaDe(m, capa, elegido)
+            if (otra) m.fitBounds(otra, { padding: 48, maxZoom: 16 })
+          })
+          m.fitBounds(LIMITES.maxBounds, { padding: 16, animate: false })
+        }
       }
       delMapa.current = false
     }
